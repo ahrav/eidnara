@@ -1,0 +1,812 @@
+[
+ {
+  "name": "h525-d1",
+  "summary": "D1. Merge the left-out element (#1257) and the standing marks (#1258)",
+  "rationale": "merge both with merge commits, #1257 first."
+ },
+ {
+  "name": "h525-d2",
+  "summary": "D2. No configuration switch for the judging",
+  "rationale": "the judging keeps running under the capture consent (`memory.auto_capture`), with no key of its own."
+ },
+ {
+  "name": "h525-d3",
+  "summary": "D3. A refused judging request is asked again in halves",
+  "rationale": "when the provider refuses a judging call and the call's session was deleted, the run asks about the call's rows again in halves, for at most 12 parts. A refused call is a model run the host classes, under the model's scope, as a context overflow, or as permanent with the text of a Pi provider stop or of an OpenCode provider status 400, 413, or 422. The valid marks of each reply are one commit, and the marks of earlier parts stay when the halving ends early. `docs/host-wire-protocol.md` lists every way the halving ends."
+ },
+ {
+  "name": "h525-d4",
+  "summary": "D4. Incident cases use the npm cache of the parent's HOME",
+  "rationale": "`buildCaseEnv` sets an isolated incident case's `npm_config_cache` to the default cache directory of the parent's `HOME`."
+ },
+ {
+  "name": "h525-d5",
+  "summary": "D5. The capture readings (#1252, #1253, #1256) and the session review (#1251) wait for a combined measurement",
+  "rationale": "neither stack merges until it is measured on a build that also holds D1's changes."
+ },
+ {
+  "name": "h525-d6",
+  "summary": "D6. Project records live in `docs/` and are exempt from the review gate",
+  "rationale": "`docs/DECISIONS.md`, `docs/SPEND.md`, and `docs/ROADMAP.md` are tracked. `REVIEW.md` and `scripts/check-gate-record.ts` exempt a pull request that changes only them. The same change makes the script gate `REVIEW.md` and every `AGENTS.md`, as `REVIEW.md` already required."
+ },
+ {
+  "name": "h525-d7",
+  "summary": "D7. Sub-agents review, the maintaining session implements",
+  "rationale": "the review panel of REVIEW.md runs as sub-agents for every gated change. Code and documents are written by the maintaining session itself."
+ },
+ {
+  "name": "h525-d8",
+  "summary": "D8. The build's ONNX Runtime archive comes from the project's own release",
+  "rationale": "`release/production-inputs.lock.json` names a byte-identical copy of the ONNX Runtime v1.24.2 linux-x64 archive, published as an asset of this repository, under the SHA-256 and size the lock already held."
+ },
+ {
+  "name": "h525-d9",
+  "summary": "D9. Pi keeps running without the daemon's guidance text in this MVP",
+  "rationale": "the Pi plugin is left as measured. Only OpenCode fetches the guidance text."
+ },
+ {
+  "name": "h525-d10",
+  "summary": "D10. Distribution is by tarballs built from the repository",
+  "rationale": "the packages are not published to the npm registry in this MVP. `bun run smoke:tarballs` is the install check, and the README on branch `docs/readme` documents the build and the tarballs."
+ },
+ {
+  "name": "h525-d11",
+  "summary": "D11. The capture readings stay off, and their stack stays out of `main` for the MVP",
+  "rationale": "`memory.statement_reading` is not merged for the MVP. The three pull requests stay open as the record of the work, and the long-horizon comparison may run the branch as an exploratory arm."
+ },
+ {
+  "name": "h525-d12",
+  "summary": "D12. The session review (#1251) waits until after the MVP",
+  "rationale": "#1251 stays open and is not merged for the MVP."
+ },
+ {
+  "name": "h525-d13",
+  "summary": "D13. The evaluation pins are `eval/w15` and `eval/w15r`",
+  "rationale": "the long-horizon comparison runs the branch `eval/w15`, which is `main` at the MVP. The branch `eval/w15r` is `main` with the capture readings stack merged in, and runs as an exploratory arm with `memory.statement_reading.enabled` and `memory.statement_reading.changes` set to true. A handoff note outside the repository names both heads, their configuration keys, their model calls, and their limits."
+ },
+ {
+  "name": "h525-d14",
+  "summary": "D14. A test that fails under CI load is fixed when it fails a pull request",
+  "rationale": "when a test unrelated to a pull request fails its CI run on a timing assumption, the maintaining session fixes the test in its own pull request and reruns the failed job on the blocked one."
+ },
+ {
+  "name": "h525-d15",
+  "summary": "D15. A research campaign delivers its landed work while it runs",
+  "rationale": "the campaign rsw-mem1 (a lead agent and ten helper agents on one workstation, from 2026-12-06 to 2026-12-13, extended by the owner on 2026-12-11) lands each change on its own branch through the repository's checks, a scan for evaluation content, and a review round. Each landed product change reaches `main` as a pull request during the run. Its body records the review rounds with their outcomes, the evidence as it stands (development sets and their replicates), and the stated limits. Held-out grades follow in later pull requests, and a grade that shows harm leads to a revert. The first delivery is #1266: pasted-text capture with its default off, and the numbered memory block and compact capture references on by default."
+ },
+ {
+  "name": "h525-d16",
+  "summary": "D16. Pasted-text storage stays off by default, and setup asks",
+  "rationale": "`memory.pasted_text.enabled` defaults to false, and no change is planned that turns it on. `eidnara setup` asks about it once, where a summarizer is configured. It says first what is kept, where, for how long and how to stop, and Enter means no. A yes is written as `true` and a no as `false` into the user's own file."
+ },
+ {
+  "name": "h525-d17",
+  "summary": "D17. The numbered memory block's default is off until a form shows no loss",
+  "rationale": "`NUMBERED_BLOCK` is false on `main`, so the `<project-memory>` block of every session opens each line that stands for a stored object with its object id. The numbered form stays in the code behind the constant, and the tests that build a binding of either form keep both. This turns off the numbered default that D15 records for #1266."
+ },
+ {
+  "name": "h525-d18",
+  "summary": "D18. The campaign's graded final and what it measures",
+  "rationale": "the campaign's credited final is its tree 7f06f66a8, graded against the reference build on its largest held-out long-project set, three replicates. That tree runs pasted-text storage on, the numbered block on and compact capture references on. `main` ships the first two off (D16, D17), so the final measures the campaign's best configuration and not the shipped one; a reading of the shipped defaults on the campaign's tree follows in a later record."
+ },
+ {
+  "name": "h525-d19",
+  "summary": "D19. The project-documents listing stays on by default",
+  "rationale": "`main` keeps the `CHANGED_DOCS` element of #1274 on, so the `<project-memory>` block lists up to three governed markdown files committed after the project began."
+ },
+ {
+  "name": "h525-d20",
+  "summary": "D20. The outside run's capture candidate stays off `main` until its guard loss has a named cause",
+  "rationale": "`main` takes none of the four changes of the outside run's hill-climb candidate: the colon and lead-in scope of capture, the scope of lists, quotations and reported words, the untouched sentences of a corrected joined statement, and a person's preference served only in that person's sessions. The queued branches that carry reworked forms of them wait with it."
+ },
+ {
+  "name": "h525-d21",
+  "summary": "D21. The first-request route (#1298) waits for a narrowed design",
+  "rationale": "#1298 stays a draft. The next attempt starts from a written design of the smallest mechanism that gives a session's first request a warm route, which states what a later route on the session may assume about an earlier one, what proves it, and what the client reports for a write whose outcome it cannot know. A reader on another model family reads the design before code."
+ },
+ {
+  "name": "h525-d22",
+  "summary": "D22. A config file refusal reaches the user through the log and a host display surface",
+  "rationale": "when an Eidnara config file holds an unknown key, the OpenCode server writes the refusal to the Eidnara log at error level and returns no hooks, and the OpenCode TUI entry shows it in a host dialog from its own read of the file. Pi shows it with `ctx.ui.notify` from the refused factory run's own `session_start` handler, or as one stderr line for the process's first factory run in print or JSON mode. Neither host gets a session message for it."
+ },
+ {
+  "name": "h525-d23",
+  "summary": "D23. OpenCode startup notices are TUI toasts and log lines",
+  "rationale": "the OpenCode server writes each config warning to the Eidnara log at warn level and each announced daemon start refusal at error level, and it writes neither to a session. The OpenCode TUI entry shows the warnings of its own config load as one warning toast when its `app` slot first mounts, so the server sends no config warning toast. Where the user configuration turns Eidnara off the TUI shows none (2026-12-25), as Pi does: they concern nothing that runs, and the log and doctor give them. When an Eidnara TUI sink is registered, the server sends a start refusal as a live warning toast that no hello backlog replays. When none is registered, the process holds the latest refusal and the RPC server of any of its instances hands it to the next authenticated TUI hello once; a managed start that succeeds first, the answer to a route, or the disposal of the last instance drops it. A sent toast is a delivery attempt, and the TUI shows it when it arrives. OpenCode Desktop and headless hosts get the log lines alone."
+ },
+ {
+  "name": "h525-d24",
+  "summary": "D24. The portable memory interface campaign: its first deliverable and three starting rulings",
+  "rationale": "the portable memory interface campaign, whose pull requests use the branch prefix `eid/eid-1/`, first delivers a release that publishes a versioned public contract, shared fixtures, a reference client, conformance tests, and a pinned build that installs. Through it a caller binds behind a trusted gateway and finds and reads existing memory; retrieval is read-only first. Three rulings hold from the campaign's start. (a) The first release's pinned build targets the one supported platform. (b) Storage keeps its single baseline through the first increment. (c) The ten ignored timing probes that no check runs and that nothing names leave by #1322; the seven timing probes that #1322 lists as cited by a property record stay."
+ },
+ {
+  "name": "h525-d25",
+  "summary": "D25. A capture commit checks each new statement against the project's stored statements by text",
+  "rationale": "(a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks (those of D31 (d)), with case and inner whitespace kept. The delivery-class rule (`native::matches_delivery_class`) of that link applies to every match, and the lead rule (`is_same_statement`) to every match but one: an agent's report or a relayed text asks a row that explicit search does not serve as approved with no lead. (b) A checked statement is a memory that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the project's statement records, retired ones included, picks out by its stored text each record of a key, with no cap on rows or bytes, and reads of those records in batches, as the committed tip serves them, map each key to the memories they name. The scan runs on the interruptible reader for at most one second (`STATEMENT_SCAN`) of the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). For a plan that holds an agent's report or a relayed text a second scan, under the same scope, reads the memories in the words of those reports, in what the first leaves of the second and of the 1,024. Where it is cut, the lookup of the user's own statement is not. Inside the commit, a store that holds a later commit is scanned over the commits since alone, and the matched records are read at the commit's predecessor; a store of another incarnation fails the publication, which is tried again: the writer guard keeps every commit and restore out until the plan writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes, each such memory is followed through the rows that superseded it, at most 16. A live approved row of the statement's class makes the statement write nothing, and each contest the statement names, other than one of that row, is recorded with that row as the observation, as a duplicate's stored row is. Else a live row of its class whose own disposition is `rejected` or `quarantined` makes the statement a row of its own, admitted without approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit logs one line naming that row as a memory that was taken out, whichever of the two marks it has. (c) A lookup that cannot finish is no proof of absence. A lookup that its time limit, the bound on records or that of 16 rows ends would end there again, so the plan is not kept for another try: with no approved match and none that was taken out among the records it did reach, the statement is stored for explicit search alone, labeled and with no statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected one does, the commit logs one line naming it, and the job completes. A wait for a reader or for the writer, or a scan, that the publication's own deadline ends fails the publication, and the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an admission the Kernel refuses to read. With no approved match found and none that was taken out, such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in prose, which a revision by the agent's memory tool left in builds without that tool's refusal to rewrite what capture recorded (ticket #2316), is no such row for an agent's report or a relayed text that asks with no lead, unless the reason, white space ahead of it aside, opens with `{` and does not decode as a record."
+ },
+ {
+  "name": "h525-d29",
+  "summary": "D29. An agent's drop of a user's text is refused",
+  "rationale": "`eidnara_reduce` takes no text of a user's message out of the model's view. A request to do so applies nothing. The next full pass that Eidnara folds, with the message in its window, takes the request out of the queue when it commits. A pass under the harness's own compaction, or one that waits for a pending rewrite, serves the message and leaves the request where it is. The rule covers all text of a message that is not the assistant's, so a pasted log and a file OpenCode attaches as text stay too. The preparation of a fold does not count a refused request as room to be won. The guidance no longer calls a large pasted block fair to mark, and asks the agent not to mark an answer the user gave to a question tool."
+ },
+ {
+  "name": "h525-d30",
+  "summary": "D30. A line that OpenCode wrote in the user's place stays in the request",
+  "rationale": "the daemon still leaves a user message whose parts are all synthetic out of its own messages, and puts it back into the answer when that is encoded for OpenCode: once, as the request holds it, before the message that follows it, and only while the answer holds that message."
+ },
+ {
+  "name": "h525-d31",
+  "summary": "D31. A Japanese or Chinese paragraph is one statement, and so is one in which a sentence opens with code",
+  "rationale": "(a) Where a sentence is written without spaces, the statement is the paragraph. A quotation that holds or borders ` `, ` `, ` `, or ` `, or beside which its paragraph holds a Japanese or Chinese letter, is widened to the whole paragraph and approved as that, when the paragraph is one of plain prose (D61), as for any statement of the user, holds no line that is one tag element, fits one memory and asks nothing; otherwise it stays for search. It stays there too when the paragraph holds a passage in quotation marks that no one quotation of the user's holds whole, since nobody has judged whose words those are. Facts of several categories quoted from one such paragraph, in part or whole, are stored as one memory. (b) A sentence that opens with a closed inline code span is approved as its whole paragraph too, when its own words outside every span say something of that code, and under the same rule for quoted passages. The word behind an option can be its value and says nothing. In a whole paragraph a question mark inside a span asks nothing. The sentence before a span ends as it did: at a lowercase letter, in code too, it stays open. (c) ` `, ` `, or ` ` at a statement's end, behind closing emphasis too, makes it a question, since a full stop closes a question in these scripts. (d) `.`, `!`, ` `, ` `, and ` ` close a statement in every comparison of stored texts, D25's among them, with the whitespace before them, and two quotations of one sentence with and without that mark are one memory."
+ },
+ {
+  "name": "h525-d34",
+  "summary": "D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit",
+  "rationale": "where such a command has typed arguments, and no text part that another plugin added carries them, the plugin's `command.execute.before` hook offers `/<name> <arguments>` to memory capture at once, as the user's words, under an id made for that call of the hook. Two equal commands are two messages, and a request that the transport repeats carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. No citation waits for a message of that id. Whoever can post to the user's OpenCode server speaks as the user, for a command as for a prompt; README says so."
+ },
+ {
+  "name": "h525-d35",
+  "summary": "D35. A typed answer to OpenCode's question tool and a line comment are captured from the host's record",
+  "rationale": "an answer the user typed into OpenCode's `question` tool, and the comment they wrote on a line in its app, are offered to memory as messages of the user, each under an id made from its part's. An answer counts when the part is the tool's completed call and its output is exactly what OpenCode writes for the answers it records; a chosen option counts as the agent's words. The entry is the answer or the comment alone, with no question, option, path or line. The plugin offers an answer as the call completes, where it waits for the session's name as a prompt does (D40), and again from the transcript, read back to the question whose answer the daemon did not take, or whole where there are several; the daemon's source capture publishes the same text under the same id, so that a memory cites it and a review dates it by the reply. Both take what is at most 48 hours old. No release before this one took these texts for the user's, so without that bound the update itself would do so with all that stands in the window of an old session that goes on, and a session review would send it to its model. The comparison shows that the stored answers and the text the agent read agree. It proves no author: OpenCode's store, the user's plugins and the clients of their server are trusted here, as they are for a prompt and its flags."
+ },
+ {
+  "name": "h525-d38",
+  "summary": "D38. A configuration file that gives no object turns memory off",
+  "rationale": "a user or project file that is there and gives no JSON object turns `memory.enabled` and `memory.auto_promote` off for every route that binds before it reads. An object that the daemon admitted from an earlier version stands in for the file, with the switches as that object had them, but not for the file at a checkout's root above the route's root. From that file a route below takes the no of `memory.enabled` and of `memory.auto_capture` alone. A load that found no file stands in for nothing. It holds for every way to give none: text that does not parse, bytes that are no UTF-8, a file over the limit, one that cannot be opened, a project's link, which the daemon does not follow, and a link without a target, at the file or at a directory above it. The daemon asks nothing of what a project's link leads to, which can be a disk that does not answer, and an `eidnara.json` beside it that turns memory off counts. The daemon warns of it. A path at which nothing stands is no file, and memory stays on, but for the user's file under a configuration home whose path holds U+FFFD or whose path goes up with `..` from a directory that is not there: the daemon and the plugins read none there, which counts as a file that gives no object (#2077). Capture goes further, also in a session that is open. Ahead of each batch of messages that it stores or hands to a harness and each answer that it keeps, the daemon asks the user's own file anew whether `enabled`, `memory.enabled`, `memory.auto_promote` and `memory.auto_capture` hold. It reads that file alone, and no earlier version stands in: a file that gives no object says no, and so does one that holds one of the four as anything but `true`, rejected or not. A file with a key at its top, in its `memory` or in its `history_summarizer` that the plugins do not know says no more than one that gives no object: `\"memory.auto_capture\": false`, as our own texts write the name, is a no that nobody would hear otherwise. The plugins refuse such a file for each session that starts then, and an open one is not told. A file that does not answer within two seconds is a no. A hand-in of messages asks up to three times: the look takes the switch's mark from the store, which a write that waits for SQLite's lock can keep for five seconds, and a harness that has ended hands nothing in again. Workers ask, and so does a pass that would begin a summary; no other transform waits for it. An offer of the harness and its call for a batch do. The answer to these two says where its no comes from a file that gives no object, and the harness tells the user: a typing error is nobody's wish, and what is said meanwhile is lost to memory. The same look says which models may read, so no version of the file that names a model lends it to another one that says yes. The queue is one for the sessions of a project, so a session that was opened with a provider that the user has taken out since would send it what the others leave there. Ahead of each batch the daemon leaves such a model out of the chain, and out of the statement reading, and it asks once more behind the record of the dispatch. A name holds for what the user wrote it for: a model that stands for the statement reading alone gets no extraction and no judging. A statement reading that the user turns off while a session is open is asked of nobody from then on. Its model counted as one that was taken out before, and the summarizer's first model was asked in its place. The judging of stored statements (D2) runs in the daemon for some minutes behind an empty queue. It asks for the consent and for its model ahead of each request, and for the consent ahead of the marks it keeps. A new summary of a session that Eidnara folds goes by the same look, and none is made while that file gives no object, does not answer in time, holds such an unknown key or one in its `compaction`, or holds `history_summarizer.disable` as anything but `false` or `compaction.enabled` as anything but `true`, rejected or not. `\"history_summarizer.disable\": true` at the top and `enabled: false` in the block are what somebody writes who means it. The price is that another slip, such as `modle`, lets summaries and memory rest until it is mended; the status and a notice say so. An earlier version stood in for a rejected file there, so whoever wrote `disable` beside a mistake went on to have the session sent and to pay for it. A request that does not fit its window waits for no such summary, and a later one that finds the file right begins it. The session keeps the summaries that it has: with them gone for a misspelled key, a long one would stand over the model's limit at once. What is said while capture is off by the user's file is not read later either. The file is one, so there is one answer and one time for every session, each fork and each session that begins later. The daemon's store holds it as one mark, in a row of its own, so a restart knows it and an earlier release reads the store as before. A no is seen at a time of the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the place at a time that nobody knows, and the look's own time counts. So it does where the path of the configuration home goes up with `..`: the return of the directory from which it goes up leaves no stamp. So it does where `eidnara.jsonc` held the no and an `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. A file that takes two seconds or longer to read gives no answer either and moves no mark; a look that began late can still move it when its asker has gone. The looks run one at a time and are taken in in that order, under one lock, and a yes counts once the store holds what it settled. Where the store fails, the answer says so, and not that the user turned capture off. A pass of a session that was opened with capture off has the file looked at, since the plugin of such a session offers nothing. A look that found a no does for all of them for a minute; behind a yes the next pass can be the only one that meets a short no. The passes have one such look under way at a time, so a disk that hangs holds one thread and not one for each pass. A mark in each session was tried and is gone: a session without one behind a restart, a fork and a link that was put back let messages through, and each new session lost its first message behind a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the context window."
+ },
+ {
+  "name": "h525-d40",
+  "summary": "D40. Capture offers no stored message of an OpenCode session before OpenCode has named it",
+  "rationale": "for memory capture an OpenCode session is a subagent's, the user's own, or not named yet. It is named by OpenCode's record of it: the answer to the plugin's read, `session.created`, or `session.updated`, which OpenCode sends behind every prompt and command it stores. A missing parent names the user's own session only in a whole record of that session, and an answer or an event that carries another session's record names neither. The record that names a parent first also decides, by its title, whether the session is one of the plugin's own workers; a title that is changed later does not. No stored message of a session that is not named is offered. A prompt waits for the name with its text in hand, ten seconds from its submit at most, and each offer of a session waits behind the one before it, or a correction would reach the daemon ahead of what it corrects. Once the session is named as the user's own, what waits goes out in the order it was typed; once a parent is named, it is dropped. A checkpoint, at the end of a turn or at a compaction, waits for the name as long, and then for the offers of its session that still run; no offer waits for a checkpoint. It reads the transcript up to the first message that is in hand, whose own offer follows with the whole text, since the store can hold a message without all of its parts, or not yet. While one is in hand, the plugin keeps its place in the transcript, so one that the daemon then refuses is read again. What has waited its time is let go: the plugin keeps its place in the transcript, and the next checkpoint of the named session offers it from there. No message older than the session itself is offered. The one exception is the typed line of a subtask command (D34), which no transcript holds: it asks for no name and waits only for what was typed ahead of it, unless the session is known to be a subagent's. A parent that OpenCode names in any of these records counts for the task list, the injected memory, the source capture and the sidebar too. A log line says that a checkpoint found no name."
+ },
+ {
+  "name": "h525-d41",
+  "summary": "D41. Eidnara's commands in OpenCode answer in the response to their request, as a failed request",
+  "rationale": "the plugin ends a command by throwing a response that OpenCode sends as it is: status 400 with the answer as plain text, for a success and a refusal alike, whichever client asked. It writes no row in the session. A terminal with Eidnara's TUI plugin that shows the session shows the reply besides: in a dialog, or in a toast for up to 200 characters and five lines, where `toast_duration_ms` is not 0. A reply has been shown when a terminal acknowledges it, and at no other time. The terminal does that when it opens the dialog or draws the toast. Where its own toasts are muted it opens a dialog instead, and where it cannot read the details that its status dialog draws, a dialog with the text of the reply. While its route is another session or a dialog is open it shows nothing and acknowledges nothing, and it asks for the reply again when that is over. Until then every reply waits in memory, of one command in one session the newest alone. The answer of a status that the daemon is not up yet is the exception: it is true at its time alone, so it is dropped after the second and a half below. After a second and a half without an acknowledgement, and at once where no terminal of ours is connected, OpenCode's own toast says that the command was answered, under its heading, and quotes nothing. The heading names the outcome; that of a status or a memory list says only whether it could be read. The wait is there because a terminal looks once a second which session it shows, so the first command of a new session comes ahead of the hello that names the session. A terminal of an older protocol cannot acknowledge a reply by its id, so for that one the socket that took the reply counts. The deletion of the session, a cap of 25 and the end of the server drop what waits; what the cap drops gets its toast first. A session that was deleted meanwhile gets an empty 204, and so does a `/eidnara-aug` whose prompt was sent, since the turn that it starts is what the user asked for. Its prompt was not sent where no call was made or `promptAsync` was answered with a client error, which OpenCode gives ahead of taking it. After any other failure it is not confirmed, since a user who sends it again can run the turn twice. Of both OpenCode's toast tells at once and in every case, also behind an acknowledgement: another terminal of the session can have given that, while the one that asked has cleared its input. The toast points to the prompt history and quotes nothing. Since ticket #2388 this does not hold for a prompt that the user took back: the user asked for that, so its answer has the ordinary toast alone, where no terminal shows it. A prompt that is sent takes back the reply that gave the same prompt back before."
+ },
+ {
+  "name": "h525-d44",
+  "summary": "D44. A new scanner build finds all that the build before found, and gives capture jobs ids of its own",
+  "rationale": "(a) A token of a vendor begins and ends at any byte that no name goes on with, and at the escapes of serialized text, of a URL and of a terminal (`token_start`, `token_end`). The corpus names the bytes instead. The 65 rules that know a token by its shape and have an edge are searched for twice, by the corpus's own pattern and between those edges. (b) `scan_earlier` makes the scan of the build before, down to the limits it stops at. It serves to recognize what that build stored: a capture job by its id, an artifact by its digest. The row of an artifact names the scanner that wrote it, and only a row that names none is taken for one of that build. (c) The id of a capture job stays a digest of redacted text. Its domain is new, and an enqueue looks up the id that the build before gave the source ahead of its own. (d) A rule that knows a secret token by the token's own shape does not ask for the corpus's list of words that clear a finding. A keyword that the corpus asks for is still asked for: the rules for the access tokens of Facebook and Airtable want the vendor's name nearby. (e) A value that reads as a name, by words and numbers between hyphens, is left alone by the rules that this build adds, and wherever only the wider edges of (a) end it and no part of it has more than 20 characters. Where a corpus rule ends it by itself, the words around it are asked for. The rules for Google's and GitLab's tokens also leave a label of a URL's host, of 63 characters at most and with no `@` behind it in the authority, and a long value of words that capitals join with an extension behind it. (f) A match of the rule for Square's tokens that only the wider edges make is left alone inside a run of base64 that goes on for 256 characters or more on either side. A token of any other rule is reported there."
+ },
+ {
+  "name": "h525-d45",
+  "summary": "D45. A fragment of a captured message is scanned with the text beside it and alone",
+  "rationale": "(a) A captured message over 16 KiB is stored in fragments. Each comes with up to 64 KiB of the message on each side, in the members `lead` and `tail` of `memory.capture`; the daemon scans the three together and stores the fragment alone (`redact_durable_fragment`). (b) What a scan of the fragment alone finds is withheld as well. (c) A candidate over the scanner's match limit withholds the fragments it reaches into and no other. It ends where its value ends. A word and a quoted section, whose reader stops at the limit, count to the end of their line; the lines of a private key are told by one grammar ahead of the limit and behind it. (d) An entry with a `lead` or a `tail` has the id of a fragment. (e) The memo of the Pi checkpoint keys a fragment by a digest of its whole message. (f) A `tail` at its bound is taken for one that was cut. A named value in quotes that is still open at its end, and over the match limit by then, is a candidate as in (c) that goes on to that end. (g) The job of a fragment that comes with the text beside it has an id of a domain of its own, and the id that a build which scans it alone gives it is looked up as well."
+ },
+ {
+  "name": "h525-d47",
+  "summary": "D47. The group's write bit passes on the installed package, and on a directory above in the user's private group",
+  "rationale": "two checks let the group's write bit pass. The plugin takes a payload package whose files the group may write. The host, the plugin and the lease store take a directory above their own whose group is the user's private one: the group's id is the primary group of the process and equals the user's id, and the user is neither root nor the id 65534, which Linux shows for every id that a user namespace does not map. The host and the lease store also ask the directory that they have opened for an access list (`system.posix_acl_access`), and hold one that carries a list to the rule without the exception: the group bits of its mode are the mask of the list, and another account can have an entry of its own. A directory without the attribute has no list, nor has one on a file system that keeps none, and every other error counts as a list. The write bit of others is refused in both places, and so is every other permission bit that the package's manifest does not name. The numbers alone let the bit pass, and never the spelling of a path. A directory named `eidnara` or `.eidnara-coordination` and what lies below it are held to the rule without the exception, since Eidnara makes those with no such bit; so are the file system's root, the directory that holds a connection file, the one that holds leases, and each directory that the host walks to by a relative path, which does not name what lies above it."
+ },
+ {
+  "name": "h525-d48",
+  "summary": "D48. The daemon's children take the proxy and the certificates that the user's harness was started with",
+  "rationale": "the plugin reads `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and `NODE_EXTRA_CA_CERTS` from the environment its process was started with, `/proc/self/environ`, and for Pi `httpProxy` of the user's own settings, by Pi's rule that the environment goes first. They go to the daemon beside the credentials, on standard input, as a closed set, and from it to two children: the harness that makes a model call and the AWS helper. A daemon that starts takes the certificates of the user's file, and nothing else of it, and writes them to a private file with a name of its own, which its children are told. It writes only once it holds the instance: a daemon that a killed launcher left behind can still begin, and neither may change what the other's children trust. Then it removes the files of earlier daemons, and one that cannot be removed is told to no child. `TZ`, by which the daemon tells the date, comes from the same start: as a name of a zone, without a leading colon and without the directory of the zone files. Any other path is left out, and the daemon goes by the zone of the machine then. The user's file is read with a limit of two seconds, since a network drive that hangs can hold a read for good: the certificates are left out then as from a file that cannot be read, until the daemon stops. The copy is written behind the selection, which a start cannot do without, and waits for no disk. What does not fit is left out, named with a fixed reason, and stops no start; settings for which the 64 KiB of a start envelope leave no room stay out together, by name where the names fit. `host.status`, the doctors and the notices tell names and reasons and never a value. A session that joins is told once where one side has a proxy or certificate setting and the other has none, or where a rejected setting needs its attention. The notice says what can follow, not the route of a call, and directs the user to `eidnara daemon doctor`. A start that is refused, or finds the memory store closed, has a notice of its own, and this one waits for a later start."
+ },
+ {
+  "name": "h525-d51",
+  "summary": "D51. A session with other keys than the daemon's keeps its passes and memory, and leaves no text to a call under another key",
+  "rationale": "a start that joins a running daemon is admitted whatever API keys or AWS source its session has, and the daemon keeps its own. The start brings the harness of its session only where the session shows each API key and the AWS profile that the daemon was started with. Static AWS keys are renewed, so neither a join nor a restart compares them, and a restart starts the daemon with those of its caller. The host compares the claims that each route carries. Where a provider that the configuration asks has another credential on the route, the daemon binds the route as if the user had turned capture, source capture and the reviewer off for that session alone. It can still list the contradiction candidates of the project, which sends nothing to a model. While the summarizer chain names no model, each provider counts: what is captured waits for the model that the user names later. Where the host has no credential for it, the first one that an accepted session of the harness shows stands in its place until the daemon ends: a session that shows the same keeps all three, and one with another loses them. No daemon can tell a credential from the one before its start, so of what waited then such a session gets its own messages alone, whose whole conversation the harness sends under the credential that is there. A daemon with a key gives out what waits as before. A fold is refused at its model call for the provider whose credential differs, as before, and a fold by another provider goes on. The calls of a review that a session's configuration switches on, and of the scheduled classifier, run under the claims of a session that is not marked as having other keys; one that shows no key counts as before. A review job that the owner recorded uses the credentials that the daemon was started with."
+ },
+ {
+  "name": "h525-d52",
+  "summary": "D52. The daemon serves sixteen connections, and its ceiling counts what could become resident",
+  "rationale": "`MAX_RING_COMMITTED_BYTES` is 3,136 MiB in place of 1 GiB, so the daemon admits 16 connections in place of 5, and has one more for its own runs. The blocks of a connection stay as they are, and so does what the wire promises."
+ },
+ {
+  "name": "h525-d60",
+  "summary": "D60. The daemon loads the embedding model at the first need of the search index, not at each start",
+  "rationale": "a configured lane starts `idle`, which is healthy. The search index's owner asks for it behind both admission records, and a client asks by opening the module's route. A search never asks. A healthy model is not unloaded when nothing needs it any more; a fault that disables the lane lets go of it until the next start."
+ },
+ {
+  "name": "h525-d61",
+  "summary": "D61. Each plain paragraph of a user's message is judged by itself",
+  "rationale": "a quotation is the user's statement, and can replace or contest a stored one, where the message has an id of its own, the extractor names the user as the speaker, and the words stand in a paragraph of plain prose, as section 7.9 of `docs/host-wire-protocol.md` defines one. The session review asks for the paragraph and the speaker, and not for the id. Another block in the message takes nothing from a paragraph that an empty line sets apart. A list item, a quoted line, a heading and what a fence, a tag block or a line that is one tag element holds change and contest nothing, whoever is read as their speaker, at the parse, at the publication and in the session review. Words with no copy in text that the user wrote, such as a sentence of a file that Pi joined, are stored as `Relayed text:` whatever speaker the extractor named: their place does not say whose they are. One exception stays as it was: with the statement readings on, a message of one block, such as a list alone, has the standing that a reading gives its words. A quoted line has none there either."
+ },
+ {
+  "name": "h525-d62",
+  "summary": "D62. Eidnara asks no model for a temperature",
+  "rationale": "the summarizer, the memory classifier, the judging and the memory reviewer send the output-token bound and no sampling value. The `session.send` generation object has no `temperature`, and a request that names one is refused as any unknown field is. `history_summarizer.temperature` stays an accepted key without effect, since the block refuses unknown keys whole, and a configuration that holds this one would lose its summarizer. `context_researcher.temperature` is the user's choice for an OpenCode agent and still reaches it. In OpenCode a call can carry one all the same: for some models, such as Gemini and Kimi, OpenCode sets its own where nobody names any. It does so in the user's session as well, so the daemon's calls get the same one and it is left."
+ },
+ {
+  "name": "h525-d67",
+  "summary": "D67. The daemon's Pi reaches Bedrock by the address and the HTTP version that the user's harness was started with",
+  "rationale": "the plugin settles one address by the order of the AWS SDK in Pi: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, then `AWS_ENDPOINT_URL`, and none where `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` is `true`. It reads them from the environment its process was started with, `/proc/self/environ`, and `AWS_BEDROCK_FORCE_HTTP1` beside them. Both go to the daemon with the credentials, on standard input, and from it to a Pi child that calls Bedrock. The status and the doctors show scheme, host and port of the address. For a Pi session whose environment names another host the daemon makes no Bedrock call (D89). For one that names none it goes on, to its own address: the user gave it that one, so no text goes where the user has named nothing, and a Pi that is started without the shell's variables keeps its summaries. Each is told once: the former by the notice about its route (D89), which says what the session goes without, and the latter in the notice of D48, with both hosts."
+ },
+ {
+  "name": "h525-d70",
+  "summary": "D70. Pi reads what the last session left when a session opens, and no request waits for it",
+  "rationale": "a quarter of a second behind the opening of a session, and once more at two and a half seconds, Pi claims the capture queue of the project, where a summarizer model is configured. The second claim is for a batch that the last session handed back, which the daemon holds for a second or two. Nothing waits for the answer. The calls that claim a batch and bring its answer have a lane of their own in the module transport of both harnesses, so no other call of the session queues behind one. The offer of messages has a third lane, since the daemon asks the user's configuration file ahead of it and waits up to two seconds: neither the next prompt nor a claim queues behind that. A lease whose claiming route is gone goes to the next claim of its queue that gets work and does not run out its 180 seconds first. A claim that gets none leaves it, so a harness that comes back can still answer."
+ },
+ {
+  "name": "h525-d72",
+  "summary": "D72. `/eidnara-recomp` is off until the request that has to hold the session decides about it",
+  "rationale": "the command stays in the list of both harnesses. It answers that it is off, whatever the session, and asks the daemon nothing. The daemon keeps `session.recomp` as it is."
+ },
+ {
+  "name": "h525-d77",
+  "summary": "D77. The store masks a passphrase, a passcode and a database's `pwd`",
+  "rationale": "six rules more in the scanner's overlay, and no change to one that stands there. They read `passphrase`, `passcode` and `passwd` behind `=`, behind a colon at the end of a line, as an option, in quotes and as digits, and `pwd` as the last word of a longer name (`DB_PWD`) and as a property of a connection string (`;Pwd=`)."
+ },
+ {
+  "name": "h525-d78",
+  "summary": "D78. A message that the model had before stays in the request, or under a summary",
+  "rationale": "the bound is \"a message that the model had before is in the request behind it, or under a summary.\" The message that the user typed last is in the request as well where a summary covers it, unless it is a command or a template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture and no text, or stands ahead of the window and its text, as it is now, is not stored whole with its tags. So the window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count towards the cap, and one that reaches the cap alone is summarized alone. Where that one is longer than what a run of the summarizer is given, it stays in the request until the provider's count has reached 95 percent of the model's hard limit, the measure of the note below. The window of a subagent's session goes to its newest message at once, since the daemon folds no such session. A request whose window ends early says so (`suffix_follows`, section 7.10.3 of `docs/host-wire-protocol.md`), and the daemon then takes neither the window's last message for the newest one nor an absent message for gone. Where a pass would have to know whether a message is gone, the daemon changes nothing and asks for the array to its end. A summary tells of the messages as they were when it was made. Where one of them is edited under its id before the summary is in use, the summary goes and the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in use from the first answer of the daemon that holds it, also where that answer was lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the request of OpenCode or Pi either: the window stands still and the next run starts at the same message. There is one exception, which is older than this decision and stays. Where eight runs that begin at the same message have failed, with one chain of models and one budget configured, a later run calls no model and publishes a note: \"Messages 5-9 were not summarized\". It waits until the provider's count has reached 95 percent of the model's hard limit, the same measure that the scheduler has. The plugin's own count of D79 reaches the daemon only where it is above the limit, so one between 95 and 100 percent brings no note. Where no count is known, neither with this request nor stored from an earlier one, the note comes with the run behind the eighth failure. Until the note, the messages stay in the request, and one more run about every quarter of an hour tries them again. The note calls no model, so the pause behind the last failure does not hold it up. The runs share their first message and not their end. From the fourth failure on each one halves the budget of tokens that the next part is built under, and the note is built under the smallest. So it stands for the first of the messages that were tried, which can be all of them where the first is a long one, and the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result. A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for one as well, and for the fourth at least, so the budget of the next part is halved at once and the note can come behind five such runs. So does one that ended on a provider's error that can be about the content of the request, which goes to no further model in that firing, and counts as a known stop does, and a request over the 512 KiB that the host takes, which goes to no model. A part that is shorter than the halved budget goes out whole again. An outage, a key and the name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either, since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model can summarize would end all folding of the session. A model's try whose end has no cause that the daemon knows by name is not counted on the part, and it can have been paid in full, as where the answer came and the cleanup behind it failed. So the wait behind a run with such a try grows instead, whichever model of the chain it was: a minute behind each of the first three failures in a row, then two, four and eight, and fifteen at the most. A run counts once, however many models it asked. A summary ends it, another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end."
+ },
+ {
+  "name": "h525-d79",
+  "summary": "D79. A request that would pass the model's limit waits for a running summary",
+  "rationale": "ahead of a request the plugin takes the provider's own count of the latest one that the same model has answered to the end, also where later ones were stopped or refused, and adds or takes off the text by which the two differ, at 3.5 bytes a token. It counts what would go out: where what Eidnara puts in is too large to be sent, that is the harness's own array, and one that fits waits for nothing. Where the count passes the model's limit and no run of the summarizer is alive, the plugin gives it to the daemon as the usage and asks once more. By that the daemon does what it does at 95 percent: it drops old tool output and begins a run. The run leaves out the newest answer of a turn that is under way: the daemon keeps no identity of it, but for one that holds something withheld, and refuses a summary that was made of a message without one. While a run is alive the plugin waits for its end, and looks once a second by `session.status`, which begins no pass. The pass that waits keeps its answer. Where the run has ended, one pass more is sent, and the request goes out with what that one brings. Where that is still over the limit and has moved the fold, the next run is asked for and waited for as well, since a run takes 8,000 to 50,000 tokens and a long branch can hold more. Where the time runs out first, or the daemon does not say whether the run is alive, the kept answer goes out, and no pass begins while the run can be alive. All of it together takes 90 seconds at most, the last five of them for that last pass. The plugin says so on the screen and in the log ahead of the wait, and once more when it ended without a summary that makes enough room. The end of the turn, by Escape or otherwise, ends the wait and the pass behind it, and nothing is published then. A pass that does not wait ends with the turn too: in Pi at the stop, since Pi goes back to its prompt behind the pass, and in OpenCode where the next prompt comes ahead of its answer and needs its place. The word to the daemon on delivered notes ends with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where that start is the first under its data root and still copies the daemon's files, the quit waits up to three seconds more, and in a terminal one, since Pi ends its process five seconds behind a lost terminal. OpenCode's report of the end of a turn names the session alone, so it counts for a prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the window. The daemon keeps the same rule for its own wait of three seconds at a full window: the request that starts a summary run or first meets it waits, and no later request of the session waits for that run; a new run is waited for once again. Where the wait for an earlier run has used up the three seconds, a request that then starts a run does not wait for it, and the next request does. Where the daemon has named a fold of the session and the two requests cannot be compared, the text of the whole request counts, by the measure of D84. That is so behind a return to another branch, where the summaries that an edit took away are gone and the messages stand in the request themselves, all of them where no summary is left, and behind a start."
+ },
+ {
+  "name": "h525-d81",
+  "summary": "D81. A rule that the extractor calls a repeat in other words is stored beside the one it names",
+  "rationale": "a user's whole statement repeats an approved one only word for word. Where the extractor names an approved statement of other words as the copy, the new one is stored and delivered beside it. Two cases write nothing, as before: the new statement ends with its task, or a message of the same batch that still waits replaces or retires the named one. Widening a quotation or joining it with others does not drop the row the extractor matched. The final text can name a word-for-word copy of its own delivery class; without one, the original targets still decide whether a correction keeps it out. Where only a part was matched, or a reading independently names the statement, the final quotation keeps its own lifetime. A link on a part does not change the lifetime rule for a different quotation of the same source."
+ },
+ {
+  "name": "h525-d82",
+  "summary": "D82. The project documents give way where the session's first message cannot be scanned with them",
+  "rationale": "the daemon asks of the session's first message (m0), as it composes it, what the store will ask: its length, the scan of the whole in one piece, and the length behind the masks. Where m0 fails that and passes without the project documents, the text of all of them is replaced by one line that says that they were left out, why, and what brings them back, and the daemon's log names the session and the kind of the failure. Where the scan cannot finish without them either, one placeholder stands for the whole message, from the first pass on. Where it is too long without them too, the pass fails as before."
+ },
+ {
+  "name": "h525-d83",
+  "summary": "D83. A subagent of a session that Eidnara folds starts with the memory block, and with nothing else of that message",
+  "rationale": "where Eidnara folds, a session of OpenCode's that has a parent gets the `<project-memory>` block as the first message of its first request, chosen for its project under `memory.injection_budget_tokens` as for any new session. The project documents, the profile and a history do not stand beside it. The block is chosen once, and again where a rule of it was withdrawn: a correction, a stale mark or a rejection. The next request then has the block of that moment, with the rules that were added since, or none where nothing is left. A rule that is only added changes nothing, and a session that had no block to take at its start gets none later. Turning memory or its delivery off takes the block out, and it does not come back. A rule that a read lacks was withdrawn only where that read reached each rule. In a project with more rules than one read may hold, a subagent would lose some at random otherwise, and nothing else brings one back to it. The block is stored with its project. A request of the same session under another project gets that project's block in its place, or none. A session that the plugin first took for the user's own loses all that it was served as such, and its folds: its next request begins anew, with the block and every message. Until then nothing of that time goes out again in place of an answer that fails, and a pass that waits while OpenCode names the parent is given up: OpenCode's own messages go out in both cases. Where OpenCode summarizes the session, that request has OpenCode's own messages, without the block: another model can write the summary, and what it takes over stays in the session for good."
+ },
+ {
+  "name": "h525-d84",
+  "summary": "D84. A request that is too long without the daemon waits for the daemon",
+  "rationale": "where a pass fails and the harness's own array would go out, the plugin asks two things. Can the daemon still answer? It can where the connection is lost, nobody takes up a new one, a call ran out of time, or the daemon is busy, on its way up or still opening its store. A look for the store or for the release that saw nothing says no more than that. And is the array longer than the model takes? Where both hold, the pass is made again once a second, for 90 seconds at most, with a notice ahead of the wait and one where it was in vain. It ends at once where the start of the daemon fails for a reason that stays until somebody acts, as another release or a refused data directory, and the notice says that. A daemon whose places are all taken is not waited for either, though one can come free: the notice says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90 seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait, as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise, and each try asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as the next: the daemon stops that run and gives its place to the next one. The second pass begins no other run for the same messages. A session whose folds the daemon leaves to another binding does not wait."
+ },
+ {
+  "name": "h525-d85",
+  "summary": "D85. A history that cannot be read is no answer, unless the conversation is too long to go out whole",
+  "rationale": "where an answer of the daemon covers messages, the plugin looks at the two texts that tell them (m0 and m1). It declines the pass where one of them is the store's placeholder, has that in the place of each of its summaries, or has its summaries begin and not end, as behind a mask that ran on. The request goes out with the harness's own messages. In OpenCode what went out last stands in their place, with the new messages behind it, where the end of the summaries has not moved since. At the second request in a row with the whole conversation the notice of D84 comes. A summary call of the harness is always declined, since the harness keeps what comes of it."
+ },
+ {
+  "name": "h525-d86",
+  "summary": "D86. The summarizer sees the start of a command, and no more",
+  "rationale": "the line of a tool result that the summarizer reads shows the command of a shell call without a description, up to its first 140 characters, unless the call is part of a transient answer. A call that stands on a message without its result shows none."
+ },
+ {
+  "name": "h525-d87",
+  "summary": "D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool",
+  "rationale": "for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent keeps it. OpenCode can take the session up under another agent, and then the answer goes and the rules are read again. The plugin remembers the answers of a thousand sessions, and reads again for one that it has let go of. The guidance in the system prompt and the tags of the messages go by it. Where the read fails, neither says a word of the tool in that request, and the next request reads again."
+ },
+ {
+  "name": "h525-d88",
+  "summary": "D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara",
+  "rationale": "a pass reads the user's first message without the parts that another plugin added to it, and puts them into what it publishes. OpenCode's array stays as it is until then, so a pass that gives nothing leaves it whole, with what was changed in it meanwhile. The request has the parts with the same bytes and at the same place as without Eidnara: those ahead of the prompt are the first of all, ahead of what Eidnara puts there, and those behind it stay behind it, or behind the summary that stands for it. Their bytes count for the limit of the model, and a pass during which they change gives nothing."
+ },
+ {
+  "name": "h525-d95",
+  "summary": "D95. What a turn leaves behind goes with it when the user takes it back",
+  "rationale": "a thing that a turn writes and that a later request can hold carries the message that it came from, and an undo asks each for it. The to-do list of a session keeps the id of the message that wrote it, its number, the prompt of its turn, the message ahead of that prompt and the prompt of the next turn. What stands around it is kept by a short digest of each id, since these are only compared and the session's row has a bound. Where a pass over the whole array finds that message gone and no fold over its number, it asks whether the user took the turn back. An undo cuts the end of the array off, from a prompt on. So the newest message that the last pass saw is gone, both prompts are, and what is left of the old array ends right ahead of the turn, with a new prompt behind it. Where the undo went back further, the message ahead of the turn is gone too, and the first one of the array still stands. Behind an undo of the very first turn the array is the next prompt alone. Then the list goes, and the call that shows it to the agent. Behind a fold it stays, since that is what it is kept for."
+ },
+ {
+  "name": "h525-d89",
+  "summary": "D89. The daemon makes no call for a session whose harness sends that provider's calls elsewhere",
+  "rationale": "for Anthropic, OpenAI, Google and Bedrock the plugin asks its harness where it sends the calls. Where that is not a host of the provider's own, the session claims the provider by 64 zeros in place of its credential, also where it has none. No HMAC gives that value, so it is no credential's, and the daemon, which calls the provider itself, answers `differs` to it whether it has a key or not. It never takes it for the first claim of a harness (D51). Such a refusal ends the chain of models, for a summary, for the sorting of statements and for the memory classifier, which no harness calls yet. So does each other refusal for a credential, as where the daemon has none: an update must send nobody's text to a place where it did not go before, without an act of the user, and to be told is no act. Whoever wants the next model of the list puts it first. The host's answer to a route names no provider that both sides have no key for, so the plugin tells it from what the route claimed, for the first model's provider: a user who is signed in inside OpenCode shows no key, and would wonder why nothing is summarized. The notice has it once for each daemon and list of models, and the status by the same look, ahead of the first try too. The status is read long after the route was opened, and the daemon goes by the user's file at once. So it says that for as long as the file is the one that the plugin read, and not at a daemon that the user has named, whose file is another. So the session counts as one with another key: no summary by that provider, nothing of what is typed in the queue of messages to learn from, nothing taken from that queue, and no source for a review. The memory tool, the notes and the search go on. Which models count is asked anew, at each message, of the user's file: a session is held once a model of such a provider is named there, and taken again once none is. A notice says which address it is, what is missing and what helps, and the status says the same in the place of the last try's failure. `eidnara doctor` cannot ask the harness, so it names a moved address as a possible cause and points to that status. In OpenCode both, and the notice of another key, say to type `/compact` when the conversation is too long for the model. The notice at the first request that is refused as too long, and `/eidnara-flush` behind it, say so too in the place of \"send a short one\": there Eidnara makes no room."
+ },
+ {
+  "name": "h525-d128",
+  "summary": "D128. The daemon uses the environment's key also where the harness is signed in otherwise",
+  "rationale": "a key or a sign-in that is stored in OpenCode, or named in its configuration, does not end the daemon's calls of that provider. The address decides alone, as D89 has it. The daemon goes by the key of the environment, for Bedrock by `AWS_PROFILE` or the AWS keys. README says that these calls send the session's text to the provider under that key."
+ },
+ {
+  "name": "h525-d129",
+  "summary": "D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before",
+  "rationale": "where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own messages in both cases, as before."
+ },
+ {
+  "name": "h525-d98",
+  "summary": "D98. The store keeps no second copy of what was said",
+  "rationale": "a publication stores its summaries alone. It used to store the text that they stand for beside them, redacted and compressed, up to 8 MiB for a session."
+ },
+ {
+  "name": "h525-d105",
+  "summary": "D105. A first start that is late finishes its copy",
+  "rationale": "a start is answered for after a minute, as before, and its launcher goes on for up to ten. It copies the daemon's files, checks them and makes them the current ones, and the next start finds them. A quarter of a second ahead of the answer the plugin tells the launcher by `SIGUSR1`. The launcher asks for that ahead of the spawn, while it waits, and last of all ahead of its own answer, and ends the daemon that it has spawned. One that it had let stand just before is told in that quarter of a second. Behind the answer a daemon may still run for as long as one write to the disk takes and the time that it is given to stop. Then none stands. Another session can join it meanwhile. What that one has asked is cut off with it, as by any stop, and its next request starts a daemon."
+ },
+ {
+  "name": "h525-d99",
+  "summary": "D99. Version 2 of the portable contract was stated one landing ahead of its cases, once",
+  "rationale": ""
+ },
+ {
+  "name": "h525-d100",
+  "summary": "D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand",
+  "rationale": "`eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read` over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and `tools/call`; any other, `server/discover` of the revision after it among them, gets the error for an unknown method at once."
+ },
+ {
+  "name": "h525-d101",
+  "summary": "D101. A memory switch in another spelling turns memory off at the daemon",
+  "rationale": "the daemon reads as `memory.enabled` set to `false` a value that is `false` or no boolean under `enabled` at the top level, under `memory.enabled` written as one key there, and under `enabled` inside `memory`. The names are compared without letter case, and `enabled` with or without its last letter. The user's file does so for every route opened afterwards, a project's file for that project. A `true` under another spelling sets nothing, but a top-level `memory` in other letters that holds anything but an object, `true` among them, turns memory off in the same way. A top-level `memory.auto_promote` that is `false` turns promotion off, and in a project's file a `memory.auto_capture` turns capture off so. Every other key at the top level or inside `memory` that the schema does not hold gets a warning and changes nothing, but in the user's own file it turns capture and new summaries off (D38). A file that is refused for another of its settings keeps its own no to memory, to promotion and to capture. A Bind behind any of them is bound and not refused."
+ },
+ {
+  "name": "h525-d102",
+  "summary": "D102. A project's file defines no command",
+  "rationale": "`command` is read from the user's own file alone, in both plugins. The sanitizer that both loaders share takes the key out of a project's `.eidnara/eidnara.jsonc` with a warning, whatever its form, so a project's entry reaches neither OpenCode's commands nor the merge with the user's file. Eidnara's own commands keep their templates."
+ },
+ {
+  "name": "h525-d109",
+  "summary": "D109. A stopped Linux start can reuse a full generation check",
+  "rationale": "keep an advisory record of a completed full check beside the generation, keyed by the manifest digest and the directory's device and inode. An ordinary Linux start with a matching record checks every file's shape but defers only the two embedding asset hashes to first use. Restarts and misses still hash all files in both processes. No record authorizes a file to execute or load without verification. A rejection retires only the record, so a later full check can reject the same damage or repair it from an intact source if nothing protects the generation."
+ },
+ {
+  "name": "h525-d108",
+  "summary": "D108. A message that waits in another project is kept for 30 days and not for seven",
+  "rationale": "an enqueue drops what waits unread in its own project and harness after seven days, and what waits anywhere else after 30. In its own queue the seven days hold only once a harness has asked that queue for work for an hour, with no day between two asks."
+ },
+ {
+  "name": "h525-d114",
+  "summary": "D114. A notice of OpenCode's that comes once waits until the one before it has had its time",
+  "rationale": "a notice that comes once goes through `inTurn` (`packages/opencode-plugin/src/shared/notice-turn.ts`). It waits until the notice before it has had its time, and one that OpenCode or a terminal did not take counts as untold. Each has to say how it knows whether the very thing that it tells still holds, and is asked at its turn, as are its words where they can change: a user who reads that nothing is kept, while capture is on again, takes their words for safe. An answer of the daemon that says nothing of a condition ends none. That messages were not read or offered is true until a later checkpoint of that session has them, also where the daemon's queue is empty. Where the model lacks more of a session's history than an earlier notice says that still waits, the later one alone is told. One that says where text goes, or that nothing is kept, goes ahead of the others that wait. There is one queue for the process, since a notice without a session reaches every terminal of it, whichever directory it is about. A plugin's instance that ends takes its own notices out of it, untold. A run draws no toast, and a server none while no terminal is connected to it: that of `opencode serve` or `web`, an editor's or the desktop's. So there the word that capture came on again, and the one on a settings file that cannot be read, stay untold, with one line in the log, and what the daemon answers a call of capture goes to the log alone."
+ },
+ {
+  "name": "h525-d115",
+  "summary": "D115. While the daemon is not up, the plugins say so by what a failed call says of it",
+  "rationale": "*not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call that the daemon had and that was lost behind it says nothing of a start, since the daemon can hold what was sent."
+ },
+ {
+  "name": "h525-d117",
+  "summary": "D117. A fact of the summary that the next run reads again is left to that run",
+  "rationale": "the facts beside a summary are judged as one set first, as before. Of a set that passes, one that cites a message behind the last history_segment that stays is left out alone. A run outside of an emergency leaves the last history_segment to the next one where it ends close to the end of the chunk, and that run reads its messages again."
+ },
+ {
+  "name": "h525-d123",
+  "summary": "D123. A model reads a space where a tool has printed a control character",
+  "rationale": "each ASCII control character but a tab and the ends of a line is one space in the text of a session's summary, in the count that decides whether a summary is due, and in both requests of a memory review. A terminal acts on them, and a model gets nothing from them. One byte takes the place of one, so no citation moves."
+ },
+ {
+  "name": "h525-d116",
+  "summary": "D116. An older message loses whole reminders of the harness and of plugins, and nothing else",
+  "rationale": "ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes each whole `<system-reminder>` out, for the session's own model. It does so where a request's beginning is written anew, while Eidnara folds, and in no subagent's session. Every other request repeats the cuts that stand. Its opening tag begins a line and its closing tag ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder costs tokens, and a word of the user that is missing can be a rule."
+ },
+ {
+  "name": "h525-d110",
+  "summary": "D110. Setup fetches the Pi that Eidnara summarizes with, and its publishers are looked at each day",
+  "rationale": "where a file of a user's Pi or of its Node.js is not one of a pinned release, `eidnara setup` fetches both for the daemon by the user's yes. `release/pi-runner/` holds a `package.json` and a `package-lock.json` that name each package by its version and its SHA-512 in npm's registry, and the user's own npm lays them with one `npm ci` in a directory of its own. Setup compares each file with the manifest of the release ahead of giving the directory its name. A Pi session names its own Pi to the daemon at a start where that one fits, else that directory, and the daemon copies each file only by its digest. No package of Eidnara holds the two, and nothing but setup fetches them."
+ },
+ {
+  "name": "h525-d124",
+  "summary": "D124. A notice that comes by itself has 75 words at most, and one cause gives one notice",
+  "rationale": "where nothing is wrong, no notice comes by itself. Where something is, each cause has one notice, and none has more than 75 words. A text that is longer loses its less important sentences, by a rank that each has, and says that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer."
+ },
+ {
+  "name": "h525-d131",
+  "summary": "D131. What the campaign rsw-mem1 shipped, and what it left behind",
+  "rationale": "the pieces go on as ordinary changes of this repository, one by one, each with a run of its own. The first are those that cure a fault that users of the last release have."
+ },
+ {
+  "name": "h525-d132",
+  "summary": "D132. A rule comes back to its own session with the summary that takes its message",
+  "rationale": "a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a summary, it asks the Kernel once which lasting statements of this session come from a message that does not stand in the window behind the message that the summary ends on. Those have a line in the block. The pass knows the answer at that moment and at no other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it."
+ },
+ {
+  "name": "h525-d133",
+  "summary": "D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone",
+  "rationale": "at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, as Pi has it and behind its links, in one small file for each such place. `/eidnara-forget` shows the sessions of the project whose file is gone from each noted place, and sends `session.delete` for one of them behind a typed yes."
+ },
+ {
+  "name": "h525-d134",
+  "summary": "D134. What capture gave up on stands in the status for a week, and two answers carry it",
+  "rationale": "the daemon keeps one count of the messages that it gave up on, with the times of the first and the last. The status of every client names it for seven days behind the last loss and the last answer that carried it to a user. Two answers that a user sees carry it, a day apart at least, and one answer that only a log sees."
+ },
+ {
+  "name": "h525-d125",
+  "summary": "D125. Eight failed tries in a row at a session's summary are told once, whatever the cause was",
+  "rationale": "where eight runs of the summarizer for a session in a row gave no summary, the terminal says so once in that session, with `/eidnara-status` for the cause and what helps. One rule stands for all causes, also for one that nobody has a name for yet."
+ },
+ {
+  "name": "h525-d135",
+  "summary": "D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83",
+  "rationale": ""
+ },
+ {
+  "name": "h525-d136",
+  "summary": "D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104",
+  "rationale": ""
+ },
+ {
+  "name": "h525-d137",
+  "summary": "D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases",
+  "rationale": "a contract release is a tag that publishes a version of the portable contract with its manifest, of which `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that build's versions alone."
+ },
+ {
+  "name": "h525-d138",
+  "summary": "D138. What the portable memory interface campaign decided between the closes of its cycle 104 and its cycle 93",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-1",
+  "summary": "2026-12-04: the left-out element and the standing marks are on `main` (D1).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-2",
+  "summary": "2026-12-04: the incident wrappers' npm cache is on `main`; the `native addon package` job passed on its first attempt in both CI runs of #1259 (D4).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-3",
+  "summary": "2026-12-04: the install path was run from release tarballs on a clean HOME with Pi 0.80.2, and a second session applied a rule the first had stated.",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-4",
+  "summary": "The project records and their gate rule (D6).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-5",
+  "summary": "The capture readings are measured on the combined build and stay off (D11).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-6",
+  "summary": "2026-12-04: a refused judging request is asked again in halves (D3).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-7",
+  "summary": "2026-12-04: the ONNX Runtime archive comes from the project's mirror, and the payload carries its license texts (D8).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-8",
+  "summary": "2026-12-04: the README states the install path from tarballs (D10).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-9",
+  "summary": "2026-12-04: the evaluation pins `eval/w15` and `eval/w15r` and their handoff note exist (D13).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-10",
+  "summary": "2026-12-12: Pi composes the system prompt, and the sections other extensions add stay in it (#1285).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-11",
+  "summary": "2026-12-12: the project-documents listing stays on after its held-out grade (D19).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-12",
+  "summary": "2026-12-13: the plugin runs on OpenCode 1.19.6, and `eidnara setup --harness opencode` writes a `file://` entry to the installed bundle (#1290).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-13",
+  "summary": "2026-12-23: a fold on Pi writes no project memory into Pi's own session file (#1551). The user is told when a session in the home directory or a refused Kernel store runs without memory (#1545).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-14",
+  "summary": "2026-12-24: the user can list the stored memories in both harnesses, and in OpenCode the answer to a memory command writes no row in the session (#1561, D41).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-15",
+  "summary": "2026-12-24: Eidnara removes a deleted OpenCode session's Memory Store rows where its plugin is on, but not a deleted Pi session's rows (#1562), and it does not capture an OpenCode session before OpenCode has named it (#1570). OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-16",
+  "summary": "2026-12-24: a session that Eidnara does not fold keeps its first block when project memory grows, and a correction rebuilds that block (#1565). A long session keeps its memory block, since Eidnara's own addition is judged by itself (#1571).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-17",
+  "summary": "2026-12-24: the daemon's model calls run on Pi 1.10.0 (#1567). Either harness may start the daemon first; model calls for one that joins it later can wait for the next daemon start. Setup registers the installed Pi package by its path, since the `@eidnara` packages are not published (#1559).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-18",
+  "summary": "2026-12-24: the error of a failed Pi child run is redacted where it is shown (#1578).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-19",
+  "summary": "2026-12-24: Gemini models run through the daemon on Pi 1.10.0 (#1582). In OpenCode the sidebar, the status dialog and the toasts work with `HTTP_PROXY` set (#1569).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-20",
+  "summary": "2026-12-24: one harness process keeps one connection to the daemon (#1613), and five OpenCode and Pi processes share one daemon with their memory tools working (#1625). A connection file that the user names is read again when its daemon was replaced (#1649).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-21",
+  "summary": "2026-12-24: a start checks the installed payload by its file sizes and stages nothing twice (#1623, #1615), and the first pass of a process has three seconds (#1623). OpenCode's plugin starts two seconds sooner (#1676).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-22",
+  "summary": "2026-12-24: a session's first block survives a restart of the daemon while its memory is unchanged (#1653). Pi's eviction stays with the pass that was published last (#1624).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-23",
+  "summary": "2026-12-24: the answers of Eidnara's commands in OpenCode are no messages of the session (#1647).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-24",
+  "summary": "2026-12-24: a memory search of more than sixteen words is answered by its first sixteen (#1650).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-25",
+  "summary": "2026-12-24: a model call on Pi that is refused for its temperature is asked again without it (#1635).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-26",
+  "summary": "2026-12-24: setup for Pi keeps the user's choices, and setup offers a summarizer of the daemon's own providers alone (#1662). Doctor says whether pasted blocks can be kept (#1668), and a start names the daemon of another install (#1634).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-27",
+  "summary": "2026-12-24: Oh My Pi is no harness of Eidnara (#1633).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-28",
+  "summary": "2026-12-25: a request that runs out of its time ends alone, and the connection that it shares with others stays (#1706). One rule says who may use that connection, close it and wait for it (#1707).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-29",
+  "summary": "2026-12-25: memory on Pi works with an OpenAI API key where there is no ChatGPT login (#1712), and `/eidnara-aug` stays with the provider that the configuration names (#1709).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-30",
+  "summary": "2026-12-25: doctor says which Node.js runs Pi and which one the daemon needs (#1710). A citation in the records can name a definition in place of a line, and fails once the definition is gone (#1708).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-31",
+  "summary": "2026-12-25: a rule counts from any plain paragraph of a user's message, not only from a message of one block (#1725).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-32",
+  "summary": "2026-12-25: a long session keeps its beginning. What has no summary yet stays in the request, and a session that is long already when Eidnara meets it is summarized from its first message on (#1740, #1743, D78, D79). `/eidnara-recomp` is off until it can write the summaries anew without a loss.",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-33",
+  "summary": "2026-12-25: the status and doctor say why a session has no summary (#1741) and which directory keeps the daemon from starting (#1715). Behind a refusal for length in OpenCode a notice says what helps, and the next request makes room (#1743).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-34",
+  "summary": "2026-12-25: a vendor's token, a passphrase and a database's password are masked before a message is stored (#1728, #1744), and an issue report goes out only after a yes that the user chooses (#1733).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-35",
+  "summary": "2026-12-25: the user's configuration file may be a link (#1716), and memory is off while a configuration file gives no object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-36",
+  "summary": "2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown ends, and the model is told when the user ran a command (#1744).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-37",
+  "summary": "2026-12-25: a ranked page of `kernel.read` matches and ranks by the text that it shows, so whether a guess at a masked secret is right does not show in the answer (#1749).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-38",
+  "summary": "2026-12-25: contract release 1 of the portable memory interface, tag `contract-release-1`, pins the build of 9e3cff10a (#1598).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-39",
+  "summary": "2026-12-26: a user with umask 002 has a daemon, OpenCode may come from its own install script, and an upgrade of a harness does not stop the folding by itself (#1753, D47).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-40",
+  "summary": "2026-12-26: a summary that was paid for is kept where a request commits at the same moment, no chunk ends between a tool call and its result, and a refused summary leaves a rest (#1755).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-41",
+  "summary": "2026-12-26: the daemon serves sixteen terminals at once in place of five, and tells the next one so (#1756, D52).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-42",
+  "summary": "2026-12-26: each directory of one OpenCode has its own model limits and settings (#1757).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-43",
+  "summary": "2026-12-26: a text that an older build stored is masked on each road out of the daemon, and `eidnara_search` chooses, orders and cuts by the masked text (#1758, D77).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-44",
+  "summary": "2026-12-26: a piece of a long message is scanned with the text beside it, so a secret that a cut runs through leaves its mark on both sides (#1762, D45).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-45",
+  "summary": "2026-12-26: a full log is set aside, so each harness keeps two at most, and a line names the cause of an error (#1763).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-46",
+  "summary": "2026-12-26: a note with a condition still shows it once it is ready (#1770). Eight small faults of the wrapup, the memory tool and the text compression are cured (#1780), and a refused data directory is named with what helps (#1781).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-47",
+  "summary": "2026-12-26: a summary has a place of its own at the daemon beside sixteen terminals (#1785), and a project document that cannot be checked for secrets no longer takes the history and the memories out of the request (#1786).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-48",
+  "summary": "2026-12-26: a return to an earlier branch of a session loses no prompt, and a summarizer run that meets its time limit always counts (#1787, D78).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-49",
+  "summary": "2026-12-26: Pi reads at its opening what the last session left, and a shown list of memories stays out of the session file (#1788, D70).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-50",
+  "summary": "2026-12-26: the text that Pi keeps in the place of old turns holds every summary that stands for them, and neither the profile nor the notes (#1790). A public issue report is made of facts, and the log masks each record at one place (#1791).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-51",
+  "summary": "2026-12-26: Pi and OpenCode have summaries from one daemon, whichever of the two started it (#1792).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-52",
+  "summary": "2026-12-26: a summary that is saved while a request is prepared no longer takes history and memory out of it, and long sessions of both harnesses are walked in tests (#1799).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-53",
+  "summary": "2026-12-26: memory stays on in five cases in which it ended or was missing (#1805), and the prompts behind a turn that you stopped have it (#1806).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-54",
+  "summary": "2026-12-26: a request that is too long without the daemon waits for it, 90 seconds at most (#1811), and a notice says when two requests in a row went out without the summaries (#1812).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-55",
+  "summary": "2026-12-26: a session with other keys than the daemon has the project's memory and its tools (#1833). Where the history cannot be checked for secrets, the whole conversation goes out while it fits (#1834).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-56",
+  "summary": "2026-12-26: the daemon's model calls take your proxy, your certificates and your Bedrock gateway (#1850).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-57",
+  "summary": "2026-12-26: #1776, the cure of ticket #1678, is taken back by #1849 for what the standing check read with it. The numbers stand below, under \"After the MVP\".",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-58",
+  "summary": "2026-12-26: a new rule that looks like an old one is kept beside it, rules in Japanese and Chinese reach later sessions, and a rejected rule stays rejected in a large project (#1864). Eidnara asks the model that you named, or none (#1865).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-59",
+  "summary": "2026-12-27: one message that a model does not answer no longer keeps the others from being read (#1839).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-60",
+  "summary": "2026-12-27: an edited message counts, a request waits for a summary by what goes out, and one very long message is summarized by itself (#1885). A summary goes in the request that sees its messages moved, and OpenCode's own summary call takes none away (#1886).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-61",
+  "summary": "2026-12-27: a rule that was quarantined stays out when it is stated again (#1894), and README names each reset (#1895). In OpenCode, a request that found no room no longer leaves the next one without an edited message (#1896).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-62",
+  "summary": "2026-12-27: the agent searches the summaries of its session, and the history names the messages that have none (#1902). README says how to turn capture off and from when on it counts (#1900).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-63",
+  "summary": "2026-12-27: no review and no correction undoes a mark that the user set (#1916), a setting that stands twice is told (#1917), and the daemon starts at the first message on a busy disk too (#1918). A summary knows which commands ran (#1919).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-64",
+  "summary": "2026-12-27: what another plugin writes into the first prompt of an OpenCode session stays when a summary stands for that prompt (#1924, #1925).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-65",
+  "summary": "2026-12-27: release `eidnara-2026.12.27` is cut from 9bf1e8da9. It cures the messages that a long session of `contract-release-1` could lose without a word.",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-66",
+  "summary": "2026-12-27: a subagent of OpenCode has the project's rules (#1933), and the daemon keeps no second copy of what was said (#1934).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-67",
+  "summary": "2026-12-27: capture that you turn off ends in open sessions too (#1935). The status counts what waits to be read, and `/eidnara-memory-mark drop-waiting` drops it (#1945).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-68",
+  "summary": "2026-12-27: a session that calls its provider through a gateway has nothing sent past it (#1949), and a session that you delete in OpenCode while the daemon is off is deleted once it runs again (#1950).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-69",
+  "summary": "2026-12-27: release `eidnara-2026.12.27.2` is cut from 56769b1cb. A session that calls its provider through a gateway has nothing sent past it (#1949, #1959).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-70",
+  "summary": "2026-12-27: `history_summarizer.disable` ends each model call of the daemon (#1974, #1978), the prompt behind `/eidnara-aug` stands on no command line (#1975), setup names no summarizer by Enter alone (#1976), and a no at the root of a checkout holds below it (#1982).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-71",
+  "summary": "2026-12-27: each review rests while memory is off (#1984). A session without a daemon or without summaries says why and what helps (#1972, #1983), and a start reads its large files once (#1979).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-72",
+  "summary": "2026-12-27: what a user types as an answer or as a comment on a line is read for memory, and what a plugin or a program wrote is not (#1995). An undone plan leaves with its turn, and a rejected rule stays away behind a reset (#1996, #1998).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-73",
+  "summary": "2026-12-27: the first start on a slow disk goes on behind its minute (#1997), an old daemon that still runs is named (#1999), a daemon at rest no longer reads 575 MB every thirty seconds (#2001), and a project's file can only tighten how older text is shortened (#2002). One test holds every switch that keeps text back against each caller of a model (#2003).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-74",
+  "summary": "2026-12-27: a Pi from its own installer has summaries (#2007).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-75",
+  "summary": "2026-12-28: a message that a harness hands in as it ends is stored also where the store is busy (#2015). Release `eidnara-2026.12.28` is cut from 6b9105fe6. In the replay of the captured conventions it brings some 5 of 100 fewer rules into a later session than the release before, and the cause is not found. Its page has the readings.",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-76",
+  "summary": "2026-12-28: what a user typed last is kept in a kill of Pi and a quit of OpenCode, a notice that comes once waits for its turn, memories are sorted only where they can outgrow a block, and setup and the statuses say what is so (#2038).",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-77",
+  "summary": "2026-12-28: release `eidnara-2026.12.28.2` is cut from 873e59cb3, and `eidnara-2026.12.28.3` from 0e915779a. A session that could be given no more summaries and memory says so and says why, and in most cases goes on by itself.",
+  "rationale": ""
+ },
+ {
+  "name": "h525-done-78",
+  "summary": "2026-12-28: the seventh release is cut from a932e6fb7. A section sign and its number stay in the agent's answers in OpenCode (#2180). Words of the user stay in older messages beside another plugin's marker (#2141, #2171). The memory list, the mark and the status say when a rule is stale (#2124). A command deletes all memory of one project and refuses a folder below its root (#2194). The page of each release has its readings and its known limits.",
+  "rationale": ""
+ }
+]

@@ -1,0 +1,3 @@
+$ bun scripts/build-host-payload.ts --release
+built production payload at /data/tsw/checkout/packages/host-linux-x64-gnu (payload-manifest digest bf897f086b36b216a1fc89d0d2328d1f7300356a31e9b9b42e03eee7ffb80aa2, launcher sha256 b094f225477f7d60681645b1477a45e0119fa66cc5a905280842ae39a8e30322)
+exit=0

@@ -1,0 +1,816 @@
+   Compiling smallvec v1.16.0
+   Compiling tinyvec_macros v0.1.1
+   Compiling gix-trace v0.1.21
+   Compiling scopeguard v1.2.0
+   Compiling same-file v1.0.6
+   Compiling byteorder v1.5.0
+   Compiling hashbrown v0.14.5
+   Compiling jiff-core v0.1.0
+   Compiling nonempty v0.12.0
+   Compiling unicode-bom v2.0.3
+   Compiling semver v1.0.28
+   Compiling hashbrown v0.17.1
+   Compiling tinyvec v1.13.2
+   Compiling encoding_rs v0.8.35
+   Compiling zlib-rs v0.6.7
+   Compiling fallible-iterator v0.3.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling iana-time-zone v0.1.65
+   Compiling siphasher v1.0.3
+   Compiling rustc-hash v1.1.0
+   Compiling quick-error v1.2.3
+   Compiling bit-vec v0.8.0
+   Compiling base64 v0.23.1
+   Compiling unarray v0.1.4
+   Compiling power-cut v0.1.0 (/data/tsw/checkout/crates/power-cut)
+   Compiling regex-automata v0.4.18
+   Compiling lock_api v0.4.14
+   Compiling crc32fast v1.5.1
+   Compiling walkdir v2.5.0
+   Compiling rustix v1.1.4
+   Compiling yasna v0.6.0
+   Compiling crossbeam-channel v0.5.16
+   Compiling memmap2 v0.9.11
+   Compiling gix-sec v0.14.2
+   Compiling filetime v0.2.29
+   Compiling wait-timeout v0.2.1
+   Compiling darling_core v0.20.11
+   Compiling hashlink v0.11.1
+   Compiling clru v0.6.3
+   Compiling thiserror v2.0.20
+   Compiling serde v1.0.229
+   Compiling tokio v1.53.1
+   Compiling futures-util v0.3.34
+   Compiling tracing v0.1.44
+   Compiling ring v0.17.14
+   Compiling libsqlite3-sys v0.37.0
+   Compiling monostate v0.1.18
+   Compiling libmimalloc-sys v0.1.49
+   Compiling rand_xorshift v0.4.0
+   Compiling parking_lot_core v0.9.12
+   Compiling hash32 v0.3.1
+   Compiling sha1 v0.10.7
+   Compiling zerofrom v0.1.8
+   Compiling rustc_version v0.4.1
+   Compiling unicode-normalization-alignments v0.1.12
+   Compiling ort v2.0.0-rc.13
+   Compiling miniz_oxide v0.9.1
+   Compiling chrono v0.4.45
+   Compiling phf_shared v0.12.1
+   Compiling bit-set v0.8.0
+   Compiling pem v4.0.0
+   Compiling unicode-normalization v0.1.25
+   Compiling heapless v0.8.0
+   Compiling yoke v0.8.3
+   Compiling parking_lot v0.12.5
+   Compiling sha1-checked v0.10.0
+   Compiling phf v0.12.1
+   Compiling dashmap v6.2.1
+   Compiling aws-types v1.6.0
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling indexmap v2.14.2
+   Compiling prodash v31.0.0
+   Compiling flate2 v1.1.10
+   Compiling faster-hex v0.10.0
+   Compiling jiff v0.2.35
+   Compiling zeroize v1.9.0
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling compact_str v0.9.1
+   Compiling spm_precompiled v0.1.4
+   Compiling ahash v0.8.12
+   Compiling dary_heap v0.3.9
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling rustls-pki-types v1.15.1
+   Compiling aws-lc-rs v1.18.1
+   Compiling icu_collections v2.3.0
+   Compiling serde_norway v0.9.42
+   Compiling icu_locale_core v2.3.0
+   Compiling rustls v0.23.45
+   Compiling chrono-tz v0.10.4
+   Compiling rustls-native-certs v0.8.4
+   Compiling webpki-roots v1.0.9
+   Compiling mimalloc v0.1.52
+   Compiling icu_provider v2.3.1
+   Compiling darling_macro v0.20.11
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling darling v0.20.11
+   Compiling derive_builder_core v0.20.2
+   Compiling rustls-webpki v0.103.15
+   Compiling rcgen v0.14.10
+   Compiling derive_builder_macro v0.20.2
+   Compiling derive_builder v0.20.2
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling bstr v1.13.1
+   Compiling regex v1.13.1
+   Compiling url v2.5.8
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling tokenizers v0.22.2
+   Compiling gix-zlib v0.1.0
+   Compiling gix-validate v0.11.4
+   Compiling gix-utils v0.3.6
+   Compiling gix-error v0.3.2
+   Compiling gix-packetline v0.22.2
+   Compiling gix-imara-diff v0.2.5
+   Compiling gix-path v0.12.6
+   Compiling gix-quote v0.8.0
+   Compiling gix-date v0.16.0
+   Compiling gix-chunk v0.8.0
+   Compiling gix-bitmap v0.4.0
+   Compiling gix-features v0.49.1
+   Compiling gix-command v0.10.1
+   Compiling gix-config-value v0.19.1
+   Compiling gix-url v0.38.0
+   Compiling gix-actor v0.42.0
+   Compiling aws-smithy-async v1.3.0
+   Compiling tokio-util v0.7.19
+   Compiling gix-hash v0.26.2
+   Compiling gix-fs v0.22.1
+   Compiling gix-glob v0.27.1
+   Compiling gix-transport v0.59.2
+   Compiling tempfile v3.27.0
+   Compiling aws-smithy-runtime-api v1.18.0
+   Compiling gix-hashtable v0.16.0
+   Compiling gix-commitgraph v0.39.0
+   Compiling gix-refspec v0.45.1
+   Compiling gix-attributes v0.35.0
+   Compiling gix-ignore v0.22.1
+   Compiling gix-tempfile v24.0.0
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling safetensors v0.8.0
+   Compiling rusty-fork v0.3.1
+   Compiling proptest v1.11.0
+   Compiling gix-object v0.64.1
+   Compiling gix-lock v24.0.0
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling gix-pathspec v0.20.0
+   Compiling h2 v0.4.19
+   Compiling gix-shallow v0.13.0
+   Compiling eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+   Compiling aws-smithy-schema v0.2.1
+   Compiling aws-credential-types v1.3.0
+   Compiling aws-smithy-http v0.64.1
+   Compiling aws-smithy-observability v0.3.0
+   Compiling aws-sigv4 v1.6.0
+   Compiling gix-revwalk v0.35.0
+   Compiling gix-ref v0.67.1
+   Compiling gix-filter v0.34.0
+   Compiling gix-pack v0.74.2
+   Compiling aws-smithy-json v0.63.1
+   Compiling aws-smithy-xml v0.62.1
+   Compiling gix-traverse v0.61.0
+   Compiling gix-revision v0.49.1
+   Compiling gix-index v0.55.0
+   Compiling aws-smithy-query v0.62.1
+   Compiling tokio-rustls v0.26.5
+   Compiling gix-discover v0.55.0
+   Compiling gix-config v0.60.0
+   Compiling gix-protocol v0.65.1
+   Compiling gix-odb v0.84.0
+   Compiling gix-worktree v0.56.0
+   Compiling gix-diff v0.67.1
+   Compiling gix-dir v0.29.1
+   Compiling hyper v1.11.1
+   Compiling gix-submodule v0.34.0
+   Compiling fastembed v6.0.0
+   Compiling gix-status v0.34.1
+   Compiling hyper-util v0.1.20
+   Compiling gix v0.87.1
+   Compiling hyper-rustls v0.27.10
+   Compiling aws-smithy-http-client v1.4.2
+   Compiling aws-smithy-runtime v1.15.0
+   Compiling aws-runtime v1.10.0
+   Compiling aws-sdk-sts v1.118.0
+   Compiling aws-sdk-ssooidc v1.115.0
+   Compiling aws-sdk-sso v1.113.0
+   Compiling aws-config v1.12.0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling rusqlite v0.39.0
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 11s
+────────────
+ Nextest run ID 5b88d576-b707-40af-b6d8-7c9264427a62 with nextest profile: ci
+    Starting 476 tests across 1 binary
+        PASS [   0.013s] (  1/476) daemon::portable_gateway a_correct_past_the_highest_revision_is_rejected_unsent
+        PASS [   0.072s] (  2/476) daemon::portable_gateway a_page_request_the_daemon_does_not_take_answers_unavailable_and_is_logged_once
+        PASS [   0.080s] (  3/476) daemon::portable_gateway a_route_carries_the_cli_harness_and_the_requests_identity
+        PASS [   0.089s] (  4/476) daemon::portable_gateway a_tool_servers_log_names_a_daemon_of_another_build_once
+        PASS [   0.117s] (  5/476) daemon::portable_gateway a_refused_open_and_a_change_behind_an_admitted_one_refuse_bind
+        PASS [  59.414s] (  6/476) daemon::portable_gateway a_binding_serves_what_the_host_allowed_and_the_build_serves
+        PASS [  59.474s] (  7/476) daemon::portable_gateway an_unmapped_bind_is_refused_while_the_probed_path_exists
+        PASS [  59.498s] (  8/476) daemon::portable_gateway a_change_between_the_two_resolutions_closes_the_route_and_refuses
+        PASS [  59.554s] (  9/476) daemon::portable_gateway a_second_bind_is_refused_and_a_lookup_needs_no_daemon
+        PASS [  59.634s] ( 10/476) daemon::portable_gateway a_mapped_bind_is_refused_where_the_directory_does_not_resolve
+        PASS [  59.696s] ( 11/476) daemon::portable_gateway a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log
+        PASS [  59.797s] ( 12/476) daemon::portable_gateway a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity
+        PASS [  59.953s] ( 13/476) daemon::portable_gateway an_unmapped_workspace_writes_under_the_hand_computed_root
+        SLOW [> 60.000s] (───────) daemon::portable_gateway a_mapped_workspace_takes_the_root_a_plugin_binds
+        SLOW [> 60.000s] (───────) daemon::portable_gateway a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy
+        PASS [  60.145s] ( 14/476) daemon::portable_gateway a_mapped_workspace_takes_the_root_a_plugin_binds
+        PASS [  61.515s] ( 15/476) daemon::portable_gateway a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy
+        PASS [   1.796s] ( 16/476) daemon::portable_gateway at_the_daemons_bound_a_bind_right_behind_a_close_is_bound
+        PASS [   5.977s] ( 17/476) daemon::portable_gateway at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_serve
+        PASS [   0.020s] ( 18/476) daemon::portable_gateway bind_is_refused_where_no_daemon_runs
+        PASS [   0.021s] ( 19/476) daemon::portable_gateway captures::a_part_is_dated_by_the_arrival_of_its_line
+        PASS [   0.021s] ( 20/476) daemon::portable_gateway captures::an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assistant_alone
+        PASS [   0.022s] ( 21/476) daemon::portable_gateway captures::a_work_id_that_is_no_lease_token_is_expired_with_no_call
+        PASS [   0.021s] ( 22/476) daemon::portable_gateway captures::a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log
+        PASS [   0.038s] ( 23/476) daemon::portable_gateway captures::a_binding_that_lacks_what_a_capture_needs_is_denied_it_with_no_call
+        PASS [   0.038s] ( 24/476) daemon::portable_gateway captures::a_capture_has_its_deadline_as_its_one_budget_and_takes_no_step_behind_it
+        PASS [   0.049s] ( 25/476) daemon::portable_gateway captures::each_word_of_the_daemon_is_one_outcome_of_the_contract
+        PASS [   0.061s] ( 26/476) daemon::portable_gateway conformance::an_operators_act_is_sent_again_at_a_pending_and_at_a_busy_daemon_alone
+        PASS [   0.086s] ( 27/476) daemon::portable_gateway end::a_close_of_the_gateway_ends_the_routes_that_an_end_left
+        PASS [   0.089s] ( 28/476) daemon::portable_gateway captures::each_step_names_its_route_and_no_model_on_the_wire
+        PASS [   0.099s] ( 29/476) daemon::portable_gateway end::a_close_that_ends_the_connection_ends_the_gateway_behind_the_answer
+        PASS [   0.128s] ( 30/476) daemon::portable_gateway end::bind_s_own_route_is_closed_behind_those_of_an_earlier_end
+        PASS [   0.128s] ( 31/476) daemon::portable_gateway end::an_end_that_waited_past_every_deadline_is_worked
+        PASS [   0.129s] ( 32/476) daemon::portable_gateway end::an_end_whose_answer_cannot_be_written_closes_its_routes
+        PASS [   0.130s] ( 33/476) daemon::portable_gateway end::an_end_of_a_name_the_binding_does_not_list_closes_no_route
+        PASS [   0.130s] ( 34/476) daemon::portable_gateway end::an_end_that_the_binding_does_not_allow_ends_nothing
+        PASS [   0.130s] ( 35/476) daemon::portable_gateway end::a_reach_that_names_an_ended_alias_maps_nothing_and_opens_no_route
+        PASS [   0.131s] ( 36/476) daemon::portable_gateway end::behind_an_end_of_the_binding_its_handle_names_none_and_no_other_is_taken
+        PASS [   0.134s] ( 37/476) daemon::portable_gateway end::behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached_it
+        PASS [   0.143s] ( 38/476) daemon::portable_gateway bind_at_a_daemon_with_another_wire_word_or_none_asks_for_no_route_and_the_log_says_so_once
+        PASS [   0.156s] ( 39/476) daemon::portable_gateway bind_whose_question_for_the_wire_word_is_refused_asks_for_no_route
+        PASS [   0.156s] ( 40/476) daemon::portable_gateway data_root::a_root_that_is_no_plain_text_leaves_the_line_whole_and_no_root_is_no_member
+        PASS [   0.224s] ( 41/476) daemon::portable_gateway end::an_end_ends_its_routes_on_the_host_and_no_other
+        PASS [   0.285s] ( 42/476) daemon::portable_gateway end::the_answer_to_an_end_stands_ahead_of_the_close
+        PASS [  10.303s] ( 43/476) daemon::portable_gateway captured::a_page_asked_with_top_ranks_a_record_by_what_was_said_in_it_as_a_find_does
+        PASS [  10.942s] ( 44/476) daemon::portable_gateway captured::records_of_earlier_captures_read_as_their_quotation_or_as_nothing
+        PASS [  12.051s] ( 45/476) daemon::portable_gateway bind_answers_the_common_version_or_refuses_an_unknown_one
+        PASS [  12.458s] ( 46/476) daemon::portable_gateway config_faults::a_binding_made_inside_a_rewrite_in_place_of_a_file_that_leaves_memory_on_is_served
+        PASS [  12.540s] ( 47/476) daemon::portable_gateway captured::a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_finds_it
+        PASS [  12.571s] ( 48/476) daemon::portable_gateway config_faults::a_plugins_route_over_an_unread_jsonc_beside_a_held_json_reads_memory_as_off
+        PASS [  12.597s] ( 49/476) daemon::portable_gateway captured::a_saved_rule_is_read_behind_an_older_sentence_that_is_handed_in_last
+        PASS [  12.602s] ( 50/476) daemon::portable_gateway captured::a_rationale_that_is_no_record_of_capture_is_found_and_read_as_stored
+        PASS [  12.710s] ( 51/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_the_users_emptied_file_serves_nothing
+        PASS [  12.791s] ( 52/476) daemon::portable_gateway config_faults::a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves_memory_on
+        PASS [  12.797s] ( 53/476) daemon::portable_gateway class_in_workspace::a_record_on_another_workspaces_evidence_follows_its_class
+        PASS [  12.887s] ( 54/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_the_users_half_written_file_serves_nothing
+        PASS [  12.889s] ( 55/476) daemon::portable_gateway config_faults::a_plugins_route_opened_inside_a_rewrite_of_the_users_file_in_place_is_served_nothing
+        PASS [  12.914s] ( 56/476) daemon::portable_gateway config_faults::a_binding_made_once_the_directory_of_an_accepted_file_leads_nowhere_is_served
+        PASS [  12.964s] ( 57/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_the_users_linked_file_goes_by_the_file_it_names
+        PASS [  13.061s] ( 58/476) daemon::portable_gateway config_faults::a_second_route_reads_a_projects_switch_as_a_first_does
+        PASS [  13.081s] ( 59/476) daemon::portable_gateway class_in_workspace::one_principals_secret_hides_anothers_record
+        PASS [  13.135s] ( 60/476) daemon::portable_gateway config_faults::an_unmapped_binding_made_at_the_first_reading_of_the_users_emptied_file_serves_nothing
+        PASS [  13.167s] ( 61/476) daemon::portable_gateway config_log::the_log_holds_one_line_at_each_change_of_the_users_file
+        PASS [   0.467s] ( 62/476) daemon::portable_gateway leases::a_part_is_given_up_at_the_ninth_output_that_cannot_be_used
+        PASS [  13.441s] ( 63/476) daemon::portable_gateway config_faults::a_binding_made_once_the_users_directory_leads_nowhere_serves_nothing_without_a_file
+        PASS [  13.450s] ( 64/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_the_projects_emptied_file_serves_nothing
+        PASS [  13.454s] ( 65/476) daemon::portable_gateway config_log::the_log_names_the_users_file_ahead_of_any_route
+        PASS [  13.466s] ( 66/476) daemon::portable_gateway class_in_workspace::a_class_that_an_earlier_build_left_hides_the_old_record_and_the_next
+        PASS [  13.521s] ( 67/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_a_projects_file_that_is_no_object_serves_nothing
+        PASS [   0.440s] ( 68/476) daemon::portable_gateway leases::a_part_that_waits_for_more_than_seven_days_can_expire_unread
+        PASS [  13.606s] ( 69/476) daemon::portable_gateway config_faults::a_binding_made_inside_a_rewrite_in_place_behind_eight_other_projects_serves_nothing
+        PASS [  13.764s] ( 70/476) daemon::portable_gateway class_in_workspace::two_ids_and_two_directories_of_one_project_share_a_class
+        PASS [  13.766s] ( 71/476) daemon::portable_gateway config_faults::a_binding_made_over_a_link_out_of_reach_beside_a_whole_json_serves_nothing
+        PASS [  13.811s] ( 72/476) daemon::portable_gateway conformance::a_restart_of_the_store_starts_another_daemon
+        PASS [  13.898s] ( 73/476) daemon::portable_gateway conformance::a_store_stated_unavailable_twice_stays_unavailable
+        PASS [  13.948s] ( 74/476) daemon::portable_gateway class_in_workspace::a_source_hides_by_its_own_memorys_class_alone
+        PASS [  14.080s] ( 75/476) daemon::portable_gateway bytes_in_common::two_projects_on_one_data_root_are_held_against_a_data_root_each
+        PASS [  14.082s] ( 76/476) daemon::portable_gateway class_in_workspace::a_captured_memory_is_served_beside_its_messages_secret_bytes
+        PASS [  14.162s] ( 77/476) daemon::portable_gateway conformance::one_find_over_the_six_scopes_passes_through_the_library
+        PASS [  14.178s] ( 78/476) daemon::portable_gateway config_faults::a_binding_made_inside_a_rewrite_of_the_projects_file_in_place_serves_nothing
+        PASS [  14.183s] ( 79/476) daemon::portable_gateway config_faults::a_plugins_route_opened_at_the_first_reading_of_the_users_emptied_file_is_served_nothing
+        PASS [  14.188s] ( 80/476) daemon::portable_gateway config_faults::a_plugins_route_over_the_users_linked_file_goes_by_the_file_it_names
+        PASS [  14.365s] ( 81/476) daemon::portable_gateway config_faults::a_binding_made_once_the_directory_of_an_accepted_json_leads_nowhere_serves_nothing
+        PASS [  14.433s] ( 82/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_a_projects_linked_file_serves_nothing
+        PASS [  14.466s] ( 83/476) daemon::portable_gateway config_faults::a_binding_made_inside_a_rewrite_of_the_users_file_in_place_serves_nothing
+        PASS [  14.498s] ( 84/476) daemon::portable_gateway config_faults::a_binding_made_at_the_first_reading_of_the_users_refused_file_serves_nothing
+        PASS [  14.615s] ( 85/476) daemon::portable_gateway conformance::the_library_s_erase_and_delete_are_an_operator_s_commits
+        PASS [  14.635s] ( 86/476) daemon::portable_gateway config_faults::a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_with_or_without_a_file
+        PASS [  14.698s] ( 87/476) daemon::portable_gateway config_log::the_log_names_the_users_file_and_says_what_follows_for_memory
+  stdout ───
+
+    running 1 test
+    == absent
+    2027-01-01T09:11:46Z daemon: the user's configuration file /data/tsw/tmp/.tmpDuqlw4/config-home/eidnara/eidnara.jsonc is absent and leaves memory on
+    2027-01-01T09:11:46Z daemon: memory_reviewer activation gate closed: no activation record
+    == off
+    2027-01-01T09:11:46Z daemon: the user's configuration file /data/tsw/tmp/.tmptHCGiC/config-home/eidnara/eidnara.jsonc was read whole and turns memory off
+    2027-01-01T09:11:46Z daemon: memory_reviewer activation gate closed: no activation record
+    == no object
+    2027-01-01T09:11:46Z daemon: the user's configuration file /data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc was not read whole and turns memory off
+    2027-01-01T09:11:46Z daemon: config warning: /data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:46Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:46Z daemon: config warning: configuration unresolved (the user tier is not a JSON object); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    2027-01-01T09:11:47Z daemon: memory_reviewer activation gate closed: no activation record
+    2027-01-01T09:11:47Z daemon: config warning: /data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:47Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:47Z daemon: config warning: configuration unresolved (the user tier is not a JSON object); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    2027-01-01T09:11:47Z daemon: config warning: /data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:47Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpE331F7/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:47Z daemon: config warning: configuration unresolved (the user tier is not a JSON object); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    == cut short
+    2027-01-01T09:11:47Z daemon: the user's configuration file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc was not read whole and turns memory off
+    2027-01-01T09:11:47Z daemon: config warning: /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:47Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:47Z daemon: config warning: config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+    2027-01-01T09:11:47Z daemon: config warning: configuration unresolved (config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    2027-01-01T09:11:47Z daemon: memory_reviewer activation gate closed: no activation record
+    2027-01-01T09:11:47Z daemon: config warning: /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:47Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:47Z daemon: config warning: config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+    2027-01-01T09:11:47Z daemon: config warning: configuration unresolved (config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    2027-01-01T09:11:47Z daemon: config warning: /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again
+    2027-01-01T09:11:47Z daemon: config warning: the user tier (/data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc) gives no JSON object and may hold an opt-out; memory is off for every session bound before it reads
+    2027-01-01T09:11:47Z daemon: config warning: config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it
+    2027-01-01T09:11:47Z daemon: config warning: configuration unresolved (config file /data/tsw/tmp/.tmpbrHHaI/config-home/eidnara/eidnara.jsonc is not valid JSONC (EOF while parsing a value at line 1 column 25); it turns memory off for every session that starts before it reads, unless an earlier version that this daemon accepted stands in for it); no admitted document of the user tier is held, so its settings outside memory stand at their defaults; no session newly takes Eidnara's folding
+    test config_log::the_log_names_the_users_file_and_says_what_follows_for_memory ... ok
+
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 475 filtered out; finished in 14.68s
+
+
+        PASS [  14.706s] ( 88/476) daemon::portable_gateway conformance::the_library_makes_a_repository_entry_but_where_none_is_stated
+        PASS [  14.763s] ( 89/476) daemon::portable_gateway find::two_terms_most_rows_hold_outrank_one_term_a_single_row_holds
+        PASS [  14.991s] ( 90/476) daemon::portable_gateway config_faults::a_gateway_goes_by_its_daemons_users_file_and_not_by_one_of_its_own
+        PASS [  15.037s] ( 91/476) daemon::portable_gateway find::at_limit_1_a_record_hidden_after_the_cut_leaves_no_result
+        PASS [  15.064s] ( 92/476) daemon::portable_gateway end::an_end_of_the_binding_gives_its_connection_back
+        PASS [  15.108s] ( 93/476) daemon::portable_gateway host_records::a_binding_that_reaches_no_memory_still_ranks_the_candidates
+        PASS [  15.161s] ( 94/476) daemon::portable_gateway conformance::a_daemon_that_ended_ahead_of_a_stated_outage_fails_it
+        PASS [  15.145s] ( 95/476) daemon::portable_gateway find::rows_of_another_workspace_do_not_move_the_scan_bound
+        PASS [  15.163s] ( 96/476) daemon::portable_gateway find::expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable
+        PASS [  15.445s] ( 97/476) daemon::portable_gateway config_faults::a_plugins_route_opened_at_the_first_reading_of_the_users_refused_file_is_served_nothing
+        PASS [  15.381s] ( 98/476) daemon::portable_gateway host_references::a_binding_says_what_it_allows_of_the_source
+        PASS [  15.404s] ( 99/476) daemon::portable_gateway host_references::a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing
+        PASS [  15.530s] (100/476) daemon::portable_gateway host_records::a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows
+        PASS [  15.637s] (101/476) daemon::portable_gateway find::the_answer_follows_the_budget_the_page_and_the_lookup
+        PASS [  15.805s] (102/476) daemon::portable_gateway equal_binds_get_different_handles_that_no_debug_form_holds
+        PASS [  15.905s] (103/476) daemon::portable_gateway end::the_process_exits_0_behind_an_end_and_1_where_its_daemon_is_lost
+        PASS [  15.907s] (104/476) daemon::portable_gateway host_references::a_daemon_lost_at_the_references_leaves_no_candidate
+        PASS [  16.127s] (105/476) daemon::portable_gateway end::the_process_logs_the_word_of_each_reach_and_end
+        PASS [  16.230s] (106/476) daemon::portable_gateway held::a_host_that_asks_for_held_content_first_reads_each_memory_once
+        PASS [  16.373s] (107/476) daemon::portable_gateway dependency::a_dependency_on_another_workspaces_row_answers_as_one_on_a_row_never_written
+        PASS [  16.410s] (108/476) daemon::portable_gateway data_root::the_line_of_a_bound_bind_and_of_a_tool_launch_names_the_launchs_own_root
+        PASS [   0.318s] (109/476) daemon::portable_gateway names_that_read_alike_open_two_sessions
+        PASS [  16.638s] (110/476) daemon::portable_gateway host_references::a_find_past_the_scan_bound_ranks_the_newest_references
+        PASS [  16.665s] (111/476) daemon::portable_gateway host_references::a_hand_in_whose_answer_is_lost_is_settled_by_the_same_send
+        PASS [  16.830s] (112/476) daemon::portable_gateway host_references::a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone
+        PASS [  16.955s] (113/476) daemon::portable_gateway host_references::a_find_names_no_masked_key_and_no_row_of_another_writer
+        PASS [  16.985s] (114/476) daemon::portable_gateway host_references::a_refer_that_waited_past_a_denied_resend_can_stand_behind_the_retire
+        PASS [  17.108s] (115/476) daemon::portable_gateway host_references::a_restore_between_the_references_and_the_memory_is_told
+        PASS [  17.361s] (116/476) daemon::portable_gateway find::a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves
+        PASS [  17.279s] (117/476) daemon::portable_gateway host_references::a_principal_whose_name_the_store_would_mask_hands_nothing_in
+        PASS [  17.298s] (118/476) daemon::portable_gateway host_references::a_memory_that_is_gone_at_the_references_last_read_is_no_result
+        PASS [   0.090s] (119/476) daemon::portable_gateway pinned::a_reach_dropped_inside_the_read_behind_an_open_leaves_its_route_to_the_next_one
+        PASS [  17.286s] (120/476) daemon::portable_gateway host_references::an_archived_workspace_names_no_reference_until_its_restore
+        PASS [   0.014s] (121/476) daemon::portable_gateway planted::a_printed_case_holds_the_runner_s_close_and_runs_the_steps_of_its_sequence
+        PASS [   0.076s] (122/476) daemon::portable_gateway pinned::the_daemons_word_of_the_root_it_resolved_decides_the_route
+        PASS [   0.011s] (123/476) daemon::portable_gateway planted::a_provider_s_error_fails_the_lane_also_where_both_providers_give_it
+        PASS [   0.015s] (124/476) daemon::portable_gateway planted::a_seed_names_its_sequence
+        PASS [   0.013s] (125/476) daemon::portable_gateway planted::each_entry_of_the_mask_holds_the_steps_it_names_alone
+        PASS [   0.010s] (126/476) daemon::portable_gateway planted::the_generator_s_word_of_state_gives_splitmix64_s_reference_outputs
+        PASS [  17.418s] (127/476) daemon::portable_gateway host_references::an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open
+        PASS [   0.011s] (128/476) daemon::portable_gateway planted::the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound
+        PASS [   0.011s] (129/476) daemon::portable_gateway planted::the_runner_refuses_a_masked_step
+        PASS [   0.011s] (130/476) daemon::portable_gateway planted::the_runner_refuses_a_memory_with_no_term_of_a_find_under_a_scan_bound
+        PASS [   0.011s] (131/476) daemon::portable_gateway planted::the_runner_takes_the_answers_the_deadline_rules_allow_a_cut_call
+        PASS [   0.091s] (132/476) daemon::portable_gateway planted::the_lane_fails_on_a_change_of_each_member_of_an_answer
+        PASS [   0.021s] (133/476) daemon::portable_gateway process::a_bind_refused_for_another_reason_logs_no_cause_of_an_earlier_one
+        PASS [   6.794s] (134/476) daemon::portable_gateway host_references::candidates_and_references_make_one_list
+        PASS [   5.731s] (135/476) daemon::portable_gateway host_references::the_logs_line_names_the_form_of_a_reference_and_no_word_of_it
+        PASS [   0.189s] (136/476) daemon::portable_gateway planted::the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed
+        PASS [   0.131s] (137/476) daemon::portable_gateway planted::the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the_lane_compares
+        PASS [   0.033s] (138/476) daemon::portable_gateway process::a_hosts_huge_page_option_stands_in_any_case_of_its_name
+        PASS [   0.022s] (139/476) daemon::portable_gateway process::a_launcher_runs_without_the_huge_page_flag
+        PASS [  17.741s] (140/476) daemon::portable_gateway host_references::a_plugins_list_still_holds_the_memory_behind_a_hundred_references
+        PASS [   5.437s] (141/476) daemon::portable_gateway label::a_memory_disputed_before_the_lookup_is_found_disputed
+        PASS [   7.620s] (142/476) daemon::portable_gateway host_references::at_the_cut_the_lowest_keys_of_equal_references_stand
+        PASS [   0.060s] (143/476) daemon::portable_gateway process::a_process_that_cannot_read_its_input_or_write_its_output_exits_3
+        PASS [   0.030s] (144/476) daemon::portable_gateway process::a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none
+        PASS [  17.879s] (145/476) daemon::portable_gateway host_references::a_memory_written_behind_the_references_page_is_no_result
+        PASS [   0.103s] (146/476) daemon::portable_gateway process::a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log
+        PASS [   5.503s] (147/476) daemon::portable_gateway label::another_workspaces_disputed_memory_changes_no_byte_of_an_answer
+        PASS [  18.130s] (148/476) daemon::portable_gateway bytes_in_common::another_holders_reference_changes_no_answer_and_writes_no_change
+        PASS [   0.029s] (149/476) daemon::portable_gateway process::a_serving_gateway_starts_the_program_once
+        PASS [   5.595s] (150/476) daemon::portable_gateway label::each_caution_is_found_and_read_with_its_word
+        PASS [   0.128s] (151/476) daemon::portable_gateway process::a_refusal_of_the_arguments_names_only_the_binarys_own_options
+        PASS [   0.023s] (152/476) daemon::portable_gateway process::a_standard_error_past_the_drivers_bound_fails_finish
+        PASS [   0.033s] (153/476) daemon::portable_gateway process::a_started_gateway_holds_no_huge_page
+        PASS [   5.627s] (154/476) daemon::portable_gateway leases::a_capture_of_an_archived_workspace_is_denied_and_moves_nothing
+        PASS [   5.652s] (155/476) daemon::portable_gateway label::each_disposition_event_labels_a_memory_or_hides_it
+        PASS [   0.045s] (156/476) daemon::portable_gateway process::a_wrong_seed_statement_names_the_member_at_fault_and_no_word_of_it
+        PASS [   5.476s] (157/476) daemon::portable_gateway leases::a_misspelled_no_denies_each_offer_until_its_key_is_corrected
+        PASS [   0.069s] (158/476) daemon::portable_gateway process::an_unknown_gateway_argument_is_a_usage_error
+        PASS [   5.525s] (159/476) daemon::portable_gateway leases::a_lease_keeps_the_work_of_its_own_principal_alone_waiting
+        PASS [   0.072s] (160/476) daemon::portable_gateway process::each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line
+        PASS [   0.024s] (161/476) daemon::portable_gateway process::no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause
+        PASS [   5.462s] (162/476) daemon::portable_gateway leases::a_part_dated_ahead_of_any_change_of_the_users_file_is_accepted_and_left_out
+        PASS [   5.697s] (163/476) daemon::portable_gateway leases::a_capture_through_the_contract_starts_no_model_run_of_the_daemons
+        PASS [   0.170s] (164/476) daemon::portable_gateway process::help_exits_0_with_the_usage_in_lines
+        PASS [   5.563s] (165/476) daemon::portable_gateway leases::a_part_dated_under_an_archive_is_accepted_and_left_out_behind_the_restore
+        PASS [   0.010s] (166/476) daemon::portable_gateway process::the_drivers_drop_signals_only_a_child_that_may_still_run
+        PASS [   0.022s] (167/476) daemon::portable_gateway process::the_driver_sends_no_signal_to_a_process_that_has_ended
+        PASS [   0.026s] (168/476) daemon::portable_gateway process::the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root
+        PASS [   0.031s] (169/476) daemon::portable_gateway process::two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause
+        PASS [   0.010s] (170/476) daemon::portable_gateway race::a_call_s_window_holds_the_writes_that_cross_it_and_none_that_ended_ahead_of_it
+        PASS [   5.535s] (171/476) daemon::portable_gateway leases::a_part_of_tool_and_a_blank_one_are_accepted_and_queued_nowhere
+        PASS [   0.010s] (172/476) daemon::portable_gateway race::a_key_that_no_write_returned_is_no_memory_of_the_race
+        PASS [   0.012s] (173/476) daemon::portable_gateway race::a_race_allows_a_crossed_call_the_forms_of_the_contract_alone
+        PASS [   5.540s] (174/476) daemon::portable_gateway leases::a_restore_gives_no_capture_to_a_binding_whose_bind_read_the_users_no
+        PASS [   5.838s] (175/476) daemon::portable_gateway leases::a_part_handed_in_again_behind_a_restart_makes_no_second_row_and_no_second_statement
+        PASS [   5.618s] (176/476) daemon::portable_gateway leases::a_queue_that_other_projects_filled_answers_unavailable_and_tells_nothing_of_them
+        PASS [   5.327s] (177/476) daemon::portable_gateway leases::a_restore_leaves_the_users_no_that_came_under_the_archive_standing
+        PASS [   0.013s] (178/476) daemon::portable_gateway reach::a_deadline_at_the_last_row_ranks_no_memory
+        PASS [   0.023s] (179/476) daemon::portable_gateway reach::a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bound
+        PASS [   0.015s] (180/476) daemon::portable_gateway reach::a_dropped_reach_leaves_its_routes_to_the_next_one
+        PASS [   0.028s] (181/476) daemon::portable_gateway reach::a_find_that_the_stores_first_commit_races_has_a_gap_and_none_of_its_records
+        PASS [   0.068s] (182/476) daemon::portable_gateway reach::a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own
+        PASS [   0.016s] (183/476) daemon::portable_gateway reach::a_look_behind_the_first_commit_keeps_the_reports_of_failed_calls
+        PASS [   0.015s] (184/476) daemon::portable_gateway reach::a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one_maps
+        PASS [   0.013s] (185/476) daemon::portable_gateway reach::a_reach_that_fails_a_check_of_its_last_entry_opens_no_route
+        PASS [   0.075s] (186/476) daemon::portable_gateway reach::a_host_name_denies_a_reach_ahead_of_every_refusal_of_the_entry_beside_it
+        PASS [   0.013s] (187/476) daemon::portable_gateway reach::a_reach_through_a_seam_with_no_further_routes_panics
+        PASS [   5.474s] (188/476) daemon::portable_gateway leases::a_result_behind_the_users_no_stores_nothing_and_ends_its_lease
+        PASS [   0.024s] (189/476) daemon::portable_gateway reach::a_record_hidden_between_the_checks_of_two_sources_is_no_result
+        PASS [   0.015s] (190/476) daemon::portable_gateway reach::a_restore_in_the_middle_of_a_cold_find_leaves_a_gap
+        PASS [   0.076s] (191/476) daemon::portable_gateway reach::a_reach_that_meets_or_causes_the_end_of_the_connection_ends_the_gateway
+        PASS [   0.016s] (192/476) daemon::portable_gateway reach::a_row_under_a_scope_that_no_answer_names_is_no_page
+        PASS [   0.025s] (193/476) daemon::portable_gateway reach::a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gateways
+        PASS [   5.514s] (194/476) daemon::portable_gateway leases::an_offer_that_met_a_full_queue_is_sent_again_and_queues_each_part_once
+        PASS [   0.015s] (195/476) daemon::portable_gateway reach::a_row_with_a_name_that_is_null_is_no_page
+        PASS [   0.015s] (196/476) daemon::portable_gateway reach::a_source_not_reached_is_denied_with_no_call
+        PASS [   0.020s] (197/476) daemon::portable_gateway reach::a_source_lost_behind_its_first_page_leaves_its_state_to_the_next
+        PASS [  18.987s] (198/476) daemon::portable_gateway find::a_scan_reads_one_snapshot_while_the_store_moves
+        PASS [   0.017s] (199/476) daemon::portable_gateway reach::an_alias_whose_memory_is_off_answers_as_binds_own_workspace_does
+        PASS [   0.016s] (200/476) daemon::portable_gateway reach::an_answer_that_leaves_a_key_open_costs_its_source_alone
+        PASS [   0.091s] (201/476) daemon::portable_gateway reach::a_refused_reach_ends_its_routes_on_the_host_and_no_other
+        PASS [   0.015s] (202/476) daemon::portable_gateway reach::an_equal_record_of_the_next_source_parts_no_tie
+        PASS [   0.013s] (203/476) daemon::portable_gateway reach::serve_answers_a_reach_and_logs_its_word_and_no_name
+        PASS [   0.019s] (204/476) daemon::portable_gateway reach::one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once
+        PASS [   0.014s] (205/476) daemon::portable_gateway reach::the_last_commit_of_the_daemons_range_is_read_on_each_source
+        PASS [   0.018s] (206/476) daemon::portable_gateway reach::the_sources_of_a_find_share_one_deadline
+        PASS [   5.600s] (207/476) daemon::portable_gateway leases::an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins_route
+        PASS [   5.710s] (208/476) daemon::portable_gateway leases::another_binding_of_the_same_names_hands_back_the_result_of_a_standing_lease
+        PASS [   0.401s] (209/476) daemon::portable_gateway reach::a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records
+        PASS [   0.063s] (210/476) daemon::portable_gateway read::a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request
+        PASS [   5.797s] (211/476) daemon::portable_gateway leases::no_prompt_holds_what_the_binding_may_not_read_or_did_not_hand_in
+        PASS [   5.799s] (212/476) daemon::portable_gateway leases::no_denied_capture_moves_the_queue_or_the_store
+        PASS [   1.113s] (213/476) daemon::portable_gateway process::an_unread_output_holds_the_exit_until_it_is_read_or_closed
+        PASS [  19.958s] (214/476) daemon::portable_gateway find::a_find_sees_its_own_workspace_and_no_hidden_row
+        PASS [  20.020s] (215/476) daemon::portable_gateway find::writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable
+        PASS [   6.039s] (216/476) daemon::portable_gateway only_the_gateway_and_the_daemon_depend_on_the_internal_client
+        PASS [  23.250s] (217/476) daemon::portable_gateway host_references::a_find_over_several_pages_reports_what_changed_beneath_it
+        PASS [   6.522s] (218/476) daemon::portable_gateway process::only_the_gateway_crate_and_the_daemon_depend_on_the_internal_client
+        PASS [  25.369s] (219/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_short_deadline_fails_one_that_returns_results_beside_a_cut
+        PASS [  25.892s] (220/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_query_with_no_term_fails_one_that_scans_for_it
+        PASS [  26.038s] (221/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_caution_fails_one_that_drops_it
+        PASS [   0.010s] (222/476) daemon::portable_gateway reserved_rows::the_wire_documents_list_of_reserved_prefixes_is_the_one_held_here
+        PASS [  26.101s] (223/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_find_with_candidates_fails_one_that_takes_them
+        PASS [  26.107s] (224/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_short_deadline_fails_one_that_answers_complete_for_a_cut
+        PASS [   0.013s] (225/476) daemon::portable_gateway scripted::a_budget_that_ends_after_a_page_is_partial_with_deadline
+        PASS [   0.015s] (226/476) daemon::portable_gateway scripted::a_daemon_lost_at_any_call_is_unavailable
+        PASS [   0.013s] (227/476) daemon::portable_gateway scripted::a_daemon_lost_while_a_tool_call_is_worked_is_answered_once
+        PASS [   0.011s] (228/476) daemon::portable_gateway scripted::a_deadline_behind_a_page_with_no_row_is_partial_with_deadline
+        PASS [   0.826s] (229/476) daemon::portable_gateway scripted::a_failed_first_page_is_unavailable
+        PASS [   0.012s] (230/476) daemon::portable_gateway scripted::a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule
+        PASS [   0.020s] (231/476) daemon::portable_gateway scripted::a_find_counts_and_asks_with_no_stop_word_beside_another_term
+        PASS [   0.012s] (232/476) daemon::portable_gateway scripted::a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call
+        PASS [   0.013s] (233/476) daemon::portable_gateway scripted::a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks
+        PASS [   0.011s] (234/476) daemon::portable_gateway scripted::a_find_with_candidates_is_malformed
+        PASS [  15.193s] (235/476) daemon::portable_gateway live_question::a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1
+        PASS [   0.012s] (236/476) daemon::portable_gateway scripted::a_head_id_past_a_keys_bound_is_read_under_its_key
+        PASS [   0.013s] (237/476) daemon::portable_gateway scripted::a_head_with_no_row_is_looked_up_again_until_one_state_answers
+        PASS [   0.030s] (238/476) daemon::portable_gateway scripted::a_later_page_that_fails_is_partial_with_read_interrupted
+        PASS [   0.016s] (239/476) daemon::portable_gateway scripted::a_listing_and_a_refused_write_call_make_no_call_of_the_daemon
+        PASS [   0.019s] (240/476) daemon::portable_gateway scripted::a_page_whose_matching_outlasts_the_budget_stops_with_deadline
+        PASS [   0.012s] (241/476) daemon::portable_gateway scripted::a_plain_bind_behind_a_refused_tool_launch_serves_both_sources
+        PASS [   0.034s] (242/476) daemon::portable_gateway scripted::a_ranked_page_whose_call_fails_is_asked_again_whole_once
+        PASS [  15.219s] (243/476) daemon::portable_gateway live_question::behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end
+        PASS [   0.013s] (244/476) daemon::portable_gateway scripted::a_read_or_a_whole_page_the_daemon_does_not_take_names_another_build
+        PASS [   0.016s] (245/476) daemon::portable_gateway scripted::a_read_that_cannot_answer_is_unavailable
+        PASS [   0.011s] (246/476) daemon::portable_gateway scripted::a_reserved_path_that_appears_during_the_open_refuses_the_bind
+        PASS [   0.014s] (247/476) daemon::portable_gateway scripted::a_result_carries_the_caution_its_lookup_gave
+        PASS [   0.015s] (248/476) daemon::portable_gateway scripted::a_result_whose_head_is_no_longer_served_is_left_out
+        PASS [   0.022s] (249/476) daemon::portable_gateway scripted::a_scan_asks_each_page_for_its_best_rows_by_the_room_its_counts_leave
+        PASS [   0.013s] (250/476) daemon::portable_gateway scripted::a_scan_bound_that_falls_at_a_pages_end_reads_on_for_the_first_row_past_it
+        PASS [   0.012s] (251/476) daemon::portable_gateway scripted::a_scan_reads_on_from_the_position_a_page_answers
+        PASS [   0.025s] (252/476) daemon::portable_gateway scripted::a_scan_starts_again_only_where_its_rows_do_not_settle_it_and_keeps_them_for_a_failure
+        PASS [   0.020s] (253/476) daemon::portable_gateway scripted::a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled
+        PASS [   0.018s] (254/476) daemon::portable_gateway scripted::a_scan_whose_rows_are_settled_reads_no_further_page
+        PASS [   0.215s] (255/476) daemon::portable_gateway scripted::a_read_compares_only_after_the_head_is_read
+        PASS [   0.013s] (256/476) daemon::portable_gateway scripted::a_shed_line_that_fails_a_check_answers_as_the_check_gives
+        PASS [   0.022s] (257/476) daemon::portable_gateway scripted::a_tie_at_a_ranked_pages_edge_is_asked_again_whole
+        PASS [   0.014s] (258/476) daemon::portable_gateway scripted::a_tie_row_with_a_name_out_of_bounds_loses_by_its_key
+        PASS [   0.060s] (259/476) daemon::portable_gateway scripted::a_tie_past_the_bound_is_partial
+        PASS [   0.028s] (260/476) daemon::portable_gateway scripted::a_tie_row_without_a_key_is_partial
+        PASS [   0.013s] (261/476) daemon::portable_gateway scripted::a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds
+        PASS [   0.013s] (262/476) daemon::portable_gateway scripted::a_tool_call_the_daemon_does_not_take_names_another_build_once
+        PASS [   0.036s] (263/476) daemon::portable_gateway scripted::a_tie_whose_whole_page_fails_gives_none_of_its_rows
+        PASS [   0.012s] (264/476) daemon::portable_gateway scripted::a_version_1_binding_denies_a_reach_and_serves_on
+        PASS [   0.022s] (265/476) daemon::portable_gateway scripted::an_unresolved_lookup_is_partial_with_read_interrupted
+        PASS [   0.017s] (266/476) daemon::portable_gateway scripted::answers_that_break_the_scans_rules_are_no_answers
+        PASS [   0.014s] (267/476) daemon::portable_gateway scripted::denied_finds_send_nothing_to_the_daemon
+        PASS [   0.012s] (268/476) daemon::portable_gateway scripted::denied_reads_send_nothing_to_the_daemon
+        PASS [   0.012s] (269/476) daemon::portable_gateway scripted::every_code_the_client_ends_a_connection_with_reads_as_ended
+        PASS [   0.016s] (270/476) daemon::portable_gateway scripted::heads_past_one_answer_are_read_again
+        PASS [   0.013s] (271/476) daemon::portable_gateway scripted::host_records_scripted::a_budget_that_ends_between_two_candidates_answers_unavailable
+        PASS [   0.013s] (272/476) daemon::portable_gateway scripted::host_records_scripted::a_candidate_is_counted_against_the_terms_of_the_scan
+        PASS [   0.013s] (273/476) daemon::portable_gateway scripted::host_records_scripted::a_deadline_behind_the_scan_leaves_a_ranked_memorys_place_empty
+        PASS [   0.012s] (274/476) daemon::portable_gateway scripted::host_records_scripted::a_deadline_inside_the_scan_leaves_the_candidates_results_alone
+        PASS [   0.020s] (275/476) daemon::portable_gateway scripted::host_records_scripted::a_find_of_both_sources_ranks_and_cuts_one_list
+        PASS [   0.013s] (276/476) daemon::portable_gateway scripted::host_records_scripted::a_find_of_candidates_alone_and_a_read_of_their_source_send_the_daemon_nothing
+        PASS [   0.014s] (277/476) daemon::portable_gateway scripted::host_records_scripted::a_lost_daemon_takes_the_candidates_results_and_a_failed_first_page_leaves_them
+        PASS [   0.014s] (278/476) daemon::portable_gateway scripted::host_records_scripted::a_memory_left_out_leaves_its_place_empty
+        PASS [   0.013s] (279/476) daemon::portable_gateway scripted::host_records_scripted::a_spent_budget_a_lost_daemon_and_a_resend_answer_no_member_and_an_empty_list_under_version_2
+        PASS [   0.012s] (280/476) daemon::portable_gateway scripted::host_records_scripted::candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
+        PASS [   0.020s] (281/476) daemon::portable_gateway scripted::host_records_scripted::the_log_holds_the_least_coverage_of_the_served_sources
+        PASS [   0.015s] (282/476) daemon::portable_gateway scripted::long_ids_that_begin_alike_are_two_records_of_a_failed_second_pass
+        PASS [   0.013s] (283/476) daemon::portable_gateway scripted::no_term_reads_no_row_and_no_match_is_complete
+        PASS [  15.481s] (284/476) daemon::portable_gateway matching::a_captures_record_ranks_by_what_was_said_in_it_through_ranked_pages
+        PASS [   0.016s] (285/476) daemon::portable_gateway scripted::serve_arrivals_judges_expiry_at_the_wall_time_of_each_take_up
+        PASS [   0.012s] (286/476) daemon::portable_gateway scripted::serve_arrivals_takes_no_arrival_once_the_daemon_is_lost
+        PASS [   0.017s] (287/476) daemon::portable_gateway scripted::serve_ends_behind_the_answer_of_a_call_that_found_the_daemon_lost
+        PASS [   0.016s] (288/476) daemon::portable_gateway scripted::serve_judges_expiry_at_the_wall_time_each_line_was_read
+        PASS [   0.012s] (289/476) daemon::portable_gateway scripted::serve_times_each_line_from_its_receipt
+        PASS [   0.021s] (290/476) daemon::portable_gateway scripted::two_corrections_of_one_commit_come_in_the_order_of_their_keys
+        PASS [   0.013s] (291/476) daemon::portable_gateway scripted::two_tool_calls_that_arrive_together_are_worked_one_behind_the_other
+        PASS [   0.671s] (292/476) daemon::portable_gateway scripted::a_tool_result_holds_content_at_the_text_bound_whole_in_both_copies
+        PASS [  15.641s] (293/476) daemon::portable_gateway matching::a_record_of_a_term_in_its_own_words_alone_is_counted_last_and_no_result
+        PASS [  15.818s] (294/476) daemon::portable_gateway matching::a_first_page_asked_again_whole_reads_the_snapshot_of_its_ranked_one
+        PASS [  15.359s] (295/476) daemon::portable_gateway matching::heads_of_one_plan_come_in_the_order_of_their_keys
+        PASS [   0.038s] (296/476) daemon::portable_gateway seeder::cargo_builds_the_seeder_with_test_support_alone
+        PASS [   0.792s] (297/476) daemon::portable_gateway scripted::rows_past_the_contract_bounds_are_no_result
+        PASS [   0.011s] (298/476) daemon::portable_gateway sessions_differ_by_workspace_principal_and_host_session
+        PASS [  16.058s] (299/476) daemon::portable_gateway matching::a_memory_with_a_masked_secret_ranks_by_its_served_text_through_ranked_pages
+        PASS [  15.884s] (300/476) daemon::portable_gateway matching::a_scan_holds_no_stop_inside_the_commit_of_a_row_it_holds
+        PASS [   0.010s] (301/476) daemon::portable_gateway the_gateway_harness_is_the_observational_harness
+        PASS [   0.011s] (302/476) daemon::portable_gateway the_production_configuration_probes_the_reserved_path
+        PASS [   0.010s] (303/476) daemon::portable_gateway the_unmapped_root_can_be_neither_resolved_nor_made
+        PASS [  15.586s] (304/476) daemon::portable_gateway memory_off::a_binding_keeps_the_switch_it_was_made_under_until_it_ends
+        PASS [  15.658s] (305/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_once_a_refused_user_file_turns_memory_off
+        PASS [  15.462s] (306/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_memory_off
+        PASS [   0.373s] (307/476) daemon::portable_gateway the_gateway_depends_on_no_logging_crate
+        PASS [  15.492s] (308/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_once_the_user_turns_the_product_off
+        PASS [  16.780s] (309/476) daemon::portable_gateway masked::a_search_reaches_what_stands_behind_many_that_match_inside_a_secret_alone
+        PASS [  15.824s] (310/476) daemon::portable_gateway matching::the_scan_bound_counts_the_memories_that_hold_a_term
+        PASS [  15.533s] (311/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_once_the_user_writes_the_switch_as_enabled_in_other_letters
+        PASS [  16.889s] (312/476) daemon::portable_gateway masked::a_search_of_notes_and_history_tells_no_word_of_a_masked_secret
+        PASS [  15.501s] (313/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_whose_own_config_holds_the_switch_as_a_string
+        PASS [  15.240s] (314/476) daemon::portable_gateway memory_off::the_daemons_log_names_the_key_that_turned_a_routes_memory_off
+        PASS [  15.515s] (315/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_memory_off
+        PASS [  15.445s] (316/476) daemon::portable_gateway memory_off::a_mapped_bind_serves_nothing_of_a_project_whose_own_config_turns_the_product_off
+        PASS [  14.899s] (317/476) daemon::portable_gateway own::a_bind_of_version_2_takes_no_nul_in_its_principal
+        PASS [  15.079s] (318/476) daemon::portable_gateway own::a_memory_in_a_name_that_holds_a_secret_is_refused
+        PASS [  14.768s] (319/476) daemon::portable_gateway own::a_principals_own_note_is_served_under_another_id_that_maps_its_project
+        PASS [  15.622s] (320/476) daemon::portable_gateway memory_off::with_memory_off_a_project_answers_the_bytes_of_one_that_holds_no_memory
+        PASS [  15.263s] (321/476) daemon::portable_gateway own::a_correction_that_would_change_a_records_reader_is_refused
+        PASS [  14.835s] (322/476) daemon::portable_gateway own::a_record_with_a_stored_name_out_of_its_bounds_is_served_by_version_1_alone
+        PASS [  17.666s] (323/476) daemon::portable_gateway masked::a_page_tells_no_word_of_a_masked_secret
+        PASS [  14.478s] (324/476) daemon::portable_gateway pinned::a_root_that_the_daemon_resolved_elsewhere_is_refused_ahead_of_any_write
+        PASS [  14.865s] (325/476) daemon::portable_gateway own::a_result_and_a_read_answer_the_three_stored_values
+        PASS [  14.750s] (326/476) daemon::portable_gateway own::stored_names_are_answered_unmasked_beside_a_masked_text
+        PASS [  14.355s] (327/476) daemon::portable_gateway process::a_handle_of_one_process_is_denied_by_another
+        PASS [  14.331s] (328/476) daemon::portable_gateway process::a_line_written_behind_another_logs_its_wait_from_its_arrival
+        PASS [  14.933s] (329/476) daemon::portable_gateway own::a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage
+        PASS [  15.596s] (330/476) daemon::portable_gateway own::a_principals_own_notes_change_no_answer_of_another_reader
+        PASS [   0.112s] (331/476) daemon::portable_gateway tools::an_option_the_tool_mode_does_not_take_is_a_usage_error
+        PASS [  18.367s] (332/476) daemon::portable_gateway masked::a_page_of_the_best_rows_tells_no_word_of_a_masked_secret
+        PASS [  14.549s] (333/476) daemon::portable_gateway process::a_publication_of_another_data_root_binds_no_gateway
+        PASS [  14.648s] (334/476) daemon::portable_gateway process::a_publication_replaced_behind_the_judgment_does_not_lead_the_dial
+        PASS [  14.410s] (335/476) daemon::portable_gateway process::no_working_directory_leads_a_statement_past_the_latch
+        PASS [  14.738s] (336/476) daemon::portable_gateway process::a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon
+        PASS [  14.557s] (337/476) daemon::portable_gateway process::refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
+        PASS [  14.737s] (338/476) daemon::portable_gateway process::a_statement_refused_beside_a_connection_file_does_not_say_that_no_daemon_runs
+        PASS [  18.255s] (339/476) daemon::portable_gateway matching::a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass
+        PASS [   0.016s] (340/476) daemon::portable_gateway words::a_bind_lacks_capture_alone_of_the_words_and_only_for_want_of_infer
+        PASS [   0.014s] (341/476) daemon::portable_gateway words::a_line_named_for_a_word_is_refused_under_its_id_with_no_call
+        PASS [  18.197s] (342/476) daemon::portable_gateway matching::hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound
+        PASS [  14.877s] (343/476) daemon::portable_gateway questions::a_developers_question_finds_its_memory_from_a_third_of_the_rows
+        PASS [  19.846s] (344/476) daemon::portable_gateway live_question::a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_text
+        PASS [  18.310s] (345/476) daemon::portable_gateway matching::rows_no_scan_counts_move_no_stop_of_a_ranked_scan
+        PASS [  14.477s] (346/476) daemon::portable_gateway read::a_correction_under_a_long_id_is_read_under_its_key
+        PASS [  14.559s] (347/476) daemon::portable_gateway reach::an_alias_keeps_the_memory_switch_that_its_reach_read
+        PASS [  14.548s] (348/476) daemon::portable_gateway read::a_daemon_over_a_first_open_cut_in_the_schemas_commit_serves
+        PASS [  14.603s] (349/476) daemon::portable_gateway reach::an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory
+        PASS [  33.651s] (350/476) daemon::portable_gateway draws::a_fault_passes_the_tree_s_sequences::and_a_restart_fails_one_that_forgets_a_pair
+        PASS [  14.960s] (351/476) daemon::portable_gateway reach::a_binding_that_reached_sixteen_workspaces_holds_one_connection
+        PASS [  14.429s] (352/476) daemon::portable_gateway read::content_is_the_stored_text_and_a_correction_answers_changed
+        PASS [  14.487s] (353/476) daemon::portable_gateway read::denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
+        PASS [  14.446s] (354/476) daemon::portable_gateway read::merged_and_folded_keys_name_the_survivor_and_a_retired_key_is_missing
+        PASS [  13.840s] (355/476) daemon::portable_gateway reserved_rows::a_commits_earlier_checks_answer_ahead_of_a_reserved_id
+        PASS [  33.908s] (356/476) daemon::portable_gateway conformance::every_case_file_runs_through_the_library
+        PASS [   0.045s] (357/476) daemon::portable_gateway write_calls::the_commit_of_a_write_carries_its_identity_and_its_bound
+        PASS [   0.695s] (358/476) daemon::portable_gateway write_calls::a_commit_whose_limit_its_encoding_spends_is_not_sent
+        PASS [  19.894s] (359/476) daemon::portable_gateway masked::a_find_through_whole_pages_tells_no_word_of_a_masked_secret
+        PASS [  14.656s] (360/476) daemon::portable_gateway read::foreign_and_hidden_keys_answer_as_an_unwritten_key
+        PASS [  14.834s] (361/476) daemon::portable_gateway read::a_read_racing_a_correction_answers_from_one_state
+        PASS [  10.710s] (362/476) daemon::portable_gateway reserved_rows::a_row_of_a_route_under_the_memory_domains_id_does_not_stop_every_memory
+        PASS [  14.185s] (363/476) daemon::portable_gateway recovery::no_request_on_either_side_of_a_restart_moves_the_stores_tip
+        PASS [  16.442s] (364/476) daemon::portable_gateway process::a_bind_that_found_no_daemon_logs_the_cause_in_each_of_six_situations
+        PASS [   8.816s] (365/476) daemon::portable_gateway reserved_rows::a_row_under_a_scope_id_answers_alike_for_a_written_and_an_unwritten_workspace
+        PASS [   9.400s] (366/476) daemon::portable_gateway reserved_rows::a_row_of_another_route_under_a_workspaces_scope_id_does_not_stop_its_first_write
+        PASS [  20.281s] (367/476) daemon::portable_gateway masked::a_find_through_pages_of_the_best_rows_tells_no_word_of_a_masked_secret
+        PASS [   8.515s] (368/476) daemon::portable_gateway reserved_rows::an_insert_under_a_held_id_answers_already_exists_for_an_own_and_a_foreign_holder
+        PASS [  19.903s] (369/476) daemon::portable_gateway matching::a_page_the_daemon_does_not_rank_answers_as_a_whole_page
+        PASS [   4.554s] (370/476) daemon::portable_gateway seed_keys::a_statement_that_an_earlier_build_applied_writes_at_most_one_second_memory
+        PASS [  20.885s] (371/476) daemon::portable_gateway live_question::behind_a_change_of_the_service_no_old_text_is_shown_and_nothing_to_one_whose_access_ended
+        PASS [  20.950s] (372/476) daemon::portable_gateway live_question::an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories
+        PASS [  12.436s] (373/476) daemon::portable_gateway reserved_rows::a_reserved_id_answers_alike_held_or_not_at_a_commit_and_an_ingest
+        PASS [   4.822s] (374/476) daemon::portable_gateway seed_keys::a_name_is_one_record_across_host_sessions
+        PASS [  21.428s] (375/476) daemon::portable_gateway live_question::no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories
+        PASS [   8.635s] (376/476) daemon::portable_gateway scripted::a_gateway_given_no_bound_scans_131072_rows
+        PASS [   9.494s] (377/476) daemon::portable_gateway settled::a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers
+        PASS [  21.310s] (378/476) daemon::portable_gateway read::a_key_of_a_chain_of_1026_links_answers_changed
+        PASS [  27.688s] (379/476) daemon::portable_gateway matching::generated_queries_of_version_2_answer_in_the_order_of_the_keys
+        PASS [  24.451s] (380/476) daemon::portable_gateway race::a_fault_passes_the_tree_s_sequences_and_a_race_fails_one_that_misses_a_correction
+        PASS [   0.020s] (381/476) daemon::portable_gateway writes::a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log
+        PASS [  45.406s] (382/476) daemon::portable_gateway conformance::every_case_of_version_2_that_the_library_serves_passes_through_it
+        PASS [  51.685s] (383/476) daemon::portable_gateway draws::short_deadlines_answer_alike_or_as_the_deadline_rules_allow
+        PASS [  52.714s] (384/476) daemon::portable_gateway draws::deadlines_that_end_at_a_reading_of_the_clock_answer_alike_or_as_the_deadline_rules_allow
+        PASS [  53.304s] (385/476) daemon::portable_gateway draws::queries_with_no_term_answer_alike
+        PASS [  53.354s] (386/476) daemon::portable_gateway draws::finds_with_candidates_answer_alike
+        PASS [  56.198s] (387/476) daemon::portable_gateway draws::cautioned_memories_answer_alike
+        PASS [  44.852s] (388/476) daemon::portable_gateway matching::a_find_through_matching_pages_answers_as_a_scan_of_every_row
+        SLOW [> 60.000s] (───────) daemon::portable_gateway draws::calls_across_restarts_answer_alike
+        PASS [  66.353s] (389/476) daemon::portable_gateway draws::calls_across_restarts_answer_alike
+        PASS [  54.280s] (390/476) daemon::portable_gateway matching::generated_queries_answer_through_ranked_pages_as_through_whole_pages
+        PASS [  55.663s] (391/476) daemon::portable_gateway read::a_key_whose_chain_passes_the_lookups_bound_is_unavailable_hidden_or_not
+        SLOW [> 60.000s] (───────) daemon::portable_gateway own::a_seeding_line_names_its_author_and_its_reader
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::a_mapped_statement_is_written_under_the_mapped_scope_with_its_values
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::a_name_whose_line_escapes_a_letter_is_the_decoded_name
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving
+        SLOW [> 60.000s] (───────) daemon::portable_gateway process::seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope
+        SLOW [> 60.000s] (───────) daemon::portable_gateway race::calls_that_writes_race_answer_from_one_state
+        SLOW [> 60.000s] (───────) daemon::portable_gateway resumed::behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record
+        SLOW [> 60.000s] (───────) daemon::portable_gateway resumed::the_reference_client_prints_a_stale_record_as_current
+        SLOW [> 60.000s] (───────) daemon::portable_gateway seeder::a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none
+        SLOW [> 60.000s] (───────) daemon::portable_gateway seeder::a_refused_statement_root_or_argument_ends_with_one_line_and_1
+        SLOW [> 60.000s] (───────) daemon::portable_gateway seeding_puts_corrects_and_retires_under_the_binding_scope
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_return
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_nothing
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::the_schema_of_each_form_is_the_contracts
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::the_tool_is_offered_only_where_the_launchs_binding_takes_a_write
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tool_writes::write_ids_that_differ_in_a_letters_case_or_a_space_are_two_writes
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_call_of_any_other_name_reaches_no_decoder
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_call_that_the_launch_withheld_is_denied
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_failed_read_or_write_ends_the_serving_with_its_error
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_finds_sentence_goes_by_its_report_and_its_results
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_beside_the_reserved_path_does_not_bind
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_that_allows_host_records_lets_no_call_send_one
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_that_allows_host_references_serves_none_of_them
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_launch_that_maps_an_existing_project_says_so_in_its_log
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_line_handed_over_is_held_to_the_line_bound
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_path_written_by_the_readmes_rule_maps_its_own_project
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_refused_call_names_the_rule_and_the_argument
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_server_keeps_the_memory_switch_its_launch_found
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::a_tool_server_has_a_serving_gateways_huge_page_flag
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::an_answer_that_carries_a_label_carries_the_labels_row
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::an_answer_without_a_label_is_as_today
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::an_empty_find_reads_the_same_for_every_cause
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::each_message_gets_the_reply_of_its_arm
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::the_listing_is_the_readmes_and_states_the_contracts_bounds
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::the_readmes_mapped_launch_reads_the_projects_memory
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::the_working_directory_the_environment_and_the_client_move_no_answer
+        SLOW [> 60.000s] (───────) daemon::portable_gateway tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_commit_refused_behind_a_moved_head_names_what_stands_there
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_alone
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_write_built_in_code_is_held_to_the_contracts_bounds
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_write_that_another_overtakes_at_any_call_takes_no_second_effect
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_write_that_its_client_gave_up_makes_no_call
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::an_answer_that_is_not_the_retires_own_is_unavailable
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::an_archive_that_lands_within_a_write_leaves_it_unavailable
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::each_answer_of_the_daemon_gives_the_word_of_the_table
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::each_call_of_a_write_is_given_what_is_left_of_its_deadline
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_calls::of_two_corrections_at_once_one_is_written
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_binding_made_while_memory_is_off_writes_nothing_until_it_ends
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_binding_that_lists_no_read_is_told_changed_and_missing
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_correct_sent_again_is_written_also_once_its_record_is_protected
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_correct_of_a_marked_record_has_the_label_of_a_new_one
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_correct_that_could_not_keep_what_its_record_is_is_refused
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_correct_that_sends_back_what_was_read_stores_no_object
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_denied_write_moves_no_commit_whatever_it_names
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_principal_that_the_scan_flags_puts_and_corrects_nothing
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_put_alone_creates_the_memory_of_an_unmapped_workspace
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_put_is_stored_as_the_memory_tools_create_is
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_put_that_reads_as_captures_own_is_the_callers_text
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_put_with_the_statement_and_one_without_it_are_two_writes
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_rule_the_person_typed_stands_in_the_next_session_behind_every_write
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_shared_record_of_another_lineage_is_protected
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_write_that_finds_the_daemon_gone_ends_the_gateway
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::an_archive_denies_each_write_until_its_restore
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::an_object_under_a_writes_operation_key_decides_nothing_of_the_write
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_not
+        PASS [  80.275s] (392/476) daemon::portable_gateway race::calls_that_writes_race_answer_from_one_state
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_effects::the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_receipts::a_captured_record_is_changed_by_a_route_that_names_no_principal_alone
+        PASS [  72.081s] (393/476) daemon::portable_gateway seeder::a_refused_statement_root_or_argument_ends_with_one_line_and_1
+        SLOW [> 60.000s] (───────) daemon::portable_gateway write_receipts::a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_nothing
+        PASS [  72.033s] (394/476) daemon::portable_gateway tool_writes::a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_nothing
+        PASS [  72.190s] (395/476) daemon::portable_gateway tool_writes::a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_return
+        PASS [  72.396s] (396/476) daemon::portable_gateway seeding_puts_corrects_and_retires_under_the_binding_scope
+        PASS [  71.944s] (397/476) daemon::portable_gateway tool_writes::the_schema_of_each_form_is_the_contracts
+        PASS [  72.087s] (398/476) daemon::portable_gateway tool_writes::each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence
+        PASS [  72.037s] (399/476) daemon::portable_gateway tools::a_call_of_any_other_name_reaches_no_decoder
+        PASS [  72.084s] (400/476) daemon::portable_gateway tool_writes::write_ids_that_differ_in_a_letters_case_or_a_space_are_two_writes
+        PASS [  72.155s] (401/476) daemon::portable_gateway tool_writes::the_tool_is_offered_only_where_the_launchs_binding_takes_a_write
+        PASS [  72.100s] (402/476) daemon::portable_gateway tools::a_failed_read_or_write_ends_the_serving_with_its_error
+        PASS [  72.114s] (403/476) daemon::portable_gateway tools::a_launch_beside_the_reserved_path_does_not_bind
+        PASS [  72.162s] (404/476) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        PASS [  86.469s] (405/476) daemon::portable_gateway own::a_seeding_line_names_its_author_and_its_reader
+        PASS [  72.091s] (406/476) daemon::portable_gateway tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3
+        PASS [  72.094s] (407/476) daemon::portable_gateway tools::a_launch_that_maps_an_existing_project_says_so_in_its_log
+        PASS [  72.136s] (408/476) daemon::portable_gateway tools::a_path_written_by_the_readmes_rule_maps_its_own_project
+        PASS [  72.098s] (409/476) daemon::portable_gateway tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word
+        PASS [  72.317s] (410/476) daemon::portable_gateway tools::a_refused_call_names_the_rule_and_the_argument
+        PASS [  86.383s] (411/476) daemon::portable_gateway process::a_bound_gateway_ends_at_its_next_call_though_another_daemon_runs
+        PASS [  72.030s] (412/476) daemon::portable_gateway tools::a_tool_server_has_a_serving_gateways_huge_page_flag
+        PASS [  86.483s] (413/476) daemon::portable_gateway process::a_mapped_statement_is_written_under_the_mapped_scope_with_its_values
+        PASS [  86.502s] (414/476) daemon::portable_gateway process::a_name_whose_line_escapes_a_letter_is_the_decoded_name
+        PASS [  72.783s] (415/476) daemon::portable_gateway tools::a_line_handed_over_is_held_to_the_line_bound
+        PASS [  72.291s] (416/476) daemon::portable_gateway tools::an_answer_that_carries_a_label_carries_the_labels_row
+        PASS [  72.116s] (417/476) daemon::portable_gateway tools::each_message_gets_the_reply_of_its_arm
+        PASS [  86.328s] (418/476) daemon::portable_gateway process::seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope
+        PASS [  72.081s] (419/476) daemon::portable_gateway tools::the_listing_is_the_readmes_and_states_the_contracts_bounds
+        PASS [  86.735s] (420/476) daemon::portable_gateway process::a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text
+        PASS [  72.181s] (421/476) daemon::portable_gateway tools::the_readmes_mapped_launch_reads_the_projects_memory
+        PASS [  72.230s] (422/476) daemon::portable_gateway write_calls::a_commit_refused_behind_a_moved_head_names_what_stands_there
+        PASS [  71.806s] (423/476) daemon::portable_gateway write_calls::a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_alone
+        PASS [  71.826s] (424/476) daemon::portable_gateway write_calls::a_write_built_in_code_is_held_to_the_contracts_bounds
+        PASS [  71.937s] (425/476) daemon::portable_gateway write_calls::a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected
+        PASS [  71.888s] (426/476) daemon::portable_gateway write_calls::a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused
+        PASS [  71.871s] (427/476) daemon::portable_gateway write_calls::a_write_that_its_client_gave_up_makes_no_call
+        PASS [  71.900s] (428/476) daemon::portable_gateway write_calls::an_answer_that_is_not_the_retires_own_is_unavailable
+        PASS [  72.025s] (429/476) daemon::portable_gateway write_calls::an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing
+        PASS [  72.150s] (430/476) daemon::portable_gateway write_calls::each_call_of_a_write_is_given_what_is_left_of_its_deadline
+        PASS [  72.037s] (431/476) daemon::portable_gateway write_effects::a_correct_sent_again_is_written_also_once_its_record_is_protected
+        PASS [  72.111s] (432/476) daemon::portable_gateway write_effects::a_correct_of_a_marked_record_has_the_label_of_a_new_one
+        PASS [  72.494s] (433/476) daemon::portable_gateway write_calls::an_archive_that_lands_within_a_write_leaves_it_unavailable
+        PASS [  72.091s] (434/476) daemon::portable_gateway write_effects::a_correct_that_sends_back_what_was_read_stores_no_object
+        PASS [  72.444s] (435/476) daemon::portable_gateway write_calls::each_answer_of_the_daemon_gives_the_word_of_the_table
+        PASS [  72.314s] (436/476) daemon::portable_gateway write_effects::a_binding_that_lists_no_read_is_told_changed_and_missing
+        PASS [  72.406s] (437/476) daemon::portable_gateway write_effects::a_correct_that_could_not_keep_what_its_record_is_is_refused
+        PASS [  72.587s] (438/476) daemon::portable_gateway write_effects::a_binding_made_while_memory_is_off_writes_nothing_until_it_ends
+        PASS [  80.572s] (439/476) daemon::portable_gateway resumed::behind_outdated_and_missing_the_task_finds_again_and_takes_an_unmarked_record
+        PASS [  72.738s] (440/476) daemon::portable_gateway write_calls::of_two_corrections_at_once_one_is_written
+        PASS [  80.541s] (441/476) daemon::portable_gateway resumed::the_reference_client_prints_a_stale_record_as_current
+        PASS [  73.238s] (442/476) daemon::portable_gateway write_calls::a_write_that_another_overtakes_at_any_call_takes_no_second_effect
+        PASS [  72.743s] (443/476) daemon::portable_gateway write_effects::a_put_alone_creates_the_memory_of_an_unmapped_workspace
+        PASS [  72.795s] (444/476) daemon::portable_gateway write_effects::a_denied_write_moves_no_commit_whatever_it_names
+        PASS [  88.661s] (445/476) daemon::portable_gateway process::lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving
+        PASS [  72.720s] (446/476) daemon::portable_gateway write_effects::a_put_is_stored_as_the_memory_tools_create_is
+        PASS [  72.661s] (447/476) daemon::portable_gateway write_effects::a_put_with_the_statement_and_one_without_it_are_two_writes
+        PASS [  72.504s] (448/476) daemon::portable_gateway write_effects::a_shared_record_of_another_lineage_is_protected
+        PASS [  72.815s] (449/476) daemon::portable_gateway write_effects::a_put_that_reads_as_captures_own_is_the_callers_text
+        PASS [  72.542s] (450/476) daemon::portable_gateway write_effects::a_write_that_finds_the_daemon_gone_ends_the_gateway
+        PASS [  71.698s] (451/476) daemon::portable_gateway write_effects::behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_not
+        PASS [  72.655s] (452/476) daemon::portable_gateway write_effects::an_archive_denies_each_write_until_its_restore
+        PASS [  72.806s] (453/476) daemon::portable_gateway write_effects::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+        PASS [  72.769s] (454/476) daemon::portable_gateway write_effects::a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+        PASS [  73.406s] (455/476) daemon::portable_gateway write_effects::a_principal_that_the_scan_flags_puts_and_corrects_nothing
+        PASS [  67.734s] (456/476) daemon::portable_gateway write_effects::the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told
+        PASS [  72.376s] (457/476) daemon::portable_gateway write_effects::an_object_under_a_writes_operation_key_decides_nothing_of_the_write
+        PASS [  77.538s] (458/476) daemon::portable_gateway seeder::a_marked_root_takes_one_memory_and_an_unmarked_one_takes_none
+        PASS [  65.158s] (459/476) daemon::portable_gateway write_receipts::a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_nothing
+        PASS [  67.489s] (460/476) daemon::portable_gateway write_receipts::a_captured_record_is_changed_by_a_route_that_names_no_principal_alone
+        PASS [  76.942s] (461/476) daemon::portable_gateway tools::a_call_that_the_launch_withheld_is_denied
+        PASS [  76.917s] (462/476) daemon::portable_gateway tools::a_finds_sentence_goes_by_its_report_and_its_results
+        PASS [  76.838s] (463/476) daemon::portable_gateway tools::a_launch_that_allows_host_references_serves_none_of_them
+        PASS [  76.270s] (464/476) daemon::portable_gateway tools::a_server_keeps_the_memory_switch_its_launch_found
+        PASS [  73.739s] (465/476) daemon::portable_gateway write_effects::a_rule_the_person_typed_stands_in_the_next_session_behind_every_write
+        PASS [  76.107s] (466/476) daemon::portable_gateway tools::an_answer_without_a_label_is_as_today
+        PASS [  76.363s] (467/476) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        PASS [  77.081s] (468/476) daemon::portable_gateway tools::a_launch_that_allows_host_records_lets_no_call_send_one
+        PASS [  75.891s] (469/476) daemon::portable_gateway tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+        PASS [  75.933s] (470/476) daemon::portable_gateway tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+        PASS [  77.585s] (471/476) daemon::portable_gateway tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+        PASS [  75.918s] (472/476) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+        PASS [  75.672s] (473/476) daemon::portable_gateway tools::the_working_directory_the_environment_and_the_client_move_no_answer
+        PASS [  75.717s] (474/476) daemon::portable_gateway tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+        PASS [  76.730s] (475/476) daemon::portable_gateway tools::an_empty_find_reads_the_same_for_every_cause
+        PASS [  79.136s] (476/476) daemon::portable_gateway write_calls::a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend
+────────────
+     Summary [ 182.014s] 476 tests run: 476 passed (88 slow), 0 skipped
+exit=0

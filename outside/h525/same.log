@@ -1,0 +1,9 @@
+tip-day against plain-day: 38300 Finds, 38300 with the same results and reports, 0 with others, 0 not in plain-day
+tip-day against proto-day (live, index): 15320 Finds, 15320 with the same results and reports, 0 with others, 0 not in proto-day
+tip-level against proto-level (live, index): 15320 Finds, 15320 with the same results and reports, 0 with others, 0 not in proto-level
+tip-week against proto-week (live, index): 15320 Finds, 15320 with the same results and reports, 0 with others, 0 not in proto-week
+tip-day against proto-day (naive): 7660 Finds, 6054 with the same results and reports, 1606 with others, 0 not in proto-day
+  first: w1-1 naive 32: m:mem_fe822caa652c43d3880a0042e7993d5f@1 m:mem_5d8ee574b5fd2bcbbb26c19c4d86a471@1 m:mem_b4b28967bd60f58a0548cd002b25073f@1 h:pr/1191@20 h:pr/1192@40 h:pr/1213@16 h:pr/1241@23 h:pr/1242@11 h:pr/1278@3 h:pr/1492@57 h:pr/1506@28 h:pr/1568@62 h:pr/1598@26 h:pr/1765@95 h:pr/1794@45 h:pr/1869@74 h:pr/1932@57 h:pr/1938@16 h:pr/2014@61 h:pr/2082@11 h:pr/2377@20 h:pr/2393@6 h:pr/2438@18 h:pr
+  first: w1-2 naive 10: m:mem_2ba939ab0158e89ff8848307eb6b629a@1 h:pr/1021@11 h:pr/1243@17 h:pr/1698@50 h:pr/2082@11 h:pr/2248@12 h:pr/76@111 r:pr/1021@11 r:pr/2248@12 | m:mem_2ba939ab0158e89ff8848307eb6b629a@1 h:pr/1021@11 h:pr/1243@17 h:pr/1698@50 h:pr/2082@11 h:pr/2248@12 h:pr/76@111
+tip-v1 against proto-v1: 7660 Finds, 7660 with the same results and reports, 0 with others, 0 not in proto-v1
+tip-day against tip-v1 (live): 7660 Finds, 7660 with the same results and reports, 0 with others, 0 not in tip-v1

@@ -1,0 +1,36 @@
+gateway: /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}; principal h525-cases-proto
+
+The index: three tickets of the tracker as the host handed them in yesterday.
+> {"write":{"request_id":"w1","handle":"H","source":"host_references","write_id":"h525-cases-proto-w1","deadline_ms":5000,"refer":{"key":"ticket/41","revision":6,"order":1,"fields":["quillfeather ticket 41","state: open"]}}}
+< {"request_id":"w1","outcome":"written","key":"ticket/41","revision":6}
+
+
+> {"write":{"request_id":"w2","handle":"H","source":"host_references","write_id":"h525-cases-proto-w2","deadline_ms":5000,"refer":{"key":"ticket/42","revision":2,"order":1,"fields":["quillfeather ticket 42","state: open"]}}}
+< {"request_id":"w2","outcome":"written","key":"ticket/42","revision":2}
+
+
+> {"write":{"request_id":"w3","handle":"H","source":"host_references","write_id":"h525-cases-proto-w3","deadline_ms":5000,"refer":{"key":"ticket/43","revision":1,"order":1,"fields":["quillfeather ticket 43","state: open"]}}}
+< {"request_id":"w3","outcome":"written","key":"ticket/43","revision":1}
+
+c1. One record by two roads: the host fetched ticket 41 for this question and sends it; the index holds it too. Limit 2.
+> {"find":{"request_id":"f4","handle":"H","query":"quillfeather","sources":["memory","host_records","host_references"],"limit":2,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","state: closed","closed by Dana after the fix"]}]}}
+< {"request_id":"f4","results":[{"source":"host_records","key":"ticket/41","revision":7},{"source":"host_references","key":"ticket/42","revision":2}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c2. The record changed behind the index: the question asks for open tickets; ticket 41 is closed, and the host sent that. Limit 2.
+> {"find":{"request_id":"f5","handle":"H","query":"quillfeather open","sources":["memory","host_records","host_references"],"limit":2,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","state: closed","closed by Dana after the fix"]}]}}
+< {"request_id":"f5","results":[{"source":"host_references","key":"ticket/42","revision":2},{"source":"host_references","key":"ticket/43","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c3. The record is gone at the remote: the host's fetch of ticket 43 failed for this reader, and it says so by a candidate with no field. Limit 4.
+> {"find":{"request_id":"f6","handle":"H","query":"quillfeather","sources":["memory","host_records","host_references"],"limit":4,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"ticket/41","revision":7,"fields":["quillfeather ticket 41","state: closed","closed by Dana after the fix"]},{"source":"host_records","key":"ticket/43","revision":1,"fields":[]}]}}
+< {"request_id":"f6","results":[{"source":"host_records","key":"ticket/41","revision":7},{"source":"host_references","key":"ticket/42","revision":2}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+c4. The host has nothing live for this question and says so by an empty list. Limit 3.
+> {"find":{"request_id":"f7","handle":"H","query":"quillfeather","sources":["memory","host_records","host_references"],"limit":3,"deadline_ms":5000,"candidates":[]}}
+< {"request_id":"f7","results":[{"source":"host_references","key":"ticket/41","revision":6},{"source":"host_references","key":"ticket/42","revision":2},{"source":"host_references","key":"ticket/43","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}
+
+The gateway's log, its last lines:
+{"event":"answered","request_id":"f4","outcome":"complete","duration_us":13287,"wait_us":10}
+{"event":"answered","request_id":"f5","outcome":"complete","duration_us":12723,"wait_us":5}
+{"event":"answered","request_id":"f6","outcome":"complete","duration_us":9801,"wait_us":14}
+{"event":"answered","request_id":"f7","outcome":"complete","duration_us":16368,"wait_us":8}
+{"event":"input_ended"}

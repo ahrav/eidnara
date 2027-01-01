@@ -1,0 +1,15 @@
+Fri Jan  1 09:18:05 UTC 2027
+time-1-tip-a: 1915 questions, 3830 Finds in 35.2 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+time-1-proto-a: 1915 questions, 3830 Finds in 33.6 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-1-proto-b: 1915 questions, 3830 Finds in 33.5 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-1-tip-b: 1915 questions, 3830 Finds in 33.9 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+time-2-tip-a: 1915 questions, 3830 Finds in 33.8 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+time-2-proto-a: 1915 questions, 3830 Finds in 33.2 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-2-proto-b: 1915 questions, 3830 Finds in 33.8 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-2-tip-b: 1915 questions, 3830 Finds in 33.2 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+time-3-tip-a: 1915 questions, 3830 Finds in 33.0 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+time-3-proto-a: 1915 questions, 3830 Finds in 33.1 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-3-proto-b: 1915 questions, 3830 Finds in 33.5 s on /data/tsw/tmp/h525.YOWu5h/proto-payload/payload/bin/eidnara-host {"EIDNARA_PROTOTYPE_SHADOW":"1"}
+time-3-tip-b: 1915 questions, 3830 Finds in 34.1 s on /data/tsw/tmp/h525.YOWu5h/tip-payload/payload/bin/eidnara-host {}
+Fri Jan  1 09:24:51 UTC 2027
+exit=0
