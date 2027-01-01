@@ -1512,6 +1512,9 @@ the suite answered itself, behind a gateway that had ended with its daemon. In t
 release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
 a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
 that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
+A report names a case by the `name` of its case file and holds no file's name:
+`grep -lF -- "<the name>" <the case directory>/*.json` finds the file, and a failed case's `step` counts that file's
+`steps` from 0.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
