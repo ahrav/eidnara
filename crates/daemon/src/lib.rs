@@ -317,9 +317,14 @@ impl SessionBinding {
 
     /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
     pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
-        [self.project_root.as_path(), self.kernel_project.root()]
+        self.own_roots()
             .iter()
             .any(|held| held.as_os_str() == requested)
+    }
+
+    /// The spellings of the binding's own root: the one the route was opened with and its resolved form.
+    fn own_roots(&self) -> [&Path; 2] {
+        [&self.project_root, self.kernel_project.root()]
     }
 }
 
@@ -14624,12 +14629,14 @@ impl HandlerCore {
                 message: error.to_string(),
             })?;
         let mut wrote = false;
-        // A root that has a live authority, in either domain, stays with it, as far as the reads above tell: the project's
-        // roots and this root's live owner are read ahead of the bind and outside its transaction, so two calls at one time
-        // can bind a root that has a live authority to a second project, or two roots to one project (#2619 moves both
-        // questions into the bind's transaction). Any other root claims its own path, and a project of another form that no
-        // other root is bound to. Where the project is not the route's to claim, the scope is resolved from the bindings as
-        // they stand. A draining project refuses here only a root that could claim it or has it.
+        // A root that has a live authority, in either domain, stays with it. Any other claims its own path, and a project of
+        // another form that no other root is bound to. Where the project is not the route's to claim, the scope is resolved
+        // from the bindings as they stand. A draining project refuses here only a root that could claim it or has it.
+        // The reads above stand ahead of the bind and only turn a root away. For a project in `MODULE` the bind asks all of it
+        // again in its own transaction: this root's live owner, the rule on a path and the project's roots. That answer
+        // decides, so two calls at one time bind neither two roots to one project nor a root off its live authority. A root
+        // that is turned away here opens no write, whose scan of the binding's texts would refuse a root with a path like a
+        // secret.
         if let Some((context_store_uuid, project, state)) = authority
             && match owner {
                 Some((uuid, held)) => uuid == context_store_uuid && held == project,
@@ -14640,8 +14647,15 @@ impl HandlerCore {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
+            #[cfg(test)]
+            self.at_step(&format!("ahead_of_bind:{}", binding.session));
             wrote = store
-                .bind_authority_route(&context_store_uuid, &project, &route_project_root)
+                .bind_authority_route_unless_held(
+                    &context_store_uuid,
+                    &project,
+                    &route_project_root,
+                    &binding.own_roots(),
+                )
                 .map_err(|error| PreparedOutcome::Error {
                     code: "authority_route_bind_failed".to_string(),
                     message: error.to_string(),
@@ -46330,6 +46344,69 @@ mod tests {
         }
         let split = store.bound_authority_identity_for_route("/split").unwrap();
         assert_eq!(split, Some(("ctx-2".to_owned(), "git:split".to_owned())));
+    }
+
+    /// Another root's binding commits while a first note waits to write its own: one root is bound to the project, and the
+    /// note is kept as one of its own root. A later note of a root whose path reads like a secret meets the note's own
+    /// refusal and not that of a bind. Rejects a question ahead of the transaction that binds, a refusal in the place of
+    /// the own root's note, and a bind that is tried for a root which cannot have the project.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_first_note_write_leaves_the_project_to_a_root_that_is_bound_while_it_waits() {
+        const IDENTITY: &str = "git:identity";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let root = project.to_str().unwrap();
+        let secret = ["/password=", "clone-two"].concat();
+        for (channel, root) in [(7, root), (8, "/clone"), (9, &secret)] {
+            let bound = binding_with_harness(root, PI_HARNESS, "ses");
+            handler.bind_route(test_route(channel), bound);
+        }
+        activate_module_authority(&store, "ctx", IDENTITY, root, "notes");
+        let unbound = store.execute_tag_sql_for_test("DELETE FROM authority_route_bindings");
+        unbound.unwrap();
+        let send = async |channel: u16, mut note: Value| {
+            note["memory_project"] = json!(IDENTITY);
+            tool_text(call_facade_on_channel(&handler, channel, "eidnara_note", note).await)
+        };
+        let write = |content: &str| json!({"action": "write", "content": content});
+        let binds =
+            "INSERT INTO authority_route_bindings(route_project_root, context_store_uuid, project)
+                     VALUES ('/clone', 'ctx', 'git:identity')";
+        // The other root's writer takes the lock behind the note write's own reads, and commits 100 ms later.
+        let data = dir.path().to_path_buf();
+        question_and_act_tests::leave_at(
+            &handler,
+            question_and_act_tests::AHEAD_OF_THE_BIND,
+            move || {
+                let other = hold_store_writer(&data);
+                assert_eq!(other.execute(binds, []).unwrap(), 1);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    other.execute_batch("COMMIT").unwrap();
+                });
+            },
+        );
+        let first = send(7, write("Weigh the crates.")).await;
+        let second = send(8, write("Pack the scales.")).await;
+        for answer in [&first, &second] {
+            assert!(answer.starts_with("Saved session note"), "{answer}");
+        }
+        let read = json!({"action": "read"});
+        let reads = [send(7, read.clone()).await, send(8, read).await];
+        let has = ["Weigh the crates.", "Pack the scales."]
+            .map(|note| reads.each_ref().map(|read| read.contains(note)));
+        let bound = store.authority_route_roots(IDENTITY).unwrap();
+        assert_eq!(
+            (bound, has),
+            (vec!["/clone".to_owned()], [[true, false], [false, true]])
+        );
+        for (project, note) in [(root, "Weigh the crates."), (IDENTITY, "Pack the scales.")] {
+            let notes = store.read_project_notes(project, None, &["active"], 100, 0);
+            let notes = notes.unwrap().into_iter().map(|note| note.content);
+            assert_eq!(notes.collect::<Vec<_>>(), [note], "{project}");
+        }
+        let refused = send(9, write("Count the lids.")).await;
+        assert_eq!(refused, "Error: durable text rejected: SecretDetected");
     }
 
     /// The literal search reads the notes that the note tool of its route writes and reads. The memories of a root can stand
