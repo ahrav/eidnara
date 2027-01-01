@@ -134,7 +134,8 @@ anchors above identify each branch.
 - Conclusion: resolved with answer: a test of the formula leaves transient
   results out and expects the fixed word for them. Since #2073 it leaves out the
   blocks of a transient answer too: they have the fixed word, and a text counts
-  what its tag row counts, a call nothing.
+  what its tag row counts, a call nothing. Since #2362 it leaves out a shell line that
+  the user ran in Pi where the list takes `bash`, which counts as such a text does.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
@@ -227,8 +228,8 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L663-L672
-[token-count]: ../../../../../crates/daemon/src/lib.rs#L2657-L2691
+[flatten]: ../../../../../crates/daemon/src/wire.rs#L679-L688
+[token-count]: ../../../../../crates/daemon/src/lib.rs#L2670-L2704
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626
 [th-cwd]: ../../../../../crates/daemon/src/tail_hygiene.rs#L616
@@ -247,5 +248,5 @@ anchors above identify each branch.
 [t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6763-L6780
-[declaration]: ../../../../../crates/daemon/src/lib.rs#L2917-L2955
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6791-L6808
+[declaration]: ../../../../../crates/daemon/src/lib.rs#L2931-L2970

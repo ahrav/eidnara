@@ -6,6 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -137,6 +138,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 }
             }
 
+            const connection = deps.moduleClient.generation?.();
+            let queue = daemonStatus ? await deps.moduleClient.captureQueue?.() : undefined;
             try {
                 // The dialog renders a missing daemon answer as zero counts and cannot render
                 // compaction-off status, so both cases use the text path, as does a terminal with too few rows for it.
@@ -147,14 +150,17 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     // that one, whose daemon has not looked. No other word is kept: an answer without a look says it as long
                     // as it holds.
                     const { capture } = daemonStatus;
-                    const connection = deps.moduleClient.generation?.();
                     let found = capture === "on" || capture === "unanswered" ? { capture } : {};
-                    const isShown = await showStatusDialog(pi, ctx, dialogDeps, {
+                    const opened = { ...dialogDeps, queue: () => queue };
+                    const isShown = await showStatusDialog(pi, ctx, opened, {
                         initial: daemonStatus,
                         read: async () => {
+                            // A queue belongs to the answer that it was read behind, so behind a failed read none stands.
+                            queue = undefined;
                             const answer = await readDaemonStatus(false);
                             const isAnother = deps.moduleClient.generation?.() !== connection;
                             if (isAnother || answer.capture !== undefined) found = {};
+                            queue = await deps.moduleClient.captureQueue?.();
                             return { ...found, ...answer };
                         },
                     });
@@ -206,8 +212,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const name = `\n${personLine(dialogDeps.person?.(root))}`;
-                lines.push(name);
+                const person = dialogDeps.person?.(root);
+                const name = `\n${personLine(person)}`;
+                const changed = newNameLine(person, ctx.mode);
+                lines.push(name + changed);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
@@ -227,13 +235,18 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
-                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    captureStatusText(
+                        daemonStatus,
+                        dialogDeps.offersCapture === true,
+                        !person && !changed,
+                    ),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,
                         projectOff,
                         undefined,
                         Boolean(deps.compactionOff) || deps.foldsNothing?.(),
+                        dialogDeps.offersCapture === false ? undefined : queue,
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
@@ -245,7 +258,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 const text = lines.join("\n");
-                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
+                // Nor does the session keep what the user's file names now.
+                const stored = text
+                    .replace(changed, "")
+                    .replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
                 // The log keeps neither the file nor the name, whose line was joined behind a line break.
                 const logged = stored.replace(`\n${name}`, "");
                 answer(ctx, text, "info", { sessionId, daemonStatus }, stored, logged);

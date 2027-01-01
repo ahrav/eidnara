@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -42,7 +42,7 @@ export class ConnectionTurnoverHarness {
 
     /** Routes every `HostClient.connect` to the fake daemon until `stop` restores the real dial. */
     static async start(): Promise<ConnectionTurnoverHarness> {
-        const root = await mkdtemp(join(tmpdir(), "connection-turnover-"));
+        const root = await realpath(await mkdtemp(join(tmpdir(), "connection-turnover-")));
         const connectionFile = await writeConnectionFile(join(root, "connection.json"));
         const connect = HostClient.connect;
         const harness = new ConnectionTurnoverHarness(root, connectionFile, connect);
