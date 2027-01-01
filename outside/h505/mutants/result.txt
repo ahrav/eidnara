@@ -12,3 +12,8 @@ M4-each-source-apart: unit: test result: ok. 1 passed; 0 failed; 0 ignored; 0 me
 # sequences passed as well (M5-scripted-oldest-first.log): 2 of 20 of the lane's Bind draws offer version 2, so its
 # sequences seldom hold two results of memory on a version 2 binding. The lane as it stands would not hold the member.
 M5-scripted-oldest-first: the lane's tests with recency compared: 13 passed; 0 failed
+# A sixth trial, of the scripted provider's own test (commit "the scripted provider's places are held by a test of
+# its own"): with the scripted provider's places reversed, the test
+# a_version_2_find_places_its_results_by_the_order_of_their_writes of crates/portable-conformance/tests/scripted.rs
+# fails; on the branch's code it passes.
+M6-scripted-oldest-first against its own test: test a_version_2_find_places_its_results_by_the_order_of_their_writes ... FAILED

@@ -980,6 +980,73 @@ fn a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit() {
     }
 }
 
+/// The scripted provider gives each result of memory of a version 2 binding its `recency`, the place of its write among
+/// the writes of the answer's own results, and a version 1 binding none. The rows are those of the test above, each
+/// written behind the one before it, so a row's number is the order of its write, and the list is the rows 5, 2, 0 and
+/// then 7, 4, 3, 1. Worked by hand: the whole list holds the places 2, 5, 7, 1, 3, 4, 6; cut at four, 2, 3, 4, 1; cut
+/// at three, 1, 2, 3; and once row 0 is corrected to the same terms it is the last write and stands first, so the list
+/// holds 1, 3, 6, 2, 4, 5, 7. Rejects a provider that takes the place in the list for the order of writing, one that
+/// numbers the oldest write first, one that answers the number of the write, and one that counts a corrected record by
+/// its first write.
+#[test]
+fn a_version_2_find_places_its_results_by_the_order_of_their_writes() {
+    let summaries = [
+        "kilo lima",
+        "kilo",
+        "kilo lima",
+        "lima",
+        "kilo",
+        "kilo lima",
+        "mike",
+        "lima",
+    ];
+    let written = |provider: &mut ScriptedProvider| -> Vec<Stored> {
+        (summaries.iter())
+            .map(|summary| put(provider, "a", summary))
+            .collect()
+    };
+    let placed = |provider: &mut ScriptedProvider, handle: &str, limit: u32| {
+        let results = results_of(provider, handle, "kilo lima", limit).into_iter();
+        results
+            .map(|result| (result.key, result.recency))
+            .collect::<Vec<_>>()
+    };
+    let mut provider = reopened(ScriptedProvider::new().with_version_2());
+    let stored = written(&mut provider);
+    let of = |rows: &[(usize, u32)]| -> Vec<(String, Option<u32>)> {
+        let place = |&(row, place): &(usize, u32)| (stored[row].key.clone(), Some(place));
+        rows.iter().map(place).collect()
+    };
+    let BindBody::Bound { handle, .. } = bind(&mut provider, &["find", "read"], vec![2]) else {
+        panic!("a binding of version 2")
+    };
+    let whole = [(5, 2), (2, 5), (0, 7), (7, 1), (4, 3), (3, 4), (1, 6)];
+    assert_eq!(placed(&mut provider, &handle, 8), of(&whole));
+    let at_four = [(5, 2), (2, 3), (0, 4), (7, 1)];
+    assert_eq!(placed(&mut provider, &handle, 4), of(&at_four));
+    assert_eq!(
+        placed(&mut provider, &handle, 3),
+        of(&[(5, 1), (2, 2), (0, 3)])
+    );
+    let anew = Statement::Correct {
+        key: stored[0].key.clone(),
+        revision: stored[0].revision,
+        summary: "kilo lima".into(),
+        rationale: "written anew".into(),
+    };
+    seed(&mut provider, anew);
+    let corrected = [(0, 1), (5, 3), (2, 6), (7, 2), (4, 4), (3, 5), (1, 7)];
+    assert_eq!(placed(&mut provider, &handle, 8), of(&corrected));
+
+    let mut earlier = opened();
+    let stored = written(&mut earlier);
+    let handle = self::handle(&mut earlier);
+    let none: Vec<(String, Option<u32>)> = ([5, 2, 0, 7, 4, 3, 1].iter())
+        .map(|&row: &usize| (stored[row].key.clone(), None))
+        .collect();
+    assert_eq!(placed(&mut earlier, &handle, 8), none);
+}
+
 #[test]
 fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
     let mut provider = opened();
