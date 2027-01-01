@@ -621,6 +621,14 @@
             ]
         },
         {
+            "path": "tests/tool-mode-correction-of-a-typed-rule-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a rule that the user typed in a Pi session and that memory holds as the user's own statement is found and read through the gateway's tool mode on the same project; a `correct` and a `retire` of it there answer `record_protected` and write nothing, and the refusal's second block says where the rule can be corrected, as the answer of Pi's own memory tool does (outside seat h507)",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
