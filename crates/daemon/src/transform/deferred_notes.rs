@@ -2,11 +2,11 @@
 //! deliveries and each of them is of the route's own notes project, and the stored m0 only where the
 //! store records the session on the route's own root and on no other. It changes none of them.
 
-use memory_store::MemoryStore;
+use memory_store::{MemoryStore, canonical_root};
 
 use super::tests::{
     canonical_read, comp, item, m0_bytes, m1_bytes, pctx, req, served_bytes, store, switched,
-    with_usage,
+    system_item, with_usage,
 };
 use super::*;
 
@@ -737,10 +737,12 @@ fn a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root() {
     for cause in ["equal revisions", "a revert", "a failed anchor"] {
         let memory_rows = cause != "equal revisions";
         for profile in PROFILES {
+            let documents = crate::project_docs::DocumentReads::default();
             let case = format!("{profile:?}, {cause}, memory rows: {memory_rows}");
             let s = Roots::new(profile, true);
             let ctx = |root| {
                 let mut ctx = s.ctx(root);
+                ctx.document_reads = Some(&documents);
                 if memory_rows {
                     let (read_at, id, rule) = if *root == s.a {
                         (5, "mem_a", "alpha-only rule")
@@ -754,6 +756,10 @@ fn a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root() {
             let first = transform(&s.store, &s.request(DEFER), &ctx(&s.a)).unwrap();
             assert_eq!(first.action, "HARD", "{case}");
             assert!(m0_bytes(&first).contains("alpha-only document"), "{case}");
+            let holds_rule = m0_bytes(&first).contains("alpha-only rule");
+            assert_eq!(holds_rule, memory_rows, "{case}");
+            let captured = || crate::project_docs::take_reads(Some(&documents));
+            assert!(captured().is_some(), "{case}");
             let mut request = s.request(DEFER);
             if cause == "a revert" {
                 request = switched(request);
@@ -769,14 +775,21 @@ fn a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root() {
                     .unwrap();
             }
 
-            // The first pass commits, so the second one finds the root of B beside that of A.
-            for by in 1..=2 {
+            // The first pass commits, so the second one finds the root of B beside that of A. At equal revisions a third one
+            // composes m1, which keeps the stored m0 as a deferral does.
+            for by in 1..=3 {
                 let case = format!("{case}, pass {by}");
-                let deferred = if memory_rows {
+                let composes = by == 3 && !memory_rows;
+                let deferred = if composes {
+                    transform(&s.store, &s.request(EXECUTE), &ctx(&s.b)).unwrap()
+                } else if memory_rows {
                     s.deferred(&request, &ctx(&s.b))
                 } else {
                     s.defer_grown(&ctx(&s.b), by)
                 };
+                let plan = if composes { "SOFT" } else { "SOFT+" };
+                assert_eq!(deferred.action, plan, "{case}");
+                assert!(s.stored().concat().contains("alpha-only document"));
                 assert_eq!(s.root_rows(), 2, "{case}");
                 let (m0, served) = (m0_bytes(&deferred), served_bytes(&deferred));
                 assert!(
@@ -785,6 +798,7 @@ fn a_deferred_pass_serves_a_route_no_frozen_m0_of_another_project_root() {
                 );
                 assert!(m0.contains("beta-only document"), "{case}");
                 assert_eq!(m0.contains("beta-only rule"), memory_rows, "{case}");
+                assert!(captured().is_none(), "{case}: the read is the answer's");
             }
         }
     }
@@ -811,14 +825,15 @@ fn a_deferred_answer_names_the_memory_read_of_the_m0_that_it_serves() {
         let (mut core, mut meta) = (loaded.core.clone(), loaded.meta.clone());
         core.frozen_units.clear();
         meta.bootstrap_seed_fold_pending = true;
+        meta.project_memory = None;
         s.store
             .commit(SESSION, loaded.row_version, &core, &meta)
             .unwrap();
         let mut request = switched(s.request(DEFER));
         request.messages.truncate(1);
         let seeded = s.deferred(&request, &s.ctx(&s.b));
-        assert!(!served_bytes(&seeded).contains("<project-docs>"));
-        assert_eq!(seeded.project_memory, stored, "{profile:?}");
+        assert!(!seeded.messages().iter().any(|sent| sent.meta.synthetic));
+        assert_eq!(seeded.project_memory, None, "{profile:?}");
     }
 }
 
@@ -888,43 +903,103 @@ fn a_session_of_one_root_is_served_its_stored_m0_and_m1_behind_an_edited_documen
     }
 }
 
-/// With no root recorded, nothing shows whose the stored m0 is. A deferral that commits records its route's root, and the
-/// passes behind it go by that row: this prints what they serve and asserts nothing of it.
+/// With no root recorded, nothing shows whose the stored m0 is, and the row that a pass records then proves nothing of it
+/// until a fold: whether the pass defers, composes m1 or serves the window raw ahead of them.
 #[test]
-fn a_deferred_pass_of_a_session_with_no_recorded_root_serves_no_stored_m0() {
-    for profile in PROFILES {
+fn a_session_with_no_recorded_root_is_served_no_stored_m0_until_a_fold() {
+    for (profile, is_raw_first) in PROFILES.into_iter().flat_map(|p| [(p, false), (p, true)]) {
         let s = Roots::new(profile, true);
         s.pass(&s.a, DEFER);
         s.sql("DELETE FROM transform_session_roots");
-        let deferred = s.defer_grown(&s.ctx(&s.b), 1);
-        assert!(
-            !served_bytes(&deferred).contains("alpha-only"),
-            "{profile:?}"
-        );
-        assert!(
-            m0_bytes(&deferred).contains("beta-only document"),
-            "{profile:?}"
-        );
-        for by in 2..=3 {
-            let later = s.defer_grown(&s.ctx(&s.b), by);
-            let of_a = m0_bytes(&later).contains("alpha-only document");
-            let roots = s.root_rows();
-            println!("{profile:?}: pass {by} of B, {roots} root(s): A's m0 is served: {of_a}");
+        let holds_b_alone = |answer: &TransformResponse, plan: &str, rows: i64| {
+            let case = format!("{profile:?}, raw first {is_raw_first}, {plan}");
+            assert_eq!((&*answer.action, s.root_rows()), (plan, rows), "{case}");
+            assert!(!served_bytes(answer).contains("alpha-only"), "{case}");
+            let m0 = m0_bytes(answer);
+            assert!(m0.contains("beta-only document"), "{case}");
+        };
+        if is_raw_first {
+            let mut absent = switched(s.request(DEFER));
+            absent.messages.truncate(1);
+            absent.messages[0] = item("u9", 1, "behind a revert").into();
+            let raw = transform(&s.store, &absent, &s.ctx(&s.b)).unwrap();
+            assert_eq!((&*raw.action, raw.committed), ("PASSTHROUGH", true));
         }
+        // A pass over the window of A's pass has nothing to commit, so it records no root either.
+        for by in 0..=2 {
+            let commits = by != 0 || is_raw_first;
+            let deferred = s.defer_grown(&s.ctx(&s.b), by);
+            assert_eq!(deferred.committed, commits, "{profile:?} {by}");
+            holds_b_alone(&deferred, "SOFT+", i64::from(commits));
+        }
+        holds_b_alone(&s.pass(&s.b, EXECUTE), "SOFT", 1);
+
+        let mut request = s.request(DEFER);
+        request.render_config = "another".to_owned();
+        let fold = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
+        assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{profile:?}");
+        let kept = s.deferred(&request, &s.ctx(&s.b));
+        assert_eq!(m0_bytes(&kept), m0_bytes(&fold), "{profile:?}");
+    }
+}
+
+/// A fold of a route whose path was turned to B's root since its bind stores the memory of the pinned root beside B's row
+/// alone. A pass of a route that is bound to B is served none of that memory.
+#[test]
+fn an_m0_that_was_folded_through_a_turned_path_proves_nothing_for_the_root_it_was_turned_to() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let read = |rule| canonical_read(5, &[("mem", "PROJECT_RULES", rule)]);
+        let mut turned = s.ctx(&s.b);
+        turned.root_moved = true;
+        turned.memory_project = "the-digest-of-alpha";
+        turned.project_memory = read("alpha-only rule");
+        let fold = transform(&s.store, &s.request(DEFER), &turned).unwrap();
+        assert_eq!((&*fold.action, s.root_rows()), ("HARD", 1), "{profile:?}");
+        assert!(m0_bytes(&fold).contains("alpha-only rule"), "{profile:?}");
+
+        let mut ctx = s.ctx(&s.b);
+        ctx.memory_project = "the-digest-of-beta";
+        ctx.project_memory = read("beta-only rule");
+        let mut request = switched(s.request(DEFER));
+        request.messages.truncate(1);
+        let deferred = s.deferred(&request, &ctx);
+        let held = ["alpha-only rule", "beta-only rule"];
+        let held = held.map(|rule| m0_bytes(&deferred).contains(rule));
+        assert_eq!(held, [false, true], "{profile:?}");
     }
 }
 
 /// While the route's memory is on, the answer keeps the stored m1, and the m0 beside it holds the summaries up to the
-/// stored fold and no later one. With memory off for both roots, m0 holds each summary and m1 none.
+/// stored fold and no later one. With memory off for both roots, or with no m1 stored, m0 holds each summary and m1 none.
+/// Memory that is off is in no answer, also where the pass has a read. An m1 that the pass composes holds no memory, so it
+/// stays with memory off too, and m0 takes up the system message that the summary of it covers.
 #[test]
 fn a_deferred_answer_of_another_root_holds_each_summary_once() {
-    for (profile, memory) in PROFILES.into_iter().flat_map(|p| [(p, true), (p, false)]) {
-        let case = format!("{profile:?}, memory {memory}");
+    // Whether memory is on, whether an m1 is stored, and whether the pass of B composes m1 itself.
+    let cases = [
+        (true, true, false),
+        (false, true, false),
+        (true, false, false),
+        (true, true, true),
+        (false, true, true),
+    ];
+    for (profile, (memory, has_m1, composes)) in
+        (PROFILES.into_iter()).flat_map(|profile| cases.map(|case| (profile, case)))
+    {
+        let case = format!("{profile:?}, memory {memory}, m1 {has_m1}, composes {composes}");
         let s = Roots::new(profile, true);
+        let covers_system = profile != SerializerProfile::ClaudeCodeAnthropic;
         let pass = |root, tokens| {
             let mut ctx = s.ctx(root);
             ctx.memory_enabled = memory;
-            transform(&s.store, &s.request(tokens), &ctx).unwrap()
+            ctx.project_memory = canonical_read(5, &[("mem", "PROJECT_RULES", "A rule of both.")]);
+            let mut request = s.request(tokens);
+            // Under the profile of Claude Code a system message that is covered calls for a fold.
+            if covers_system {
+                request.messages[1] = system_item("u2", 2, "Paint it blue.").into();
+            }
+            transform(&s.store, &request, &ctx).unwrap()
         };
         let summaries = ["Laid the base.", "Built the walls."];
         let first = comp(1, 1, 1, "u1", summaries[0]);
@@ -932,18 +1007,40 @@ fn a_deferred_answer_of_another_root_holds_each_summary_once() {
         pass(&s.a, DEFER);
         let later = comp(2, 2, 2, "u2", summaries[1]);
         s.store.append_history_segments(SESSION, &[later]).unwrap();
-        let rendered = pass(&s.a, EXECUTE);
+        let rendered = pass(if composes { &s.b } else { &s.a }, EXECUTE);
         assert_eq!(rendered.action, "SOFT", "{case}");
         assert!(m1_bytes(&rendered).contains(summaries[1]), "{case}");
+        if !has_m1 {
+            // A store that lost its m1 rebuilds both units, so a failed anchor holds the pass back.
+            let loaded = s.store.load(SESSION).unwrap();
+            let (mut core, mut meta) = (loaded.core.clone(), loaded.meta.clone());
+            core.frozen_units.retain(|unit| unit.key != "m1");
+            meta.descent_completed = true;
+            meta.lineage_descent_materialized = true;
+            s.store
+                .commit(SESSION, loaded.row_version, &core, &meta)
+                .unwrap();
+        }
 
-        let deferred = pass(&s.b, DEFER);
-        assert_eq!(deferred.action, "SOFT+", "{case}");
-        assert!(m0_bytes(&deferred).contains("beta-only document"), "{case}");
-        let in_m1 = summaries.map(|summary| m1_bytes(&deferred).contains(summary));
-        assert_eq!(in_m1, [false, memory], "{case}");
+        let answer = if composes {
+            rendered
+        } else {
+            let deferred = pass(&s.b, DEFER);
+            assert_eq!(deferred.action, "SOFT+", "{case}");
+            deferred
+        };
+        assert!(m0_bytes(&answer).contains("beta-only document"), "{case}");
+        let served = served_bytes(&answer);
+        assert_eq!(served.contains("A rule of both."), memory, "{case}");
+        assert_eq!(answer.project_memory.is_some(), memory, "{case}");
+        if has_m1 {
+            let in_m1 = summaries.map(|summary| m1_bytes(&answer).contains(summary));
+            assert_eq!(in_m1, [false, memory || composes], "{case}");
+        }
+        let told = served.matches("Paint it blue.").count();
+        assert_eq!(told, usize::from(covers_system), "{case}");
         for summary in summaries {
-            let count = served_bytes(&deferred).matches(summary).count();
-            assert_eq!(count, 1, "{case}: {summary}");
+            assert_eq!(served.matches(summary).count(), 1, "{case}: {summary}");
         }
     }
 }
@@ -963,5 +1060,149 @@ fn a_failed_read_of_the_roots_fails_the_deferred_pass() {
             matches!(answer, Err(TransformError::Store(_))),
             "{profile:?}"
         );
+    }
+}
+
+/// The roots are those that the store held with the m0 of the pass. Here the session is deleted behind the load and made anew
+/// at B, which leaves B's row alone. Rejects a read of the roots behind that load.
+#[test]
+fn a_session_made_anew_at_another_root_behind_the_load_proves_no_loaded_m0() {
+    const REMADE: &str = "made-anew-behind-the-load";
+    let s = Roots::new(SerializerProfile::Pi, true);
+    let mut request = s.request(DEFER);
+    request.session_id = REMADE.to_owned();
+    let first = transform(&s.store, &request, &s.ctx(&s.a)).unwrap();
+    assert!(m0_bytes(&first).contains("alpha-only document"));
+    let (path, b) = (s.dir.path().join("store.db"), canonical_root(&s.b));
+    install_transform_attempt_hook(&format!("fold_compose:{REMADE}"), move || {
+        let remade = "UPDATE transform_session_roots SET project_root = ?1 WHERE session_id = ?2";
+        let store = rusqlite::Connection::open(&path).unwrap();
+        let rows = store.execute(remade, rusqlite::params![b.to_str(), REMADE]);
+        assert_eq!(rows.unwrap(), 1);
+    });
+    let deferred = transform(&s.store, &request, &s.ctx(&s.b)).unwrap();
+    assert_eq!(deferred.action, "SOFT+");
+    assert!(m0_bytes(&deferred).contains("beta-only document"));
+    assert!(!served_bytes(&deferred).contains("alpha-only"));
+}
+
+/// The memory of a route is that of the root that its bind pinned. Where its path names A's root by now, the sole row of
+/// the session is that path's, and the answer holds the route's own rule and none of A's.
+#[test]
+fn a_route_whose_path_was_turned_to_the_root_of_the_m0_is_served_its_own_memory() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let read = |rule| canonical_read(5, &[("mem", "PROJECT_RULES", rule)]);
+        let mut ctx = s.ctx(&s.a);
+        ctx.project_memory = read("alpha-only rule");
+        let first = transform(&s.store, &s.request(DEFER), &ctx).unwrap();
+        assert!(m0_bytes(&first).contains("alpha-only rule"), "{profile:?}");
+        ctx.project_memory = read("beta-only rule");
+        ctx.root_moved = true;
+        let mut request = switched(s.request(DEFER));
+        request.messages.truncate(1);
+        let deferred = s.deferred(&request, &ctx);
+        let held = ["alpha-only rule", "beta-only rule"];
+        let held = held.map(|rule| m0_bytes(&deferred).contains(rule));
+        assert_eq!(held, [false, true], "{profile:?}");
+    }
+}
+
+/// The block of the answer is that of a fold: it takes up what the session stated in a message that the history covers, and
+/// leaves it out where the message is served live, or where m0 has no room for it. The response names the read with it.
+#[test]
+fn a_deferred_answer_of_another_root_takes_up_what_the_session_stated_under_its_history() {
+    for (profile, is_long) in PROFILES.into_iter().flat_map(|p| [(p, false), (p, true)]) {
+        let case = format!("{profile:?}, long: {is_long}");
+        let s = Roots::new(profile, true);
+        let long = ".".repeat(if is_long { 64 * 1024 } else { 1 });
+        let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+            let said = [("covered", "u1"), ("live", "u3")].into_iter();
+            let said = said.filter(|(id, message)| {
+                let stands = stood.ids.iter().any(|own| own == id);
+                joins.map_or(stands, |joins| joins(stands, message))
+            });
+            let own = said.map(|(id, _)| CanonicalMemory {
+                object_id: id.to_owned(),
+                category: "PROJECT_RULES".to_owned(),
+                mark: String::new(),
+                content: format!("Said where it is {id}{long}"),
+            });
+            let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
+            CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 1e9))
+        };
+        // Three lines of the greatest length leave no room for a fourth.
+        let common = ["one", "two", "three"].map(|id| (id, "PROJECT_RULES", long.as_str()));
+        let common = canonical_read(5, &common);
+        let mut ctx = s.ctx(&s.a);
+        ctx.project_memory = common.clone();
+        transform(&s.store, &s.request(DEFER), &ctx).unwrap();
+        let mut ctx = s.ctx(&s.b);
+        ctx.project_memory = common;
+        ctx.memory_project = "the-digest-of-beta";
+        ctx.own_statements = Some(&ask);
+        let deferred = s.deferred(&s.request(DEFER), &ctx);
+        let m0 = m0_bytes(&deferred);
+        assert_eq!(m0.contains("Said where it is covered."), !is_long, "{case}");
+        assert!(!m0.contains("Said where it is live"), "{case}");
+        let rows = |read: Option<ProjectMemoryComposition>| read.unwrap().revision();
+        let is_common = rows(deferred.project_memory) == rows(ctx.project_memory_composition());
+        assert_eq!(is_common, is_long, "{case}");
+    }
+}
+
+/// A read that is withheld belongs to the answer whose m0 is composed without it: the stored verdict stays that of the
+/// stored m0.
+#[test]
+fn a_withheld_read_of_another_root_leaves_the_stored_verdict() {
+    use crate::kernel_routes::{KernelOutcome, UnavailableReason};
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let withheld = |root, reason| {
+            let mut ctx = s.ctx(root);
+            let outcome = KernelOutcome::unavailable(reason);
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(outcome));
+            ctx
+        };
+        let starting = withheld(&s.a, UnavailableReason::StoreStarting);
+        transform(&s.store, &s.request(DEFER), &starting).unwrap();
+        let busy = withheld(&s.b, UnavailableReason::StoreBusy);
+        let deferred = s.deferred(&s.request(DEFER), &busy);
+        assert_eq!(deferred.project_memory, busy.project_memory_composition());
+        assert_ne!(
+            deferred.project_memory,
+            starting.project_memory_composition()
+        );
+    }
+}
+
+/// A pass of another principal at another root serves that principal's own read and names it. What it stores is the m0
+/// without the first one's block, as at one root, and nothing of what it composed.
+#[test]
+fn a_deferred_answer_of_another_reader_at_another_root_holds_that_readers_memory() {
+    for profile in PROFILES {
+        let s = Roots::new(profile, true);
+        let read_by = |root, reader: &str, rule| {
+            let mut ctx = s.ctx(root);
+            ctx.memory_reader = Some(reader.to_owned());
+            ctx.project_memory = canonical_read(5, &[(reader, "PROJECT_RULES", rule)]);
+            ctx
+        };
+        let hers = read_by(&s.a, "principal:hers", "alpha-only rule");
+        let first = transform(&s.store, &s.request(DEFER), &hers).unwrap();
+        assert!(m0_bytes(&first).contains("alpha-only rule"), "{profile:?}");
+        let mut request = switched(s.request(DEFER));
+        request.messages.truncate(1);
+        let his = read_by(&s.b, "principal:his", "beta-only rule");
+        let deferred = transform(&s.store, &request, &his).unwrap();
+        assert_eq!((&*deferred.action, deferred.committed), ("SOFT+", true));
+        assert!(
+            m0_bytes(&deferred).contains("beta-only rule"),
+            "{profile:?}"
+        );
+        assert!(!served_bytes(&deferred).contains("alpha-only"));
+        assert_eq!(deferred.project_memory, his.project_memory_composition());
+        let stored = s.stored().concat();
+        assert!(stored.contains("alpha-only document") && !stored.contains("only rule"));
     }
 }

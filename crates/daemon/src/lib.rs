@@ -11906,12 +11906,15 @@ impl HandlerCore {
                     canonical_memory::CanonicalMemoryRead::Available,
                 )
             };
+        // Looked up once for a run, so that its documents and the row that its commit writes are of one directory.
+        let directory = memory_store::canonical_root(&binding.project_root);
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
             own_statements: Some(&own_statements),
             project_path,
             note_project_path,
-            project_directory: route_project_root,
+            project_directory: directory.to_str().unwrap_or(route_project_root),
+            root_moved: directory.as_os_str() != binding.kernel_project.root().as_os_str(),
             history_budget_tokens: parsed
                 .history_budget_tokens
                 .filter(|budget| budget.is_finite() && *budget >= 0.0)
@@ -61665,6 +61668,7 @@ mod tests {
                 project_path: &baseline_project_path,
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,
+                root_moved: false,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
                 memory_enabled: true,
                 memory_auto_inject: true,

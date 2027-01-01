@@ -2807,6 +2807,60 @@ async fn a_route_at_another_root_is_admitted_and_served_no_note_of_the_first() {
     }
 }
 
+/// The path of a route is looked up once for a pass. A link that is turned between the composition and the commit leaves the
+/// row of the root whose document m0 holds, and a route that was bound elsewhere and whose link leads to that root by now is
+/// served no stored m0: an edited document shows in its answer.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_turned_link_neither_files_an_m0_under_another_root_nor_proves_one() {
+    const TURNED: &str = "a-link-turned";
+    let (handler, store, dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let (other, link) = (dir.path().join("other"), dir.path().join("link"));
+    std::fs::create_dir(&other).unwrap();
+    let document = project.join("ARCHITECTURE.md");
+    std::fs::write(&document, "alpha-only document").unwrap();
+    let turn = |link: &Path, root: &Path| {
+        let _ = std::fs::remove_file(link);
+        std::os::unix::fs::symlink(root, link).unwrap();
+    };
+    let m0_of = async |channel: u16| {
+        let rows = pi_rows(&[ck("m1", 1, "hello"), ck("m2", 2, "again")]);
+        let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
+        let ck = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
+        let mut request = request_with_usage(ck, 1_000, 200_000);
+        request["serializer_profile"] = json!("pi");
+        request["native_messages"] = json!(rows);
+        request["session_id"] = json!(TURNED);
+        let request = request.as_object_mut().unwrap();
+        request.remove("base_revision");
+        let answer = call_transform_request_on_channel(&handler, channel, json!(request)).await;
+        let m0 = synthetic_texts(&answer["native_messages"]).swap_remove(0);
+        (answer["action"].as_str().unwrap().to_owned(), m0)
+    };
+
+    turn(&link, &project);
+    handler.bind_route(test_route(7), binding(link.to_str().unwrap(), TURNED));
+    let (at, to) = (link.clone(), other.clone());
+    crate::transform::install_transform_attempt_hook(TURNED, move || {
+        std::fs::remove_file(&at).unwrap();
+        std::os::unix::fs::symlink(&to, &at).unwrap();
+    });
+    let (action, m0) = m0_of(7).await;
+    assert_eq!(action, "HARD");
+    assert!(m0.contains("alpha-only document"), "{m0}");
+    assert_eq!(std::fs::read_link(&link).unwrap(), other);
+    let root = canonical_root(&project);
+    assert_eq!(rows_of(&store, TURNED).2, [root.to_str().unwrap()]);
+
+    std::fs::write(&document, "alpha-only document, edited").unwrap();
+    handler.bind_route(test_route(8), binding(link.to_str().unwrap(), TURNED));
+    turn(&link, &project);
+    let (action, m0) = m0_of(8).await;
+    assert_eq!(action, "SOFT+");
+    assert!(m0.contains("alpha-only document, edited"), "{m0}");
+}
+
 /// A session under Eidnara's own folds that begins with no message.
 struct OwnSession(NativeMemory);
 

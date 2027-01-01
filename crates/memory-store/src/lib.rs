@@ -95,6 +95,18 @@ pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
     marked.into()
 }
 
+/// Whether the root values of a session, [`TransformSnapshot::root_rows`], show that `root` alone has given it its state:
+/// one is the text of it, and each other row or mark is of that text too. The Kernel keeps two projects apart by the bytes of
+/// their names, so a row is compared by its text, and it is not resolved, which could wait on another root's file system. A row
+/// whose spelling is a link by now, as of a directory that moved, reads as another root. A name that is not UTF-8 is stored
+/// with U+FFFD in it, which another name can hold, so such a text shows nothing.
+pub fn is_on_root_alone(root_rows: &[String], root: &Path) -> bool {
+    let root = root.to_string_lossy();
+    !root.contains(char::REPLACEMENT_CHARACTER)
+        && root_rows.iter().any(|row| *row == root)
+        && (root_rows.iter()).all(|row| row.split(MARK).next() == Some(&root))
+}
+
 /// The person's term in `marked`, where it is a [`marked_root`] of whatever root.
 pub fn marked_person(marked: &Path) -> Option<&str> {
     let mut marked = (marked.as_os_str().as_encoded_bytes()).splitn(2, |byte| *byte == MARK as u8);
@@ -6780,6 +6792,8 @@ pub struct TransformSnapshot {
     pub user_hints: Vec<UserHintRow>,
     pub channel1_appends: Vec<Channel1AppendRow>,
     pub overlay_frontier: Option<u64>,
+    /// The root values of the session's lineage rows, the marks among them, for [`is_on_root_alone`].
+    pub root_rows: Vec<String>,
     pub timings: TransformSnapshotTimings,
 }
 
@@ -9228,8 +9242,9 @@ impl MemoryStore {
         Ok((proven.map(|is_root| is_root && is_bound), marks))
     }
 
-    /// Whether a row of the session, or a mark's root value, resolves to `project_root`: a pass that defers asks it beside
-    /// [`Self::knows_transform_session_root_other_than`], where a route asks [`Self::session_lineage`].
+    /// Whether a row of the session, or a mark's root value, resolves to `project_root`: one of the single reads that
+    /// [`Self::session_lineage`] replaced, kept for the tests that ask it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn knows_transform_session_root(
         &self,
         session_id: &str,
@@ -9241,9 +9256,8 @@ impl MemoryStore {
         })
     }
 
-    /// Whether the session has a row of another root than `project_root`. A mark stands beside its root's row and is none. A
-    /// row is compared by its text, since rows are written resolved, and is not resolved: that can wait on another root's
-    /// file system. So a row whose spelling is a link by now, from an early build or a directory that moved, is another root.
+    /// Whether the session has a row of another root than `project_root`. A mark stands beside its root's row and is none.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn knows_transform_session_root_other_than(
         &self,
         session_id: &str,
@@ -9251,7 +9265,7 @@ impl MemoryStore {
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            !root.contains(MARK) && Path::new(root) != candidate
+            !root.contains(MARK) && canonical_root(root) != candidate
         })
     }
 
@@ -9297,6 +9311,7 @@ impl MemoryStore {
         })
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     fn any_committed_transform_session_root(
         &self,
         session_id: &str,
@@ -10639,6 +10654,12 @@ impl MemoryStore {
             after_state_read();
             let block_identities = lookup_block_identities(transaction, session_id, identity_mids)?;
             let covered_system_messages = load_covered_system_messages(transaction, session_id)?;
+            let root_rows = transaction
+                .prepare_cached(
+                    "SELECT project_root FROM transform_session_roots WHERE session_id = ?1",
+                )?
+                .query_map(params![session_id], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
 
             let temporal_started_at = Instant::now();
             let temporal_marks = {
@@ -10715,6 +10736,7 @@ impl MemoryStore {
                 user_hints,
                 channel1_appends,
                 overlay_frontier,
+                root_rows,
                 timings: TransformSnapshotTimings {
                     cache_state_ms,
                     temporal_ms,
@@ -26247,8 +26269,6 @@ mod tests {
                 .knows_transform_session_root("canonical-write", target_text)
                 .unwrap()
         );
-        let other = store.knows_transform_session_root_other_than("canonical-write", &link);
-        assert!(!other.unwrap());
 
         // Simulate a pre-migration row that retained the symlink spelling.
         store
@@ -26289,7 +26309,7 @@ mod tests {
                 .unwrap()
         );
         assert!(
-            store
+            !store
                 .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
                 .unwrap()
         );
@@ -26370,7 +26390,7 @@ mod tests {
         assert_eq!(given, [first.as_str(), second.as_str()]);
     }
 
-    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it. A third, asked about no root, gives the marks and resolves none. The question for another root resolves the root it is asked about alone.
+    /// The read resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first read is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second is asked about the first stored root, and resolves none behind it. A third, asked about no root, gives the marks and resolves none.
     #[test]
     fn each_lookup_resolves_every_root_with_the_connection_released() {
         let dir = tempfile::tempdir().unwrap();
@@ -26391,14 +26411,13 @@ mod tests {
         let ask = |root: &str| store.session_lineage("ses", [Path::new(root); 2]);
         let (beneath, own) = (ask(&beneath_a), ask(&a));
         let of_none = store.session_lineage("ses", []);
-        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
         let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
         BEFORE_ROOT_RESOLUTION.set(None);
         assert_eq!(beneath.unwrap(), (Some(false), marks.clone()));
         assert_eq!(own.unwrap(), (Some(true), marks.clone()));
         assert_eq!(of_none.unwrap(), (None, marks));
-        assert!(other.unwrap() && held.is_ok());
-        let released = [&beneath_a, &a, &b, &a, &b].map(|root| (PathBuf::from(root), true));
+        assert!(held.is_ok());
+        let released = [&beneath_a, &a, &b, &a].map(|root| (PathBuf::from(root), true));
         let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
         assert_eq!(*resolved.borrow(), expected);
     }
@@ -26434,6 +26453,35 @@ mod tests {
             }
             other => panic!("expected CasConflict, got {other}"),
         }
+    }
+
+    /// Names that `Path` or a lossy conversion takes for one are names of two projects, and a mark tells of the root it is on.
+    #[test]
+    fn a_root_alone_is_its_exact_text_in_each_row_and_mark() {
+        let on = |rows: &[&str], root: &std::ffi::OsStr| {
+            let rows: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            is_on_root_alone(&rows, Path::new(root))
+        };
+        for (rows, is_alone) in [
+            (&["/a"][..], true),
+            (&["/a", "/a\0hers"], true),
+            (&[], false),
+            (&["/a\0hers"], false),
+            (&["/a", "/b"], false),
+            (&["/a", "/b\0"], false),
+            (&["/a/"], false),
+            (&["/./a"], false),
+            (&["/a", "/a/"], false),
+        ] {
+            assert_eq!(on(rows, "/a".as_ref()), is_alone, "{rows:?}");
+        }
+        let lossy = "/a\u{FFFD}";
+        assert!(!on(&[lossy], lossy.as_ref()));
+        #[cfg(unix)]
+        assert!(!on(
+            &[lossy],
+            std::os::unix::ffi::OsStrExt::from_bytes(b"/a\xFF")
+        ));
     }
 
     #[test]
@@ -26486,10 +26534,18 @@ mod tests {
                         params!["ses"],
                     )
                     .unwrap();
+                transaction
+                    .execute(
+                        "INSERT INTO transform_session_roots (session_id, project_root, observed_at)
+                         VALUES (?1, '/made-since', 1)",
+                        params!["ses"],
+                    )
+                    .unwrap();
                 transaction.commit().unwrap();
             })
             .unwrap();
         assert_eq!(snapshot.loaded.row_version, Some(1));
+        assert!(snapshot.root_rows.is_empty());
         assert_eq!(snapshot.overlay_frontier, None);
         assert!(snapshot.block_identities.is_empty());
         assert_eq!(

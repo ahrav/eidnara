@@ -740,9 +740,9 @@ Equality between `ModuleMeta.project_memory` and
 `HistorySummarizerDiagnostics.project_memory` in one response is not claimed:
 `meta.project_memory` is the stored m0's record, rewritten only on a HARD (a
 folding answer of a route whose memory is off omits it while the m0 rebuild is
-owed, `crates/daemon/src/transform.rs#memory_disable_due`, and a deferred one
-names the composition of its own read where the stored m0 may be another
-project's,
+owed, `crates/daemon/src/transform.rs#memory_disable_due`, and a deferred
+one or that of a SOFT names the composition of its own read where the stored m0
+may be another project's,
 `crates/daemon/src/transform.rs#m0_may_be_of_another_root`; neither answer
 stores what it names),
 while the history_summarizer records the current pass's read, and the HARD trigger

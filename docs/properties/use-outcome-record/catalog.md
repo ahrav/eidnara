@@ -124,12 +124,12 @@ Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
 equality across a disposition commit between folds; the memory-off deferral and
-the deferral of a second root are driven at the transform
+the deferral and the SOFT of a second root are driven at the transform
 Guarantee: An ordinary primary replay of an eligible frozen m0 serves its
 frozen composition, not the result of a later Kernel read. A folding pass of a
 route whose memory is off that defers while the m0 rebuild is owed serves no row
-of it. A folding pass that defers serves the rows of its own read, if its memory
-is on and the stored m0 may be another project's.
+of it. A folding pass that keeps the stored m0, a deferral or a SOFT, serves the
+rows of its own read, if its memory is on and that m0 may be another project's.
 Check: `always` - when the pass replays m0 rather than freezing or removing
 it, the served bytes and `meta.project_memory` must agree with that frozen
 unit, except on two answers of the folding path of a primary. Where
