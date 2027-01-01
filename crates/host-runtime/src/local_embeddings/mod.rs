@@ -734,7 +734,10 @@ impl LocalEmbeddingsComponent {
                     job_id: descriptor.job_id,
                 },
                 AdmitOutcome::Admitted { job_id, seq } => {
-                    self.spawn_batch_worker(lane, seq);
+                    // A runtime that has ended drops the worker at its spawn and starts no native work: the caller charges nothing for a job that no worker will run.
+                    if !self.spawn_batch_worker(lane, seq) {
+                        return Ok(SubmitOutcome::Closing);
+                    }
                     SubmitOutcome::Queued { job_id }
                 }
                 // The submitted key is its own canonical key, so only a retained key with a different payload can mismatch.
@@ -922,7 +925,7 @@ pub enum SubmitOutcome {
     Full,
     /// The table refuses the item for good: `idempotency_conflict` when its key is retained with a different payload, `unsupported_shape` when its identity exceeds [`jobs::MAX_ITEM_ID_BYTES`] or its single result exceeds the retained-result byte limit.
     Refused(&'static str),
-    /// The component is shutting down and admits nothing.
+    /// The component is shutting down and admits nothing, or its runtime has ended and dropped the job's worker at its spawn. Either way no native work starts for this submission.
     Closing,
 }
 
@@ -1468,7 +1471,10 @@ impl LocalEmbeddingsComponent {
             ),
             AdmitOutcome::Closed => app_error("cancelled", "the host is shutting down"),
             AdmitOutcome::Admitted { job_id, seq } => {
-                self.spawn_batch_worker(Arc::clone(&lane), seq);
+                // A runtime that has ended dropped the worker at its spawn and the job is failed already, so the reply says that nothing starts, as it does behind a closed admission. The handler's own poll can still end behind that refusal and serve this reply.
+                if !self.spawn_batch_worker(Arc::clone(&lane), seq) {
+                    return app_error("cancelled", "the host is shutting down");
+                }
                 respond(
                     ctx,
                     &protocol::job_descriptor_body(&job_id, &request_key, "queued", retry_after_ms),
@@ -1478,7 +1484,8 @@ impl LocalEmbeddingsComponent {
         }
     }
 
-    fn spawn_batch_worker(&self, lane: Arc<ReadyLane>, seq: u64) {
+    /// Starts the job's worker. Returns `false` when a runtime that has ended dropped the worker inside the spawn, before its first poll; the armed guard has then failed the job already.
+    fn spawn_batch_worker(&self, lane: Arc<ReadyLane>, seq: u64) -> bool {
         let inner = Arc::clone(&self.inner);
         // Armed ahead of the spawn and moved whole into the worker: a runtime that ends drops a worker it never polled, and a job left queued then would settle for nobody.
         let settle_guard = AbandonGuard {
@@ -1486,7 +1493,10 @@ impl LocalEmbeddingsComponent {
             seq,
             armed: true,
         };
-        self.inner.tracker.spawn(async move {
+        let polled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let begun = Arc::clone(&polled);
+        let worker = self.inner.tracker.spawn(async move {
+            begun.store(true, std::sync::atomic::Ordering::Release);
             let mut settle_guard = settle_guard;
             // The job stays queued until its first text holds the slot.
             let Some(first) = background_grant(&inner).await else {
@@ -1524,6 +1534,8 @@ impl LocalEmbeddingsComponent {
             }
             settle_guard.armed = false;
         });
+        // A worker that ran to its end ahead of this line was polled, so it still counts as started.
+        !worker.is_finished() || polled.load(std::sync::atomic::Ordering::Acquire)
     }
 
     async fn handle_result(
@@ -2485,7 +2497,7 @@ mod tests {
         component.inner.tracker.wait().await;
     }
 
-    /// A job whose worker ends with its runtime while the job is queued fails with the retryable code, so a thread that waits for it wakes and a poll answers. It rejects a worker that settles only a job it has started, whose job would stay queued for nobody, and one that arms its guard at its first poll, which a runtime that has ended never makes.
+    /// A job whose worker ends with its runtime while the job is queued fails with the retryable code, so a thread that waits for it wakes and a poll answers. A submission behind the runtime's end answers `Closing`, and its item is free for a runtime that lives. It rejects a worker that settles only a job it has started, whose job would stay queued for nobody; one that arms its guard at its first poll, which a runtime that has ended never makes, so the item would stay held by a queued job; and a submission that answers `Queued` for a worker that the runtime dropped at its spawn, for which a dispatcher would charge an attempt.
     #[test]
     fn a_queued_job_settles_as_failed_when_its_worker_ends_with_the_runtime() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -2540,10 +2552,33 @@ mod tests {
         runtime.shutdown_timeout(std::time::Duration::from_secs(5));
         assert_failed(&waiting, "waiting");
 
-        // A blocking thread outlives its runtime and can still submit; that worker is dropped at its spawn.
-        let unpolled = submit("unpolled");
-        assert_failed(&unpolled, "unpolled");
+        // A blocking thread outlives its runtime and can still submit; that worker is dropped at its spawn, and the submission answers that nothing starts.
+        {
+            let _context = handle.enter();
+            assert_eq!(
+                component.submit_admitted(&admitted, "unpolled").unwrap(),
+                SubmitOutcome::Closing
+            );
+        }
         drop(slot);
+
+        // The job of the refused submission is failed and not queued, so it does not hold its item: the same submission runs on a runtime that lives.
+        let second = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let resubmitted = {
+            let _context = second.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, "unpolled").unwrap()
+            else {
+                panic!("the submission must queue on a runtime that lives")
+            };
+            job_id
+        };
+        second.block_on(yield_until(|| {
+            component.job_status(&resubmitted) == Some("ready")
+        }));
     }
 
     /// A worker that sees the lane's shutdown leaves its queued job to the shutdown, which removes it. It rejects a worker whose guard fails the job there, for which a dispatcher would record a retry behind an orderly stop.
