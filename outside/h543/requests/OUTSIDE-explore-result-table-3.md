@@ -47,3 +47,7 @@ The third row is the same build against itself for part 1, and it says one thing
 | `a_lost_write_reply_is_reconciled_from_the_rows_not_reported_as_unchanged` | line 944: "the store applied the page before its reply was lost", the two sets of rows differ |
 
 No test of the seed, the lifecycle owner, the replacement, the lifecycle record or the workspace's lifecycle failed. So in these six binaries the reach of the cleanup is held to `messages` by the cleanup's own ledger alone. What the trial does not show: the daemon's whole suite was not run with it, and the exact lookup's `tombstoned` observation of an ended claim (`crates/retrieval/src/exact/resolve.rs`) is held by the retrieval crate's tests, which do not run a cleanup. The trial's change was taken out again; the branch's hook takes `messages` alone.
+
+## Added at 16:37 UTC
+
+**10. The daemon crate's whole suite behind all three parts** (`cargo nextest run --profile ci --locked -p daemon`, 16:03:22 to 16:34:48 UTC, at `8f561f82ee`, whose code is that of `9eb104749e`; `outside/h543/daemon-full3-summary.log`): "8687 tests run: 8687 passed (32 slow), 110 skipped", exit 0. It takes the place of the last sentence of part 2's section 6, which said that the whole suite was not run again behind the third part.

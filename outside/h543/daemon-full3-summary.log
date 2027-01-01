@@ -1,0 +1,10 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 38s
+────────────
+...
+...
+        PASS [  22.137s] (8687/8687) daemon::workspace_lifecycle export::an_export_that_fails_leaves_no_file
+────────────
+     Summary [1546.541s] 8687 tests run: 8687 passed (32 slow), 110 skipped
+exit 0
+began 16:03:22 UTC, done 16:34:48 UTC, head 8f561f82ee1bce6df4ea60bab3b8f45c56a2604e
