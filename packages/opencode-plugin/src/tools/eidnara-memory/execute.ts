@@ -434,7 +434,7 @@ function writtenMemory(
 const NOT_COMPARED =
     " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
 
-/** The answer to a create for a person whose route came to name another person while the call ran. This delivery sent no commit. */
+/** The answer to a create whose route came to name another person than the one whom the create is kept for while the call ran. This delivery sent no commit. */
 const MOVED_ROUTE =
     "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
 
@@ -1117,7 +1117,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // The executor is the last check before the kernel commits: the generic client accepts any decision kind, so taxonomy membership and positive/anti-memory exclusivity are enforced here regardless of which harness wrapper called.
         assertEidnaraMemoryWriteShape({ ...args, action: "create" });
         const category = args.category?.trim() ?? "";
-        // The person whom the new memory is kept for is the first whom the session's route names while the call runs, unless the call says `forProject`; that holds also where the schema of this install shows no `forProject`. It is asked at the start, behind the read of the look for an equal memory, which can open the route, as a revise asks it behind its read, and behind the look. A create that is kept for a person is never widened to the project: where the route has lost its name, the daemon refuses it. Where the route has come to name another person, nothing is sent, since the note would be kept for that one. A route that the commit itself opens anew is not seen here.
+        // The person whom the new memory is kept for is the first whom the session's route names while the call runs, unless the call says `forProject`; that holds also where the schema of this install shows no `forProject`. It is asked at the start, behind the read of the look for an equal memory, which can open the route, as a revise asks it behind its read, and behind the look. A create that is kept for a person is never widened to the project, and where the route has come to name another person than the one whom the create is kept for, at one of these places or at the commit, nothing is sent, since the note would be kept for that one.
         let owner: string | undefined;
         let isMoved = false;
         const keptForPerson = (): boolean => {
@@ -1140,7 +1140,15 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isMoved) return MOVED_ROUTE;
         if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
         if (isOwn) spec.principal_only = true;
-        const result = await client.create(spec, createMutation);
+        // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
+        const expectedPerson = args.forProject === true ? undefined : { name: owner };
+        const result = await client.commit({
+            ...createMutation,
+            operations: [{ op: "insert_decision", spec }],
+            ...(expectedPerson && { expectedPerson }),
+        });
+        const isDiverged = stateKey(result.state) === "unavailable:snapshot_diverged";
+        if (isDiverged && expectedPerson && client.person()?.name !== owner) return MOVED_ROUTE;
         const written = writtenMemory(client, spec);
         if (equal === "not_compared") written.note += NOT_COMPARED;
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.

@@ -3009,6 +3009,14 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     /** Two notes of the tool's, `mem_a` and `mem_b`, of which the daemon keeps those of `own` for alice, on a route that names `person`. */
     function route({ own = [], person = ALICE }: { own?: string[]; person?: NamedPerson | null }) {
         const { kernel, transport, client } = harness();
+        // As the plugin's transport does, the fake sends no call over a route of another name than the one that the call asks for.
+        const sendNamed = transport.call.bind(transport);
+        transport.call = async (call) => {
+            const { expectedPerson: asked } = call;
+            if (asked && asked.name !== transport.person?.name)
+                throw new ConnectionIdentityChangedError();
+            return sendNamed(call);
+        };
         transport.person = person ?? undefined;
         for (const object_id of ["mem_a", "mem_b"]) {
             kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
@@ -3637,14 +3645,14 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         expect((await answer("create", shared, "call-2")).note).toBe(FOR_PROJECT);
     });
 
-    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it. The route opens at the commit: a look that opens it has the test below.
+    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it. A create that says `forProject` asks for no name at its commit, so its route can open there.
     test("the answer goes by the person whose name the commit opened the route with", async () => {
         const late = route({ person: null });
         opensWith(late.transport, ALICE, "kernel.commit");
-        expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);
+        const shared = { ...NOTE, forProject: true };
+        expect((await late.answer("create", shared)).note).toBe(FOR_PROJECT);
         expect(late.members()).toEqual(["none"]);
-        const renamed = route({});
-        opensWith(renamed.transport, { ...ALICE, name: "bo\nb" }, "kernel.commit");
+        const renamed = route({ person: { ...ALICE, name: "bo\nb" } });
         expect((await renamed.answer("create", NOTE)).note).toStartWith(
             "Kept for bo\\u000ab alone:",
         );
@@ -3671,47 +3679,49 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
     /**
      * Whom a create is kept for, by the name that its route gives at the call's start, behind the look's read and behind
-     * the marks: `n` for no name, `a` for alice, `b` for bob. The last column is written by hand from three rules and
+     * the marks: `n` for no name, `a` for alice, `b` for bob. The last column is written by hand from four rules and
      * from no code. One: the create is kept for the first person whom the route names at these three places, and for
-     * the project where it names nobody (`own`, `project`). Two: once kept for a person it stays so, also where the
-     * route loses its name. Three: where the route names another person behind that first one, nothing is sent
-     * (`nothing`). With `forProject: true` every row is the project's.
+     * the project where it names nobody (`alice`, `bob`, `project`). Two: once kept for a person it stays so, also
+     * where the route loses its name. Three: where the route names another person behind that first one, nothing is
+     * sent (`nothing`). Four: the commit is sent only over a route that names the person whom the create is kept for,
+     * and nobody where it is the project's. With `forProject: true` every row is the project's, whatever the names.
      */
     const KEPT = [
         ["n n n", "project"],
-        ["n n a", "own"],
-        ["n n b", "own"],
-        ["n a n", "own"],
-        ["n a a", "own"],
+        ["n n a", "alice"],
+        ["n n b", "bob"],
+        ["n a n", "alice"],
+        ["n a a", "alice"],
         ["n a b", "nothing"],
-        ["n b n", "own"],
+        ["n b n", "bob"],
         ["n b a", "nothing"],
-        ["n b b", "own"],
-        ["a n n", "own"],
-        ["a n a", "own"],
+        ["n b b", "bob"],
+        ["a n n", "alice"],
+        ["a n a", "alice"],
         ["a n b", "nothing"],
-        ["a a n", "own"],
-        ["a a a", "own"],
+        ["a a n", "alice"],
+        ["a a a", "alice"],
         ["a a b", "nothing"],
         ["a b n", "nothing"],
         ["a b a", "nothing"],
         ["a b b", "nothing"],
-        ["b n n", "own"],
+        ["b n n", "bob"],
         ["b n a", "nothing"],
-        ["b n b", "own"],
+        ["b n b", "bob"],
         ["b a n", "nothing"],
         ["b a a", "nothing"],
         ["b a b", "nothing"],
-        ["b b n", "own"],
+        ["b b n", "bob"],
         ["b b a", "nothing"],
-        ["b b b", "own"],
+        ["b b b", "bob"],
     ] as const;
     const named = (letter: string | undefined): NamedPerson | undefined =>
         letter === "a" ? ALICE : letter === "b" ? { ...ALICE, name: "bob" } : undefined;
-    // The name at the commit is the fourth place, and the executor does not see it ahead of the send: a spec for the project is stored for the project also where the commit's route names a person, and a spec that is a person's own is kept for the person whom the commit's route names, or refused by the daemon where it names nobody. That limit is the transport's to close, and each row holds what is sent today for every name at the commit.
+    // The name at the commit is the fourth place: each row runs with each of the three names there, and is sent where that name is the one of its last column.
+    const AT_COMMIT = { n: "project", a: "alice", b: "bob" } as const;
     test.each(
         KEPT.flatMap(([names, kept]) =>
-            ["n", "a", "b"].flatMap((commit) => [
+            (["n", "a", "b"] as const).flatMap((commit) => [
                 [names, commit, false, kept] as const,
                 [names, commit, true, "project"] as const,
             ]),
@@ -3739,10 +3749,38 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         };
         const args = { category: "NAMING", content, ...(forProject ? { forProject } : {}) };
         const said = await run(client, "create", args, "call-1");
-        const sent = kept === "nothing" ? [] : ["kernel.commit"];
-        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", ...sent]);
-        expect(members()).toEqual(kept === "nothing" ? [] : [kept === "own" ? true : "none"]);
-        if (kept === "nothing") expect(said).toBe(MOVED);
+        const isSent = forProject || AT_COMMIT[commit] === kept;
+        expect(members()).toEqual(isSent ? [kept === "project" ? "none" : true] : []);
+        const looked = ["kernel.read", "kernel.chain"];
+        expect(transport.methods()).toEqual(isSent ? [...looked, "kernel.commit"] : looked);
+        if (!isSent) expect(said).toBe(MOVED);
+    });
+
+    // Rejects a reader that is asked behind a whole look alone: a look that ends at its read, which failed or was cut, leaves the name that the read opened the route with unseen, and alice's note is kept for bob.
+    test.each([
+        (kernel: FakeKernel) => void (kernel.readTruncated = true),
+        ({ surfaceStates }: FakeKernel) =>
+            void surfaceStates.set("explicit_search", {
+                kind: "unavailable",
+                reason: "store_busy",
+            }),
+    ])("a create for one person whose route names another at a look that ends at its read sends nothing", async (arrange) => {
+        const { client, kernel, transport, members } = route({});
+        arrange(kernel);
+        opensWith(transport, { ...ALICE, name: "bob" }, "kernel.read");
+        expect(await run(client, "create", NOTE, "call-1")).toBe(MOVED);
+        expect(members()).toEqual([]);
+    });
+
+    // Rejects a create that is stored for the project over a route which its commit opens under a name, and whose own call is refused as a used key when it is delivered again.
+    test("a create whose commit opens the route under a name is sent on the next delivery as that person's, and then replays", async () => {
+        const { answer, client, transport, members } = route({ person: null });
+        opensWith(transport, ALICE, "kernel.commit");
+        expect(await run(client, "create", NOTE, "call-1")).toBe(MOVED);
+        expect(members()).toEqual([]);
+        expect(await answer("create", NOTE)).toMatchObject({ outcome: "applied", note: FOR_ALICE });
+        expect((await answer("create", NOTE)).outcome).toBe("already applied");
+        expect(members()).toEqual([true, true]);
     });
 
     // Rejects marks that are taken for the rows of the read although the route was opened anew under a name while they were asked.
