@@ -15102,6 +15102,17 @@ describe("rust-mode guidance fetch", () => {
                 const showToast = host.tui.showToast as unknown as ReturnType<typeof mock>;
                 const { eidnara_note } = createEidnaraNoteTools(hook);
                 const notes = () => join(getEidnaraStorageDir(), "deletions");
+                /** The notes that stand, each with its file. */
+                const stand = () =>
+                    readdirSync(notes()).map((name) => {
+                        const file = join(notes(), name);
+                        const note = JSON.parse(readFileSync(file, "utf8"));
+                        return {
+                            file,
+                            ...(note as Record<"sessionId" | "projectRoot", string>),
+                            notedAt: Number(note.notedAt),
+                        };
+                    });
                 return {
                     hook,
                     home,
@@ -15113,11 +15124,18 @@ describe("rust-mode guidance fetch", () => {
                     noted: () => readdirSync(notes()).length,
                     closed: () => fake.closeSession.mock.calls.flat() as unknown[],
                     /** The projects of the notes. */
-                    roots: () =>
-                        readdirSync(notes()).map(
-                            (name) =>
-                                JSON.parse(readFileSync(join(notes(), name), "utf8")).projectRoot,
-                        ),
+                    roots: () => stand().map(({ projectRoot }) => projectRoot),
+                    /** Dates the notes that stand back to the first millisecond, so that one written later tells itself. */
+                    age() {
+                        for (const { file, ...note } of stand())
+                            writeFileSync(file, JSON.stringify({ ...note, notedAt: 1 }));
+                    },
+                    /** The projects of the session's notes that were written behind {@link age}. */
+                    written: (sessionId: string) =>
+                        stand()
+                            .filter((note) => note.sessionId === sessionId && note.notedAt > 1)
+                            .map(({ projectRoot }) => projectRoot)
+                            .sort(),
                     /** Notes a deletion that no daemon took, for `store`. */
                     async note(sessionId: string, store?: string, of = project) {
                         const deleteSession = () => Promise.reject(off());
@@ -15619,8 +15637,8 @@ describe("rust-mode guidance fetch", () => {
                 expect(await writes(BACK)).toContain("Eidnara holds nothing");
             });
 
-            // Rejects a release by the note alone, and a deletion that leaves out the project of the older note. The folder
-            // that OpenCode names for the deleted session has a note of its own beside that one.
+            // Rejects a release by the note alone, and a deletion that leaves out the project of the older note: the note of
+            // that project is written anew. The folder that OpenCode names for the deleted session has a note of its own.
             it.each([
                 "held",
                 "asked for",
@@ -15630,6 +15648,7 @@ describe("rust-mode guidance fetch", () => {
                     laterProcess();
                 const earlier = join(session.home, "earlier");
                 await note(BACK, undefined, earlier);
+                session.age();
                 const answer = Promise.withResolvers<void>();
                 if (state === "held") failing.set(BACK, off());
                 else daemon.answers = answer.promise;
@@ -15639,6 +15658,7 @@ describe("rust-mode guidance fetch", () => {
                 const properties = { info: { id: BACK, directory: join(session.home, "repo") } };
                 await hook.event({ event: { type: "session.deleted", properties } });
                 expect(roots().sort()).toEqual([earlier, join(session.home, "repo")]);
+                expect(session.written(BACK)).toEqual(roots().sort());
                 failing.clear();
                 answer.resolve();
                 await prompt;
@@ -15654,21 +15674,23 @@ describe("rust-mode guidance fetch", () => {
             // Rejects a deletion under the project of an older note where this process serves the session, or where that note
             // is for another store.
             it("deletes a session under its own project where it serves it, and where its older note is for another store", async () => {
-                const { hook, home, failing, note, prompts, roots } = laterProcess({
+                const { hook, home, failing, note, prompts, roots, age, written } = laterProcess({
                     store: "managed-default",
                 });
                 const earlier = join(home, "earlier");
                 await prompts("ses-served");
                 await note("ses-served", "managed-default", earlier);
                 await note("ses-unmet", join(home, "other/connection.json"), earlier);
+                age();
                 for (const id of ["ses-served", "ses-unmet"]) {
                     failing.set(id, off());
                     const properties = { info: { id, directory: join(home, "repo") } };
                     await hook.event({ event: { type: "session.deleted", properties } });
                 }
                 const own = join(home, "repo");
-                // Each older note stands beside the new one, since a session has a note for each root.
+                // Each older note stands beside the new one, since a session has a note for each root, and is not written anew.
                 expect(roots().sort()).toEqual([earlier, earlier, own, own]);
+                for (const id of ["ses-served", "ses-unmet"]) expect(written(id)).toEqual([own]);
             });
 
             // Rejects a try that only waits for the request of another session's turn, and sends none where that one failed.
