@@ -904,10 +904,14 @@ pub(crate) struct Met {
     pub(crate) another_build: AtomicBool,
     /// A page above 0 was used, so the store has a commit: a first page at 0 is then of a route whose memory is off.
     has_commit: AtomicBool,
-    /// The newest commit of the store that a page has named, 0 ahead of the first page: the state a page was read at,
-    /// or the tip it names beside an older snapshot. The gateway reads it to tell whether anything was committed
-    /// since the pairs a binding holds were last seen to stand ([`crate::Gateway::moved`]).
+    /// The state of the store that the last page named, 0 ahead of the first page: the state the page was read at, or
+    /// the tip it names beside an older snapshot, and 0 again for the page of a route that is served as with memory
+    /// off, as under an archive. It differs from an earlier page's where a commit landed in between or the route's
+    /// serving changed. The gateway reads it to tell whether the pairs a binding holds have to be judged again
+    /// ([`crate::Gateway::moved`]).
     pub(crate) tip: AtomicU64,
+    /// How many pages the gateway has read, so it can tell a request whose own work read none.
+    pub(crate) pages: AtomicU64,
 }
 
 /// The time a Find, a Read, a `write` or a `capture` has left at the clock's present instant, and the gateway's marks of its
@@ -1629,7 +1633,8 @@ pub(crate) async fn page<D: Daemon>(
     let mut page = answered?;
     if let Some(page) = &page {
         let newest = page.tip.max(page.known_as_of);
-        budget.met.tip.fetch_max(newest, Ordering::Relaxed);
+        budget.met.tip.store(newest, Ordering::Relaxed);
+        budget.met.pages.fetch_add(1, Ordering::Relaxed);
     }
     if ranked.is_none()
         && let Some(page) = &mut page

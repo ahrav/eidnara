@@ -679,6 +679,8 @@ pub struct Gateway<D: Daemon = Wire> {
     held: Vec<Held>,
     /// The state of the store at which every pair of `held` was last seen to stand.
     held_at: u64,
+    /// How many pages the gateway had read when it last looked for moved pairs.
+    held_pages: u64,
 }
 
 /// The most pairs a gateway remembers for its binding; the oldest is forgotten first, and is then told of by no answer.
@@ -754,6 +756,7 @@ impl<D: Daemon> Gateway<D> {
             named_another_build: false,
             held: Vec::new(),
             held_at: 0,
+            held_pages: 0,
         }
     }
 
@@ -770,7 +773,7 @@ impl<D: Daemon> Gateway<D> {
             self.held.remove(0);
         }
         if was_empty {
-            // The pair's head was read at the newest state a page has named.
+            // The pair's head was read by the last page, at the state that page named.
             self.held_at = self.met.tip.load(Ordering::Relaxed);
         }
     }
@@ -784,19 +787,36 @@ impl<D: Daemon> Gateway<D> {
     /// The remembered pairs that a Read would now answer `changed` or `missing`, each of which is then forgotten, for
     /// the answer to a request of the binding `handle` that was received at `received` with `deadline_ms`.
     ///
-    /// Nothing is asked of the daemon while the newest commit that a page has named, which the request's own reads
-    /// have just brought up to date, is the one at which the pairs were last seen to stand. Where it is another, each
+    /// Nothing is asked of the daemon while the state that the last page named, which the request's own reads have
+    /// just brought up to date, is the one at which the pairs were last seen to stand: no commit has landed since,
+    /// and the route is served as it was. Where it is another, each
     /// 64 remembered pairs of a source take one chain lookup and one read of their heads ([`read::standing`]), within
     /// what is left of the request's own budget. A pair that got no verdict stays remembered and is judged again with
-    /// the next answer; a pair of a source that the binding no longer reads is forgotten and not named.
+    /// the next answer; a pair of a source that the binding no longer reads is forgotten and not named. A request
+    /// whose own work read no page, as a Find with no term or a Read that a lookup alone answers, is followed by one
+    /// read of no row, which names the store's state.
     pub(crate) async fn moved(
         &mut self,
         handle: &str,
         received: std::time::Instant,
         deadline_ms: u32,
     ) -> Vec<Moved> {
-        let tip = self.met.tip.load(Ordering::Relaxed);
-        if self.held.is_empty() || tip == self.held_at {
+        let read_no_page = self.met.pages.load(Ordering::Relaxed) == self.held_pages;
+        let moved = self
+            .judged_again(handle, received, deadline_ms, read_no_page)
+            .await;
+        self.held_pages = self.met.pages.load(Ordering::Relaxed);
+        moved
+    }
+
+    async fn judged_again(
+        &mut self,
+        handle: &str,
+        received: std::time::Instant,
+        deadline_ms: u32,
+        read_no_page: bool,
+    ) -> Vec<Moved> {
+        if self.held.is_empty() {
             return Vec::new();
         }
         let Some(budget) = Budget::starting(received, deadline_ms, &self.clock, &self.met) else {
@@ -805,6 +825,19 @@ impl<D: Daemon> Gateway<D> {
         let Ok(binding) = self.binding(handle) else {
             return Vec::new();
         };
+        if read_no_page && let Some(source) = binding.source(&self.held[0].source, Operation::Read)
+        {
+            let nothing = route::Rows::Objects {
+                ids: &[],
+                as_of: None,
+            };
+            // The page is read for the state it names, which `find::page` keeps.
+            let _ = find::page(&self.daemon, &source, &budget, nothing).await;
+        }
+        let tip = self.met.tip.load(Ordering::Relaxed);
+        if tip == self.held_at {
+            return Vec::new();
+        }
         // One verdict for each remembered pair, in the order of `held`: `Err` where its source is no longer read.
         let mut verdicts: Vec<Option<Result<read::Standing, ()>>> =
             self.held.iter().map(|_| None).collect();
@@ -825,8 +858,7 @@ impl<D: Daemon> Gateway<D> {
             let pairs: Vec<(&str, u64)> = (places.iter())
                 .map(|at| (self.held[*at].key.as_str(), self.held[*at].revision))
                 .collect();
-            let (standings, seen) =
-                read::standing(&self.daemon, &source, &budget, &pairs).await;
+            let (standings, seen) = read::standing(&self.daemon, &source, &budget, &pairs).await;
             if let Some(seen) = seen {
                 oldest = Some(oldest.map_or(seen, |at| at.min(seen)));
             }

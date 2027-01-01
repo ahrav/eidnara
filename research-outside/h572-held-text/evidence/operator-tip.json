@@ -1,0 +1,154 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip",
+  "sha256": "a5b8fdde30f396a95a815a1d73803724291306e3cb6d12974b0a10185d36b760"
+ },
+ "at": "2027-01-01T17:02:49.709Z",
+ "acts": [
+  {
+   "act": "nothing",
+   "done": null,
+   "heldAhead": 6,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.3801300000000083,
+    "bytes": 111,
+    "moved": null
+   },
+   "witnessReads": {
+    "content": 6
+   },
+   "moved": 0,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 0
+  },
+  {
+   "act": "erase-record",
+   "done": {
+    "command": "eidnara-host workspace erase-record --key mem_3c6d67a5ddbda21b195b93abbea70878 --workspace ws-operator --operator seat-h572",
+    "status": 1,
+    "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+    "err": "eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites a",
+    "ms": 4696.068932
+   },
+   "heldAhead": 6,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 2.729753999999957,
+    "bytes": 855,
+    "moved": null
+   },
+   "witnessReads": {
+    "missing": 1,
+    "content": 5
+   },
+   "moved": 1,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 1
+  },
+  {
+   "act": "archive",
+   "done": {
+    "command": "eidnara-host workspace archive --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"state\":\"archived\",\"at\":\"2027-01-01T17:02:54Z\"}",
+    "err": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h572.mkyqlc/op-41973",
+    "ms": 63.71317900000031
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.8736109999999826,
+    "bytes": 112,
+    "moved": null
+   },
+   "witnessReads": {
+    "missing": 5
+   },
+   "moved": 5,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 5
+  },
+  {
+   "act": "restore-then-read-again",
+   "done": {
+    "command": "eidnara-host workspace restore --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"state\":\"open\"}",
+    "err": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h572.mkyqlc/op-41973",
+    "ms": 49.31590999999935
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.24567999999999302,
+    "bytes": 112,
+    "moved": null
+   },
+   "witnessReads": {
+    "content": 5
+   },
+   "moved": 0,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 0
+  },
+  {
+   "act": "delete-memory",
+   "done": {
+    "command": "eidnara-host workspace delete-memory --workspace ws-operator --operator seat-h572",
+    "status": 0,
+    "out": "{\"joined\":[],\"state\":\"done\"}",
+    "err": "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data",
+    "ms": 5005.692770000001
+   },
+   "heldAhead": 5,
+   "probe": {
+    "sources": [
+     {
+      "source": "memory",
+      "outcome": "complete",
+      "freshness": "current"
+     }
+    ],
+    "ms": 0.9681309999996301,
+    "bytes": 112,
+    "moved": null
+   },
+   "witnessReads": {
+    "missing": 5
+   },
+   "moved": 5,
+   "named": 0,
+   "namedRight": 0,
+   "missed": 5
+  }
+ ]
+}
