@@ -712,3 +712,49 @@ async fn a_change_of_fold_authority_resets_a_known_shape_that_is_no_valid_set() 
         assert!(reset.starts_with("fold authority reset"), "{known:?}");
     }
 }
+
+/// The hold of a pass whose request does not declare the rendered segment takes no pass that carries the switch of a
+/// lineage, and none of a session whose descent owes its fold: each renders every stored segment, also where its
+/// request declares none. The same request is held once no fold is owed, and names the rendered segment again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_carries_a_switch_or_whose_descent_owes_its_fold_is_not_held() {
+    for (switches, owes, names) in [
+        (true, true, 3),
+        (true, false, 3),
+        (false, true, 3),
+        (false, false, 2),
+    ] {
+        let (handler, store, _dir, body) = descending(false);
+        plant_conversation(&store, "prior", false, json!({}));
+        let descended = call_transform_request(&handler, body.clone()).await;
+        assert_eq!(descended["boundary"]["sequence"], 2, "{descended}");
+        let mut loaded = load(&store);
+        assert!(loaded.meta.lineage_descent_materialized);
+        loaded.meta.lineage_descent_materialized = !owes;
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+        // A segment is published behind the rendered one, and the next request declares none.
+        store
+            .append_history_segments("ses", &[comp(3, 5, 5, "m2", "a later turn")])
+            .unwrap();
+        let mut request = body;
+        if !switches {
+            let members = request.as_object_mut().unwrap();
+            members.retain(|member, _| !switched().as_object().unwrap().contains_key(member));
+        }
+        let turn = serde_json::to_value(ck("m3", 3, "turn m3")).unwrap();
+        request["messages"].as_array_mut().unwrap().push(turn);
+        let PreparedOutcome::Response(bytes) = handler
+            .handle_transform_for_test(test_route(7), request)
+            .await
+        else {
+            panic!("{switches} {owes}: the pass is answered");
+        };
+        let answer: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            answer["boundary"]["sequence"], names,
+            "{switches} {owes}: {answer}"
+        );
+    }
+}

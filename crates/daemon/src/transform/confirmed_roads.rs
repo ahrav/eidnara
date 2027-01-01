@@ -272,10 +272,11 @@ fn roads() -> Vec<Road> {
                 "m10/5 | Normal | SOFT | m12/6 | 5>6 | m13..m20 | m1..m12",
             ],
         ),
-        // Two holds, the whole array at the third, and the fold of all that is stored behind it.
+        // A consumer that never declares: a fold, two holds and the whole array, at every fourth pass behind the
+        // first fold, and the fold of all that is stored behind it.
         (
             "applies-none-sends-null",
-            vec![ANEW_LOSES; 7],
+            vec![ANEW_LOSES; 10],
             &[
                 BEGINS[0],
                 BEGINS[1],
@@ -284,6 +285,9 @@ fn roads() -> Vec<Road> {
                 "null | StaleSlice { cut: 1 } | HARD | null | 1>0 | m1..m16 | -",
                 "null | FirstPass | HARD | m10/5 | 0>5 | m11..m18 | m1..m10",
                 "null | StaleSlice { cut: 9 } | SOFT+ | m10/5 | 5>5 | m11..m20 | m1..m10",
+                "null | StaleSlice { cut: 9 } | SOFT+ | m10/5 | 5>5 | m11..m22 | m1..m10",
+                "null | StaleSlice { cut: 9 } | HARD | null | 5>0 | m1..m24 | -",
+                "null | FirstPass | HARD | m18/9 | 0>9 | m19..m26 | m1..m18",
             ],
         ),
         (
