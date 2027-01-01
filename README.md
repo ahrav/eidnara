@@ -261,7 +261,9 @@ sessions, and a long session keeps working inside its context window where the h
   made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
-  right. The agent is told that the later statement holds, beside the history and in the tool's answer.
+  right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
+  as the output of a `!` command in Pi or a file attached in OpenCode. The agent is told that the later statement holds,
+  beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
   you press Escape, close the session or quit, until it is answered or its time limit ends. A session that you delete in
@@ -1540,6 +1542,14 @@ println!("{report:#?}");
 let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
+
+A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
+since it hands every line on unchanged. So run the cases a second time with
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. No case
+asks whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
+`unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
+the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
+among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
