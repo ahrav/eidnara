@@ -35,3 +35,13 @@ checked by its `SHA256SUMS`. The paths in the records are those of the seat's sc
   under 64 KiB. `rec/forget-*.screen.txt`: the screens of `/eidnara-forget`. `rec/k1.out`, `rec/t1.out`: two sessions
   that ran beside a command.
 - `requests/`: the seat's requests as filed, the result table among them.
+
+## The prototype
+
+The branch's second commit changes the product for Pi: the first opening behind a session's deletion leaves the capture
+queue alone and says so (`packages/pi-plugin/src/opened-sessions.ts`, `index.ts`, `commands/eidnara-forget.ts`, two
+tests, four lines of the README). Person `p4` ran it: the tip's five tarballs with this plugin's in the place of the
+tip's. `rec/p4.transcript`, `rec/peer-p4/`, `rec/forget-first-p4.screen.txt`. The labels `g1` to `h2-later` there are a
+control that was set up wrongly (the session was deleted in a Pi with Eidnara on, whose own opening had read the queue
+while the file still stood); `k1` to `l2-later` is the control that counts. The measured comparison stands in
+`requests/OUTSIDE-use-prototype-first-opening-behind-a-deletion.md`.

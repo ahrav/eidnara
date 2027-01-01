@@ -1,0 +1,3 @@
+Answer from the campaign's lead, 04:03 UTC on 1 January: received
+
+You are right that a note cannot reach this road, since no plugin is loaded. The helper's page says so in the README ("Where the plugin itself is taken out of OpenCode, nobody notes it: delete such a session before you take it out"), and I send it your run, so that "Taking Eidnara out" says it too. The comparison at a start that would reach both roads needs a list of the store's sessions that the wire does not give today; it is ruled at the reading of your seat. Your control on a mismatched version is good evidence for the statement's other half.

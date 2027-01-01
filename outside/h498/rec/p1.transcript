@@ -913,3 +913,47 @@ qvx23zed	context/store.db	9
 qvx65zed	context/store.db	1
 --- stderr
 --- status 1
+
+## tables-p1-qvx21zed  [04:08:51 UTC]
+$ /usr/bin/bun tables.ts p1 memory qvx21zed
+--- stdout
+cache_state.core_state: 9 rows by session_id: 01a2cf39-dc63-7031-b0fe-c1a328=1, 01a2cf3a-6e7e-72fa-af06-c95708=1, 01a2cf3f-0df0-71d3-8d4d-dc2d73=1, 01a2cf42-edc7-74f8-b4b9-e9b2ec=1, 01a2cf43-84c6-7180-9d5e-0fc61f=1, 01a2cf44-26a2-742c-aef3-b654c5=1, 01a2cf45-9461-702f-8689-973dbc=1, 01a2cf46-3c17-77b8-b3ec-2dc546=1, 01a2cf5f-5ac1-730e-86c8-ed63e7=1
+tags.source_bytes: 1 rows by session_id: 01a2cf39-69dd-749b-9add-7592b6=1
+total rows that hold qvx21zed: 10; tables: 55
+--- stderr
+--- status 0
+
+## tables-p1-qvx23zed  [04:08:51 UTC]
+$ /usr/bin/bun tables.ts p1 memory qvx23zed
+--- stdout
+cache_state.core_state: 9 rows by session_id: 01a2cf39-dc63-7031-b0fe-c1a328=1, 01a2cf3a-6e7e-72fa-af06-c95708=1, 01a2cf3f-0df0-71d3-8d4d-dc2d73=1, 01a2cf42-edc7-74f8-b4b9-e9b2ec=1, 01a2cf43-84c6-7180-9d5e-0fc61f=1, 01a2cf44-26a2-742c-aef3-b654c5=1, 01a2cf45-9461-702f-8689-973dbc=1, 01a2cf46-3c17-77b8-b3ec-2dc546=1, 01a2cf5f-5ac1-730e-86c8-ed63e7=1
+total rows that hold qvx23zed: 9; tables: 55
+--- stderr
+--- status 0
+
+## tables-p1-qvx51zed  [04:08:51 UTC]
+$ /usr/bin/bun tables.ts p1 memory qvx51zed
+--- stdout
+total rows that hold qvx51zed: 0; tables: 55
+--- stderr
+--- status 0
+
+## tables-p1-qvx12zed  [04:08:51 UTC]
+$ /usr/bin/bun tables.ts p1 memory qvx12zed
+--- stdout
+cache_state.core_state: 1 rows by session_id: 01a2cf39-69dd-749b-9add-7592b6=1
+tags.source_bytes: 1 rows by session_id: 01a2cf38-c726-76b1-a5dd-8ec1b6=1
+total rows that hold qvx12zed: 2; tables: 55
+--- stderr
+--- status 0
+
+## pi:forget-B2 (p1; /eidnara-forget and yes for the session of b1, which the earlier run of the seat had left at its question; the screen's last answer)
+Eidnara: Deleted Session Deleted: 1. /data/tsw/tmp/h498.fuS1du/p1/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p1-work-shop--/2027-01-01T03-09-36-094Z_01a2cf39-69dd-749b-9add-7592b613731b.jsonl
+
+## tables-p1-qvx21zed-after-forget  [04:09:46 UTC]
+$ /usr/bin/bun tables.ts p1 memory qvx21zed
+--- stdout
+cache_state.core_state: 9 rows by session_id: 01a2cf39-dc63-7031-b0fe-c1a328=1, 01a2cf3a-6e7e-72fa-af06-c95708=1, 01a2cf3f-0df0-71d3-8d4d-dc2d73=1, 01a2cf42-edc7-74f8-b4b9-e9b2ec=1, 01a2cf43-84c6-7180-9d5e-0fc61f=1, 01a2cf44-26a2-742c-aef3-b654c5=1, 01a2cf45-9461-702f-8689-973dbc=1, 01a2cf46-3c17-77b8-b3ec-2dc546=1, 01a2cf5f-5ac1-730e-86c8-ed63e7=1
+total rows that hold qvx21zed: 9; tables: 55
+--- stderr
+--- status 0

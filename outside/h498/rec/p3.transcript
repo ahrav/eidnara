@@ -357,3 +357,73 @@ $ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts u2 p3
 {"at":"2027-01-01T03:38:53.637Z","caller":"memory_capture","bytes":12148,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted.","user:qvx84zed","assistant:Noted.","user:Hello again.","assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed","replyMarks":"qvx84zed"}
 --- stderr
 --- status 0
+
+## pi:o1-wait  [04:05:35 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts o1-wait /data/tsw/tmp/h498.fuS1du/p3/work/shop --nowait -- Hello. The\ cron\ host\ is\ qvx87zed.
+--- stdout
+{"label":"o1-wait","at":"2027-01-01T04:05:35.316Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T04-05-33-576Z_01a2cf6c-a507-7024-bcc3-527507fd9ce1.jsonl","id":"01a2cf6c-a507-7024-bcc3-527507fd9ce1","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:05:35.628Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:05:35.736Z","typed":"The cron host is qvx87zed.","answered":"Noted."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"lastStatus":["[setStatus] Memory capture: pending","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## pi-list  [04:05:35 UTC]
+$ pi list
+--- stdout
+User packages:
+  ../../eidnara-install/node_modules/@eidnara/pi
+    /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stderr
+--- status 0
+
+## pi-remove  [04:05:36 UTC]
+$ pi remove /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stdout
+Removing /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi...
+Removed /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stderr
+--- status 0
+
+## pi-delete-while-removed  [04:05:58 UTC]
+$ bash /data/tsw/tmp/h498.fuS1du/rig/pidel.sh p3 0 removed
+--- stdout
+gone in Pi: 2027-01-01T04-05-33-576Z_01a2cf6c-a507-7024-bcc3-527507fd9ce1.jsonl 
+--- stderr
+--- status 0
+
+## pi-install-again  [04:05:58 UTC]
+$ pi install /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stdout
+Installing /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stderr
+--- status 0
+
+## pi:o2-back  [04:06:10 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts o2-back /data/tsw/tmp/h498.fuS1du/p3/work/shop --nowait --hold 5000 --cmds /eidnara-memory-mark\ list\ qvx87\ --all -- Hello.
+--- stdout
+{"label":"o2-back","at":"2027-01-01T04:06:00.435Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T04-05-58-696Z_01a2cf6d-0727-704c-9616-1aa02ef4c124.jsonl","id":"01a2cf6d-0727-704c-9616-1aa02ef4c124","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:06:00.548Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:06:10.569Z","command":"/eidnara-memory-mark list qvx87 --all","said":"[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop with \"qvx87\".\n\n- mem_3507177966d568a5c6105fc4dde51111\n  block: User stated: The cron host is qvx87zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop with \"qvx87\".\n\n- mem_3507177966d568a5c6105fc4dde51111\n  block: User stated: The cron host is qvx87zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 "],"lastStatus":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:o2-back  [04:06:10 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts o2-back p3
+--- stdout
+{"at":"2027-01-01T04:05:58.934Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:05:58.939Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:05:58.940Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:05:59.536Z","caller":"memory_capture","bytes":11955,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","inBlock":"","blocks":0,"offered":["user:Hello."],"existing":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","replyMarks":""}
+{"at":"2027-01-01T04:05:59.570Z","caller":"memory_capture","bytes":11960,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","replyMarks":""}
+{"at":"2027-01-01T04:05:59.597Z","caller":"memory_capture","bytes":11975,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","inBlock":"","blocks":0,"offered":["user:qvx87zed"],"existing":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","replyMarks":"qvx87zed"}
+{"at":"2027-01-01T04:05:59.627Z","caller":"memory_capture","bytes":12108,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","replyMarks":""}
+{"at":"2027-01-01T04:06:00.507Z","caller":"conversation","bytes":19639,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","inBlock":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","blocks":1}
+{"at":"2027-01-01T04:06:00.534Z","caller":"memory_capture","bytes":12168,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed,qvx84zed,qvx87zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## pi:forget-probe (p3; /eidnara-forget typed behind pi install; the screen)
+Pi has no file any more at: 1. /data/tsw
