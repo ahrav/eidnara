@@ -14,6 +14,8 @@
 //! scope_probe connects <publication> <n>
 //!     times <n> handshakes alone (the three messages on the setup socket) and <n> whole connects of the managed
 //!     client, one after the other, and prints the median, the 10th and 90th percentile, the least and the most
+//! scope_probe targets <publication> <root> <harness> <principal>
+//!     asks for a route of each of the three targets that the host serves (the wire's section 7.2), under one name
 //! ```
 
 use std::{
@@ -53,8 +55,17 @@ fn main() -> ExitCode {
                 .expect("a runtime");
             runtime.block_on(connects(publication, n.parse().expect("a count")))
         }
+        ["targets", publication, root, harness, principal] => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(targets(publication, root, harness, principal))
+        }
         _ => {
-            eprintln!("usage: scope_probe names|mint|memscan|connects (see the file's head)");
+            eprintln!(
+                "usage: scope_probe names|mint|memscan|connects|targets (see the file's head)"
+            );
             ExitCode::from(2)
         }
     }
@@ -337,5 +348,58 @@ async fn connects(publication: &str, n: usize) -> ExitCode {
         tokio::time::sleep(pause).await;
     }
     summary("connect", whole);
+    ExitCode::SUCCESS
+}
+
+async fn targets(publication: &str, root: &str, harness: &str, principal: &str) -> ExitCode {
+    let client = match Client::connect(publication).await {
+        Ok(client) => client,
+        Err(error) => {
+            println!("connect: refused ({})", error.code());
+            return ExitCode::from(1);
+        }
+    };
+    let mut opened = 0;
+    for (module, kind, label) in [
+        ("context", TargetKind::ToolProvider, "tool_provider"),
+        (
+            "local_embeddings",
+            TargetKind::ManagementSurface,
+            "management_surface",
+        ),
+        (
+            "model_execution",
+            TargetKind::ManagementSurface,
+            "management_surface",
+        ),
+    ] {
+        let identity = RouteIdentity {
+            project_root: root.into(),
+            harness: harness.to_owned(),
+            session: format!("h520-{module}"),
+            principal: (principal != "-").then(|| principal.to_owned()),
+            consumer_module_id: None,
+            consumer_launch_nonce: None,
+            consumer_capabilities: Vec::new(),
+            admission_facts: None,
+            credential_fingerprints: Default::default(),
+            provider_addresses: Default::default(),
+        };
+        let target = RouteTarget {
+            module_id: module.to_owned(),
+            kind,
+        };
+        let said = match client.open_route(target, identity).await {
+            Ok(route) => {
+                opened += 1;
+                let _ = client.close_route(route).await;
+                "opened".to_owned()
+            }
+            Err(error) => format!("refused ({})", error.code()),
+        };
+        println!("target {label}/{module}: {said}");
+    }
+    println!("targets: {opened} of 3 opened");
+    let _ = client.close().await;
     ExitCode::SUCCESS
 }

@@ -136,5 +136,23 @@ async fn a_narrowed_key_proves_no_other_caveat_than_its_own() {
         .expect_err("the second caveat refuses what the first admits");
     assert_eq!(refused.code(), "host.scope_denied");
     client.close().await.expect("the client closes");
+
+    // A caveat on the module holds the route's target as the others hold its identity.
+    for (module, admitted) in [(LINKED_MODULE_ID, true), ("another_module", false)] {
+        let caveat = format!(r#"{{"module":"{module}"}}"#);
+        let (_dir, path) = published(&own.narrowed(&caveat));
+        let client = Client::connect(&path)
+            .await
+            .expect("a narrowed key is proved");
+        let asked = client
+            .open_route(target(), identity("/srv/a", "cli", None))
+            .await;
+        match (asked, admitted) {
+            (Ok(route), true) => client.close_route(route).await.expect("the route closes"),
+            (Err(refused), false) => assert_eq!(refused.code(), "host.scope_denied"),
+            (asked, _) => panic!("{module}: {:?}", asked.map(|_| "opened")),
+        }
+        client.close().await.expect("the client closes");
+    }
     host.shutdown_gracefully().await;
 }

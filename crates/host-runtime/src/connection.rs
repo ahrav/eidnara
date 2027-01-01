@@ -638,7 +638,9 @@ pub(crate) async fn handle_control<H: HostHandler>(
     // admit, reads the catalog and the host's status, and neither stops the host nor lists its projects.
     if let Some(scope) = &generation.scope {
         let refused = match &action {
-            ControlAction::RouteOpen { identity, .. } => !scope.admits_route(identity),
+            ControlAction::RouteOpen { target, identity } => {
+                !scope.admits_route(&target.module_id, identity)
+            }
             ControlAction::HostShutdown | ControlAction::HostProjects => true,
             ControlAction::CatalogList { .. }
             | ControlAction::HostStatus

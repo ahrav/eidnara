@@ -39,6 +39,10 @@ pub fn narrowed_key(key: &[u8], caveat: &str) -> [u8; KEY_LEN] {
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Caveat {
+    /// The one `target.module_id` that a route may name: a key narrowed for a project's memory opens no route of
+    /// the model or the embedding component.
+    #[serde(default)]
+    module: Option<String>,
     /// The one `identity.project_root` that a route may name, byte for byte.
     #[serde(default)]
     project_root: Option<String>,
@@ -58,13 +62,14 @@ where
 }
 
 impl Caveat {
-    fn admits(&self, identity: &RouteIdentity) -> bool {
+    fn admits(&self, module_id: &str, identity: &RouteIdentity) -> bool {
+        let module = (self.module.as_ref()).is_none_or(|module| module == module_id);
         let root = self.project_root.as_ref().is_none_or(|root| {
             identity.project_root.as_os_str() == OsStr::from_bytes(root.as_bytes())
         });
         let harness = (self.harness.as_ref()).is_none_or(|harness| *harness == identity.harness);
         let principal = (self.principal.as_ref()).is_none_or(|named| *named == identity.principal);
-        root && harness && principal
+        module && root && harness && principal
     }
 }
 
@@ -120,9 +125,11 @@ impl Scope {
         Ok(Some((derived, Self(narrowed))))
     }
 
-    /// Whether every caveat admits a route of `identity`.
-    pub fn admits_route(&self, identity: &RouteIdentity) -> bool {
-        self.0.iter().all(|caveat| caveat.admits(identity))
+    /// Whether every caveat admits a route of the module `module_id` under `identity`.
+    pub fn admits_route(&self, module_id: &str, identity: &RouteIdentity) -> bool {
+        self.0
+            .iter()
+            .all(|caveat| caveat.admits(module_id, identity))
     }
 }
 
@@ -179,21 +186,26 @@ mod tests {
                 .1
         };
         let one = scope(&[r#"{"project_root":"/a","harness":"cli","principal":"alice"}"#]);
-        assert!(one.admits_route(&identity("/a", "cli", Some("alice"))));
-        assert!(!one.admits_route(&identity("/a/", "cli", Some("alice"))));
-        assert!(!one.admits_route(&identity("/b", "cli", Some("alice"))));
-        assert!(!one.admits_route(&identity("/a", "pi", Some("alice"))));
-        assert!(!one.admits_route(&identity("/a", "cli", Some("bob"))));
-        assert!(!one.admits_route(&identity("/a", "cli", None)));
+        assert!(one.admits_route("context", &identity("/a", "cli", Some("alice"))));
+        assert!(!one.admits_route("context", &identity("/a/", "cli", Some("alice"))));
+        assert!(!one.admits_route("context", &identity("/b", "cli", Some("alice"))));
+        assert!(!one.admits_route("context", &identity("/a", "pi", Some("alice"))));
+        assert!(!one.admits_route("context", &identity("/a", "cli", Some("bob"))));
+        assert!(!one.admits_route("context", &identity("/a", "cli", None)));
 
         let nobody = scope(&[r#"{"principal":null}"#]);
-        assert!(nobody.admits_route(&identity("/x", "pi", None)));
-        assert!(!nobody.admits_route(&identity("/x", "pi", Some("alice"))));
+        assert!(nobody.admits_route("context", &identity("/x", "pi", None)));
+        assert!(!nobody.admits_route("context", &identity("/x", "pi", Some("alice"))));
+
+        let memory = scope(&[r#"{"module":"context"}"#]);
+        assert!(memory.admits_route("context", &identity("/x", "pi", None)));
+        assert!(!memory.admits_route("model_execution", &identity("/x", "pi", None)));
+        assert!(!memory.admits_route("local_embeddings", &identity("/x", "pi", None)));
 
         // A second caveat narrows and never widens.
         let two = scope(&[r#"{"project_root":"/a"}"#, r#"{"project_root":"/b"}"#]);
-        assert!(!two.admits_route(&identity("/a", "cli", None)));
-        assert!(!two.admits_route(&identity("/b", "cli", None)));
+        assert!(!two.admits_route("context", &identity("/a", "cli", None)));
+        assert!(!two.admits_route("context", &identity("/b", "cli", None)));
     }
 
     #[test]

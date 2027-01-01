@@ -471,7 +471,7 @@ impl Daemon for Wire {
         let own = own_publication(&self.connection_file);
         let connected = match root.to_str().filter(|_| self.narrow) {
             Some(root) => {
-                let caveat = serde_json::json!({"project_root": root, "harness": HARNESS, "principal": principal});
+                let caveat = serde_json::json!({"module": MODULE, "project_root": root, "harness": HARNESS, "principal": principal});
                 Client::connect_narrowed(&self.connection_file, own, &caveat.to_string()).await
             }
             None => Client::connect_accepting(&self.connection_file, own).await,
