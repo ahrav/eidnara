@@ -125,6 +125,12 @@ pub enum SendError {
     NotReady,
     #[error("transport")]
     Transport,
+    /// The host's model execution classed the failed run `transient`, or says that the run lost its connection to the provider.
+    #[error("transient")]
+    Transient,
+    /// The run ended on a provider's error that can be about the request's content. The same request is not sent again.
+    #[error("content_doubt")]
+    ContentDoubt,
     /// The provider returned a non-success status.
     #[error("status {0}")]
     Status(u16),

@@ -183,8 +183,7 @@ fn this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it() {
     let named: Vec<&Value> = (lines.iter())
         .filter(|line| line["event"] == "another_build")
         .collect();
-    let message =
-        "the daemon under this data root is of another build: stop it and start this build's";
+    let message = "the daemon under this data root is of another build: close every harness of that build, stop it and start this build's";
     assert_eq!(named.len(), 1, "two refused Binds, one line: {log}");
     assert_eq!(named[0]["message"], message);
     let causes = lines.iter().filter(|line| line["cause"] == "another_build");
