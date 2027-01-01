@@ -135,9 +135,10 @@ sessions, and a long session keeps working inside its context window where the h
   under a title that says that sending failed, and puts the command back into the input if nothing was typed there
   since, and `opencode run` prints it behind `Error:`, or in the `error` field of one JSON line with `--format json`,
   and exits with 1. The text says what was done, and neither the title nor the exit status does. `/eidnara-aug` alone
-  returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
-  exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
-  `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
+  returns no text when it succeeds: it sends your prompt with what a second model found in the project's memory behind
+  it, and the agent's turn follows. For scripts, `eidnara doctor` exits with 1 on a failure, and where it would have to
+  ask which of two harnesses you mean: add `--harness opencode` or `--harness pi`. `/eidnara-recomp`, which had the
+  summaries of a session written anew, is off for now: it could take
   the early part of a long session away from the model. It says so and changes nothing. `/eidnara-wrapup` has Eidnara
   summarize the older part of the session now, with effect from your next message, and leaves at least the newest 20
   messages as they are; a number behind it says another number to leave at least. It runs in a session of your own and
@@ -2563,7 +2564,10 @@ and no new summary is made, as with `compaction.enabled`. The session keeps the 
 names `enabled` as the cause. The rest of Eidnara goes on in that session until you start the harness anew.
 
 `/eidnara-aug` is under none of these switches: it is your own act each time, and what you type behind it goes to the
-models that `context_researcher` names. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
+models that `context_researcher` names. In OpenCode, where your settings have that block without a `model`, it goes
+to OpenCode's default model first. The answer is added to your message for the agent, under a line that says you did not
+type it. In OpenCode's terminal you do not see it. It can hold memories that the memory block leaves out, such as a
+stale rule. In `pi -p` and `pi --mode json` it is refused, and the prompt is not sent.
 
 `memory.auto_capture` takes what you type as your words. In OpenCode it leaves out text that another plugin marks as
 its own, the notices it knows of such plugins, and a file or selection you attach from an editor that runs
@@ -2679,7 +2683,7 @@ session. Where OpenCode's entry for the model also states a limit on the input a
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
 | Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
-| `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
+| `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names, or in OpenCode first its default model where that block has no `model` |
 
 The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
 available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch
