@@ -1,0 +1,277 @@
+Outside seat h539: a real OpenCode 1.19.6 under each arm; the lines of each run without the plugin's own pass lines (whose flush into the log is not in step with the turns).
+
+== answers lost: none, arm advances (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 25645 tokens, 11 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: none, arm declared (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 25645 tokens, 11 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: none, arm held (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 25645 tokens, 11 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_1, arm advances (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_1, arm declared (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_1, arm held (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 27695 tokens, 13 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 4
+h539oc turn 1 behind the lost answers | provider: 35898 tokens, 21 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 25675 tokens, 11 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 27728 tokens, 13 messages, 5 summaries (1-12..49-60) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_2, arm advances (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_2, arm declared (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_2, arm held (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 29745 tokens, 15 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_3, arm advances (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 41997 tokens, 27 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 21568 tokens, 7 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 23618 tokens, 9 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_3, arm declared (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 41997 tokens, 27 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+
+== answers lost: 3_3, arm held (three runs the same)
+h539oc turn 17 | provider: 35793 tokens, 21 messages, 1 summaries (1-12..1-12) | daemon rendered: seq 1, stored segments 2
+h539oc turn 18 | provider: 25590 tokens, 11 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 19 | provider: 27638 tokens, 13 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 20 | provider: 29685 tokens, 15 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 21 | provider: 31733 tokens, 17 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 22 | provider: 33781 tokens, 19 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 2
+h539oc turn 23 | provider: 35829 tokens, 21 messages, 2 summaries (1-12..13-24) | daemon rendered: seq 2, stored segments 3
+h539oc turn 24 | provider: 25612 tokens, 11 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 1, daemon up | provider: 27661 tokens, 13 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 2, daemon up | provider: 29711 tokens, 15 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 3, daemon up | provider: 31761 tokens, 17 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 4, daemon up | provider: 33811 tokens, 19 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 3
+h539oc ordinary turn 5, daemon up | provider: 35860 tokens, 21 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 3, stored segments 4
+h539oc ordinary turn 6, daemon up | provider: 37905 tokens, 23 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 7, daemon up | provider: 39951 tokens, 25 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 4
+h539oc ordinary turn 8, daemon up | provider: 41997 tokens, 27 messages, 3 summaries (1-12..25-36) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 9, daemon up | provider: 31795 tokens, 17 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc ordinary turn 10, daemon up | provider: 33845 tokens, 19 messages, 4 summaries (1-12..37-48) | daemon rendered: seq 4, stored segments 5
+h539oc turn 1 behind the lost answers | provider: 25671 tokens, 11 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 2 behind the lost answers | provider: 27725 tokens, 13 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5
+h539oc turn 3 behind the lost answers | provider: 29778 tokens, 15 messages, 5 summaries (1-12..49-58) | daemon rendered: seq 5, stored segments 5

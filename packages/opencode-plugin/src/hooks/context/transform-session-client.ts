@@ -308,6 +308,31 @@ export class RetainedOutputs {
 }
 
 let baseRevisionCounter = 0;
+
+/** How many answers of this process named a newer boundary than their request declared (outside seat h539). */
+let advancingAnswersOfSeatH539 = 0;
+
+/**
+ * An instrument of outside seat h539's own branch, and of no tree that lands: loses the answers that the environment
+ * names, so that a real harness shows the pass behind a lost answer. `H539_LOSE_ADVANCING_ANSWERS=3:2` lets three
+ * answers that name a newer boundary than their request declared through and loses the two behind them, each as a
+ * deadline that expired behind a possible send. Without the variable it does nothing.
+ */
+function loseForSeatH539(
+    response: { boundary?: unknown },
+    declared: TransformBoundary | null,
+): void {
+    const spec = process.env.H539_LOSE_ADVANCING_ANSWERS;
+    if (!spec) return;
+    const answered = parseBoundary(response.boundary);
+    if (!answered || answered.sequence <= (declared?.sequence ?? 0)) return;
+    advancingAnswersOfSeatH539 += 1;
+    const [through, lost] = spec.split(":").map(Number) as [number, number];
+    if (advancingAnswersOfSeatH539 > through && advancingAnswersOfSeatH539 <= through + lost)
+        throw new Error(
+            `request deadline expired after a possible send (outside seat h539 lost the answer that named ${answered.mid}/${answered.sequence})`,
+        );
+}
 const baseRevisionNonce = randomUUID().slice(0, 8);
 
 /** Names one pass's submitted input; the daemon echoes it so the recipe binds to that snapshot. */
@@ -2941,6 +2966,7 @@ export function createTransformSessionClient(
             if (!boundary || !sameBoundary(state.boundary ?? null, boundary))
                 state.boundary = undefined;
             const response = await sendTransformSeriesWithSingleRestart(body, "");
+            loseForSeatH539(response, boundary);
             // A pass that a newer one took the place of says nothing over what that one has learned.
             const isLatest = !lease.signal.aborted;
             if (response.status === "boundary_unknown") {

@@ -38,3 +38,16 @@ summary back, commit `3e9ba9c6e1`):
   (220 lines each, the same byte for byte); `wire-cases/` holds the exchanges of the first of those runs; `suite/` the
   daemon's library tests under each arm with both parts, and two tests run alone under each arm.
 - `outside/h539/records/h539-lib-table-run*.txt` and `h539-wire-table-run*.txt` are of the first part alone.
+
+Added with the run in a real OpenCode:
+
+- `packages/opencode-plugin/src/hooks/context/transform-session-client.ts`: an instrument of the seat's branch
+  (`loseForSeatH539`, 26 lines): with `H539_LOSE_ADVANCING_ANSWERS=3:2` the client lets three answers through that
+  name a newer boundary than their request declared and loses the two behind them, each as a deadline that expired
+  behind a possible send. Without the variable it does nothing. No part of a tree that lands.
+- `packages/e2e-tests/outside-h539/oc-real.ts`: one conversation in a real `opencode serve` (OpenCode 1.19.6) with
+  the built plugin, the fixture daemon and a scripted provider, after seat h332's `outside-h332/oc-serve.ts`.
+  `cd packages/e2e-tests && H539_UNDECLARED_ADVANCE=<arm> H539_LOSE_ADVANCING_ANSWERS=3:3 H539_ORDINARY=10 H539_LOST=0 bun outside-h539/oc-real.ts | grep '^h539oc'`
+  (the plugin's dist must be built behind the instrument: `bun run --cwd packages/opencode-plugin build`).
+- `outside/h539/records/real-opencode/`: the lines of 36 runs (three arms, no answer lost and one, two and three
+  lost, three runs each) and `table.txt`, the lines of each cell without the plugin's own pass lines.
