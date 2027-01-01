@@ -26,6 +26,8 @@ const TURNS = Number(process.env.H539_TURNS ?? 36);
 const FROM = Number(process.env.H539_PRINT_FROM ?? 17);
 /** The tokens of ballast in each prompt. */
 const BALLAST = Number(process.env.H539_BALLAST ?? 2_000);
+/** The wait behind each turn before the next prompt, in milliseconds: the time a person takes to type. */
+const THINK = Number(process.env.H539_THINK_MS ?? 300);
 const modelContextLimit = 60_000;
 
 mkdirSync(tmpdir(), { recursive: true });
@@ -129,7 +131,7 @@ try {
         await host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
         const before = asked.length;
         await prompt(`turn ${turn}: ${ballastProse(BALLAST)}`);
-        await Bun.sleep(300);
+        await Bun.sleep(THINK);
         if (turn < FROM) continue;
         const requests =
             asked

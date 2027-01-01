@@ -81,3 +81,12 @@ Added at the seat's end:
   `h539-lib-table-both-parts-run*.txt`).
 - Two more requests stand in `outside/h539/requests/`: `OUTSIDE-explore-listed-the-scratch-root` and
   `OUTSIDE-explore-sweep-of-the-campaigns-branches`.
+- `crates/daemon/src/transform.rs`: a second instrument, `late_for_seat_h539` (off without its variable, no part of
+  a tree that lands): with `H539_LATE_ADVANCING_ANSWERS=3:1` the process lets three passes through whose answer names
+  a newer boundary than their request declared and holds the one behind them back for 6.5 s behind its commit, so a
+  consumer with a deadline of 5 s gives the pass up though its summary is rendered. `pi-real.ts` takes
+  `H539_THINK_MS`, the wait behind each turn (300 where it is not set).
+  `cd packages/e2e-tests && H539_UNDECLARED_ADVANCE=<arm> H539_LATE_ADVANCING_ANSWERS=3:1 H539_THINK_MS=2000 H539_TURNS=44 H539_PRINT_FROM=28 H539_PASS_LINES=1 bun outside-h539/pi-real.ts | grep '^h539pi'`
+- `outside/h539/records/real-pi/late-answer/`: the lines of 10 runs with a late answer in the place of the client's
+  instrument: three arms with two seconds between the turns, two runs each (`pi-late-think2000-*`), and at the
+  script's own pace `advances` twice and the holds once each (`pi-late-*`).

@@ -2476,7 +2476,51 @@ pub(crate) fn transform_with_projection_cached(
         crate::project_docs::clear_reads(ctx.document_reads);
     }
     record_stable_pass_trace(store, req, &result);
+    late_for_seat_h539(req, &result);
     result
+}
+
+/// An instrument of the outside seat h539, off without its variable and no part of a tree that
+/// lands. With `H539_LATE_ADVANCING_ANSWERS=3:1` the process lets three passes through whose
+/// answer names a newer boundary than their request declared, and holds the one behind them back
+/// for 6.5 s behind its commit: a consumer with a deadline of 5 s gives the pass up though its
+/// summary is rendered.
+fn late_for_seat_h539(
+    req: &TransformRequest,
+    result: &Result<TransformWithProjection, TransformError>,
+) {
+    static ADVANCING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let Ok(spec) = std::env::var("H539_LATE_ADVANCING_ANSWERS") else {
+        return;
+    };
+    let Some((through, late)) = spec.split_once(':').and_then(|(through, late)| {
+        Some((through.parse::<usize>().ok()?, late.parse::<usize>().ok()?))
+    }) else {
+        return;
+    };
+    let Ok(pass) = result else {
+        return;
+    };
+    let declared = match &req.boundary {
+        Some(Some(anchor)) => anchor.sequence,
+        _ => 0,
+    };
+    let Some(Some(answered)) = &pass.response.boundary else {
+        return;
+    };
+    if answered.sequence <= declared {
+        return;
+    }
+    let nth = ADVANCING.fetch_add(1, Ordering::SeqCst) + 1;
+    if nth > through && nth <= through + late {
+        reportln!(
+            "h539 late: the answer of {} that names sequence {} behind a declared {} is held back for 6500 ms",
+            req.session_id,
+            answered.sequence,
+            declared
+        );
+        std::thread::sleep(std::time::Duration::from_millis(6_500));
+    }
 }
 
 /// A successful stable pass records its scheduler observation through `trace_pass_stable`.
