@@ -982,7 +982,10 @@ fn stat_modified_ms(stat: &rfs::Stat) -> Option<i64> {
 
 #[cfg(test)]
 mod reclaim_ended_tests {
-    use std::sync::{Arc, atomic::AtomicU64};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64},
+    };
 
     use super::super::ingest::tests::{intent, request, store_of_one_reference};
     use super::*;
@@ -1040,5 +1043,34 @@ mod reclaim_ended_tests {
             0 < one && many <= one + one / 4,
             "a look over 200 live captures took {many} SQLite steps; over 1, {one}"
         );
+    }
+
+    /// A look that fails keeps the file and asks the collector for nothing, and the pass behind it takes the file,
+    /// which an ended capture named and no live one holds. Each reader's statements are interrupted from where the
+    /// first pass comes to the file until it ends. It rejects a pass that takes a failed look for the answer that
+    /// none is live.
+    #[test]
+    fn a_look_that_fails_keeps_the_file_for_the_next_pass() {
+        let (_root, store) = store_of_one_reference();
+        let ended = store.commit(intent("end:1"), |envelope| {
+            envelope.retire_evidence("object-first")?;
+            Ok(String::new())
+        });
+        ended.unwrap();
+        let fails = Arc::new(AtomicBool::new(false));
+        for reader in &store.readers {
+            let fails = Arc::clone(&fails);
+            let interrupt = move || fails.load(Ordering::Relaxed);
+            let reader = reader.lock().unwrap();
+            reader.progress_handler(1, Some(interrupt)).unwrap();
+        }
+        let ended_by = [("test", "end")];
+        let from_here = || {
+            fails.store(true, Ordering::Relaxed);
+            false
+        };
+        assert_eq!(store.reclaim_ended(&ended_by, 0, &from_here), Ok((0, 0)));
+        fails.store(false, Ordering::Relaxed);
+        assert_eq!(store.reclaim_ended(&ended_by, 0, &|| false), Ok((1, 1)));
     }
 }
