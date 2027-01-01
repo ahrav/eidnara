@@ -1,0 +1,4 @@
+== 07:03:43 [lead-03-put] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"h509-lead-3","put":{"content":{"category":"PROJECT_RULES","summary":"Tag every tidepool release with a dunlin number.","rationale":""}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","outcome":"written","key":"mem_66cb8c6b0f34f960e038eb563800354f","revision":1}
+For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key.
+== 07:03:43 [lead-03-put] exit 0

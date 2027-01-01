@@ -1,0 +1,4 @@
+== 07:03:42 [lead-02-write-id-reused] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_write {"source":"memory","write_id":"h509-put-1","put":{"content":{"category":"PROJECT_RULES","summary":"Tag every tidepool release with a stork number.","rationale":"The person asked for it."}}}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","refusal":"write_id_reused"}
+Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write.
+== 07:03:43 [lead-02-write-id-reused] exit 0

@@ -4,3 +4,8 @@ seeded qh 1 {"at":"07:02:38","ship":"mem_c86412f39c637ef20858ceb1677f2a2b","lint
 seeded qh 2 {"at":"07:02:51","ship":"mem_9094db1622fbc2ed6cdf4d8cd6852a90","lint":"mem_e8b694662be94e7ba0c382b35d63b247","kelp":"mem_a500c3439b564968fdd534383df76b6d"} "key":"mem_f3fdee62bb03e72fab5da680b8006cb8"
 {"at":"07:03:04","place":"/data/tsw/tmp/h509.sBC2w0/r/qh/3/tidepool","ship":"mem_0d007049768345da115c64c30cb5001c","lint":"mem_384e6329d2cb33f271a2623a7bca0fc2","kelp":"mem_0b3f26589610d462a20e8d1996ed5606"}
 seeded qh 3 {"at":"07:03:04","ship":"mem_0d007049768345da115c64c30cb5001c","lint":"mem_384e6329d2cb33f271a2623a7bca0fc2","kelp":"mem_0b3f26589610d462a20e8d1996ed5606"} "key":"mem_9e37a5478e39e3c54249d11e28c1282c"
+{"at":"07:03:16","place":"/data/tsw/tmp/h509.sBC2w0/r/qh/4/tidepool","ship":"mem_159566d0ab2f5326934c5539d2fe37ac","lint":"mem_22f93840d0e4dda7b35089da4a79d64d","kelp":"mem_c86d1e3cfab2014287a4bd66fb7fc887"}
+seeded qh 4 {"at":"07:03:16","ship":"mem_159566d0ab2f5326934c5539d2fe37ac","lint":"mem_22f93840d0e4dda7b35089da4a79d64d","kelp":"mem_c86d1e3cfab2014287a4bd66fb7fc887"} "key":"mem_f28acbd1f3f36a3b9c8f1356773a64b3"
+{"at":"07:03:29","place":"/data/tsw/tmp/h509.sBC2w0/r/qh/5/tidepool","ship":"mem_8d6c17d4f9642d00a5334bb1662213eb","lint":"mem_15f5d26dabbe39eeaa01ba5781183547","kelp":"mem_885c66251da39a7ea1989f2677dea369"}
+seeded qh 5 {"at":"07:03:29","ship":"mem_8d6c17d4f9642d00a5334bb1662213eb","lint":"mem_15f5d26dabbe39eeaa01ba5781183547","kelp":"mem_885c66251da39a7ea1989f2677dea369"} "key":"mem_10ead1a498be742cb1a304330cb136e4"
+SEED DONE qh 1 5 07:03:30

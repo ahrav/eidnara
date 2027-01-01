@@ -9,8 +9,7 @@ cp $S/rig/* $D/rig/
 rm -f $D/rig/add-second-walk.sh $D/rig/walk2.sh $D/rig/plain2.sh $D/rig/edit-pi-run.ts $D/rig/build.sh $D/rig/real-run-n.sh
 for f in $S/out/*.txt $S/out/*.tsv $S/out/runs-*.jsonl $S/out/*.diff $S/out/*.log $S/out/*.err $S/out/*.md; do [ -f "$f" ] && cp "$f" $D/out/; done
 [ -f $S/lead/apply.ts ] && cp $S/lead/apply.ts $D/rig/lead-apply.ts
-[ -f $S/proto-b/apply.ts ] && cp $S/proto-b/apply.ts $D/rig/proto-b-apply.ts
-dirs=""; for d in out/real out/proto out/armc out/native out/lead out/q2 out/q3 out/pi out/cc out/claude-mcp-logs out/seed peer-a/logs logs; do [ -d $S/$d ] && dirs="$dirs $d"; done
+dirs=""; for d in q3 out/real out/proto out/armc out/native out/lead out/q2 out/q3 out/pi out/cc out/claude-mcp-logs out/seed peer-a/logs logs; do [ -d $S/$d ] && dirs="$dirs $d"; done
 tar -czf $D/records.tar.gz -C $S $dirs
 cp ~/requests/OUTSIDE-use-*.md $D/requests/
 du -sh $D $D/records.tar.gz; find $D -type f | wc -l

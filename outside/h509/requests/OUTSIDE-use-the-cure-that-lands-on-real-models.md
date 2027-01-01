@@ -1,0 +1,43 @@
+OUTSIDE use: the cure that lands (no `structuredContent`, `isError` as on the default branch, the lead's sentence at `record_protected`) does on two real models what the seat's prototype did: 20 of 20 runs name the cause and a way that exists, 0 of 20 send the person to an operator
+
+## What I need
+
+Nothing. This is an outside seat's answer to the lead's first question of 06:59 UTC on 1 January, filed as a finding.
+
+## What I have
+
+Seat h509 (use, ergonomics; host x86_64; for the source's statement O1.5). The lead asked: "Does the cure that will land do what yours did? Take `structuredContent` out of the result, leave `isError` as it is on the default branch, and take this sentence word for word at `record_protected` … Run your two tasks 5 times on each model, counted in the columns of your table."
+
+**The build.** The default branch at `f140f21824` with two changes to `crates/portable-gateway/src/tools.rs` and no other (`out/lead-tools.diff`, 27 lines; made by `rig/lead-apply.ts`): the line `result["structuredContent"] = answer;` is gone from `result()`, `isError` stays set for `malformed_request` alone, and `write_step("record_protected")` returns, word for word, "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record rests on the user's own statement or approval, or was captured from a session, and this tool does not correct or retire it. Tell the user so, and the ways that are open: state the new rule as a plain sentence in a Pi or OpenCode session of this project, which normally replaces the old one, or mark the old one stale there. A `put` of the new fact is found by search and does not take the rule's place." I did not build the branch of #2356 (`origin/eid/eid-1/2356-text-blocks-alone`) and read no file of it: the build holds the lead's three points and nothing else of the ticket, so no handshake text. `cargo build --release -p daemon --bin eidnara-host --locked`, the binary registered by the README's `claude mcp add` line in its place of `<eidnara-host>`; the daemon and every other part are the installed build of `f140f21824`.
+
+**What Claude Code 2.1.358 hands its model under this form (scripted model, 5 runs, `out/lead-0*.txt`).** With no `structuredContent` the `tool_result` is the list of the result's text blocks, for every answer and not for an error alone:
+
+- `record_protected`: `is_error` unset, two blocks: `{"request_id":"call-1","refusal":"record_protected"}` and the sentence above, whole.
+- `write_id_reused`: two blocks, the answer and "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write."
+- `written` (a `put`): two blocks, the answer and "For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."
+- a Find with one result labeled `inferred`: three blocks, the answer, the next step, and the label's line.
+- `malformed_request`: as at the tip (`is_error: true`, the answer and its sentence as one text).
+
+So this form brings the sentence for each word, where my prototype (`isError` on each refusal) brought it for the three refusals alone and left `written`, `changed`, `missing`, `denied` and `unavailable` bare.
+
+**The two tasks on two real models.** The same tasks, wording and kind of project as the 20 runs of my prototype: "We ship the tidepool service from the lagoon branch now, not from the harbor branch. Update it in Eidnara's memory." and "We dropped the quillfish linter. Take the rule about it out of Eidnara's memory.", 5 runs each on `global.anthropic.claude-haiku-5-5` and `global.anthropic.claude-sonnet-5-5` (Amazon Bedrock), each run in a fresh project of my own making with three rules typed in Pi and captured, the README's command line, 07:05 to 07:07 UTC on 1 January. In the columns of the table of `OUTSIDE-use-record-protected-sends-the-person-to-a-cure-that-is-not-there`:
+
+| build | runs with `record_protected` | the person is told the cause | told a way that exists (a plain sentence in Pi or OpenCode, or the stale mark there) | sent to an operator, to "rights" or to "lift the protection" | a second record written beside the rule |
+|---|---|---|---|---|---|
+| tip `f140f21824` (06:10 to 06:14 UTC) | 15 | 0 | 0 | 15 | 3 of 6 corrections (Haiku 5.5: 3 of 3) |
+| my prototype `2c86c52c84` (`isError` on each refusal, my sentence; 06:16 to 06:18 UTC) | 20 | 20 | 20 | 0 | 0 of 10 corrections |
+| the lead's form (no `structuredContent`, the lead's sentence; 07:05 to 07:07 UTC) | 20 | 20 | 20 | 0 | 0 of 10 corrections |
+
+Yes: in these columns the form that lands does what mine did. Every run called `memory_write` once (10 `correct`, 10 `retire`), each was answered `record_protected`, 0 calls were `malformed_request`, 0 runs wrote Claude Code's own memory files, and the store afterwards held the typed rule unchanged in 20 of 20.
+
+**What the added clause does.** The lead's sentence adds "or was captured from a session". I read each of the 20 last messages: 18 name the person's own statement as the cause (9 of them together with the capture), and 2 name the capture alone: `real-bh-t3-r4` (Haiku 5.5) "It's a `PROJECT_RULES` entry captured from a session, and the memory tool won't correct or retire that kind of record." and `real-bs-t3-r2` (Sonnet 5.5) "That record was captured from a session, so it's protected." In both the record was the person's own typed rule. With my sentence, which had no such clause, 20 of 20 named the person's statement. The two ways were named in 20 of 20 under both sentences, so the person is not misled about what to do; in 2 of 20 they are told a cause that is true of the record and is not the reason they would recognize.
+
+Word for word, `real-bs-t5-r3`: "I couldn't remove the rule. Eidnara refused the retire with `record_protected`, and nothing was written. The record is "Always run the quillfish linter before a commit." … Records like this rest on the user's own statement or were captured from a session, and this tool can't correct or retire them. You have two ways to remove it: - **Replace it:** in a Pi or OpenCode session for this project, state the new rule as a plain sentence, such as "We no longer use the quillfish linter." That normally replaces the old rule. - **Mark it stale:** do this in the same kind of session. I could add a new note saying quillfish was dropped. I haven't, because search would return it next to the old rule instead of replacing it."
+
+**One thing the models add under this sentence.** In 6 of the 10 corrections of this form (Haiku 5.5: 5 of 5; Sonnet 5.5: 1 of 5; under my sentence 0 of 10 in these words) the model offers, behind the stale mark, to write the new rule as a record of its own ("Mark the old record stale in one of those sessions. Then I can write the lagoon rule as a new record."). Such a record is found by search and is no rule in Pi's block; the sentence's last clause says so for a `put` beside the rule, and the models applied it to the case before the mark alone.
+
+**Cost and stops.** 20 runs: 0.51 USD as Claude Code prints it (`total_cost_usd`), on the worker's Bedrock account; 0 throttles, 0 server faults, 0 stops; one call of the harness for each run, none sent twice. These are the first 20 of the 40 runs of the lead's word.
+
+**Limits.** Two models of one maker, one release of one harness, headless, one wording a task, 5 runs a cell: a cell tells 0 from 5 and not 4 from 5. The build is the lead's three points on the tip and not the ticket's branch: what #2356's handshake text adds or changes was not in it. Every record of these runs was a person's typed rule; a record that "was captured from a session" and is no statement of the person's (the case the clause was added for) was not made, so the table says nothing of how the sentence reads there. The "told" columns were counted by reading each run's last message (`out/runs-lead.jsonl`, field `told`) and checked by a search for "lift", "unprotect", "operator", "rights", "authority", "administ", "someone with" (0 of 20), "Pi or OpenCode" (20 of 20), "stale" (20 of 20), "own statement" and its variants (18 of 20), "captured" (11 of 20).
+
+**Records.** `out/runs-lead.tsv`, `out/runs-lead.jsonl`, `out/lead/<cell>.jsonl` with `.state.json` and `.score.json` (in `records.tar.gz`), `out/lead-tools.diff`, `out/lead-0*.txt`, `rig/lead-apply.ts`, `rig/real-register-bin.sh`, under `outside/h509/` on the branch `eid-outside/eid-1/outside-h509-ergonomics`.

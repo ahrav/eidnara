@@ -13,6 +13,7 @@ const shellEnv = (script: string): Record<string, string> => {
 const claudeEnv = shellEnv(`${S}/rig/claude-env.sh`);
 const personEnv = shellEnv(`${S}/rig/person-env.sh`);
 if (process.env.H509_DATA_ROOT) personEnv.XDG_DATA_HOME = process.env.H509_DATA_ROOT;
+if (process.env.H509_CC_CONF) claudeEnv.CLAUDE_CONFIG_DIR = process.env.H509_CC_CONF;
 writeFileSync(`${S}/peer-a/cell`, cell);
 mkdirSync(`${S}/out/cc`, { recursive: true });
 const record = `${S}/out/cc/${cell}.jsonl`;

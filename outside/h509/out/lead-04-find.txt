@@ -1,0 +1,5 @@
+== 07:03:43 [lead-04-find] in /data/tsw/tmp/h509.sBC2w0/p/tidepool: claude -p "CALL mcp__eidnara__memory_find {"query":"dunlin","sources":["memory"],"limit":8}" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__memory_read,mcp__eidnara__memory_write"
+TOOL SAID: {"request_id":"call-1","results":[{"source":"memory","key":"mem_66cb8c6b0f34f960e038eb563800354f","revision":1,"label":"inferred","provenance":{"scope":"workspace","author":"me"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.
+inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.
+== 07:03:43 [lead-04-find] exit 0
