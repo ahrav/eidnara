@@ -57,3 +57,13 @@ A failing test on my branch holds the sentence where the lane cuts: `h583_as_man
 3. A sentence in place of the word `accepted_bound` in the tool's note, and in `docs/search-projection.md` the count from which the sentence "takes no place in the answer" stops holding.
 
 The same cut takes rows for every other state that `select` drops behind it; h469 showed it for records marked stale before the route had an expiry.
+
+**Added at 21:20 UTC: the words the agent reads, by a run.** Test `packages/opencode-plugin/src/tools/eidnara-search/h583-what-the-agent-reads.test.ts` on my branch gives `searchThroughRoute` the answer at E = 128 word for word and packs its result as the search tool does (`packSearchResults`). Command: `bun test src/tools/eidnara-search/h583-what-the-agent-reads.test.ts` in `packages/opencode-plugin`. It printed:
+
+`Memory: the fused ranking is degraded: lexical incomplete (accepted_bound).`
+
+`No results found for "zeta" in the memories of /home/me/project.`
+
+and `reads of the store behind the route's answer: 0`. The second sentence is the tool's own, and the run contradicts it: two memories of that project that stand say `zeta`.
+
+**Added at 21:20 UTC: the dense lane.** The finding OUTSIDE-explore-dense-lane-cut runs the same store with a dense lane over made-up vectors: the dense lane (k of 64) is cut ahead of the expiry as well, and a live record that it alone can bring is lost from 64 expired approaches on, with both lanes `Complete` and `degraded: false`. The measured comparison of a prototype stands in OUTSIDE-explore-second-pass-prototype.

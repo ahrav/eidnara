@@ -1,0 +1,15 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-search/h583-what-the-agent-reads.test.ts:
+H583 the tool's text:
+Memory: the fused ranking is degraded: lexical incomplete (accepted_bound).
+
+No results found for "zeta" in the memories of /home/me/project.
+H583 reads of the store behind the route's answer: 0
+(pass) h583: what the agent reads where expired approaches took every row of the lexical lane [2.29ms]
+
+ 1 pass
+ 0 fail
+ 3 expect() calls
+Ran 1 test across 1 file. [434.00ms]
+exit=0

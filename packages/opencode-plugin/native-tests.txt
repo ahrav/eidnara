@@ -17,6 +17,7 @@
 ./src/testing/failed-setup-cleanup.test.ts
 ./src/tools/eidnara-memory/tools.test.ts
 ./src/tools/eidnara-search/bounds.test.ts
+./src/tools/eidnara-search/h583-what-the-agent-reads.test.ts
 ./src/tools/eidnara-search/kernel-memory-search.test.ts
 ./src/tools/eidnara-search/query-input.test.ts
 ./src/tools/eidnara-search/render-token-count.test.ts
