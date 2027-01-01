@@ -1262,3 +1262,378 @@ gateway exit=0
 < {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"The proj harbour gate closes at dusk.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
 gateway exit=0
   versions [1]: {"bound":true,"version":1} {"find":["complete"],"results":5} {"read":"content","text":"The proj harbour gate closes at dusk."} 
+=== P11 the prototype: the operator's other acts at the renamed folder (show, archive, export, restore, erase-record of the first key) [06:15:11]
+$ host workspace show --workspace ws-alpha --directory $S/p/alpha-moved
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha-moved"}
+eidnara-host workspace: read; nothing was written; data root: $S/k
+$ host workspace archive --workspace ws-alpha --directory $S/p/alpha-moved --operator op1
+{"state":"archived","at":"2027-01-01T06:15:11Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: $S/k
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-moved","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  p11-archived: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+$ host workspace export --workspace ws-alpha --directory $S/p/alpha-moved --operator op1 --to $S/alpha-moved.export
+{"records":10,"revisions":10,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: $S/k
+$ host workspace restore --workspace ws-alpha --directory $S/p/alpha-moved --operator op1
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: $S/k
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-moved","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  p11-restored: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha p11-restored: equal (4062 bytes)
+  the two export files, the tip's at the old path (T7) and the prototype's at the new: equal, 3139 bytes
+  the text of the first memory in the store's files before the erase: $S/k/eidnara/context/kernel/kernel.sqlite:1 $S/k/eidnara/context/kernel/kernel.sqlite-wal:0 
+$ host workspace erase-record --workspace ws-alpha --directory $S/p/alpha-moved --key mem_659a2d42706ba7ba61f7c4c36e87ed18 --operator op1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: $S/k
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-moved","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  p11-erased: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",9] reads= 9 content; 1 missing; sha256=e6a3edde7aa1ff30 bytes=3708
+  behind the erase: $S/k/eidnara/context/kernel/kernel.sqlite:0 $S/k/eidnara/context/kernel/kernel.sqlite-wal:0 
+=== the data root kpi2 (the tip's debug build), for the tip's row of a session's id taken to the renamed folder [06:15:29]
+{"command":"stop","ok":true,"state":"stopped","reason":"already_stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== PI-T2a the tip: a Pi session in $S/pp2/proj writes one memory (Pi in /data/tsw/tmp/h515.PBlvGe/pp2/proj, principal alice, session id -) [06:15:30]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2cfe3-a130-758b-9f2a-3ec98a58d44f\"}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The proj2 ferry horn sounds twice.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_cb55cb8827f2bf98240680efe90ded80\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_cb55cb8827f2bf98240680efe90ded80\"]}"}
+{"tool":"notices","input":{},"result":""}
+=== PI-T2b the tip: a Pi process in the renamed folder under the first session's id (Pi in /data/tsw/tmp/h515.PBlvGe/pp2/proj-renamed, principal alice, session id 01a2cfe3-a130-758b-9f2a-3ec98a58d44f) [06:15:31]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2cfe3-a130-758b-9f2a-3ec98a58d44f\"}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_cb55cb8827f2bf98240680efe90ded80"]},"result":"{\"action\":\"get\",\"knownAsOf\":3,\"memories\":[],\"missingObjectIds\":[\"mem_cb55cb8827f2bf98240680efe90ded80\"]}"}
+{"tool":"notices","input":{},"result":"Eidnara leaves this session's requests as they are, so the session goes on here without Eidnara's summaries and memory (session_unresolved): this session is not open on this route; start a new session."}
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+=== PI-P7 the prototype: the product's list of projects behind the rename (bun cli.ts projects, from the checkout's source, the daemon of kpi running) [06:15:51]
+$S/pp/proj  directory: gone  memories stored: 6  waiting: none
+An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.
+$S/pp/proj-renamed  directory: here  memories stored: 0  waiting: none
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== PI-T3 the tip, the README's way for a moved project (state it again in the new folder), with the memory tool standing in for a typed sentence: the same words written again in the renamed folder (Pi in /data/tsw/tmp/h515.PBlvGe/pp2/proj-renamed, principal alice, session id -) [06:18:11]
+{"tool":"get_state","input":{},"result":"{\"sessionId\":\"01a2cfe6-154a-752f-b54d-651b52c37b7a\"}"}
+{"tool":"eidnara_memory","input":{"action":"create","content":"The proj2 ferry horn sounds twice.","category":"PROJECT_RULES","forProject":true},"result":"{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":8,\"knownAsOf\":8,\"objectId\":\"mem_d442bd782ceaf4537482b910d9a66bd5\",\"served\":\"search_only\",\"note\":\"Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d442bd782ceaf4537482b910d9a66bd5\"]}"}
+{"tool":"eidnara_memory","input":{"action":"get","objectIds":["mem_cb55cb8827f2bf98240680efe90ded80"]},"result":"{\"action\":\"get\",\"knownAsOf\":8,\"memories\":[],\"missingObjectIds\":[\"mem_cb55cb8827f2bf98240680efe90ded80\"]}"}
+{"tool":"notices","input":{},"result":""}
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+the prototype's build at bce6091ad8 (debug profile, stripped): sha256 b14f98683ad4c90343e1e01e11b4a80c2d15fdaac0548b568ab2abb3181abf25
+=== F the prototype's last commit bce6091ad8, the rows P0, P2, P3, P4, P5, P7b once more on the copy base [06:24:37]
+{"command":"stop","ok":true,"state":"stopped","reason":"already_stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  f0-alpha: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha f0-alpha: equal (4062 bytes)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-final","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  f1-new: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha --to $S/p/alpha-final --operator op1
+{"state":"named","memories":10,"retired":true,"root":"$S/p/alpha-final"}
+eidnara-host workspace: the folder reaches the memory that was kept under the other path; no memory was rewritten; data root: $S/k
+  (exit 0)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-final","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  f2-new: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha f2-new: equal (4062 bytes)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-other","principal":"bob","host_session":"s-9","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-other","principal":"bob"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"missing"}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"missing"}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"missing"}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"missing"}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"missing"}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"missing"}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"missing"}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"missing"}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"missing"}
+gateway exit=0
+  f3-newfolder: {"bound":true,"version":2,"scope":{"workspace":"ws-other","principal":"bob"}} find=["complete",0] reads= 10 missing; sha256=b7634504481527c3 bytes=521
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-beta","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/beta","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-beta","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ba86fcb3a1be4c76381be372737a7faa","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_81d850176f6092cf38b151d6679b1b99","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_90271ef70a5d1426460a0ec66b194884","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_90271ef70a5d1426460a0ec66b194884","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 1: crane 1 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_81d850176f6092cf38b151d6679b1b99","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 2: crane 2 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_ba86fcb3a1be4c76381be372737a7faa","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"beta rule 3: crane 3 lifts thirty tonnes","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  f4-beta: {"bound":true,"version":2,"scope":{"workspace":"ws-beta","principal":"alice"}} find=["complete",3] reads= 3 content; sha256=5258359545a26a33 bytes=1266
+  cmp t0-beta f4-beta: equal (1266 bytes)
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-final","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  f5-new: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha f5-new: equal (4062 bytes)
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha --to $S/p/alpha-final --operator op1
+{"state":"named","memories":10,"retired":false,"root":"$S/p/alpha-final"}
+eidnara-host workspace: the folder reaches the memory that was kept under the other path; no memory was rewritten; data root: $S/k
+  (exit 0)
+=== P12 the prototype: a gateway that is bound when the act lands: alpha-final renamed to alpha-last while a binding at alpha-last stands (it was bound there ahead of the act, empty) [06:24:56]
+  the binding ahead of the act: {"find":["complete"],"results":0}
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha-final --to $S/p/alpha-last --operator op1
+{"state":"named","memories":10,"retired":true,"root":"$S/p/alpha-last"}
+eidnara-host workspace: the folder reaches the memory that was kept under the other path; no memory was rewritten; data root: $S/k
+  the same binding behind the act: {"find":["complete"],"results":0}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-last","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  p12-newbinding: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha p12-newbinding: equal (4062 bytes)
+=== P13 the prototype at bce6091ad8: a write through a binding that stood when the act landed. alpha-last renamed to alpha-13; a gateway bound at alpha-13 ahead of the act (version 2, write listed) writes one memory behind the act [06:25:51]
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-13","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha-last --to $S/p/alpha-13 --operator op1
+{"state":"named","memories":10,"retired":true,"root":"$S/p/alpha-13"}
+eidnara-host workspace: the folder reaches the memory that was kept under the other path; no memory was rewritten; data root: $S/k
+> {"write":{"request_id":"w-1","handle":"H","source":"memory","write_id":"w13-1","deadline_ms":5000,"put":{"content":{"category":"RULE","summary":"alpha rule 13: written through a binding that stood before the act","rationale":""}}}}
+< {"request_id":"w-1","outcome":"written","key":"mem_93fe40d92e3aaa7c26b4ddf29d100295","revision":1}
+  the write's answer: {"request_id":"w-1","outcome":"written","key":"mem_93fe40d92e3aaa7c26b4ddf29d100295","revision":1}
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-13","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_93fe40d92e3aaa7c26b4ddf29d100295","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"missing"}
+gateway exit=0
+  a new binding at alpha-13: {"find":["complete"],"results":10} read of the written key mem_93fe40d92e3aaa7c26b4ddf29d100295: {"outcome":"missing"}
+$ host workspace show --workspace ws-alpha --directory $S/p/alpha-13
+{"memories":10,"kept_for_one_person":0,"state":"open","root":"$S/p/alpha-13"}
+eidnara-host workspace: read; nothing was written; data root: $S/k
+  the written row stands under project:7f4e6c5599812714b532b230e965173f255e5d52c48dde7476c2a7060287593d
+  the digest of the path alpha-13: 7f4e6c5599812714b532b230e965173f255e5d52c48dde7476c2a7060287593d
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+the prototype's build, third form (an act is refused while another route is bound at the folder; uncommitted over bce6091ad8 at this minute): sha256 9deea053443d80b21ccb46babd2beb02a90f145198d569787b568efaae3dc1d0
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== P13b the prototype, third form: alpha-13 renamed to alpha-14; a gateway bound at alpha-14 ahead of the act; the act with that binding open, and behind its end [06:27:37]
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha-13 --to $S/p/alpha-14 --operator op1
+eidnara-host workspace: rename refused: 1 sessions or gateways are open in the folder and would keep what it reached before; end them and run the command again; nothing was named; data root: $S/k
+  (exit 1)
+$ host workspace rename --workspace ws-alpha --from $S/p/alpha-13 --to $S/p/alpha-14 --operator op1
+{"state":"named","memories":10,"retired":true,"root":"$S/p/alpha-14"}
+eidnara-host workspace: the folder reaches the memory that was kept under the other path; no memory was rewritten; data root: $S/k
+  (exit 0)
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/p/alpha-14","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_659a2d42706ba7ba61f7c4c36e87ed18","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_3dc5bbc87dc47d55c76fd9a0f944d7d3","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_2506974150efaca1924db64dda2f0208","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_cc91177eb3e41fe4893048bc1c61519b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_722b9cf2ea0c13a83a0801dff74757ed","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_dd269c55d1f0eee5d78cc3610cd353bd","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_3d937faa6d4d57a4fbf3e1b641e92b76","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_d6dee4c8521c156144448ba8805f0da5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_2e5ae8499d98fdae8b55e53863b04ca9","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_7e68644eb0aa2f8ac641ab7ba1a9b975","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  p13b-new: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=8f0d3c6164bac7e8 bytes=4062
+  cmp t0-alpha p13b-new: equal (4062 bytes)
