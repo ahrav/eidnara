@@ -105,3 +105,20 @@ And one test of the daemon, `h543_a_reclaimed_message_leaves_none_of_its_words_i
 ```
 
 **4b. One more test that holds a claim** (`unit-run4.log`, passed): `fts5s_option_changes_no_match_and_no_rank`: one family of 2,000 rows under the tip's arm and under FTS5's option answers forty probe words with the same rows and the same ranks to the last bit, ahead of two hundred ends and behind them.
+
+## Added at 15:50 UTC
+
+**5b. The daemon crate's whole suite behind the two lines** (`cargo nextest run --profile ci --locked -p daemon`, 15:10:57 to 15:41:24 UTC; `outside/h543/daemon-full-summary.log`, the whole log under `~/research/outside/h543/daemon-full.log`): "8687 tests run: 8687 passed (35 slow), 110 skipped", exit 0. It takes the place of the last row of table 5.
+
+**6. The third part, built** (head `9eb104749e`): a cleanup slice that took a row ends with one truncating checkpoint (`MessageCleanup::run_slice`), and the daemon test asks for none of its own. The three states of that test, `h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file`, each a pair of hits (main file, log) of the text and of the word `zorvexquill`:
+
+| the build | ahead of the cleanup | behind it | the test |
+| --- | --- | --- | --- |
+| the default branch's two files (at `2b4b2da645` with the two lines taken out; the test truncated the log itself) | (0, 3), (0, 6) | (2, 0), (4, 0) | FAIL |
+| the two lines, the test truncating the log itself (`2b4b2da645`) | (0, 2), (0, 3) | (0, 0), (0, 0) | PASS |
+| the two lines and no checkpoint by the slice or the test (`9eb104749e` with the slice's checkpoint taken out) | (0, 2), (0, 3) | (0, 2), (0, 3) | FAIL |
+| all three parts (`9eb104749e`) | (0, 2), (0, 3) | (0, 0), (0, 0) | PASS |
+
+So the two lines zero what the cleanup frees, and the bytes still stand in the log's older frames until a checkpoint truncates it (the third line of the table), which is what the harness's walk showed between its states `cleaned (1 taken)` and `cleaned, log truncated`.
+
+Behind all three parts: `cargo nextest run --profile ci --locked -p daemon --test message_cleanup --test search_seed --test search_lifecycle_owner --test search_replacement --test projection_lifecycle --test workspace_lifecycle`: "609 tests run: 609 passed (22 slow), 5 skipped" (`outside/h543/suite-daemon-3.log`). The daemon's whole suite was not run again behind the third part.

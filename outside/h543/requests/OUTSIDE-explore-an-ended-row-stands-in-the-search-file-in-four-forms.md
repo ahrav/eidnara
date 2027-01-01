@@ -16,7 +16,7 @@ cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ign
 cargo test --release --locked -p retrieval --test h543_ends_in_the_file
 ```
 
-**What I saw, word for word** (`outside/h543/table-run2.log` on the branch; 64 lines, of which these are the tip's). The columns: rows that `lexical MATCH` answers for the ended word | rows of `occurrences`/`payloads` (by its bytes)/`occurrence_vectors`/`occurrence_tombstones` | segment entries that decode to the ended word + to the lone word | the same two words as whole bytes in the segments | hits in the main file of the text/the ended word/the lone word/the text's SHA-256 in hex/the same raw/the vector's 32 bytes | the same in the log | free pages.
+**What I saw, word for word** (`outside/h543/table-run2.log` on the branch; 63 lines under its header, of which these are the tip's). The columns: rows that `lexical MATCH` answers for the ended word | rows of `occurrences`/`payloads` (by its bytes)/`occurrence_vectors`/`occurrence_tombstones` | segment entries that decode to the ended word + to the lone word | the same two words as whole bytes in the segments | hits in the main file of the text/the ended word/the lone word/the text's SHA-256 in hex/the same raw/the vector's 32 bytes | the same in the log | free pages.
 
 ```
 | canonical_claims | tip | live, log truncated | 1 | 1/1/1/0 | 1+1 | 0+1 | 2/2/3/4/0/1 | 0/0/0/0/0/0 | 1 of 237 |
