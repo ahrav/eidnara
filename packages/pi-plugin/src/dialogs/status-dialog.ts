@@ -19,6 +19,8 @@ import {
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
@@ -36,7 +38,7 @@ import {
     memoryStatusText,
 } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
-import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { sessionProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
@@ -106,6 +108,8 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** The daemon's capture queue as read behind the last answer of `daemon`, and none behind a read that failed. */
+    queue?: () => CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /**
@@ -689,12 +693,16 @@ export function buildPiStatusDetail(
                 deps.projectCaptureOff,
                 undefined,
                 deps.foldsNothing?.(),
+                deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
         ]
             .filter((text) => text !== undefined)
             .join(" ") || undefined;
-    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
     const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const person = deps.person?.(root);
+    const changed = newNameLine(person, "tui");
+    const isUnnamed = !person && !changed;
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true, isUnnamed);
     const now = Date.now();
     const blockMemories = blockMemoryCount(memory.rows);
 
@@ -706,9 +714,9 @@ export function buildPiStatusDetail(
         history_segmentCount,
         ...memoryCounts(memory, deps, now),
         ...(deps.projectIdentity
-            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            ? { memoryProject: { root, notes: sessionProjectLines(ctx.cwd, root, blockMemories) } }
             : {}),
-        personLine: personLine(deps.person?.(root)),
+        personLine: personLine(person) + changed,
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

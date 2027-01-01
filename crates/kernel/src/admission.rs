@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "c52dbedf73f5d46d69045b113b7ffbdb3916988e80057db4a11d79714c237a83";
+    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -1301,7 +1301,7 @@ impl Envelope<'_> {
 
     /// Most subjects are not decision objects, and the chain walk cannot make one an
     /// authority. Settling the object kind first keeps the recursive query off the
-    /// path of every ordinary admission.
+    /// path of every ordinary admission. The answer is of the stored rows alone, for the cascade.
     pub(super) fn subject_grants_authority(
         &self,
         subject_object_id: Option<&str>,
@@ -1312,12 +1312,12 @@ impl Envelope<'_> {
         if !subject_is_accepted_decision(self, Some(subject))? {
             return Ok(false);
         }
-        validate_approval(self, Some(subject), None)
+        chain_rows_valid(self, subject, None)
     }
 
     /// Quarantine, contradiction, rejection, and supersession break an approval's
     /// authority exactly as revocation does, so dependents still citing it follow.
-    /// Returns how many dependents were demoted and how many were deferred, both zero when the subject still grants authority.
+    /// Returns how many dependents were demoted and how many were deferred, both zero while [`chain_rows_valid`] holds.
     pub(super) fn demote_dependents_if_authority_lost(
         &mut self,
         subject_object_id: Option<&str>,
@@ -1326,7 +1326,7 @@ impl Envelope<'_> {
         let Some(subject) = subject_object_id else {
             return Ok((0, 0));
         };
-        if validate_approval(self, Some(subject), None)? {
+        if chain_rows_valid(self, subject, None)? {
             return Ok((0, 0));
         }
         let subject = subject.to_string();
@@ -2845,6 +2845,20 @@ fn validate_approval(
         return Ok(false);
     };
     let approval_object_id = identity(approval_object_id)?;
+    Ok(
+        chain_rows_valid(envelope, &approval_object_id, subject_object_id)?
+            && chain_cites_normal(envelope.tx, &approval_object_id, i64::MAX)?,
+    )
+}
+
+/// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone. A gate that asked
+/// for the class too would pass over the dependents of an approval that is withdrawn while a class has ended its support,
+/// and they could regain it once a later decision made the rows valid again and the class had ended.
+fn chain_rows_valid(
+    envelope: &Envelope<'_>,
+    approval_object_id: &str,
+    subject_object_id: Option<&str>,
+) -> Result<bool, KernelError> {
     // Authority is transitive: an approval promoted by another approval holds no
     // authority once that ancestor loses its own. Deriving this from the chain makes
     // validity intrinsic, so revocation's demotion fan-out only has to restore
@@ -2870,6 +2884,48 @@ fn validate_approval(
             |row| row.get::<_, bool>(0),
         )
         .map_err(map_sqlite)
+}
+
+/// Whether no member of a valid `approval`'s chain cites bytes that the project of its scope, or one of the scope's set,
+/// has given a class stricter than normal. Only a member that cites evidence and whose scope names a project, by an exact
+/// value or a set, is asked: one that cites nothing, that has no scope, or whose scope has no such term gives no row and
+/// stands. The predicate reads the class of the cited row alone, and an ingest by the project leaves that row as it is
+/// where its holder cannot be told. The chain is the one at the commit `at`, which is today's at `i64::MAX`; a class is
+/// always today's. For a member that is asked, the answer is no as well where the address of its cited row has been
+/// overwritten, which a read at an earlier commit can meet and where nothing tells what class the project gave the bytes,
+/// and where the scope's stored set is JSON of another shape than an array of strings, which names no project to ask
+/// about; its set that is no JSON is an error.
+fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
+        let chain = authority_chain_cte(":approval", as_of);
+        format!(
+            "WITH RECURSIVE {chain}
+             SELECT DISTINCT iif(p.operator='exact',p.exact_value,iif(m.type='text'
+                AND json_type(CAST(p.set_values AS TEXT))='array',m.value,NULL)),e.artifact_digest
+             FROM chain CROSS JOIN decisions d ON d.object_id=chain.object_id
+             CROSS JOIN evidence_meta e ON e.evidence_id=d.evidence_id
+             CROSS JOIN scope_term p ON p.scope_id=d.scope_id
+                AND p.dimension='project' AND p.operator IN ('exact','set')
+             LEFT JOIN json_each(CAST(p.set_values AS TEXT)) m ON p.operator='set'"
+        )
+    });
+    let mut statement = tx.prepare_cached(&SQL).map_err(map_sqlite)?;
+    let bound = rusqlite::named_params! { ":governing_as_of": at, ":approval": approval };
+    let cited = statement.query_map(bound, |row| row.try_into());
+    for row in cited.map_err(map_sqlite)? {
+        let (project, digest): (Option<String>, String) = row.map_err(map_sqlite)?;
+        let Some(project) = project else {
+            return Ok(false);
+        };
+        let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
+        if crate::cas::is_forgotten_address(&digest)
+            || crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The recursive table `chain(object_id,depth)` of approvals reachable from
@@ -2945,6 +3001,8 @@ fn approval_chain_valid_at_snapshot_sql(approval_column: &str) -> String {
 
 /// The snapshot-bound authority check as SQL for readers outside this module.
 /// Binds `:governing_as_of`; the policy digest covers the definition it wraps.
+/// It judges the stored rows alone: the serving read also asks
+/// [`chain_cites_normal`], so it can take an approval that this one calls valid as none.
 pub(crate) fn supporting_approval_valid_sql(approval_column: &str) -> String {
     approval_chain_valid_at_snapshot_sql(approval_column)
 }
@@ -5833,7 +5891,8 @@ fn approval_validity<'a>(
         return Ok(HashMap::new());
     }
     let ids = serde_json::to_string(&distinct).map_err(|_| KernelError::InvalidInput)?;
-    tx.prepare_cached(&SQL)
+    let mut judged = tx
+        .prepare_cached(&SQL)
         .map_err(map_sqlite)?
         .query_map(
             rusqlite::named_params! { ":governing_as_of": requested, ":ids": ids },
@@ -5841,7 +5900,11 @@ fn approval_validity<'a>(
         )
         .map_err(map_sqlite)?
         .collect::<rusqlite::Result<HashMap<_, _>>>()
-        .map_err(map_sqlite)
+        .map_err(map_sqlite)?;
+    for (approval, valid) in &mut judged {
+        *valid = *valid && chain_cites_normal(tx, approval, requested)?;
+    }
+    Ok(judged)
 }
 // policy-digest:serving-end
 

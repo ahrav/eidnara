@@ -2,8 +2,8 @@
 //! keeps anything of it. Each planted value is made-up text.
 
 use super::transient_tests::{
-    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, found_below, hex,
-    keeping, listed, opencode_row, pi_row, settled, store_file,
+    AT_MS, SESSION, VAULT, copy_each_retained_publication, counts_in_host_status, digest_of,
+    found_below, hex, keeping, listed, opencode_row, pi_row, settled, store_file,
 };
 use super::*;
 use crate::injection::id_digest;
@@ -312,7 +312,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
                 ["m6", "text", TRANSIENT_DIGEST],
             ]),
             None,
-            "m6#0",
+            "m5#0 m6#0",
             false,
         ),
         (
@@ -396,6 +396,47 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "a part ahead of a withheld result was taken out",
+            ["opencode", "m0"],
+            "step, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "text", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#2",
+            true,
+        ),
+        (
+            "a part was put ahead of a withheld result",
+            ["opencode", "m0"],
+            "step, say, call lathe | ask",
+            &stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            None,
+            "m3#3",
+            true,
+        ),
+        (
+            "the text of an answer was taken out, and the result of its call is kept",
+            ["opencode", "m0"],
+            "step, call lathe | step, say",
+            &stored(&[
+                ["m3", "opaque", word],
+                ["m3", "text", word],
+                ["m3", "tool_call", word],
+                ["m3", "tool_result", digest],
+            ]),
+            None,
+            "m3#0 m3#1",
+            false,
+        ),
+        (
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
             "step, call vault, step, say | step, say",
@@ -453,7 +494,7 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let known = stored(&[["m3", kind_tag, TRANSIENT_DIGEST]]);
         let last = LastWindow::default();
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
-        assert_eq!(answers.include("m3"), is_an_answer, "{kind_tag}");
+        assert_eq!(answers.is_an_answer("m3"), is_an_answer, "{kind_tag}");
     }
 }
 
@@ -476,7 +517,9 @@ fn a_native_row_is_told_by_the_id_that_its_codec_gives() {
 
 /// Pi's codec gives two parallel calls one id where only the ends of their own ids differ, and a later turn can use an id
 /// again. A to-do result, and that of a tool named `question`, is withheld by the call that it answers: neither the result of
-/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list.
+/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list. Where the
+/// record of the to-do result names a listed tool, the next step answers it and is withheld too, with its own list. Rejects
+/// a walk that takes such a result for one that its call alone withholds.
 #[test]
 fn a_to_do_result_goes_with_its_own_call() {
     let call = |id: &str, name: &str| json!({ "type": "toolCall", "id": id, "name": name, "arguments": {} });
@@ -493,7 +536,7 @@ fn a_to_do_result_goes_with_its_own_call() {
             "content": [{ "type": "text", "text": "made" }], "timestamp": AT_MS }),
         )
     };
-    let rows = [
+    let mut rows = [
         step("a1", json!([call("c1", VAULT)])),
         result("r1", "c1", VAULT),
         step(
@@ -509,18 +552,19 @@ fn a_to_do_result_goes_with_its_own_call() {
         result("q3", "c3", "question"),
         step("a3", json!([call("c2|two", "todowrite")])),
         result("r4", "c2|two", "todowrite"),
-    ]
-    .map(Arc::new);
-    let messages = derived("pi", &rows);
-    let answers = TransientAnswers::of(
-        &messages,
-        &rows,
-        &listed(&[VAULT]),
-        &BTreeMap::new(),
-        LastWindow::default(),
-    );
+    ];
+    let of = |rows: &[Value]| {
+        let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
+        let messages = derived("pi", &rows);
+        let last = LastWindow::default();
+        let answers =
+            TransientAnswers::of(&messages, &rows, &listed(&[VAULT]), &BTreeMap::new(), last);
+        withheld(&answers, &messages)
+    };
     let expected = ["a2#0", "a2#1", "a2#2", "r3#0", "q3#0"];
-    assert_eq!(withheld(&answers, &messages), expected);
+    assert_eq!(of(&rows), expected);
+    rows[4]["message"]["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
+    assert_eq!(of(&rows), [&expected[..], &["a3#0", "r4#0"]].concat());
 }
 
 const RESULT: &str = "amber lantern folds seven quiet maps";
@@ -1926,7 +1970,7 @@ async fn erase_the_project(handler: &Handler, project: &Path) -> Value {
 /// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or a row of its session in another person's queue of the project keeps capture
 /// from it, and with a deletion of the session, a new
-/// bind of the route and a restart. A row of its session in another project's queue keeps it out no more, since the pass
+/// bind of the route and a restart. That row leaves a record in its queue, the one row of the message there, without text. A row of its session in another project's queue keeps it out no more, since the pass
 /// has put the session's lineage on this one. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no, and one that asks for the project's
 /// last restore at the offer alone stores a message from ahead of that restore.
@@ -1946,7 +1990,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         ("a deletion that has yet to reach the hold", false, false),
         ("a bind", false, false),
         ("a restart", false, false),
-        ("another person's queue", false, false),
+        ("another person's queue", true, true),
         ("another project's queue", true, true),
         ("a full queue", false, true),
         ("no word", false, true),
@@ -2066,7 +2110,44 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         let queued = queued(&dir);
         let times = queued.iter().filter(|id| *id == "m0").count();
         assert_eq!(times, usize::from(later), "{behind}, later");
+        if behind == "another person's queue" {
+            let record =
+                "SELECT project||text||last_error FROM memory_capture_jobs WHERE message_id='m0'";
+            let kept: String = store
+                .with_conn_for_test(|conn| conn.query_row(record, [], |row| row.get(0)))
+                .unwrap();
+            let holding = format!("{}:made", capture_key(&project));
+            assert_eq!(kept, format!("{holding}refused_for_principal"));
+            assert_eq!(held(&handler, 7), [""; 0]);
+        }
     }
+}
+
+/// A session of another person's queue goes on under no name, on a route with a transient tool. What the user types is
+/// refused and leaves its record there. The answer to it is held for a pass, and the route ends ahead of one: it leaves
+/// no row. A record for each message of the request, held or not, would keep a digest of an answer that can be transient.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_that_is_held_until_its_route_ends_leaves_no_record_of_a_refusal() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let source = memory_store::memory_capture::CaptureSource {
+        project: &format!("{}:made", capture_key(&project)),
+        harness: "opencode",
+        session_id: SESSION,
+        message_id: "w0",
+        role: "user",
+        text: "ask",
+    };
+    store.enqueue_memory_capture(source, now_ms()).unwrap();
+    let typed = json!({ "id": "u0", "role": "user", "text": "ask" });
+    let request = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [typed, assistant("m0", "say")] });
+    let refused = handler.handle_memory_capture(test_route(7), &request).await;
+    let mismatch = json!({ "state": "project_mismatch", "accepted": [] });
+    assert_eq!(tool_body(refused), mismatch);
+    assert_eq!(held(&handler, 7), ["m0"]);
+    handler.unbind_route(test_route(7));
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["w0", "u0"]);
+    assert_eq!(text_of(&dir, "u0"), "");
 }
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a
@@ -2097,8 +2178,200 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     );
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["m0"]);
+    // The mark of the deletion stands ahead of it, with no message id.
+    assert_eq!(queued(&dir), ["", "m0"]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// What a route's agent says behind the delete of its session waits in the hold as any other answer, and the pass that
+/// shows it durable queues it. What it said ahead of the delete, or at that very time, is not held. Fails for a road from
+/// the hold that drops what the list of deleted sessions names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_fragment_said_behind_a_deletion_is_queued() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let said = [("m0", marked), ("m1", marked + 1)].map(|(id, at)| {
+        let mut message = assistant(id, "say");
+        message["created_at_ms"] = json!(at);
+        message
+    });
+    assert_eq!(offer(&handler, json!(said)).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    let shown = [
+        ("u0", "ask"),
+        ("m0", "step, say"),
+        ("u1", "ask"),
+        ("m1", "step, say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
+}
+
+/// A deletion empties what its routes hold under its gate, with its mark, and its purge behind the gate leaves the holds
+/// alone. The deletion here has let its gate go and waits ahead of its purge, for a lock that the test holds. What the
+/// route's agent said behind the mark is handed in meanwhile and held. The purge leaves it there, and the pass that shows
+/// it durable queues it. Fails for a deletion that empties the holds behind its gate's release: the hand-in was answered
+/// `accepted`, so no harness offers the message again, and it is lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    // Behind its gate's release and ahead of its purge, the deletion takes this lock.
+    let (holds, held_it) = std::sync::mpsc::channel();
+    let (let_go, waits) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn({
+        let recomps = Arc::clone(&handler.recomp_sessions);
+        move || {
+            let _recomps = recomps.lock().unwrap();
+            holds.send(()).unwrap();
+            // Ends where the test lets go, and where it fails and drops its end.
+            let _ = waits.recv();
+        }
+    });
+    held_it.recv().unwrap();
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deletion = handler.dispatch_value(test_route(7), delete);
+    let meanwhile = async {
+        // The store's delete lays the mark under the gate, so a hand-in from here on waits for the gate's release.
+        let mut marked = None;
+        for _ in 0..3_000 {
+            let read = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+            marked = read.unwrap();
+            if marked.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let marked = marked.expect("the deletion came to its mark");
+        let mut said = assistant("m1", "say");
+        said["created_at_ms"] = json!(marked + 1);
+        let request =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
+        let answer = handler.handle_memory_capture(test_route(7), &request);
+        assert_eq!(
+            tool_body(answer.await),
+            json!({ "state": "accepted", "jobs": [] })
+        );
+        assert_eq!(held(&handler, 7), ["m1"]);
+        drop(let_go);
+    };
+    let (deleted, ()) = tokio::join!(deletion, meanwhile);
+    holder.join().unwrap();
+    assert_eq!(tool_body(deleted)["ok"], true);
+    assert_eq!(held(&handler, 7), ["m1"], "behind the purge");
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
+}
+
+/// What a route holds waits where the store cannot say when its session was deleted, and is queued once it can. Where the
+/// user's file says no, it is dropped with no look at the mark. Fails for a hold that queues behind a failed read, one
+/// that drops what it could not judge, and one that a failed read keeps from the user's no.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hold_whose_read_of_the_mark_fails_waits_and_still_goes_by_a_no() {
+    for says_no in [false, true] {
+        let (handler, store, dir, marked) = a_hold_behind_a_failed_read(says_no).await;
+        assert_eq!(queued(&dir), [""], "no: {says_no}");
+        assert_eq!(held(&handler, 7).is_empty(), says_no);
+        super::capture_consent_tests::damage_the_mark(&store, &marked.to_string());
+        handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+        settled(&handler).await;
+        let queued_then: &[&str] = if says_no { &[""] } else { &["", "m1"] };
+        assert_eq!(queued(&dir), queued_then, "no: {says_no}");
+        assert_eq!(held(&handler, 7), [""; 0]);
+    }
+}
+
+const HELD_AND_SHOWN: [(&str, &str); 3] = [("u0", "ask"), ("m1", "step, say"), ("u1", "ask")];
+
+/// Deletes the session, lets a route hold a fragment said behind the delete, damages the mark and runs the pass that
+/// shows the fragment durable, with the user's file at no where `says_no`. Gives the mark's time.
+async fn a_hold_behind_a_failed_read(
+    says_no: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, i64) {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let mut said = assistant("m1", "say");
+    said["created_at_ms"] = json!(marked + 1);
+    assert_eq!(offer(&handler, json!([said])).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    super::capture_consent_tests::damage_the_mark(&store, "'damaged'");
+    if says_no {
+        handler.capture_yeses.store(0, Ordering::SeqCst);
+    }
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    (handler, store, dir, marked)
+}
+
+/// A read of a mark that fails is one line of the daemon's log at the checkpoint and one at the hold, in
+/// fixed words. The log is the standard error of the daemon's process, so the lines are read from a child of
+/// this test binary. Fails for a daemon that passes over a failed read in silence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
+    const CHILD: &str = "EIDNARA_TEST_MARK_READ_LOG_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        super::capture_consent_tests::a_pass_behind_a_failed_read().await;
+        a_hold_behind_a_failed_read(false).await;
+        // The writer's queue keeps order. The process stays until the parent has read the line: an exit drops what is
+        // still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let of_a_mark: Vec<&str> = logged
+        .lines()
+        .filter_map(|line| line.split_once("could not read a deletion's mark; "))
+        .map(|(_, what_waits)| what_waits)
+        .collect();
+    let waits = [
+        "the checkpoint waits for the next pass",
+        "what a route holds waits for the next pass",
+    ];
+    assert_eq!(of_a_mark, waits, "{logged}");
 }
 
 /// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
@@ -2130,16 +2403,24 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 }
 
 /// A route bound through a link, behind its directory's removal, queues under the link's spelling, and its session is the
-/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. A pass on that
-/// route that waits behind the deletion comes ahead of the delete's end of the holds, and queues nothing that the link's
+/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. Where that
+/// deletion's end of the holds has not reached the link's route, a pass on that route behind it queues nothing that the
 /// route holds: the hold asks the list of deleted sessions with both queues of its route, as the hand-in does. A hold that
-/// asks with the link's queue alone stores the fragment behind the deletion.
+/// asks with the link's queue alone stores the fragment behind the deletion, one with a time by the store's mark and one with
+/// none by the list.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
-    let (handler, dir) = a_links_route_holds_a_fragment().await;
+    for said_at_ms in [None, Some(1)] {
+        what_a_links_route_holds_is_kept_out(said_at_ms).await;
+    }
+}
 
-    // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
+#[cfg(unix)]
+async fn what_a_links_route_holds_is_kept_out(said_at_ms: Option<i64>) {
+    let (handler, dir) = a_links_route_holds_a_fragment(said_at_ms).await;
+
+    // The hold as the deletion's end of the holds has not reached it: it is out of the route for the delete and back behind it.
     let hold = handler.route_hold(test_route(8)).unwrap();
     let held_there = std::mem::take(&mut *memory_capture::lock_hold(&hold));
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
@@ -2153,24 +2434,26 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
         &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
     );
     pass(&handler, shown).await;
-    assert_eq!(queued(&dir), [""; 0]);
+    // The mark of the deletion alone.
+    assert_eq!(queued(&dir), [""]);
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
 /// Route 7 on a directory's own name, and route 8 bound through a link behind that directory's removal, which holds a
-/// fragment of the same session under the link's spelling.
+/// fragment of the same session under the link's spelling, said at `said_at_ms` where that is a time.
 #[cfg(unix)]
-async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
+async fn a_links_route_holds_a_fragment(said_at_ms: Option<i64>) -> (Handler, tempfile::TempDir) {
     let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
     std::fs::remove_dir_all(&project).unwrap();
     let spelled = dir.path().join("home").join(project.file_name().unwrap());
     bind(&handler, 8, &spelled, "opencode", &[VAULT]);
     assert_ne!(capture_key(&spelled), capture_key(&project));
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
+    let mut said = assistant("m0", "say");
+    if let Some(at) = said_at_ms {
+        said["created_at_ms"] = json!(at);
+    }
+    assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
     assert_eq!(held(&handler, 8), ["m0"]);
     (handler, dir)
 }
@@ -2181,7 +2464,7 @@ async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() {
-    let (handler, _dir) = a_links_route_holds_a_fragment().await;
+    let (handler, _dir) = a_links_route_holds_a_fragment(None).await;
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
     let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
     assert_eq!(deleted["ok"], true, "{deleted}");
@@ -2215,7 +2498,8 @@ async fn a_deletion_on_one_project_leaves_what_another_ones_route_holds() {
     );
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["m0"]);
+    // Beside the mark that the deletion left in the first project.
+    assert_eq!(queued(&dir), ["", "m0"]);
     let pins = handler.capture_memo.lock().unwrap().pins_for_test();
     assert!(
         !pins.is_empty() && pins.iter().all(|pins| *pins == 0),
@@ -2341,6 +2625,41 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     assert_eq!(offer(&handler, json!([part("m1")])).await, 0);
     pass(&handler, shown_as("pi", &[("m0", "ask"), ("m1", "ask")])).await;
     assert_eq!(queued(&dir), [long]);
+}
+
+/// Beside a transient result that no message answers both operations on a host's reference are refused as any write is, and
+/// the reference stands behind the refusals. Rejects a retirement that passes there as an erase does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let mut hers = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    hers.config = keeping(listed(&[VAULT]));
+    hers.principal = Some("alice".to_owned());
+    handler.bind_route(test_route(7), hers);
+    let commit = async |key: &str, operation: &Value| {
+        let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+            "intent": { "producer": "host", "operation_key": key, "request_digest": sha256_hex(key.as_bytes()),
+                "actor": "host", "cause": "made" },
+            "tokens": [], "operations": [operation], "source_kind": "assistant" });
+        tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
+    };
+    let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1, "order": 4 });
+    let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
+    assert_eq!(commit("first", &refer(4)).await["reference"], stands);
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "call vault"),
+        ("m2", "result vault"),
+        ("m3", "say"),
+    ];
+    pass(&handler, shown_as("pi", &shown[..3])).await;
+    let refusal = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
+    for operation in [&refer(5), &retire] {
+        assert_eq!(commit("beside", operation).await, refusal);
+    }
+    pass(&handler, shown_as("pi", &shown)).await;
+    assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
 }
 
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
@@ -2616,7 +2935,7 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
 }
 
 /// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
-/// its calls nor the to-do list that Pi keeps beside the result.
+/// its calls nor the to-do list that Pi keeps beside the result, or in the record of what the to-do tool called.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_handoff_is_charged_nothing_of_an_answer() {
     let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
@@ -2627,6 +2946,9 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
                 rows[3]["message"]["content"][1]["text"] = big.clone();
                 rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
                 rows[4]["message"]["details"] = json!({ "todos": big });
+                let call = json!({ "name": big, "arguments": { "todos": big }, "error": big });
+                rows[4]["message"]["nestedCalls"] =
+                    json!({ "calls": [call], "complete": true, "note": big });
             } else {
                 rows[2]["parts"][2]["text"] = big.clone();
                 rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });
@@ -2693,5 +3015,243 @@ async fn a_switched_pass_keeps_the_word_of_an_answer_and_shows_nothing_where_it_
         let stored = store.all_block_identities_for_test(SESSION);
         let newest = if hands_through { "m9" } else { "m4" };
         assert_eq!(stored.contains_key(newest), !hands_through);
+    }
+}
+
+const CHILD: &str = "child";
+
+/// The parent's turn in OpenCode: a call of `tool` whose result repeats [`RESULT`] and names `session` as its subagent's,
+/// and what the model says of it.
+fn reported(tool: &str, session: Option<&str>) -> [Value; 3] {
+    let mut asked = row("opencode", "m1", &format!("step, call {tool}"));
+    let state = &mut asked["parts"][1]["state"];
+    (state["output"], state["metadata"]) = (json!(RESULT), json!({ "sessionId": session }));
+    let said = opencode_row(
+        "m2",
+        "assistant",
+        AT_MS,
+        json!([{ "type": "step-start" }, { "type": "text", "text": VALUE }]),
+    );
+    [row("opencode", "m0", "ask"), asked, said]
+}
+
+/// What no place may hold of a withheld report ([`reported`]) and of what the parent says of it: each text, its digest, and
+/// that of each of the two blocks as an identity row has it.
+fn report_needles(tool: &str, session: Option<&str>) -> Vec<(String, Vec<u8>)> {
+    let half = |digest: &[u8]| hex(&digest[1..16]).into_bytes();
+    let of_texts = [RESULT, VALUE].into_iter().flat_map(|text| {
+        let digest = half(&sha2::Sha256::digest(text));
+        [
+            (text.to_owned(), text.as_bytes().to_vec()),
+            (format!("the digest of {text}"), digest),
+        ]
+    });
+    let messages = crate::codec::decode_opencode(&reported(tool, session)).messages;
+    let of_blocks = [(1, 2), (2, 1)].map(|(message, index)| {
+        let digest = half(&digest_of(&messages[message].ck.content()[index]));
+        (format!("the digest of block {index} of m{message}"), digest)
+    });
+    of_texts.chain(of_blocks).collect()
+}
+
+/// The window of a subagent that has run the listed tool, and one of a subagent that took a further step behind it.
+const WAITING: &[(&str, &str)] = &[("c0", "ask"), ("c1", "step, call vault")];
+const GONE_ON: &[(&str, &str)] = &[WAITING[0], WAITING[1], ("c2", "step, say, call lathe")];
+
+/// A daemon with the parent's route and one of the subagent's session, both of which list [`VAULT`].
+async fn with_a_child(is_native: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    for (route, session) in [(7, SESSION), (8, CHILD)] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
+        bound.config = keeping(listed(&[VAULT]));
+        if is_native {
+            bound.config.model_chain.clear();
+        }
+        handler.bind_route(test_route(route), bound);
+    }
+    (handler, store, dir)
+}
+
+async fn child_pass(handler: &Handler, shown: &[(&str, &str)]) {
+    let mut request = shown_as("opencode", shown);
+    request["session_id"] = json!(CHILD);
+    request["is_subagent"] = json!(true);
+    source_capture_tests::pass_on(handler, test_route(8), request).await;
+    settled(handler).await;
+}
+
+/// The result by which OpenCode's `task` brings a subagent's answer is withheld where the subagent's session still waits for
+/// the answer to a listed result, and so is what the parent says of it. The model gets it all the same. One whose subagent
+/// took a further step is kept, and so is one that names no session, one whose session the store does not hold, and that of
+/// another tool. A rule by a listed tool anywhere in the subagent's session takes the second along, and one for every `task`
+/// the next two.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent() {
+    let planted = [RESULT, VALUE];
+    for (child, tool, session, is_withheld) in [
+        (WAITING, "task", Some(CHILD), true),
+        (GONE_ON, "task", Some(CHILD), false),
+        (WAITING, "task", None, false),
+        (WAITING, "task", Some("another"), false),
+        (WAITING, "lathe", Some(CHILD), false),
+    ] {
+        let case = format!("{child:?}, {tool}, {session:?}");
+        let (handler, store, dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported(tool, session);
+        for shown in [2, 3, 3] {
+            let served = pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+            assert!(served.to_string().contains(RESULT), "{case}: {served}");
+            let waits = store.load(SESSION).unwrap().meta.transient_behind.is_some();
+            assert_eq!(waits, is_withheld && shown == 2, "{case}");
+        }
+        let found = found_below(dir.path(), &report_needles(tool, session));
+        assert_eq!(found.is_empty(), is_withheld, "{case}: {found:#?}");
+        let identities = "store.db:block_identities.identities: the digest of block";
+        let of_blocks = |found: &&String| found.contains(identities);
+        let count = found.iter().filter(of_blocks).count();
+        assert_eq!(count, if is_withheld { 0 } else { 2 }, "{case}: {found:#?}");
+        for text in planted.iter().filter(|_| !is_withheld) {
+            let place = format!("store.db:tags.source_bytes: {text}");
+            assert!(
+                found.iter().any(|found| found.ends_with(&place)),
+                "{case}: {found:#?}"
+            );
+        }
+    }
+    // A state of the subagent's session that cannot be read counts as one that waits.
+    let (handler, store, dir) = with_a_child(false).await;
+    child_pass(&handler, GONE_ON).await;
+    rusqlite::Connection::open(store_file(&dir.path().join("data")))
+        .unwrap()
+        .execute(
+            "UPDATE cache_state SET meta='[]' WHERE session_id=?1",
+            [CHILD],
+        )
+        .unwrap();
+    assert!(store.load_transient_wait(CHILD).is_err());
+    let rows = reported("task", Some(CHILD));
+    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+    let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+    assert_eq!(found, BTreeSet::new());
+}
+
+/// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's
+/// session is asked of it as of any new one. A daemon that takes each stored block at that place for the report's own keeps
+/// it unasked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_report_that_comes_in_the_place_of_another_block_is_asked_about() {
+    for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+        let (handler, store, _dir) = with_a_child(false).await;
+        child_pass(&handler, child).await;
+        let rows = reported("task", Some(CHILD));
+        let mut before = rows.clone();
+        let text = json!({ "type": "text", "text": "I look." });
+        before[1]["parts"] = json!([{ "type": "step-start" }, text, text]);
+        pass(&handler, request("opencode", &before[..2], 0, 1_000)).await;
+        let kinds = |stored: &[BlockIdentity]| -> Vec<String> {
+            stored.iter().map(|block| block.kind_tag.clone()).collect()
+        };
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"]), ["opaque", "text", "text"]);
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        let stored = store.all_block_identities_for_test(SESSION);
+        assert_eq!(kinds(&stored["m1"])[2], "tool_result");
+        let is_the_word = stored["m1"][2].byte_fingerprint == TRANSIENT_DIGEST;
+        assert_eq!(is_the_word, is_withheld, "{child:?}");
+    }
+}
+
+/// A report whose own tool is listed as well stays withheld once `task` is off the list, though its subagent has gone on by
+/// then, also where the harness folds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_tasks_direct_report_stays_withheld_once_its_tool_is_off_the_list() {
+    let rows = reported("task", Some(CHILD));
+    for is_native in [false, true] {
+        for (child, is_withheld) in [(WAITING, true), (GONE_ON, false)] {
+            let (handler, store, dir) = with_a_child(is_native).await;
+            let list = |tools: &[&str]| {
+                let bindings = handler.bindings.lock().unwrap();
+                let mut bound = bindings.get(&test_route(7)).unwrap().clone();
+                drop(bindings);
+                bound.config = keeping(listed(tools));
+                if is_native {
+                    bound.config.model_chain.clear();
+                }
+                handler.bind_route(test_route(7), bound);
+            };
+            list(&[VAULT, "task"]);
+            child_pass(&handler, child).await;
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            child_pass(&handler, GONE_ON).await;
+            list(&[VAULT]);
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            let is_the_word = report.is_some_and(|one| one.byte_fingerprint == TRANSIENT_DIGEST);
+            let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
+            let is_kept = !is_withheld && is_native;
+            let is_the_report = |found: &String| found.ends_with(RESULT);
+            assert_eq!(found.iter().any(is_the_report), is_kept, "{found:#?}");
+            // The model's answer to a listed tool's result is withheld too, whoever folds.
+            assert!(!is_withheld || found.is_empty(), "{found:#?}");
+            // A plain result of a listed tool has the word too where Eidnara folds, and it stays.
+            assert_eq!(
+                is_the_word,
+                is_withheld || !is_native,
+                "{is_native}, {child:?}"
+            );
+        }
+    }
+}
+
+/// The class of a report is the one that its first stored row has, whatever its subagent's session does later. A kept one
+/// that was the turn's newest message has no row yet, so the next pass decides. A reset deletes the row of a kept one, and a
+/// session that the harness folds has none, so there each pass asks again. A daemon that asks at each pass, or that never asks
+/// twice, fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
+    let rows = reported("task", Some(CHILD));
+    // Who folds; what the subagent has done at the first pass; whether the report was the turn's newest message then, and
+    // whether the folds are reset behind it; whether the report is withheld at the first pass and at the second.
+    for (is_native, child, is_newest, is_reset, withheld) in [
+        (false, WAITING, false, false, [true, true]),
+        (false, WAITING, true, false, [true, true]),
+        (false, WAITING, false, true, [true, true]),
+        (true, WAITING, false, false, [true, true]),
+        (false, GONE_ON, false, false, [false, false]),
+        (false, GONE_ON, true, false, [false, true]),
+        (false, GONE_ON, false, true, [false, true]),
+        (true, GONE_ON, false, false, [false, true]),
+    ] {
+        let case = format!("{is_native}, {child:?}, {is_newest}, {is_reset}");
+        let (handler, store, _dir) = with_a_child(is_native).await;
+        let is_withheld = || {
+            let stored = store.all_block_identities_for_test(SESSION);
+            let report = stored.get("m1").map(|blocks| &blocks[2]);
+            report.is_some_and(|report| report.byte_fingerprint == TRANSIENT_DIGEST)
+        };
+        child_pass(&handler, child).await;
+        let mut first = request("opencode", &rows[..2], 0, 1_000);
+        first["mid_turn"] = json!(is_newest);
+        pass(&handler, first).await;
+        assert_eq!(is_withheld(), withheld[0], "{case}");
+        if is_reset {
+            let version = store.load(SESSION).unwrap().row_version;
+            store.reset_session_for_recomp(SESSION, version).unwrap();
+        }
+        // The other way round now: a waiting subagent has gone on, and one that had gone on waits again.
+        let again = [GONE_ON, &[("c3", "step, call vault")]].concat();
+        let next = if withheld[0] { GONE_ON } else { &again };
+        child_pass(&handler, next).await;
+        assert_eq!(store.load_transient_wait(CHILD).unwrap(), !withheld[0]);
+        for _ in 0..2 {
+            pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+            assert_eq!(is_withheld(), withheld[1], "{case}");
+        }
+        child_pass(&handler, &[&again[..], &[("c4", "step, say")]].concat()).await;
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        assert_eq!(is_withheld(), withheld[1], "{case}, later");
     }
 }

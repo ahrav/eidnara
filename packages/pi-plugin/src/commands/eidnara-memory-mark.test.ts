@@ -207,7 +207,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
@@ -1122,7 +1122,7 @@ describe("Pi /eidnara-memory-mark", () => {
                 return { method, user_list, object_ids, preview };
             });
         expect((await h.run("list")).text).toStartWith(
-            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
+            `## Eidnara Memory\n\nMemory is off for this project: ${cause}. The 3 memories listed here are given to no session.\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n3 memories of ${PROJECT}, page 1 of 1.\n`,
         );
         expect(sent()).toEqual([{ method: "kernel.read", user_list: true }]);
         const judged = { method: "kernel.commit", preview: true };
@@ -1167,7 +1167,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ status: { waiting_messages } });
         const { text } = await h.run("list");
         expect(text).toStartWith(
-            `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
+            `## Eidnara Memory\n\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
         );
         expect(text).not.toContain("The daemon may read memory");
         // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
@@ -1220,6 +1220,8 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    /** What Pi's list says first in this harness, whose session runs in a folder of the project. */
+    const SHARED = `This folder lies in the checkout ${PROJECT} and shares its memory.`;
     /** The answers of Pi and of OpenCode over `count` rules, of which each 42nd is of amber. */
     function inBothHarnesses(count: number, autoInject?: boolean) {
         const h = harness({ autoInject });
@@ -1247,8 +1249,8 @@ describe("Pi /eidnara-memory-mark", () => {
         };
         const inPi = async (args: string) => (await h.run(args)).text.replace(/^## /, "");
         return [
-            { answer: inPi, transport: h.transport },
-            { answer: inOpenCode, transport },
+            { answer: inPi, transport: h.transport, lead: `${SHARED}\n` },
+            { answer: inOpenCode, transport, lead: "" },
         ];
     }
     const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
@@ -1256,11 +1258,11 @@ describe("Pi /eidnara-memory-mark", () => {
     it("list_all_prints_every_row_once_in_both_harnesses_with_one_read", async () => {
         const all = Array.from({ length: 300 }, (_, at) => `mem_${300 - at}`);
         const amber = [294, 252, 210, 168, 126, 84, 42].map((n) => `mem_${n}`);
-        for (const { answer, transport } of inBothHarnesses(300)) {
+        for (const { answer, transport, lead } of inBothHarnesses(300)) {
             const text = await answer("list --all");
             expect(transport.methods()).toEqual(["kernel.read"]);
             expect(text).toStartWith(
-                `Eidnara Memory\n\n300 memories of ${PROJECT}.\n\n- mem_300\n`,
+                `Eidnara Memory\n\n${lead}300 memories of ${PROJECT}.\n\n- mem_300\n`,
             );
             expect(idsOf(text)).toEqual(all);
             for (const once of [/^300 memories of /gm, /^"block": /gm, /^Hide one from /gm])
@@ -1281,7 +1283,7 @@ describe("Pi /eidnara-memory-mark", () => {
 
             const missing = await answer("list 400");
             expect(missing).toStartWith(
-                `Eidnara Memory\n\n300 memories of ${PROJECT}.\n\nNo page 400: there are 100 pages. To list the memories that hold "400", add \`--all\` to it.\n\n`,
+                `Eidnara Memory\n\n${lead}300 memories of ${PROJECT}.\n\nNo page 400: there are 100 pages. To list the memories that hold "400", add \`--all\` to it.\n\n`,
             );
             expect(idsOf(missing)).toEqual([]);
             expect(missing).not.toContain("Next page");

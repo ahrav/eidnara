@@ -897,6 +897,253 @@ describe("transform session client over plain data", () => {
         });
     });
 
+    // Rejects a client that wraps the daemon's refusal as a declined discovery, one that names each terminal error of a
+    // discovery so, one that sends a pass behind it, one that lets go of what it served last, and one that takes the
+    // refusal at the walk's first page alone.
+    it("ends a pass whose discovery the daemon refuses as one that it refuses, and declines behind any other error", async () => {
+        const told = "not open on this route";
+        for (const [code, unresolved, failureCount] of [
+            ["session_unresolved", { sessionUnresolved: told }, 2],
+            ["store_unavailable", {}, 0],
+        ] as const) {
+            const refused: Reply = () => {
+                throw new HostCallError("terminal", told, code);
+            };
+            // The host holds no message of the first page's anchor, so the walk asks for the page behind it.
+            const elsewhere: Reply = () => ({ anchors: [{ mid: "m0", sequence: 9 }] });
+            const later = plainHost(6);
+            const walk = fakeTransport({ "transform.boundary": [elsewhere, refused] });
+            const walking = createTransformSessionClient({ moduleClient: walk.client });
+            const behind = await pass(walking, new TransformCaptureAdmission(), later);
+            expect(behind).toEqual({ kind: "declined", servedLastApplied: false, ...unresolved });
+            expect(walk.calls.map(({ body }) => body.before_sequence)).toEqual([undefined, 9]);
+            expect(later.published).toEqual([]);
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [refused, () => ({ anchors: [ENDS[1]] }), refused],
+                // The host holds no message of the fold that the daemon names, so the next pass discovers.
+                transform: [foldReply({ mid: "m0", sequence: 2 })],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const declined = { kind: "declined", ...unresolved } as const;
+            const first = await pass(client, admission, host);
+            expect(first).toEqual({ ...declined, servedLastApplied: false });
+            expect(host.published).toEqual([]);
+            expect(transport.calls.map(({ method }) => method)).toEqual(["transform.boundary"]);
+
+            expect((await pass(client, admission, host)).kind).toBe("applied");
+            const [applied = []] = host.published;
+            host.values.push({ id: "m7", text: "message 7" });
+            const last = await pass(client, admission, host);
+            expect(last).toEqual({ ...declined, servedLastApplied: true });
+            expect(host.published.at(-1)).toEqual([...applied, host.values[6]]);
+            expect(transport.calls.map(({ method }) => method)).toEqual([
+                "transform.boundary",
+                "transform.boundary",
+                "transform",
+                "transform.boundary",
+            ]);
+            expect(client.state("ses")).toMatchObject({ failureCount });
+            expect(admission.chargedBytes).toBe(0);
+        }
+    });
+
+    // Of alice's route, what was served last goes out again behind each failure. Once the route goes by another name, or by
+    // none, it does not, and the harness keeps its own array. Rejects a client that asks for the person at one of the
+    // places alone, one that takes a missing name for any name, and one that keeps nobody's output from nobody.
+    it("serves what it served last to the person whose route gave it, and to no other", async () => {
+        const refusal: Reply = () => {
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const nowhere = { mid: "m0", sequence: 2 };
+        const busy: Reply = () => ({ status: "session_busy" });
+        const failures = {
+            "a refused discovery": [nowhere, [refusal], []],
+            "a lost discovery": [nowhere, [lost], []],
+            "a refused transform": [ENDS[1], [], [refusal]],
+            "a refused transform from the first message on": [null, [], [refusal]],
+            "a lost transform": [ENDS[1], [], [lost]],
+            "a busy daemon": [ENDS[1], [], [busy]],
+        } as const;
+        for (const [name, [boundary, discovery, transform]] of Object.entries(failures)) {
+            for (const [before, after] of [
+                ["alice", "alice"],
+                ["alice", "bob"],
+                ["alice", undefined],
+                [undefined, "alice"],
+                [undefined, undefined],
+            ]) {
+                const host = plainHost(6);
+                const transport = fakeTransport({
+                    "transform.boundary": [
+                        () => ({ anchors: boundary === ENDS[1] ? [ENDS[1]] : [] }),
+                        ...discovery,
+                    ],
+                    transform: [foldReply(boundary, "her summary"), ...transform],
+                });
+                let person = before;
+                const personOf = () => (person === undefined ? undefined : { name: person });
+                const client = createTransformSessionClient({
+                    moduleClient: { ...transport.client, personOf } as RustModeModuleClient,
+                });
+                const admission = new TransformCaptureAdmission();
+                expect((await pass(client, admission, host)).kind).toBe("applied");
+                host.values.push({ id: "m7", text: "message 7" });
+                person = after;
+                const outcome = await pass(client, admission, host);
+                const isServed = before === after;
+                // What this request carries beside its own messages: the summary that the first name's route gave, or nothing.
+                const carried = JSON.stringify(host.published.slice(1)).includes("her summary");
+                const said = [name, before, after, outcome.kind, carried];
+                expect(said).toEqual([name, before, after, "declined", isServed]);
+                expect(host.published).toHaveLength(isServed ? 2 : 1);
+                expect(outcome).toMatchObject({ servedLastApplied: isServed });
+                expect(admission.chargedBytes).toBe(0);
+            }
+        }
+    });
+
+    // Behind the daemon's refusal the pass looks at what was served last, and that look can fail or begin again. Rejects a
+    // client that tells of the look's failure alone, and one that asks for the anchors, or sends a pass, once more.
+    it("tells of the daemon's refusal where the look at what was served last fails or begins anew", async () => {
+        const refusal: Reply = () => {
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const isSmall = (value: unknown) => (value as { text: string }).text === "cut";
+        for (const edit of ["a duplicate id", "a window that ends elsewhere"]) {
+            const host = plainHost(6);
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, refusal],
+                transform: [foldReply({ mid: "m0", sequence: 2 })],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const run = () => {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const measure = () => (index: number) => ({
+                    blocks: isSmall(host.values[index]) ? 1 : CAP_BLOCKS / 4,
+                    bytes: 10,
+                });
+                return client.run("ses", admitted.lease, { ...source(host), measure });
+            };
+            expect((await run()).kind).toBe("applied");
+            const published = host.published.length;
+            host.values[1] =
+                edit === "a duplicate id"
+                    ? { id: "m1", text: "message 2" }
+                    : { id: "m2", text: "cut" };
+            expect([edit, await run()]).toEqual([
+                edit,
+                {
+                    kind: "declined",
+                    servedLastApplied: false,
+                    sessionUnresolved: "not open on this route",
+                },
+            ]);
+            expect(host.published).toHaveLength(published);
+            const called = transport.calls.map(({ method }) => method);
+            expect(called).toEqual(["transform.boundary", "transform", "transform.boundary"]);
+            expect(admission.chargedBytes).toBe(0);
+        }
+    });
+
+    // A pass of a session that was cleared ends as that alone, also where the daemon has refused its discovery: the session
+    // is told of no refusal. It is cleared while the discovery is answered, and where the look at what was served
+    // last begins anew behind the refusal. The control is the same pass with nothing cleared, which tells of the refusal.
+    // Rejects a client that throws the refusal ahead of the check that the pass is still the session's, and one that
+    // tells of the refusal behind a pass that ended as cleared.
+    it("tells a session that was cleared of no refusal of its discovery", async () => {
+        const told = "not open on this route";
+        const isSmall = (value: unknown) => (value as { text: string }).text === "cut";
+        for (const cleared of ["never", "in the discovery", "where the look begins anew"]) {
+            const host = plainHost(6);
+            let preflights = 0;
+            const refusal: Reply = () => {
+                if (cleared === "in the discovery") client.clear("ses");
+                throw new HostCallError("terminal", told, "session_unresolved");
+            };
+            const transport = fakeTransport({
+                "transform.boundary": [nothingFolded, refusal],
+                transform: [foldReply({ mid: "m0", sequence: 2 })],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admission = new TransformCaptureAdmission();
+            const run = () => {
+                const admitted = admission.admit("ses");
+                if (!("lease" in admitted)) throw new Error("admission declined");
+                const measure = () => (index: number) => ({
+                    blocks: isSmall(host.values[index]) ? 1 : CAP_BLOCKS / 4,
+                    bytes: 10,
+                });
+                // The first pass, the second, and the second where it begins anew.
+                const preflight = async () => {
+                    preflights += 1;
+                    if (cleared === "where the look begins anew" && preflights === 3)
+                        client.clear("ses");
+                    return "/project";
+                };
+                return client.run("ses", admitted.lease, { ...source(host), measure, preflight });
+            };
+            expect((await run()).kind).toBe("applied");
+            const published = host.published.length;
+            // The window ends elsewhere now, so the look at what was served last begins anew.
+            host.values[1] = { id: "m2", text: "cut" };
+            const outcome = await run();
+            expect([cleared, outcome, preflights]).toEqual([
+                cleared,
+                {
+                    kind: "declined",
+                    servedLastApplied: false,
+                    ...(cleared === "never" ? { sessionUnresolved: told } : {}),
+                },
+                cleared === "in the discovery" ? 2 : 3,
+            ]);
+            expect(host.published).toHaveLength(published);
+            const called = transport.calls.map(({ method }) => method);
+            expect(called).toEqual(["transform.boundary", "transform", "transform.boundary"]);
+        }
+    });
+
+    // The route can be opened anew under another name while the pass waits for the daemon. What the first name's route gave
+    // goes out behind no failure then, and a request of the second name says nothing of it to the daemon, which could have
+    // the client take messages over from it. Rejects a client that asks for the person ahead of the pass alone.
+    it("takes nothing of what another name's route gave where the name changes during the pass", async () => {
+        const host = plainHost(6);
+        let person = "alice";
+        const renamed: Reply = () => {
+            person = "bob";
+            throw new HostCallError("terminal", "not open on this route", "session_unresolved");
+        };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [ENDS[1]] })],
+            transform: [
+                foldReply(ENDS[1], "her summary"),
+                foldReply(ENDS[1], "her summary"),
+                renamed,
+                foldReply(ENDS[1], "his own"),
+                foldReply(ENDS[1], "his own"),
+            ],
+        });
+        const personOf = () => ({ name: person });
+        const client = createTransformSessionClient({
+            moduleClient: { ...transport.client, personOf } as RustModeModuleClient,
+        });
+        const admission = new TransformCaptureAdmission();
+        const kinds: string[] = [];
+        for (let count = 0; count < 5; count += 1)
+            kinds.push((await pass(client, admission, host)).kind);
+        expect(kinds).toEqual(["applied", "applied", "declined", "applied", "applied"]);
+        const carried = host.published.map((sent) => JSON.stringify(sent).includes("her summary"));
+        expect(carried).toEqual([true, true, false, false]);
+        const named = transport.calls
+            .filter(({ method }) => method === "transform")
+            .map(({ body }) => Object.hasOwn(body, "previous_output_revision"));
+        expect(named).toEqual([false, true, true, false, true]);
+        expect(admission.chargedBytes).toBe(0);
+    });
+
     it("serves what it served last behind a fold while the daemon does not answer to a request from the first message on", async () => {
         const host = plainHost(6);
         const transport = fakeTransport({

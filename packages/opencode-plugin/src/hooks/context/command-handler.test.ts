@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { cancelAugmentation } from "../../shared/augmentation-wait";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
@@ -21,7 +22,12 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    sharedFolderSentence,
+} from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import {
     ALICE,
@@ -652,7 +658,7 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
-        it("the status names one project at a root, and below one each of the two beside what goes by it", async () => {
+        it("the status names one project at a root, and below one says that the folder shares its memory", async () => {
             const tree = checkoutTree();
             // The section stands ahead of what is said of capture, and also where the daemon gives no status.
             const sectionAt = async (
@@ -660,7 +666,8 @@ describe("createEidnaraCommandHandler", () => {
                 respond: () => unknown = () => STATUS_RESPONSE,
             ) => {
                 const { run } = setup(respond, {
-                    resolveProjectRoot: () => directory,
+                    resolveProjectRoot: () => resolveProjectRootDirectory(directory),
+                    sessionDirectory: () => directory,
                     memoryNotice: "a notice",
                 });
                 const text = await answerOf(run("eidnara-status", "ses-status-project"));
@@ -676,9 +683,8 @@ describe("createEidnaraCommandHandler", () => {
                     OWN_PROJECT_SENTENCE,
                 ]);
                 expect(await sectionAt(tree.below)).toEqual([
-                    `- Block, capture and list: ${tree.below}`,
-                    `- Memory search, memory tool and the count: ${tree.first}`,
-                    `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
+                    `- ${tree.first}`,
+                    sharedFolderSentence(tree.first),
                 ]);
                 const failing = () => Promise.reject(new Error("daemon down"));
                 expect(await sectionAt(tree.first, failing)).toEqual([`- ${tree.first}`]);
@@ -940,6 +946,43 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
                 "Model calls of",
             );
+        });
+
+        it("says how many messages of all projects rest behind failed tries, and until when", async () => {
+            const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+            const queue = { ...CAPTURE_QUEUE, paused: 1 };
+            const textWith = async (
+                answer: () => unknown,
+                captureQueue?: RustModeModuleClient["captureQueue"],
+            ) => {
+                const { run } = setup(answer, {}, { captureQueue });
+                return answerOf(run("eidnara-status", "ses-status-rest"));
+            };
+            for (const [status, lead] of [
+                [{ ...STATUS_RESPONSE, waiting_messages }, " "],
+                [STATUS_RESPONSE, "\n\n**Memory:** "],
+            ] as const) {
+                const today = await textWith(() => status);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => queue,
+                    ),
+                ).toBe(`${today}${lead}${ONE_RESTS}`);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => undefined,
+                    ),
+                ).toBe(today);
+            }
+            const captureQueue = mock(async () => queue);
+            const refused = await textWith(() => {
+                throw new Error("daemon unavailable");
+            }, captureQueue);
+            expect(refused).toContain("Session status is unavailable: daemon unavailable");
+            expect(refused).not.toContain("after failed tries");
+            expect(captureQueue).not.toHaveBeenCalled();
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

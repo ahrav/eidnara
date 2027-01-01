@@ -4,14 +4,14 @@
 use std::path::Path;
 
 use portable_contract::{BindRequest, Candidate, FindRequest};
-use portable_gateway::Gateway;
 use serde_json::{Value, json};
 
 use super::find::find_request;
+use super::label::disposition;
 use super::memory_off::{KEPT, OFF, checkout, end, project_tier, switch_memory, user_tier};
 use super::{
-    BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped, put,
-    seeded, start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, mapped,
+    put, seeded, start,
 };
 
 /// `request` for a binding of both sources.
@@ -48,7 +48,8 @@ pub(super) fn answer(results: Vec<Value>) -> Value {
 }
 
 /// Another workspace's newer rows, more than the first page of a scan asks for and each with more of the words than any
-/// record of the answer, move no byte of it: a gateway or a page that gives one a place, or counts one, changes it.
+/// record of the answer, move no byte of it, and nor do two newer rows of the workspace's own that the store hides, one
+/// `secret` and one rejected: a gateway or a page that gives one a place, or counts one, changes it.
 #[tokio::test]
 async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_rows() {
     let daemon = Daemon::start().await;
@@ -85,6 +86,15 @@ async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_ro
         rows > 512,
         "the other workspace's rows pass a first page: {rows}"
     );
+    let hidden = [
+        ("secret", json!({"sensitivity": "secret"})),
+        ("rejected", json!({})),
+    ];
+    let mut hidden = hidden
+        .map(|(id, extra)| insert_decision(id, "harbor lantern quay beacon", extra))
+        .to_vec();
+    hidden.push(disposition("rejected", "explicit_reject"));
+    daemon.commit(Path::new(ALPHA_ROOT), "hidden", hidden).await;
     let after = find(&gateway, &request).await;
     assert_eq!(after, before, "{}", String::from_utf8_lossy(&after));
     gateway.close().await;
@@ -93,7 +103,7 @@ async fn a_find_of_both_sources_is_byte_equal_beside_another_workspaces_newer_ro
 /// What a gateway newly bound to the project at `checkout` answers to a Find of both sources for a word of the kept
 /// memory, which the stronger candidate holds too.
 async fn found(daemon: &Daemon, checkout: &Path) -> Value {
-    let mut gateway: Gateway = daemon.gateway().with_clock(start);
+    let mut gateway = daemon.unhurried().with_clock(start);
     let bound = gateway
         .bind(&of_both(mapped("b-1", "ws-switch", checkout)))
         .await;
