@@ -54,6 +54,7 @@ model and no harness take part, and no production payload was built.
 - `skew.ts`: the write skew of a database, through the contract. Two hosts hold the same two pairs; one corrects the
   first from what the second says, the other the second from what the first says, at nearly one instant.
 - `edges.ts`: the edges of the member as answer lines.
+- `contract-words.md`: the words the contract would take for the member, with the seat's own choices marked as rulings.
 - `smoke.ts`: the first run of the rig.
 - `evidence/`: `*-tip*` from the tip's build, `*-proto*` from the prototype's.
 

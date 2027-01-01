@@ -1,0 +1,1297 @@
+{
+ "host": "/data/tsw/tmp/h499.9AiLas/bin/eidnara-host-proto",
+ "mode": "basis",
+ "rounds": 400,
+ "lead_ms": 8,
+ "table": {
+  "n=1": {
+   "rounds": 400,
+   "refreshed": {
+    "written": 0,
+    "changed": 0,
+    "other": 0
+   },
+   "stale_certain": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 69,
+    "other": 0
+   },
+   "stale_overlap": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 142,
+    "other": 0
+   },
+   "ahead": {
+    "written": 189,
+    "changed": 0,
+    "other": 0
+   },
+   "unsettled": 0,
+   "sequence_alone_ms": {
+    "p50": 4.96281799999997,
+    "p95": 11.855728999999997
+   },
+   "read_to_put_ms_in_stale_rounds": null
+  },
+  "n=4": {
+   "rounds": 400,
+   "refreshed": {
+    "written": 0,
+    "changed": 0,
+    "other": 0
+   },
+   "stale_certain": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 17,
+    "other": 0
+   },
+   "stale_overlap": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 116,
+    "other": 0
+   },
+   "ahead": {
+    "written": 267,
+    "changed": 0,
+    "other": 0
+   },
+   "unsettled": 0,
+   "sequence_alone_ms": {
+    "p50": 14.022710000000188,
+    "p95": 24.995718000000124
+   },
+   "read_to_put_ms_in_stale_rounds": null
+  },
+  "n=16": {
+   "rounds": 400,
+   "refreshed": {
+    "written": 0,
+    "changed": 0,
+    "other": 0
+   },
+   "stale_certain": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 34,
+    "other": 0
+   },
+   "stale_overlap": {
+    "written": 0,
+    "changed_naming_the_corrected_pair": 123,
+    "other": 0
+   },
+   "ahead": {
+    "written": 243,
+    "changed": 0,
+    "other": 0
+   },
+   "unsettled": 0,
+   "sequence_alone_ms": {
+    "p50": 15.90125899999839,
+    "p95": 36.8599200000026
+   },
+   "read_to_put_ms_in_stale_rounds": null
+  }
+ },
+ "samples": [
+  {
+   "n": 1,
+   "round": 0,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 1
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w6\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":2}",
+    "sent": 493.18608,
+    "answered": 502.356324
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w24\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":2}",
+    "sent": 496.674045,
+    "answered": 503.818306
+   }
+  },
+  {
+   "n": 1,
+   "round": 1,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 2
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w7\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":3}",
+    "sent": 511.490777,
+    "answered": 519.084409
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w25\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":3}",
+    "sent": 511.980208,
+    "answered": 521.077882
+   }
+  },
+  {
+   "n": 1,
+   "round": 3,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 4
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w9\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":5}",
+    "sent": 547.974103,
+    "answered": 556.005205
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w28\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":5}",
+    "sent": 550.990998,
+    "answered": 558.095588
+   }
+  },
+  {
+   "n": 1,
+   "round": 4,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 5
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w10\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":6}",
+    "sent": 559.786061,
+    "answered": 567.649074
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w29\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":6}",
+    "sent": 566.209751,
+    "answered": 568.976396
+   }
+  },
+  {
+   "n": 1,
+   "round": 5,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 6
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w11\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":7}",
+    "sent": 572.001261,
+    "answered": 581.710845
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w30\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":7}",
+    "sent": 577.033568,
+    "answered": 583.203827
+   }
+  },
+  {
+   "n": 1,
+   "round": 7,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 8
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w13\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":9}",
+    "sent": 607.826725,
+    "answered": 613.202114
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w33\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":9}",
+    "sent": 613.887765,
+    "answered": 615.506797
+   }
+  },
+  {
+   "n": 1,
+   "round": 8,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 9
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w14\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":10}",
+    "sent": 620.683395,
+    "answered": 624.20442
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w34\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":10}",
+    "sent": 623.556149,
+    "answered": 626.227443
+   }
+  },
+  {
+   "n": 1,
+   "round": 9,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 10
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w15\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":11}",
+    "sent": 626.805904,
+    "answered": 629.545378
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w35\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":11}",
+    "sent": 634.287165,
+    "answered": 635.997478
+   }
+  },
+  {
+   "n": 1,
+   "round": 10,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 11
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w16\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":12}",
+    "sent": 636.91979,
+    "answered": 640.060915
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w36\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":12}",
+    "sent": 644.065691,
+    "answered": 645.674014
+   }
+  },
+  {
+   "n": 1,
+   "round": 11,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 12
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w17\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":13}",
+    "sent": 648.380348,
+    "answered": 651.873863
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w37\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":13}",
+    "sent": 653.731636,
+    "answered": 655.333348
+   }
+  },
+  {
+   "n": 1,
+   "round": 14,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 15
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w20\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":16}",
+    "sent": 690.415852,
+    "answered": 693.529626
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w41\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":16}",
+    "sent": 695.194119,
+    "answered": 696.798891
+   }
+  },
+  {
+   "n": 1,
+   "round": 15,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 16
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w21\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":17}",
+    "sent": 701.710639,
+    "answered": 705.032114
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w42\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":17}",
+    "sent": 704.838204,
+    "answered": 706.513077
+   }
+  },
+  {
+   "n": 1,
+   "round": 16,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 17
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w22\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":18}",
+    "sent": 713.882419,
+    "answered": 720.362659
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w43\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":18}",
+    "sent": 714.61162,
+    "answered": 722.177092
+   }
+  },
+  {
+   "n": 1,
+   "round": 17,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_6723b9457c2df2a64938906ff8c1b8d0",
+    "revision": 18
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w23\",\"outcome\":\"written\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":19}",
+    "sent": 723.051874,
+    "answered": 726.982869
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w44\",\"outcome\":\"changed\",\"key\":\"mem_6723b9457c2df2a64938906ff8c1b8d0\",\"revision\":19}",
+    "sent": 730.248614,
+    "answered": 731.956087
+   }
+  },
+  {
+   "n": 1,
+   "round": 21,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 2
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w28\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":3}",
+    "sent": 790.379125,
+    "answered": 795.172913
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w49\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":3}",
+    "sent": 796.132065,
+    "answered": 797.858848
+   }
+  },
+  {
+   "n": 1,
+   "round": 22,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 3
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w29\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":4}",
+    "sent": 798.645359,
+    "answered": 802.767995
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w50\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":4}",
+    "sent": 805.92551,
+    "answered": 807.491622
+   }
+  },
+  {
+   "n": 1,
+   "round": 24,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 5
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w31\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":6}",
+    "sent": 831.001057,
+    "answered": 835.850625
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w52\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":6}",
+    "sent": 832.75287,
+    "answered": 837.621418
+   }
+  },
+  {
+   "n": 1,
+   "round": 25,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 6
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w32\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":7}",
+    "sent": 838.66604,
+    "answered": 842.539486
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w53\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":7}",
+    "sent": 845.698791,
+    "answered": 847.393543
+   }
+  },
+  {
+   "n": 1,
+   "round": 28,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 9
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w35\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":10}",
+    "sent": 884.809751,
+    "answered": 888.680067
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w57\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":10}",
+    "sent": 892.464072,
+    "answered": 894.190885
+   }
+  },
+  {
+   "n": 1,
+   "round": 30,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 11
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w37\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":12}",
+    "sent": 921.559347,
+    "answered": 926.870655
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w60\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":12}",
+    "sent": 925.213243,
+    "answered": 928.031157
+   }
+  },
+  {
+   "n": 1,
+   "round": 32,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 13
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w39\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":14}",
+    "sent": 951.144664,
+    "answered": 956.467782
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w62\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":14}",
+    "sent": 954.252639,
+    "answered": 958.025815
+   }
+  },
+  {
+   "n": 1,
+   "round": 34,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 15
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w41\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":16}",
+    "sent": 982.660021,
+    "answered": 988.30158
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w64\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":16}",
+    "sent": 984.522564,
+    "answered": 989.318131
+   }
+  },
+  {
+   "n": 1,
+   "round": 36,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 17
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w43\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":18}",
+    "sent": 1015.244581,
+    "answered": 1020.410939
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w67\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":18}",
+    "sent": 1017.218184,
+    "answered": 1022.029892
+   }
+  },
+  {
+   "n": 1,
+   "round": 39,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 20
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w46\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":21}",
+    "sent": 1065.207068,
+    "answered": 1070.422406
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w72\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":21}",
+    "sent": 1070.367206,
+    "answered": 1071.933799
+   }
+  },
+  {
+   "n": 1,
+   "round": 40,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 21
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w47\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":22}",
+    "sent": 1076.794826,
+    "answered": 1082.024124
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w73\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":22}",
+    "sent": 1079.968781,
+    "answered": 1083.722976
+   }
+  },
+  {
+   "n": 1,
+   "round": 41,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 22
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w48\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":23}",
+    "sent": 1084.481998,
+    "answered": 1089.678035
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w74\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":23}",
+    "sent": 1091.762858,
+    "answered": 1093.372371
+   }
+  },
+  {
+   "n": 1,
+   "round": 44,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 25
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w51\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":26}",
+    "sent": 1138.504251,
+    "answered": 1148.620486
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w79\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":26}",
+    "sent": 1140.670674,
+    "answered": 1150.85415
+   }
+  },
+  {
+   "n": 1,
+   "round": 47,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 28
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w54\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":29}",
+    "sent": 1190.430772,
+    "answered": 1195.93293
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w83\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":29}",
+    "sent": 1197.261022,
+    "answered": 1198.979464
+   }
+  },
+  {
+   "n": 1,
+   "round": 48,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 29
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w55\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":30}",
+    "sent": 1199.312005,
+    "answered": 1203.196891
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w84\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":30}",
+    "sent": 1207.033776,
+    "answered": 1208.703719
+   }
+  },
+  {
+   "n": 1,
+   "round": 50,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 31
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w57\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":32}",
+    "sent": 1232.588216,
+    "answered": 1237.692394
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w87\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":32}",
+    "sent": 1236.596912,
+    "answered": 1239.327016
+   }
+  },
+  {
+   "n": 1,
+   "round": 52,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 33
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w59\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":34}",
+    "sent": 1261.427939,
+    "answered": 1266.587147
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w90\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":34}",
+    "sent": 1266.779868,
+    "answered": 1268.39664
+   }
+  },
+  {
+   "n": 1,
+   "round": 54,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 35
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w61\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":36}",
+    "sent": 1289.263664,
+    "answered": 1294.153611
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w92\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":36}",
+    "sent": 1295.689223,
+    "answered": 1297.367556
+   }
+  },
+  {
+   "n": 1,
+   "round": 58,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 39
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w65\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":40}",
+    "sent": 1368.322574,
+    "answered": 1373.190822
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w98\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":40}",
+    "sent": 1370.397908,
+    "answered": 1375.327045
+   }
+  },
+  {
+   "n": 1,
+   "round": 59,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_2882fb2995d009430827d60c381c01b9",
+    "revision": 40
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w66\",\"outcome\":\"written\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":41}",
+    "sent": 1376.326756,
+    "answered": 1380.495043
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w99\",\"outcome\":\"changed\",\"key\":\"mem_2882fb2995d009430827d60c381c01b9\",\"revision\":41}",
+    "sent": 1383.384317,
+    "answered": 1385.088049
+   }
+  },
+  {
+   "n": 1,
+   "round": 60,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 1
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w68\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":2}",
+    "sent": 1395.502176,
+    "answered": 1400.659964
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w100\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":2}",
+    "sent": 1397.315349,
+    "answered": 1402.196207
+   }
+  },
+  {
+   "n": 1,
+   "round": 62,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 3
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w70\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":4}",
+    "sent": 1427.715025,
+    "answered": 1432.175553
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w103\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":4}",
+    "sent": 1427.751996,
+    "answered": 1433.712135
+   }
+  },
+  {
+   "n": 1,
+   "round": 63,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 4
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w71\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":5}",
+    "sent": 1438.009421,
+    "answered": 1443.024309
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w104\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":5}",
+    "sent": 1441.759007,
+    "answered": 1444.531471
+   }
+  },
+  {
+   "n": 1,
+   "round": 65,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 6
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w73\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":7}",
+    "sent": 1471.975564,
+    "answered": 1476.49588
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w107\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":7}",
+    "sent": 1472.714505,
+    "answered": 1478.107213
+   }
+  },
+  {
+   "n": 1,
+   "round": 66,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 7
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w74\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":8}",
+    "sent": 1480.318156,
+    "answered": 1485.618554
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w108\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":8}",
+    "sent": 1486.153535,
+    "answered": 1487.815557
+   }
+  },
+  {
+   "n": 1,
+   "round": 70,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 11
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w78\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":12}",
+    "sent": 1553.938289,
+    "answered": 1559.237408
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w115\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":12}",
+    "sent": 1557.550115,
+    "answered": 1561.232731
+   }
+  },
+  {
+   "n": 1,
+   "round": 72,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 13
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w80\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":14}",
+    "sent": 1595.529954,
+    "answered": 1599.40848
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w118\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":14}",
+    "sent": 1597.894147,
+    "answered": 1600.671362
+   }
+  },
+  {
+   "n": 1,
+   "round": 74,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 15
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w82\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":16}",
+    "sent": 1622.987885,
+    "answered": 1626.723041
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w120\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":16}",
+    "sent": 1625.021188,
+    "answered": 1629.124805
+   }
+  },
+  {
+   "n": 1,
+   "round": 77,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 18
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w85\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":19}",
+    "sent": 1668.229695,
+    "answered": 1671.795041
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w124\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":19}",
+    "sent": 1671.02768,
+    "answered": 1673.769864
+   }
+  },
+  {
+   "n": 1,
+   "round": 78,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 19
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w86\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":20}",
+    "sent": 1675.736697,
+    "answered": 1679.688832
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w125\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":20}",
+    "sent": 1681.812466,
+    "answered": 1683.540788
+   }
+  },
+  {
+   "n": 1,
+   "round": 80,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 21
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w88\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":22}",
+    "sent": 1703.98062,
+    "answered": 1707.695896
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w127\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":22}",
+    "sent": 1708.059206,
+    "answered": 1709.718849
+   }
+  },
+  {
+   "n": 1,
+   "round": 81,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 22
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w89\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":23}",
+    "sent": 1711.438841,
+    "answered": 1715.396017
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w128\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":23}",
+    "sent": 1717.795021,
+    "answered": 1719.458753
+   }
+  },
+  {
+   "n": 1,
+   "round": 82,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 23
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w90\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":24}",
+    "sent": 1720.305334,
+    "answered": 1725.164022
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w129\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":24}",
+    "sent": 1727.493856,
+    "answered": 1729.169259
+   }
+  },
+  {
+   "n": 1,
+   "round": 88,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 29
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w96\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":30}",
+    "sent": 1834.359271,
+    "answered": 1839.323198
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w140\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":30}",
+    "sent": 1834.679561,
+    "answered": 1841.368581
+   }
+  },
+  {
+   "n": 1,
+   "round": 89,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 30
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w97\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":31}",
+    "sent": 1846.960929,
+    "answered": 1852.506098
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w141\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":31}",
+    "sent": 1849.415473,
+    "answered": 1854.330961
+   }
+  },
+  {
+   "n": 1,
+   "round": 94,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 35
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w102\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":36}",
+    "sent": 1934.727035,
+    "answered": 1940.019133
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w150\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":36}",
+    "sent": 1939.115911,
+    "answered": 1941.854845
+   }
+  },
+  {
+   "n": 1,
+   "round": 97,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 38
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w105\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":39}",
+    "sent": 1993.875666,
+    "answered": 1998.699213
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w155\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":39}",
+    "sent": 1994.905068,
+    "answered": 2000.957417
+   }
+  },
+  {
+   "n": 1,
+   "round": 98,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99",
+    "revision": 39
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w106\",\"outcome\":\"written\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":40}",
+    "sent": 2006.055274,
+    "answered": 2009.92174
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w156\",\"outcome\":\"changed\",\"key\":\"mem_a1f6b05b3e8b6c6cea5f4a2ec6959b99\",\"revision\":40}",
+    "sent": 2009.039649,
+    "answered": 2011.678973
+   }
+  },
+  {
+   "n": 1,
+   "round": 101,
+   "class": "stale_certain",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 2
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w110\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":3}",
+    "sent": 2057.306104,
+    "answered": 2062.026921
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w161\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":3}",
+    "sent": 2062.935242,
+    "answered": 2064.677175
+   }
+  },
+  {
+   "n": 1,
+   "round": 102,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 3
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w111\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":4}",
+    "sent": 2071.595625,
+    "answered": 2076.623192
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w162\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":4}",
+    "sent": 2072.701257,
+    "answered": 2078.622535
+   }
+  },
+  {
+   "n": 1,
+   "round": 103,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 4
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w112\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":5}",
+    "sent": 2086.121047,
+    "answered": 2090.897455
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w163\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":5}",
+    "sent": 2086.672038,
+    "answered": 2092.228977
+   }
+  },
+  {
+   "n": 1,
+   "round": 106,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 7
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w115\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":8}",
+    "sent": 2137.519376,
+    "answered": 2142.870455
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w168\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":8}",
+    "sent": 2139.142809,
+    "answered": 2145.188878
+   }
+  },
+  {
+   "n": 1,
+   "round": 109,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 10
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w118\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":11}",
+    "sent": 2187.864004,
+    "answered": 2198.400111
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w173\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":11}",
+    "sent": 2192.750212,
+    "answered": 2199.897794
+   }
+  },
+  {
+   "n": 1,
+   "round": 110,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 11
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w119\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":12}",
+    "sent": 2205.593642,
+    "answered": 2210.36403
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w174\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":12}",
+    "sent": 2207.958276,
+    "answered": 2211.781192
+   }
+  },
+  {
+   "n": 1,
+   "round": 111,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 12
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w120\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":13}",
+    "sent": 2217.07412,
+    "answered": 2221.602376
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w175\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":13}",
+    "sent": 2219.819294,
+    "answered": 2222.572218
+   }
+  },
+  {
+   "n": 1,
+   "round": 112,
+   "class": "stale_overlap",
+   "corrected_pair": {
+    "key": "mem_981a09fd0b85b54ace6c96f1bbc9ebfd",
+    "revision": 13
+   },
+   "correction": {
+    "line": "{\"request_id\":\"g3-w121\",\"outcome\":\"written\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":14}",
+    "sent": 2229.709818,
+    "answered": 2234.620116
+   },
+   "read_of_that_pair": null,
+   "put": {
+    "line": "{\"request_id\":\"g2-w176\",\"outcome\":\"changed\",\"key\":\"mem_981a09fd0b85b54ace6c96f1bbc9ebfd\",\"revision\":14}",
+    "sent": 2230.61002,
+    "answered": 2236.534379
+   }
+  }
+ ]
+}
