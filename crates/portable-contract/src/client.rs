@@ -37,7 +37,8 @@ pub enum Reply<T> {
     /// within the wait of a `reach` or an `end`, the caller cancelled, or the gateway has ended. A line that does not
     /// decode or does not fit its request is discarded, as [`Client`] states, so a gateway that answered in time can
     /// stand behind this reply. The caller acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an
-    /// end of the gateway apart.
+    /// end of the gateway apart, and [`Client::unanswered`] says how the request ended and how many lines the client
+    /// discarded for it, for the host's own log.
     Unavailable,
 }
 

@@ -1289,6 +1289,16 @@ the file is absent, and records each change in whether that file turns memory of
 empty Find cases, the pinned release 1 build writes `config warning` lines with no time only where the configuration has
 a fault.
 
+Where the client exits 1 and printed no answer for its last request, a client built from this checkout's source says
+why in one line on standard error, `reference_client: the Read got no answer:` and how the request ended: no answer
+within its deadline and the grace (for the Bind, within its wait of 60 s), the gateway ended while the request was
+pending, or the gateway bound a version that the Bind did not offer. Behind it the line counts what the client read
+and threw away meanwhile: lines under the request's own id that did not decode as its answer, as one that lacks a
+required member does; answers under its id that did not fit the request, as a `content` at another revision does; and
+other lines. Where one of the first two counts is above zero, the gateway answered this request and its answer broke the contract: read the
+gateway's log line of that request id, and hold the answer line against the contract's tables. The pinned build's
+client says no such line.
+
 The walk ends its daemon here:
 
 ```bash
