@@ -4537,7 +4537,6 @@ mod tests {
         // A refused `false` behind it takes nothing from what the admitted key holds back.
         let refused = serde_json::json!({ "compaction": { "edits": false, "mistyped": 1 } });
         assert!(load(refused));
-
         // Behind an admitted document that names a summarizer the refused file's key stands where that one holds no
         // cut back: an admitted `false` stays behind a refused `true`, and a refused `false` stands for a `true`.
         for (admitted, refused) in [(false, true), (true, false)] {

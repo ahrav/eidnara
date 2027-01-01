@@ -2059,7 +2059,9 @@ repository.
   as present, also where the configuration takes it away. Two texts of a message that tell of a secret only with
   nothing between them, as a name that is cut in two, store their text in a session without the tool as with it. Where
   a pass stored a text whose secret is open at its end, and a later pass adds a second text of the same message that
-  ends it, the end stays in clear; so does a text that comes behind one that could not be scanned.
+  ends it, the end stays in clear where the first text was stored with its mask; one that was stored unchanged, as a
+  quotation that is still open, is scanned with the later text, whose row then stores no text. A text that comes
+  behind one that could not be scanned stays in clear too.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
