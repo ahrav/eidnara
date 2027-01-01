@@ -46029,12 +46029,13 @@ mod tests {
 
     /// What one reader of an id selected is answered to that reader alone. It rejects a freeze that lends a reader with no
     /// entry another's where its request sends no text, and one that takes the reader from a member of the request. The
-    /// control: her second route, which spells the root otherwise and sends no text either, is answered hers. It rejects
-    /// a key of the root as a route spells it.
+    /// control: her second route, which is opened through a link to the project and sends no text either, is answered
+    /// hers. It rejects a key of the root as a route spells it.
+    #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
     async fn a_selection_is_answered_to_no_reader_but_its_own() {
         let config = default_test_config();
-        let (handler, _store, _dir, root) =
+        let (handler, _store, dir, root) =
             handler_with_store(Arc::new(ProducerState::default()), config.clone());
         bind_persons(&handler, &root, &config);
         let hers = manifest_with(&handler, HERS, "ses", note("her text")).await;
@@ -46048,9 +46049,9 @@ mod tests {
             "{unsent}"
         );
         assert!(named.contains("carol's text"), "{named}");
-        let spelled = root.join(".");
-        let mut her_second =
-            binding_with_harness(spelled.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        let mut her_second = binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "ses");
         her_second.principal = Some("alice".to_owned());
         handler.bind_route(test_route(HER_SECOND), her_second);
         let hers_again = manifest_with(&handler, HER_SECOND, "ses", json!({})).await;
