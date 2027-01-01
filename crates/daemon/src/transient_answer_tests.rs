@@ -2934,6 +2934,40 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
     }
 }
 
+/// A kept output of a shell line is counted without its mark, and what a reminder takes from the whole line is counted for neither
+/// site.
+#[test]
+fn the_boundary_counts_a_kept_shell_line_without_its_mark() {
+    for (command, output, line) in [
+        (
+            "cat a",
+            "Use \"four\".",
+            "[1] U: Ran `cat a` ``` Use \"four\". ```",
+        ),
+        (
+            "grep '<system-reminder>' a",
+            "b</system-reminder>c",
+            "[1] U: Ran `grep 'c ```",
+        ),
+    ] {
+        let row = json!({ "id": "a", "message": {
+            "role": "bashExecution", "command": command, "output": output, "timestamp": 1,
+        } });
+        let messages = codec::pi::decode_pi_rows(&[Arc::new(row)])
+            .unwrap()
+            .messages;
+        let request = req(SESSION, "cfg0", messages);
+        let projection = transform::window_projection(&request)
+            .project(transient::TransientTools::none())
+            .unwrap();
+        let cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = cached_boundary_messages(&request, &projection, &cache, false);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 0, None, 1e9);
+        assert_eq!(estimate.formatted_blocks, [line]);
+        assert_eq!(estimate.tokens, tokenizer::estimate_tokens(line) as f64);
+    }
+}
+
 /// What a handoff to source capture is charged does not tell how long an answer was: neither its texts, the arguments of
 /// its calls nor the to-do list that Pi keeps beside the result, or in the record of what the to-do tool called.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
