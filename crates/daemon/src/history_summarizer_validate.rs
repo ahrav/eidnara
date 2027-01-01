@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::boundary::completed_tool_arc_crosses_boundary;
 use crate::history_summarizer_citations::{
     Citation, ClaimCandidate, ClaimsOutcome, ExtractionFailure, ExtractionOutcome,
-    FrozenAliasTable, check_claim_set, check_fact_set, split_citations,
+    FrozenAliasTable, check_claim_set, check_fact_set, proved_constraints, split_citations,
 };
 
 const BOUNDARY_HEALING_SLACK: u64 = 2;
@@ -734,6 +734,7 @@ pub fn validate_history_summarizer_output(
     // Claims attach to the persisted segments only: a claim citing a discarded
     // provisional segment leaves with it, and the block never changes which
     // segments publish.
+    let mut proved = vec![std::collections::BTreeSet::new(); history_segments.len()];
     let claims_outcome = match (parsed.claims_block_present, parsed.claims_syntax_failure) {
         (false, _) => ClaimsOutcome::NotRequested,
         (true, Some(failure)) => ClaimsOutcome::Rejected { failure },
@@ -747,13 +748,36 @@ pub fn validate_history_summarizer_output(
                     )
                 })
                 .collect();
-            let (claims, outcome) = check_claim_set(&parsed.claims, &chunk.aliases, &ranges);
+            // A claim anchored on a `Constraint` line is the evidence of that line's set. It is
+            // read here and not stored, so a constraint's key still has no stored claim but its
+            // lift's.
+            let (sets, claims): (Vec<_>, Vec<_>) = parsed.claims.into_iter().partition(|claim| {
+                (claim.anchor.as_deref()).is_some_and(crate::history_open_items::is_constraint_line)
+            });
+            proved = proved_constraints(&sets, &chunk.aliases, &ranges);
+            let (claims, outcome) = check_claim_set(&claims, &chunk.aliases, &ranges);
             for (segment, claims) in history_segments.iter_mut().zip(claims) {
                 segment.claims = claims;
             }
             outcome
         }
     };
+    // The history serves a `Constraint` line as a standing limit the user set. A line that no
+    // claim proves the user set is stored as an unconfirmed one in every tier, whatever the
+    // claims block held, as a `Lifted` line without its claim lifts nothing.
+    for (segment, proved) in history_segments.iter_mut().zip(&proved) {
+        use crate::history_open_items::unconfirm_constraints;
+        segment.content = unconfirm_constraints(&segment.content, proved);
+        let tiers = [
+            &mut segment.p1,
+            &mut segment.p2,
+            &mut segment.p3,
+            &mut segment.p4,
+        ];
+        for text in tiers.into_iter().flatten() {
+            *text = unconfirm_constraints(text, proved);
+        }
+    }
     // Discarding the last history_segment requires validation to skip unanchored producer output because its source history_segment cannot be proven.
     let events = parsed
         .events

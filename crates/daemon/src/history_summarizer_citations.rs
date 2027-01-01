@@ -230,6 +230,88 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
     key.len() <= CLAIM_KEY_MAX_BYTES && key.contains('.') && key.split('.').all(part)
 }
 
+/// One claim whose citation holds: the segment that its cited message lies in, the cited part,
+/// the citation, and the value.
+struct Cited<'a> {
+    index: usize,
+    frozen: &'a FrozenAlias,
+    citation: Citation,
+    value: &'a str,
+}
+
+impl Cited<'_> {
+    /// Whether the value lies in text a user wrote inside the cited span
+    /// ([`FrozenAlias::user_text`]).
+    fn is_the_users_words(&self) -> bool {
+        self.frozen.user_text.iter().any(|text| {
+            let cited = self.citation.start.max(text.start)..self.citation.end.min(text.end);
+            (self.frozen.presented.get(cited)).is_some_and(|cited| cited.contains(self.value))
+        })
+    }
+}
+
+/// The rules of a claim ahead of its anchor, in order: key grammar; value bound; one citation
+/// that resolves through the frozen alias table to a span of presented bytes whose message lies
+/// inside an accepted segment's range, with the value inside that span.
+fn cited<'a>(
+    candidate: &'a ClaimCandidate,
+    table: &'a FrozenAliasTable,
+    segments: &[(RangeInclusive<u64>, &str)],
+) -> Option<Cited<'a>> {
+    let value = candidate.value.as_deref()?;
+    if !is_claim_key(&candidate.key) || value.len() > CLAIM_VALUE_MAX_BYTES {
+        return None;
+    }
+    let (citations, rest) = split_citations(&candidate.cite).ok()?;
+    let [citation] = citations.as_slice() else {
+        return None;
+    };
+    if !rest.trim().is_empty() {
+        return None;
+    }
+    let frozen = table.resolve(&citation.alias)?;
+    (frozen.presented.get(citation.start..citation.end)).filter(|span| span.contains(value))?;
+    let index = segments
+        .iter()
+        .position(|(range, _)| range.contains(&frozen.ordinal))?;
+    Some(Cited {
+        index,
+        frozen,
+        citation: citation.clone(),
+        value,
+    })
+}
+
+/// The keys of each segment's `Constraint` lines that a claim proves the user set, aligned with
+/// `segments`. A claim proves a line when it passes the rules of [`check_claim_set`] ahead of the
+/// anchor, its anchor is that whole line of the segment's trimmed `p1` under the claim's own key,
+/// with or without its bullet and within the anchor bound, and its value is the user's words in
+/// the span it cites ([`FrozenAlias::user_text`]): the evidence that keeps a `Lifted` line's
+/// anchor. The validator reads these claims as evidence and stores none of them, so no stored
+/// claim uses a constraint's key but its lift's.
+pub fn proved_constraints(
+    candidates: &[ClaimCandidate],
+    table: &FrozenAliasTable,
+    segments: &[(RangeInclusive<u64>, &str)],
+) -> Vec<std::collections::BTreeSet<String>> {
+    let mut proved = vec![std::collections::BTreeSet::new(); segments.len()];
+    for candidate in candidates {
+        let Some(cited) = cited(candidate, table, segments) else {
+            continue;
+        };
+        let p1 = segments[cited.index].1.trim();
+        let sets = candidate.anchor.as_deref().is_some_and(|anchor| {
+            anchor.len() <= CLAIM_ANCHOR_MAX_BYTES
+                && crate::history_open_items::constraint_key_of(p1, anchor)
+                    == Some(candidate.key.as_str())
+        });
+        if sets && !cited.value.is_empty() && cited.is_the_users_words() {
+            proved[cited.index].insert(candidate.key.clone());
+        }
+    }
+    proved
+}
+
 /// Validates claims against the chunk's alias table and the accepted
 /// segments, in order: key grammar; value bound; one citation that resolves
 /// through the frozen alias table to a span of presented bytes whose message
@@ -251,37 +333,10 @@ pub fn check_claim_set(
 ) -> (Vec<Vec<memory_store::Claim>>, ClaimsOutcome) {
     let mut per_segment: Vec<Vec<memory_store::Claim>> = vec![Vec::new(); segments.len()];
     for candidate in candidates {
-        let Some(value) = candidate.value.as_deref() else {
+        let Some(cited) = cited(candidate, table, segments) else {
             continue;
         };
-        if !is_claim_key(&candidate.key) || value.len() > CLAIM_VALUE_MAX_BYTES {
-            continue;
-        }
-        let Ok((citations, rest)) = split_citations(&candidate.cite) else {
-            continue;
-        };
-        let [citation] = citations.as_slice() else {
-            continue;
-        };
-        if !rest.trim().is_empty() {
-            continue;
-        }
-        let Some(frozen) = table.resolve(&citation.alias) else {
-            continue;
-        };
-        if !frozen
-            .presented
-            .get(citation.start..citation.end)
-            .is_some_and(|span| span.contains(value))
-        {
-            continue;
-        }
-        let Some(index) = segments
-            .iter()
-            .position(|(range, _)| range.contains(&frozen.ordinal))
-        else {
-            continue;
-        };
+        let (index, value) = (cited.index, cited.value);
         let p1 = segments[index].1.trim();
         let anchor = candidate.anchor.clone().filter(|anchor| {
             !anchor.is_empty() && anchor.len() <= CLAIM_ANCHOR_MAX_BYTES && p1.contains(anchor)
@@ -289,16 +344,10 @@ pub fn check_claim_set(
         // A `Lifted` line's anchor retires a constraint line at render, so it stays only as a
         // whole `Lifted` line of `p1`, with or without its bullet, on a claim whose value lies in
         // text a user wrote inside the cited span.
-        let user_words = || {
-            frozen.user_text.iter().any(|text| {
-                let cited = citation.start.max(text.start)..citation.end.min(text.end);
-                (frozen.presented.get(cited)).is_some_and(|cited| cited.contains(value))
-            })
-        };
         let anchor = anchor.filter(|anchor| {
             !crate::history_open_items::is_lifted_line(anchor)
                 || (!value.is_empty()
-                    && user_words()
+                    && cited.is_the_users_words()
                     && crate::history_open_items::is_lifted_line_of(p1, anchor))
         });
         let claims = &mut per_segment[index];
@@ -307,7 +356,7 @@ pub fn check_claim_set(
         claims.push(memory_store::Claim {
             key: candidate.key.clone(),
             value: value.to_string(),
-            ordinal: frozen.ordinal as i64,
+            ordinal: cited.frozen.ordinal as i64,
             anchor,
         });
     }

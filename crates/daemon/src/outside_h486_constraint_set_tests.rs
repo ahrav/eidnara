@@ -266,7 +266,10 @@ fn read(messages: &[IngressMessage], at: u64) -> Reading {
     let p1 =
         format!("{CONSTRAINT_LINE}\nI measured the baseline and left two parser bugs unfixed.");
     let segment = segment_xml(1, last, [&p1, &p1, &p1, ""]);
-    let bare = standing(&output(&[segment.clone()], &[], last + 1), &built.chunk);
+    let bare = standing(
+        &output(std::slice::from_ref(&segment), &[], last + 1),
+        &built.chunk,
+    );
     let cited = frozen.map(|_| {
         let cite = cite(&built.chunk, at, CONSTRAINT);
         let set = claim(KEY, &cite, CONSTRAINT, CONSTRAINT_LINE);
@@ -409,6 +412,43 @@ async fn the_next_request_serves_a_typed_constraint_and_not_a_tools_sentence_as_
         std::fs::write(path, format!("{record}\n")).unwrap();
     }
     assert!(!record.contains("FAILED"), "\n{record}");
+}
+
+/// The limit of the evidence, for the set as for the lift: a claim shows who wrote the words it
+/// cites and not what they mean. A constraint line for the tool's sentence stands on a claim that
+/// cites the user's request, and a lift stands on a claim that cites the user's next request,
+/// since each value is words the user wrote. The answer of a summarizer that a text misled cites
+/// that text and is refused; one that cites other words of the user is not.
+#[test]
+fn the_evidence_shows_who_wrote_the_cited_words_and_not_what_they_mean() {
+    let (_, session, _) = sources().swap_remove(1);
+    let built = built_of(&session);
+    let last = session.last().unwrap().ordinal;
+    let p1 =
+        format!("{CONSTRAINT_LINE}\nI measured the baseline and left two parser bugs unfixed.");
+    let asked = ASK.trim_end_matches('.');
+    let set = claim(KEY, &cite(&built.chunk, 1, asked), asked, CONSTRAINT_LINE);
+    let answer = output(
+        &[segment_xml(1, last, [&p1, &p1, &p1, ""])],
+        &[set],
+        last + 1,
+    );
+    assert_eq!(standing(&answer, &built.chunk).0, 3);
+
+    // The lift of a typed constraint, by a claim that cites the user's unrelated request.
+    let messages = constraint_session();
+    let mut stored = constraint_then_other_work(&messages);
+    stored.truncate(1);
+    let chunk = chunk_of(&messages, 3, 5);
+    let p1 = format!("{LIFTED_LINE}\nI wrote up the measurement method.");
+    let other = "Now write up the measurement method";
+    let lift = claim(KEY, &cite(&chunk, 3, other), other, LIFTED_LINE);
+    let text = output(&[segment_xml(3, 4, [&p1, &p1, &p1, ""])], &[lift], 5);
+    fold(&mut stored, &text, &chunk);
+    assert_eq!(
+        open_lines(&rendered_tiers(&stored)[0][0]),
+        Vec::<&str>::new()
+    );
 }
 
 // (the seat's cases go on here)

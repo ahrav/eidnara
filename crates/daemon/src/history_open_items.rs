@@ -19,7 +19,20 @@
 //! byte: a mark does not tell what it stands for. The state is
 //! derived at render, so a row stored with any key renders under these rules. A constraint whose
 //! key lies outside the claim-key grammar stands while its segment renders: a lift needs a stored
-//! claim with the constraint's key, and a stored claim's key is in that grammar.
+//! claim with the constraint's key, and a stored claim's key is in that grammar. Only a row of an
+//! earlier build holds such a line, by the next paragraph.
+//!
+//! A constraint line is stored on evidence, as a lift takes effect on evidence. Validation keeps
+//! the form of a `Constraint` line where a claim of the same answer proves that the user set it:
+//! the claim has the line's key, its anchor is the whole line of the segment's `p1`, and its value
+//! is the user's words in the span it cites, by the reading of
+//! [`crate::history_summarizer_citations::FrozenAlias::user_text`] given below for a lift. That
+//! claim is read and not stored. Every other `Constraint` line of the answer is stored as
+//! `Unconfirmed constraint (key): …` in each tier (`unconfirm_constraints`). Such a line has
+//! none of the four forms, so it renders as narrative: it tells what the summarizer wrote and
+//! names no standing limit of the user's, whether its words stood in a tool's output, a file, a
+//! pasted block or the assistant's own text. The evidence shows who wrote the cited words and not
+//! what they mean. A row stored by an earlier build keeps its lines as they were written.
 //!
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
 //! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
@@ -157,11 +170,51 @@ pub(crate) fn is_lifted_line(text: &str) -> bool {
     matches!(status_line(text), Some((Status::Lifted, _)))
 }
 
+/// Whether `anchor` is a whole line of `p1` in the form `status`, with or without the line's
+/// bullet.
+fn is_line_of(p1: &str, anchor: &str, status: Status) -> bool {
+    p1.lines().any(|line| {
+        status_line(line).is_some_and(|(found, _)| found == status)
+            && (line.trim() == anchor || unbulleted(line).trim_end() == anchor)
+    })
+}
+
 /// Whether `anchor` is a whole `Lifted` line of `p1`, with or without the line's bullet.
 pub(crate) fn is_lifted_line_of(p1: &str, anchor: &str) -> bool {
-    p1.lines().any(|line| {
-        is_lifted_line(line) && (line.trim() == anchor || unbulleted(line).trim_end() == anchor)
-    })
+    is_line_of(p1, anchor, Status::Lifted)
+}
+
+/// Whether `text` reads as a `Constraint` status line.
+pub(crate) fn is_constraint_line(text: &str) -> bool {
+    matches!(status_line(text), Some((Status::Constraint, _)))
+}
+
+/// The key of `anchor` where it is a whole `Constraint` line of `p1`, with or without the line's
+/// bullet.
+pub(crate) fn constraint_key_of<'a>(p1: &str, anchor: &'a str) -> Option<&'a str> {
+    let (_, key) = status_line(anchor).filter(|_| is_line_of(p1, anchor, Status::Constraint))?;
+    Some(key)
+}
+
+/// The words a `Constraint` line opens with once no claim proves that the user set it. The line
+/// then has none of the four forms, so the history serves it as narrative: it says what the
+/// summarizer wrote and names no standing limit of the user's.
+const UNCONFIRMED: &str = "Unconfirmed constraint (";
+
+/// `text` with each `Constraint` line whose key `proved` lacks worded as an unconfirmed one. A
+/// line keeps its bullet, its key and its words.
+pub(crate) fn unconfirm_constraints(text: &str, proved: &BTreeSet<String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        match status_line(line) {
+            Some((Status::Constraint, key)) if !proved.contains(key) => {
+                let (ahead, behind) = line.split_once("Constraint (").unwrap_or(("", line));
+                out.extend([ahead, UNCONFIRMED, behind]);
+            }
+            _ => out.push_str(line),
+        }
+    }
+    out
 }
 
 /// Whether `claim` is the evidence of a lift: its anchor is one line that reads as the `Lifted`

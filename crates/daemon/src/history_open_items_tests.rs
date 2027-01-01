@@ -506,12 +506,27 @@ fn constraint_session() -> Vec<IngressMessage> {
     ]
 }
 
+/// The claim a fold writes for [`CONSTRAINT_LINE`]: it cites the user's words in the first
+/// message, and the line stands through it.
+fn set_claim(chunk: &HistorySummarizerChunk) -> String {
+    claim(
+        "policy.baseline-fixes",
+        &cite(chunk, 1, CONSTRAINT),
+        CONSTRAINT,
+        CONSTRAINT_LINE,
+    )
+}
+
 /// The first two folds of [`constraint_session`]: the constraint, then unrelated work.
 fn constraint_then_other_work(messages: &[IngressMessage]) -> Vec<StoredHistorySegment> {
     let first_chunk = chunk_of(messages, 1, 3);
     let p1 =
         format!("{CONSTRAINT_LINE}\nI measured the baseline and left two parser bugs unfixed.");
-    let first = output(&[segment_xml(1, 2, [&p1, &p1, &p1, ""])], &[], 3);
+    let first = output(
+        &[segment_xml(1, 2, [&p1, &p1, &p1, ""])],
+        &[set_claim(&first_chunk)],
+        3,
+    );
     let mut stored = Vec::new();
     fold(&mut stored, &first, &first_chunk);
     let p1 = "I wrote up the measurement method.";
@@ -929,7 +944,11 @@ fn an_answer_and_a_lift_under_other_keys_leave_the_constraint_standing() {
         "{CONSTRAINT_LINE}\nI started the migration.\n{}",
         case.waiting_line()
     );
-    let first = output(&[segment_xml(1, 2, [&p1, &p1, &p1, ""])], &[], 3);
+    let first = output(
+        &[segment_xml(1, 2, [&p1, &p1, &p1, ""])],
+        &[set_claim(&first_chunk)],
+        3,
+    );
     let mut stored = Vec::new();
     fold(&mut stored, &first, &first_chunk);
 
@@ -1151,7 +1170,7 @@ async fn a_fold_that_settles_open_items_reaches_the_next_request_and_the_next_ba
                 "",
             ],
         )],
-        &[],
+        &[set_claim(&chunk_of(&first_messages, 1, 3))],
         3,
     );
     let second_messages = with_tail([asking, answering].concat());
@@ -1762,9 +1781,10 @@ async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Valu
         [rows, &tail].concat()
     };
     let first_p1 = format!("{CONSTRAINT_LINE}\nI finished the first migration step.");
+    let first_messages = decoded(SerializerProfile::OpencodeAiSdk, window(&session[..2]));
     let first_output = output(
         &[segment_xml(1, 2, [&first_p1, &first_p1, &first_p1, ""])],
-        &[],
+        &[set_claim(&chunk_of(&first_messages, 1, 3))],
         3,
     );
     let second_window = window(&session);
