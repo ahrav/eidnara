@@ -56,6 +56,13 @@ const PLAIN: Rule = {
     stated: "Always begin the names of branches with kd31.",
 };
 
+/** The rule of the repository inside a checkout whose own `.git` is then removed. */
+const INNER: Rule = {
+    typed: "Always end the names of tags with pw58.",
+    quote: "Always end the names of tags with pw58.",
+    stated: "Always end the names of tags with pw58.",
+};
+
 const active = rustPrereqs.ok && detectPiPrereqs().ok && detectHarnessRuntimeSources().ok;
 const OUT = process.env.H571_OUT ?? join(tmpdir(), "h571-way-back-pi.jsonl");
 const record = (row: Record<string, unknown>): void =>
@@ -371,5 +378,31 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in Pi", ()
         mkdirSync(join(plain, ".git"));
         await session("D an empty .git of its own in that directory", plain, PLAIN);
         projects("D an empty .git of its own");
+    }, 1_500_000);
+    it("is walked for a repository inside a checkout whose own .git is removed", async () => {
+        if (!env) throw new Error("nothing was started");
+        const outer = join(env.baseDir, "outer");
+        const inner = join(outer, "vendor", "inner");
+        mkdirSync(join(inner, ".git"), { recursive: true });
+        mkdirSync(join(outer, ".git"));
+        record({ stage: "start of the inner repository", inner, outer });
+
+        const stored = await state(await at(inner), [INNER]);
+        expect(stored.get(shownAs(INNER))).toBe("visible");
+        expect(await session("E the inner repository, before", inner, INNER)).toContain(
+            shownAs(INNER),
+        );
+
+        // The act: the inner repository's own `.git` is removed, and the folder is the checkout's.
+        await talk?.close();
+        rmdirSync(join(inner, ".git"));
+        await session("F the inner .git removed", inner, INNER);
+        projects("F the inner .git removed");
+
+        // The README's device: an empty `.git` of its own.
+        await talk?.close();
+        mkdirSync(join(inner, ".git"));
+        await session("G an empty .git of its own again", inner, INNER);
+        projects("G an empty .git of its own again");
     }, 1_500_000);
 });
