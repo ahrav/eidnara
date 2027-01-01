@@ -3,7 +3,8 @@
 Outside seat h569 (use, usability; for the source's statement O1.6), 1 January 2027, from 15:51 UTC, host x86_64
 (`uname -m`), 96 cores, Rust 1.98.1, Bun 1.3.14 with the Node of line 24 first on the PATH. The default branch stood at
 `6925c2742b7881f851db3ac8619f60f878279849`. This directory is no part of a build of the product and of no ticket; the
-prototype is three other commits of this branch (`63f2c3d961`, `4fd1bf13b9`, `53b7bd7b01`: the example `run_cases`, its test and 18 lines of the README).
+prototypes are four other commits of this branch: `63f2c3d961`, `4fd1bf13b9` and `53b7bd7b01` (the example `run_cases`,
+its test and 18 lines of the README), and `6af032028b` (the form fails a program that has ended at its end).
 
 The seat sat as the author of a new client: a client of its own, written from `docs/portable-contract.md`, held to
 the published case files by the README's section "The contract release's pinned build". What it found stands in
@@ -75,3 +76,7 @@ one whose standard output is buffered (`client/buffered.sh`) takes 362 s for thr
 not end behind its input passes every second case and fails the one behind it, 13 passed and 33 failed where the
 client passes 39. `requests/OUTSIDE-use-a-program-that-ends-at-once.md` and
 `requests/OUTSIDE-use-a-buffered-output-and-a-late-end.md` hold the words.
+
+The second prototype, by numbers: the README's block with `bun run /nonexistent/filter.ts` took 514 s for 51 files on
+the tip's crate and takes 55 s with `6af032028b` (`results/reports/f2.json` and `f12.json`).
+`requests/OUTSIDE-use-a-program-that-has-ended-built.md` holds the race that it met and the wait that holds it.

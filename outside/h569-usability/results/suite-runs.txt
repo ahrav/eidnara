@@ -20,6 +20,8 @@ f9 mistake=stays_behind_its_input exit=0 seconds=21
 {"passed":false,"pass":2,"fail":1}
 g1 place build=pinned cases=1 mistake=- exit=0 seconds=33
 {"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+g1b place build=pinned cases=1 mistake=- exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
 g2 place build=tip cases=2 mistake=- exit=0 seconds=97
 {"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
 m01p build=pinned cases=1 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=20
@@ -182,7 +184,11 @@ v3 build=tip cases=1 through=program mistake=- exit=0 seconds=9
 {"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 w1 build=pinned cases=1 through=program mistake=- exit=0 seconds=19
 {"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+w1b build=pinned cases=1 through=program mistake=- exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
 w2 build=tip cases=2 through=program mistake=- exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+w2b build=tip cases=2 through=program mistake=- exit=0 seconds=68
 {"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
 w3 build=tip cases=1 through=program mistake=- exit=0 seconds=24
 {"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
@@ -198,15 +204,27 @@ x01t build=tip cases=2 through=program mistake=takes_a_version_it_did_not_offer 
 {"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
 x02p build=pinned cases=1 through=program mistake=keeps_unknown_capability_words exit=0 seconds=10
 {"passed":false,"bound_versions":[],"cases":51,"pass":1,"fail":50,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x02pb build=pinned cases=1 through=program mistake=keeps_unknown_capability_words exit=0 seconds=8
+{"passed":false,"bound_versions":[],"cases":51,"pass":1,"fail":50,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 x02t build=tip cases=2 through=program mistake=keeps_unknown_capability_words exit=0 seconds=15
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x02tb build=tip cases=2 through=program mistake=keeps_unknown_capability_words exit=0 seconds=14
 {"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 x03p build=pinned cases=1 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=10
 {"passed":false,"bound_versions":[1],"cases":51,"pass":0,"fail":39,"not_served":12,"listed":0,"answered_in_place":0,"passed_over":0}
+x03pb build=pinned cases=1 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=9
+{"passed":false,"bound_versions":[1],"cases":51,"pass":0,"fail":39,"not_served":12,"listed":0,"answered_in_place":0,"passed_over":0}
 x03t build=tip cases=2 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=34
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":2,"fail":88,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+x03tb build=tip cases=2 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=32
 {"passed":false,"bound_versions":[1,2],"cases":95,"pass":2,"fail":88,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
 x04p build=pinned cases=1 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=10
 {"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x04pb build=pinned cases=1 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=9
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 x04t build=tip cases=2 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=15
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x04tb build=tip cases=2 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=14
 {"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 x05p build=pinned cases=1 through=program mistake=reuses_one_request_id exit=0 seconds=17
 {"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
@@ -262,7 +280,11 @@ x17t build=tip cases=2 through=program mistake=follows_changed_without_a_bound e
 {"passed":false,"bound_versions":[1,2],"cases":95,"pass":78,"fail":12,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
 x18p build=pinned cases=1 through=program mistake=reads_json_with_its_library exit=0 seconds=7
 {"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x18pb build=pinned cases=1 through=program mistake=reads_json_with_its_library exit=0 seconds=7
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
 x18t build=tip cases=2 through=program mistake=reads_json_with_its_library exit=0 seconds=24
+{"passed":false,"bound_versions":[2],"cases":95,"pass":1,"fail":89,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+x18tb build=tip cases=2 through=program mistake=reads_json_with_its_library exit=0 seconds=24
 {"passed":false,"bound_versions":[2],"cases":95,"pass":1,"fail":89,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
 y01p place build=pinned cases=1 mistake=takes_a_version_it_did_not_offer exit=0 seconds=34
 {"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
@@ -301,6 +323,8 @@ y09p place build=pinned cases=1 mistake=answers_a_read_from_what_it_holds exit=0
 y09t place build=tip cases=2 mistake=answers_a_read_from_what_it_holds exit=0 seconds=82
 {"passed":false,"bound_versions":[1,2],"cases":95,"pass":80,"fail":10,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
 y10p place build=pinned cases=1 mistake=silent_behind_the_end_of_the_output exit=0 seconds=23
+{"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y10pb place build=pinned cases=1 mistake=silent_behind_the_end_of_the_output exit=0 seconds=23
 {"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
 y10t place build=tip cases=2 mistake=silent_behind_the_end_of_the_output exit=0 seconds=156
 {"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
