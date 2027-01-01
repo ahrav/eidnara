@@ -5303,11 +5303,38 @@ describe("fail-open after an applied pass", () => {
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, first);
+        const [front] = first.messages;
+        expect(front).toMatchObject({ info: { id: "eidnara_m0" } });
         const own = rowMessages(sessionId, rows);
         const output = { messages: [...own] as unknown[] };
         await transform.run(sessionId, output);
+        expect(Object.getOwnPropertyDescriptor(front, "info")?.get).toBe(read);
         expect(output.messages).toEqual(own);
         expect(read).not.toHaveBeenCalled();
+    });
+
+    it("serves the history again behind a plugin that adds to what it served the time before", async () => {
+        const sessionId = `rust-fail-open-edited-${Date.now()}`;
+        const rows = rawRows(5);
+        const text = "<session-history></session-history>";
+        const front = () => ({
+            info: { id: "eidnara_m0", role: "user", sessionID: sessionId, time: { created: 0 } },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        const { client } = recordingClient((request, index) => {
+            if (index > 0)
+                throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+            return recipeResponse(request, [front()]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: rowMessages(sessionId, rows.slice(0, 3)) });
+        for (const count of [4, 5]) {
+            const own = rowMessages(sessionId, rows.slice(0, count));
+            const output = { messages: [...own] as unknown[] };
+            await transform.run(sessionId, output);
+            expect(output.messages).toEqual([front(), ...own.slice(3)]);
+            (output.messages[0] as MessageLike).parts.push({ type: "text", text: "a reminder" });
+        }
     });
 
     it("serves the input unchanged after an in-place edit of an acknowledged message", async () => {

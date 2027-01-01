@@ -869,14 +869,12 @@ export function createRustModeTransform(
                 if (!isOwn || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
-            // Another text goes out under another id, for a plugin that keeps messages by theirs, and the message itself
-            // where nothing is cut.
+            // The cut text goes out under another id than the whole, for a plugin that keeps messages by theirs.
             withTextAhead(value, text) {
                 const message = value as MessageLike;
                 const [part, ...others] = message.parts as { text?: unknown }[];
                 if (others.length > 0) return undefined;
-                if (part?.text === text) return value;
-                const id = messageId(value);
+                const id = part?.text === text ? undefined : messageId(value);
                 const info = id === undefined ? message.info : { ...message.info, id: `${id}:cut` };
                 return { ...message, info, parts: [{ ...part, text }] };
             },
