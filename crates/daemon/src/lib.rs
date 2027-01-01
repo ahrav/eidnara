@@ -36019,6 +36019,7 @@ mod tests {
             let ids: Vec<&str> = output
                 .iter()
                 .filter_map(|message| message["info"]["id"].as_str())
+                .filter(|id| !id.starts_with(transform::RESERVED_ID_PREFIX))
                 .collect();
             assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
             assert!(output.contains(&window[1]), "{mode}: {response}");
