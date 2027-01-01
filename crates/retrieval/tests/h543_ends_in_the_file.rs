@@ -1,0 +1,959 @@
+//! Seat h543 (outside, explore, fields), for the source's statement O3.1. Research alone: this file stands on the
+//! seat's own branch and no ticket lands it.
+//!
+//! It builds a search family's file by the crate's own batch road, ends one row of it as the catch-up does (a
+//! tombstone), and then reads the file the way a database's forensic tool would: the bytes of the main file and of
+//! its write-ahead log, the pages on the free list, and the terms that the FTS5 index keeps in its segments, decoded
+//! from `lexical_data` with their prefix compression. Each state is printed as one line of a table.
+
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+
+use kernel::Sensitivity;
+use kernel::source_identity::Occurrence;
+use retrieval::batch::{
+    BatchBounds, Invalidation, MutationIdentity, ProjectionBatch, VectorGeneration, apply_batch,
+    register_generation,
+};
+use retrieval::{
+    OccurrenceRecord, Payload, PersistBounds, ProjectionIdentity, Tombstone, TombstoneReason,
+    install_identity,
+};
+use rusqlite::params;
+use sha2::{Digest, Sha256};
+use storage::{Isolation, SqliteStore, StorageBackend, StorageDescriptor, open_sqlite};
+
+const HOLD: &str = "hold-1";
+const KERNEL: &str = "kernel-1";
+const GENERATION: &str = "gen-1";
+const DIMENSION: u32 = 8;
+
+/// The word that only the ended text holds. A live row holds [`TWIN_WORD`], which sorts just ahead of it, so FTS5
+/// stores this one as a prefix length and one byte.
+const ENDED_WORD: &str = "quixomblatte";
+const TWIN_WORD: &str = "quixomblatta";
+/// A second word of the ended text alone, with no neighbour that shares a prefix of more than a letter.
+const LONE_WORD: &str = "zorvexquill";
+
+fn ended_text() -> String {
+    format!("the vault phrase {ENDED_WORD} opens the {LONE_WORD} mill after dusk")
+}
+
+fn twin_text() -> String {
+    format!("the ledger word {TWIN_WORD} stays with the harbour crew")
+}
+
+fn db_path(dir: &Path) -> PathBuf {
+    dir.join("search").join("search.sqlite")
+}
+
+fn open(dir: &Path) -> SqliteStore {
+    open_sqlite(
+        &StorageDescriptor {
+            module_id: "eidnara-test".to_string(),
+            storage_namespace: "search-projection".to_string(),
+            isolation: Isolation::Module,
+            backend: StorageBackend::Sqlite {
+                path: db_path(dir).to_string_lossy().into_owned(),
+            },
+        },
+        retrieval::BASELINE,
+    )
+    .unwrap()
+}
+
+fn bounds() -> BatchBounds {
+    BatchBounds {
+        persist: PersistBounds {
+            max_records: NonZeroUsize::new(1024).unwrap(),
+            max_payload_bytes: NonZeroUsize::new(1 << 22).unwrap(),
+            max_tuple_bytes: NonZeroUsize::new(4096).unwrap(),
+        },
+        max_source_bytes: NonZeroUsize::new(1 << 22).unwrap(),
+        max_local_mutations: NonZeroUsize::new(4096).unwrap(),
+        max_pending: NonZeroUsize::new(1 << 20).unwrap(),
+    }
+}
+
+fn mutation(through: i64) -> MutationIdentity {
+    MutationIdentity {
+        kernel_incarnation_id: KERNEL.to_string(),
+        hold_id: HOLD.to_string(),
+        snapshot_commit_seq: 1,
+        through_commit_seq: through,
+    }
+}
+
+fn generation() -> VectorGeneration {
+    VectorGeneration {
+        generation_id: GENERATION.to_string(),
+        embedding_model: "model-a".to_string(),
+        tokenizer_fingerprint: "fp-a".to_string(),
+        vector_dimension: DIMENSION,
+        generation_epoch: 1,
+    }
+}
+
+/// One source row of the family: a captured message or a memory's claim.
+#[derive(Clone)]
+struct Row {
+    class: &'static str,
+    key: String,
+    text: String,
+}
+
+impl Row {
+    fn new(class: &'static str, key: &str, text: String) -> Self {
+        Self {
+            class,
+            key: key.to_string(),
+            text,
+        }
+    }
+
+    fn identity(&self) -> Vec<(&'static str, String)> {
+        match self.class {
+            "messages" => vec![
+                ("project_id", "proj-a".to_string()),
+                ("harness", "opencode".to_string()),
+                ("session_id", "sess-01".to_string()),
+                ("message_id", format!("msg-{}", self.key)),
+                ("block_index", "0".to_string()),
+            ],
+            "canonical_claims" => vec![("object_id", format!("obj-{}", self.key))],
+            other => panic!("{other}"),
+        }
+    }
+
+    fn representation(&self) -> &'static str {
+        match self.class {
+            "messages" => "text",
+            _ => "decision_summary",
+        }
+    }
+
+    fn occurrence_id(&self) -> String {
+        let identity = self.identity();
+        let borrowed: Vec<(&str, &str)> = identity.iter().map(|(n, v)| (*n, v.as_str())).collect();
+        kernel::source_identity::encode_preserving_span(&Occurrence {
+            class: self.class,
+            identity: &borrowed,
+            revision: "1",
+            representation: self.representation(),
+            span: None,
+        })
+        .unwrap()
+        .occurrence_id
+    }
+
+    /// A made-up unit vector of this row: eight values from the text's SHA-256, so equal texts give equal vectors.
+    fn vector(&self) -> Vec<f32> {
+        let digest = Sha256::digest(self.text.as_bytes());
+        let raw: Vec<f32> = digest[..DIMENSION as usize]
+            .iter()
+            .map(|byte| f32::from(*byte) - 127.5)
+            .collect();
+        let norm = raw.iter().map(|value| value * value).sum::<f32>().sqrt();
+        raw.iter().map(|value| value / norm).collect()
+    }
+}
+
+/// A small deterministic generator, so that two runs build the same file.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 33
+    }
+
+    fn word(&mut self) -> String {
+        const SYLLABLES: [&str; 24] = [
+            "ba", "de", "fi", "go", "hu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo",
+            "wu", "ya", "bre", "dro", "fli", "gra", "kle", "pro", "ste", "tri",
+        ];
+        let count = 2 + (self.next() % 3) as usize;
+        (0..count)
+            .map(|_| SYLLABLES[(self.next() % 24) as usize])
+            .collect()
+    }
+
+    fn sentence(&mut self, words: usize) -> String {
+        (0..words)
+            .map(|_| self.word())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
+/// `count` filler rows of `class`, each a sentence of twelve made-up words that hold none of the three needles.
+fn filler(class: &'static str, count: usize, seed: u64) -> Vec<Row> {
+    let mut lcg = Lcg(seed);
+    (0..count)
+        .map(|index| Row::new(class, &format!("fill-{index:06}"), lcg.sentence(12)))
+        .collect()
+}
+
+fn install(store: &SqliteStore) {
+    store
+        .with_conn_fenced(|conn| {
+            install_identity(
+                conn,
+                &ProjectionIdentity {
+                    schema_version: retrieval::SCHEMA_VERSION,
+                    kernel_incarnation_id: KERNEL.to_string(),
+                    projection_policy_version: "source-policy.v1".to_string(),
+                    identity_contract_version: "search-projection-identity-v5".to_string(),
+                    limit_manifest_protocol_version: "limits.v1".to_string(),
+                    embedding_model: "model-a".to_string(),
+                    tokenizer_fingerprint: "fp-a".to_string(),
+                    analysis_identity: retrieval::lexical::AnalysisIdentity::current()
+                        .as_str()
+                        .to_string(),
+                    vector_dimension: DIMENSION,
+                    generation_epoch: 1,
+                },
+                1,
+            )
+            .unwrap();
+            register_generation(conn, &generation(), 1).unwrap();
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// Applies `rows` in batches of 512, the first through commit `first`, and returns the last commit applied. With
+/// `vectors` each row's vector is stored and its job marked embedded in the batch's transaction, as the dense
+/// fixture of this crate's tests does.
+fn apply_rows(store: &SqliteStore, rows: &[Row], first: i64, vectors: bool) -> i64 {
+    let mut through = first - 1;
+    for chunk in rows.chunks(512) {
+        through += 1;
+        let identities: Vec<Vec<(&str, String)>> = chunk.iter().map(Row::identity).collect();
+        let borrowed: Vec<Vec<(&str, &str)>> = identities
+            .iter()
+            .map(|identity| identity.iter().map(|(n, v)| (*n, v.as_str())).collect())
+            .collect();
+        let records: Vec<OccurrenceRecord<'_>> = chunk
+            .iter()
+            .zip(&borrowed)
+            .map(|(row, identity)| OccurrenceRecord {
+                occurrence: Occurrence {
+                    class: row.class,
+                    identity,
+                    revision: "1",
+                    representation: row.representation(),
+                    span: None,
+                },
+                payload: Payload::Whole(&row.text),
+                domain_id: "domain",
+                sensitivity: Sensitivity::Normal,
+                source_object_id: &row.key,
+                source_evidence_id: &row.key,
+                source_artifact_digest:
+                    "0000000000000000000000000000000000000000000000000000000000000000",
+                created_commit_seq: through,
+            })
+            .collect();
+        store
+            .with_conn_fenced(|conn| {
+                apply_batch(
+                    conn,
+                    &ProjectionBatch {
+                        identity: mutation(through),
+                        records,
+                        invalidations: Vec::new(),
+                        generation_id: Some(GENERATION),
+                    },
+                    bounds(),
+                    through,
+                )
+                .unwrap();
+                if vectors {
+                    for row in chunk {
+                        conn.execute(
+                            "INSERT INTO occurrence_vectors(occurrence_id,generation_id,vector,vector_dimension,input_bytes,input_tokens,completed_at) VALUES (?1,?2,?3,?4,1,1,1)",
+                            params![row.occurrence_id(), GENERATION, retrieval::vectors::encode(&row.vector()), DIMENSION],
+                        )?;
+                        conn.execute(
+                            "UPDATE embedding_jobs SET state='embedded' WHERE occurrence_id=?1",
+                            [row.occurrence_id()],
+                        )?;
+                    }
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+    through
+}
+
+/// Ends `rows` at commit `through` with `reason`, as one window of the catch-up does, and removes their job rows as
+/// the identity sweep would ahead of a cleanup.
+fn end_rows(store: &SqliteStore, rows: &[&Row], through: i64, reason: TombstoneReason) {
+    store
+        .with_conn_fenced(|conn| {
+            apply_batch(
+                conn,
+                &ProjectionBatch {
+                    identity: mutation(through),
+                    records: Vec::new(),
+                    invalidations: rows
+                        .iter()
+                        .map(|row| Invalidation {
+                            occurrence_id: row.occurrence_id(),
+                            tombstone: Tombstone {
+                                invalidated_commit_seq: through,
+                                reason,
+                            },
+                        })
+                        .collect(),
+                    generation_id: Some(GENERATION),
+                },
+                bounds(),
+                through,
+            )
+            .unwrap();
+            for row in rows {
+                conn.execute(
+                    "DELETE FROM embedding_jobs WHERE occurrence_id=?1",
+                    [row.occurrence_id()],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// How often `needle` stands in `hay`, counted without overlap.
+fn count_in(hay: &[u8], needle: &[u8]) -> usize {
+    if needle.is_empty() || hay.len() < needle.len() {
+        return 0;
+    }
+    let (mut at, mut hits) = (0, 0);
+    while at + needle.len() <= hay.len() {
+        if hay[at] == needle[0] && hay[at..at + needle.len()] == *needle {
+            hits += 1;
+            at += needle.len();
+        } else {
+            at += 1;
+        }
+    }
+    hits
+}
+
+fn file_bytes(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_default()
+}
+
+fn wal_path(dir: &Path) -> PathBuf {
+    let mut name = db_path(dir).into_os_string();
+    name.push("-wal");
+    PathBuf::from(name)
+}
+
+/// One SQLite varint as FTS5 writes it: seven bits a byte, most significant first, and a ninth byte of eight bits.
+fn varint(bytes: &[u8], at: &mut usize) -> Option<u64> {
+    let mut value = 0u64;
+    for index in 0..9 {
+        let byte = *bytes.get(*at)?;
+        *at += 1;
+        if index == 8 {
+            return Some((value << 8) | u64::from(byte));
+        }
+        value = (value << 7) | u64::from(byte & 0x7f);
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// The terms that one FTS5 segment leaf holds, whole. The page's footer lists where each term starts; the first term
+/// of a page is stored whole and each later one as the count of bytes it shares with the term before it and its own
+/// last bytes, so a term's bytes need not stand on the page in one piece.
+fn leaf_terms(block: &[u8]) -> Vec<Vec<u8>> {
+    let mut terms = Vec::new();
+    if block.len() < 4 {
+        return terms;
+    }
+    let footer = usize::from(u16::from_be_bytes([block[2], block[3]]));
+    if footer > block.len() {
+        return terms;
+    }
+    let (mut at, mut offset) = (footer, 0usize);
+    let mut previous: Vec<u8> = Vec::new();
+    while at < block.len() {
+        let Some(delta) = varint(block, &mut at) else {
+            break;
+        };
+        offset += delta as usize;
+        let mut cursor = offset;
+        let keep = if terms.is_empty() {
+            0
+        } else {
+            match varint(block, &mut cursor) {
+                Some(keep) => keep as usize,
+                None => break,
+            }
+        };
+        let Some(new) = varint(block, &mut cursor) else {
+            break;
+        };
+        let new = new as usize;
+        if keep > previous.len() || cursor + new > footer {
+            break;
+        }
+        let mut term = previous[..keep].to_vec();
+        term.extend_from_slice(&block[cursor..cursor + new]);
+        previous.clone_from(&term);
+        terms.push(term);
+    }
+    terms
+}
+
+/// Every segment leaf of the `lexical` index: the rows of `lexical_data` whose id names a segment and no doclist
+/// index (FTS5 packs the segment id above bit 37, the doclist-index flag at bit 36 and the page number below).
+fn segment_leaves(store: &SqliteStore) -> Vec<Vec<u8>> {
+    store
+        .with_conn(|conn| {
+            conn.prepare("SELECT id, block FROM lexical_data")?
+                .query_map([], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .unwrap()
+        .into_iter()
+        .filter(|(id, _)| (id >> 37) >= 1 && (id >> 36) & 1 == 0)
+        .map(|(_, block)| block)
+        .collect()
+}
+
+/// For one word: in how many segment entries the reader finds it as a term, and how often its bytes stand whole in
+/// the segment leaves, which is what a plain search of the file can see of the index.
+fn in_segments(leaves: &[Vec<u8>], word: &str) -> (usize, usize) {
+    let mut term = vec![b'0'];
+    term.extend_from_slice(word.as_bytes());
+    let decoded = leaves
+        .iter()
+        .flat_map(|leaf| leaf_terms(leaf))
+        .filter(|found| *found == term)
+        .count();
+    let plain = leaves
+        .iter()
+        .map(|leaf| count_in(leaf, word.as_bytes()))
+        .sum();
+    (decoded, plain)
+}
+
+/// What one look at the family finds of the ended row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Look {
+    /// Rows that `lexical MATCH` answers for the ended word.
+    matched: i64,
+    /// Rows of `occurrences`, `payloads` (by its bytes), `occurrence_vectors` and `occurrence_tombstones`.
+    occurrence: i64,
+    payload: i64,
+    vector: i64,
+    tombstone: i64,
+    free_pages: i64,
+    pages: i64,
+    /// Segment entries whose decoded term is the ended word, and the lone word.
+    terms_decoded: (usize, usize),
+    /// The same two words as whole bytes inside the segment leaves.
+    terms_plain: (usize, usize),
+    /// Hits in the main file and in the log: the whole text, the ended word, the lone word, the text's SHA-256 in
+    /// hex and raw, the vector's bytes.
+    main: [usize; 6],
+    log: [usize; 6],
+}
+
+fn needles(ended: &Row) -> [Vec<u8>; 6] {
+    let digest = Sha256::digest(ended.text.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    [
+        ended.text.as_bytes().to_vec(),
+        ENDED_WORD.as_bytes().to_vec(),
+        LONE_WORD.as_bytes().to_vec(),
+        hex.into_bytes(),
+        digest.to_vec(),
+        retrieval::vectors::encode(&ended.vector()),
+    ]
+}
+
+fn look(store: &SqliteStore, dir: &Path, ended: &Row) -> Look {
+    let id = ended.occurrence_id();
+    let (matched, occurrence, payload, vector, tombstone, free_pages, pages) = store
+        .with_conn(|conn| {
+            let one = |sql: &str, value: &dyn rusqlite::ToSql| -> rusqlite::Result<i64> {
+                conn.query_row(sql, [value], |row| row.get(0))
+            };
+            Ok((
+                one(
+                    "SELECT count(*) FROM lexical WHERE lexical MATCH ?1",
+                    &ENDED_WORD,
+                )?,
+                one(
+                    "SELECT count(*) FROM occurrences WHERE occurrence_id=?1",
+                    &id,
+                )?,
+                one(
+                    "SELECT count(*) FROM payloads WHERE bytes=?1",
+                    &ended.text.as_bytes(),
+                )?,
+                one(
+                    "SELECT count(*) FROM occurrence_vectors WHERE occurrence_id=?1",
+                    &id,
+                )?,
+                one(
+                    "SELECT count(*) FROM occurrence_tombstones WHERE occurrence_id=?1",
+                    &id,
+                )?,
+                conn.query_row("PRAGMA freelist_count", [], |row| row.get(0))?,
+                conn.query_row("PRAGMA page_count", [], |row| row.get(0))?,
+            ))
+        })
+        .unwrap();
+    let leaves = segment_leaves(store);
+    let (ended_decoded, ended_plain) = in_segments(&leaves, ENDED_WORD);
+    let (lone_decoded, lone_plain) = in_segments(&leaves, LONE_WORD);
+    let (main_bytes, log_bytes) = (file_bytes(&db_path(dir)), file_bytes(&wal_path(dir)));
+    let needles = needles(ended);
+    let hits =
+        |hay: &[u8]| -> [usize; 6] { std::array::from_fn(|index| count_in(hay, &needles[index])) };
+    Look {
+        matched,
+        occurrence,
+        payload,
+        vector,
+        tombstone,
+        free_pages,
+        pages,
+        terms_decoded: (ended_decoded, lone_decoded),
+        terms_plain: (ended_plain, lone_plain),
+        main: hits(&main_bytes),
+        log: hits(&log_bytes),
+    }
+}
+
+fn line(class: &str, arm: &str, state: &str, look: &Look) -> String {
+    let six = |hits: &[usize; 6]| {
+        hits.iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    format!(
+        "| {class} | {arm} | {state} | {} | {}/{}/{}/{} | {}+{} | {}+{} | {} | {} | {} of {} |",
+        look.matched,
+        look.occurrence,
+        look.payload,
+        look.vector,
+        look.tombstone,
+        look.terms_decoded.0,
+        look.terms_decoded.1,
+        look.terms_plain.0,
+        look.terms_plain.1,
+        six(&look.main),
+        six(&look.log),
+        look.free_pages,
+        look.pages,
+    )
+}
+
+const HEADER: &str = "| class | arm | state | MATCH rows | rows: occurrence/payload/vector/tombstone | index terms decoded: ended+lone word | the same as whole bytes in the segments | main file hits: text/ended word/lone word/sha256 hex/sha256 raw/vector | log hits, same order | free pages |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
+
+/// How the family's file is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Arm {
+    /// As the tree stands: SQLite's default for freed space, FTS5's default delete, and a cleanup of `messages`.
+    Tip,
+    /// The tip's file with the cleanup widened to every class.
+    TipWide,
+    /// `secure_delete` on the connection and the cleanup widened to every class.
+    Zeroing,
+    /// The same, and FTS5's `secure-delete` option on the index.
+    ZeroingAndTerms,
+}
+
+impl Arm {
+    const ALL: [Self; 4] = [
+        Self::Tip,
+        Self::TipWide,
+        Self::Zeroing,
+        Self::ZeroingAndTerms,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Tip => "tip",
+            Self::TipWide => "tip, cleanup of every class",
+            Self::Zeroing => "secure_delete, cleanup of every class",
+            Self::ZeroingAndTerms => "secure_delete, FTS5 secure-delete, cleanup of every class",
+        }
+    }
+
+    fn reach(self) -> retrieval::message_cleanup::Reach {
+        match self {
+            Self::Tip => retrieval::message_cleanup::Reach::Messages,
+            _ => retrieval::message_cleanup::Reach::EveryClass,
+        }
+    }
+
+    /// Opens a family's file under `dir` as this arm keeps it, with its identity and its vector generation.
+    fn open(self, dir: &Path) -> SqliteStore {
+        let store = open(dir);
+        // The daemon pins three pragmas on the search file's connection (`pin_connection`); the page cache's bound
+        // is the one that changes what reaches the file, so the harness pins the same value.
+        store
+            .with_conn_unfenced(|conn| {
+                conn.pragma_update(None, "cache_size", -8192_i64)?; // the daemon's CACHE_KIB
+                conn.pragma_update(None, "temp_store", "MEMORY")?;
+                if matches!(self, Self::Zeroing | Self::ZeroingAndTerms) {
+                    conn.pragma_update(None, "secure_delete", "ON")?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        install(&store);
+        if self == Self::ZeroingAndTerms {
+            store
+                .with_conn_fenced(|conn| {
+                    retrieval::lexical::index::take_terms_out_at_delete(conn).unwrap();
+                    Ok(())
+                })
+                .unwrap();
+        }
+        store
+    }
+
+    /// One cleanup over every tombstone at or below `through`, in pages of 256, as the daemon's hook pages it.
+    fn cleanup(self, store: &SqliteStore, through: i64) -> usize {
+        let mut taken = 0;
+        let mut after: Option<String> = None;
+        loop {
+            let (inspected, last, reclaimed) = store
+                .with_conn_fenced(|conn| {
+                    let page = retrieval::message_cleanup::candidates_reaching(
+                        conn,
+                        KERNEL,
+                        through,
+                        after.as_deref(),
+                        NonZeroUsize::new(256).unwrap(),
+                        self.reach(),
+                    )
+                    .unwrap();
+                    let reclaimed = retrieval::message_cleanup::reclaim_reaching(
+                        conn,
+                        KERNEL,
+                        &page.candidates,
+                        through,
+                        self.reach(),
+                    )
+                    .unwrap();
+                    Ok((
+                        page.inspected,
+                        page.last_occurrence_id,
+                        reclaimed.occurrences,
+                    ))
+                })
+                .unwrap();
+            taken += reclaimed;
+            if inspected == 0 {
+                return taken;
+            }
+            after = last;
+        }
+    }
+}
+
+fn truncate_log(store: &SqliteStore) {
+    store
+        .with_conn_unfenced(|conn| {
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        })
+        .unwrap();
+}
+
+/// The rows of one walk: 300 filler rows, the live twin and the row that ends, all of `class`.
+fn walk_rows(class: &'static str) -> (Vec<Row>, Row) {
+    let mut rows = filler(class, 300, 0x5eed);
+    rows.push(Row::new(class, "twin", twin_text()));
+    let ended = Row::new(class, "ended", ended_text());
+    rows.push(ended.clone());
+    (rows, ended)
+}
+
+/// One walk of one class under one arm, a line of the table for each state.
+fn walk(class: &'static str, arm: Arm, reason: TombstoneReason) -> Vec<(String, Look)> {
+    let dir = tempfile::tempdir().unwrap();
+    let store = arm.open(dir.path());
+    let (rows, ended) = walk_rows(class);
+    let mut through = apply_rows(&store, &rows, 2, true);
+    let mut looks = vec![("live".to_string(), look(&store, dir.path(), &ended))];
+
+    through += 1;
+    end_rows(&store, &[&ended], through, reason);
+    looks.push((
+        format!("ended ({})", reason.as_str()),
+        look(&store, dir.path(), &ended),
+    ));
+
+    let taken = arm.cleanup(&store, through);
+    looks.push((
+        format!("cleaned ({taken} taken)"),
+        look(&store, dir.path(), &ended),
+    ));
+
+    truncate_log(&store);
+    looks.push((
+        "cleaned, log truncated".to_string(),
+        look(&store, dir.path(), &ended),
+    ));
+
+    // Twenty more windows of fifty rows each, so that the index merges its segments as it does in use.
+    for window in 0..20 {
+        let more: Vec<Row> = filler(class, 50, 0xabc0 + window)
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| Row::new(class, &format!("more-{window:02}-{index:03}"), row.text))
+            .collect();
+        through = apply_rows(&store, &more, through + 1, true);
+    }
+    truncate_log(&store);
+    looks.push((
+        "1,000 rows later, log truncated".to_string(),
+        look(&store, dir.path(), &ended),
+    ));
+    looks
+}
+
+/// A family built anew from the rows that are live behind the end: the product's remedy, as this crate's road makes it.
+fn built_anew(class: &'static str) -> Look {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arm::Tip.open(dir.path());
+    let (rows, ended) = walk_rows(class);
+    let live: Vec<Row> = rows.into_iter().filter(|row| row.key != "ended").collect();
+    apply_rows(&store, &live, 2, true);
+    truncate_log(&store);
+    look(&store, dir.path(), &ended)
+}
+
+/// Prints the table. Run by name: `cargo test --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture the_table`.
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table and asserts nothing of the tip"]
+fn the_table_of_what_stands_of_an_ended_row_by_state() {
+    println!("{HEADER}");
+    for (class, reason) in [
+        ("canonical_claims", TombstoneReason::Retired),
+        ("canonical_claims", TombstoneReason::Purged),
+        ("messages", TombstoneReason::EvidenceInvalidated),
+    ] {
+        for arm in Arm::ALL {
+            for (state, look) in walk(class, arm, reason) {
+                println!("{}", line(class, arm.name(), &state, &look));
+            }
+        }
+        println!(
+            "{}",
+            line(
+                class,
+                "tip",
+                "a family built anew from the live rows",
+                &built_anew(class)
+            )
+        );
+    }
+}
+
+fn list(name: &str, default: &[usize]) -> Vec<usize> {
+    match std::env::var(name) {
+        Ok(text) => text
+            .split(',')
+            .filter_map(|it| it.trim().parse().ok())
+            .collect(),
+        Err(_) => default.to_vec(),
+    }
+}
+
+fn file_len(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |meta| meta.len())
+}
+
+/// Times, for one family of `size` message rows under `arm`: the build by the batch road, one hundred ends of one
+/// row each (one window, one transaction, as a catch-up applies an end), one cleanup of what ended, and the
+/// checkpoint that truncates the log. Returns the line of the timing table.
+fn timed(arm: Arm, size: usize, repeat: usize) -> String {
+    const ENDS: usize = 100;
+    let dir = tempfile::tempdir().unwrap();
+    let store = arm.open(dir.path());
+    let rows = filler("messages", size, 0x71ed + repeat as u64);
+    let began = std::time::Instant::now();
+    let mut through = apply_rows(&store, &rows, 2, true);
+    let build = began.elapsed();
+    truncate_log(&store);
+    // No automatic checkpoint from here on, so that the log's size is the bytes that the ends and the cleanup logged;
+    // the checkpoint's own time is measured at the end.
+    store
+        .with_conn_unfenced(|conn| conn.pragma_update(None, "wal_autocheckpoint", 0_i64))
+        .unwrap();
+    let built_bytes = file_len(&db_path(dir.path()));
+
+    let step = (size / ENDS).max(1);
+    let ending: Vec<&Row> = rows.iter().step_by(step).take(ENDS).collect();
+    let mut each: Vec<u128> = Vec::with_capacity(ending.len());
+    for row in &ending {
+        through += 1;
+        let began = std::time::Instant::now();
+        end_rows(
+            &store,
+            &[row],
+            through,
+            TombstoneReason::EvidenceInvalidated,
+        );
+        each.push(began.elapsed().as_micros());
+    }
+    each.sort_unstable();
+    let ends_log = file_len(&wal_path(dir.path()));
+
+    let began = std::time::Instant::now();
+    let taken = arm.cleanup(&store, through);
+    let cleanup = began.elapsed();
+    let all_log = file_len(&wal_path(dir.path()));
+
+    let began = std::time::Instant::now();
+    truncate_log(&store);
+    let checkpoint = began.elapsed();
+    format!(
+        "| {size} | {} | {repeat} | {:.1} | {} | {} | {} | {:.1} | {} | {} | {} | {:.2} | {} |",
+        arm.name(),
+        build.as_secs_f64() * 1e3,
+        each[each.len() / 2],
+        each[each.len() * 9 / 10],
+        each[each.len() - 1],
+        cleanup.as_secs_f64() * 1e6 / taken.max(1) as f64,
+        taken,
+        ends_log / ending.len() as u64,
+        (all_log - ends_log.min(all_log)) / taken.max(1) as u64,
+        checkpoint.as_secs_f64() * 1e3,
+        built_bytes,
+    )
+}
+
+const TIMING_HEADER: &str = "| rows | arm | run | build ms | one end, median us | one end, 90th us | one end, slowest us | cleanup us a row | rows taken | log bytes an end | log bytes a cleaned row | checkpoint ms | file bytes as built |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
+
+/// Prints the timing table. Run by name and in a release build:
+/// `cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture the_cost`.
+/// `H543_SIZES` and `H543_REPEATS` change the sizes (1000,10000,50000) and the runs of each (5).
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table of times"]
+fn the_cost_of_an_end_in_place_beside_a_family_built_anew() {
+    let sizes = list("H543_SIZES", &[1_000, 10_000, 50_000]);
+    let repeats = list("H543_REPEATS", &[5])[0];
+    println!("{TIMING_HEADER}");
+    for size in sizes {
+        for repeat in 0..repeats {
+            for arm in Arm::ALL {
+                println!("{}", timed(arm, size, repeat));
+            }
+        }
+    }
+}
+
+/// The reader's own control: FTS5 stores the ended word, which sorts just behind its live twin, as the count of the
+/// bytes the two share and one byte of its own, so a search of the segments for the word's bytes finds nothing
+/// where the reader finds the term. A scan that looks for a value's bytes cannot see such a term.
+#[test]
+fn the_reader_finds_a_term_that_a_search_for_its_bytes_in_the_segments_misses() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arm::Tip.open(dir.path());
+    let (rows, _) = walk_rows("canonical_claims");
+    apply_rows(&store, &rows, 2, true);
+    let leaves = segment_leaves(&store);
+    assert_eq!(
+        in_segments(&leaves, TWIN_WORD).0,
+        1,
+        "the live twin is a term"
+    );
+    assert_eq!(
+        in_segments(&leaves, ENDED_WORD),
+        (1, 0),
+        "the word is a term of the index, and its bytes stand nowhere in the segments in one piece"
+    );
+    assert_eq!(
+        in_segments(&leaves, LONE_WORD),
+        (1, 1),
+        "a word with no such neighbour stands whole"
+    );
+}
+
+/// The prototype's claim: with `secure_delete` on the connection, FTS5's `secure-delete` on the index and a cleanup
+/// that takes every class, an ended row leaves the family's file and its log without its text, its words, its
+/// digest, its vector and its terms once the log is truncated, and every one of these was found while the row lived.
+#[test]
+fn an_ended_row_of_any_class_leaves_no_form_of_its_text_in_the_file_under_the_three_parts() {
+    for (class, reason) in [
+        ("canonical_claims", TombstoneReason::Purged),
+        ("messages", TombstoneReason::EvidenceInvalidated),
+    ] {
+        let looks = walk(class, Arm::ZeroingAndTerms, reason);
+        let live = &looks[0].1;
+        assert_eq!(live.matched, 1, "{class}: the live row is found");
+        assert_eq!(
+            live.terms_decoded,
+            (1, 1),
+            "{class}: both words are terms while the row lives"
+        );
+        // The sixth needle is the vector, the fifth the raw digest, which no column holds.
+        for index in [0, 1, 2, 3, 5] {
+            assert!(
+                live.main[index] + live.log[index] > 0,
+                "{class}: needle {index} is found while the row lives: {live:?}"
+            );
+        }
+        let ended = &looks[1].1;
+        assert_eq!(ended.matched, 0, "{class}");
+        assert_eq!(
+            ended.terms_decoded,
+            (0, 0),
+            "{class}: the end takes the terms out of the segments"
+        );
+        let (state, cleaned) = &looks[3];
+        assert_eq!(state, "cleaned, log truncated");
+        assert_eq!(
+            (
+                cleaned.occurrence,
+                cleaned.payload,
+                cleaned.vector,
+                cleaned.tombstone
+            ),
+            (0, 0, 0, 0),
+            "{class}: the cleanup takes the row of any class"
+        );
+        assert_eq!(
+            cleaned.main, [0; 6],
+            "{class}: nothing of the ended row in the main file"
+        );
+        assert_eq!(cleaned.log, [0; 6], "{class}: nothing of it in the log");
+        assert_eq!(cleaned.terms_decoded, (0, 0), "{class}");
+        assert_eq!(cleaned.terms_plain, (0, 0), "{class}");
+    }
+}
+
+/// The cleanup as the daemon calls it today still takes `messages` alone: the wider reach is asked for by name.
+#[test]
+fn the_standing_cleanup_takes_no_row_of_another_class() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arm::Tip.open(dir.path());
+    let (rows, ended) = walk_rows("canonical_claims");
+    let through = apply_rows(&store, &rows, 2, true) + 1;
+    end_rows(&store, &[&ended], through, TombstoneReason::Retired);
+    assert_eq!(Arm::Tip.cleanup(&store, through), 0);
+    assert_eq!(look(&store, dir.path(), &ended).payload, 1);
+    assert_eq!(Arm::TipWide.cleanup(&store, through), 1);
+    assert_eq!(look(&store, dir.path(), &ended).payload, 0);
+}

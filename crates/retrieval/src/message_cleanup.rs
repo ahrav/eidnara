@@ -10,10 +10,26 @@ use storage::GuardedConn;
 use crate::ProjectionError;
 use crate::batch::read_checkpoint;
 
-/// A candidate is eligible while its tombstone sits at or below the cap and no job row names it.
-const ELIGIBLE: &str = "o.class='messages'
-    AND t.invalidated_commit_seq<=?1
+/// Which tombstoned rows a cleanup takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// The `messages` class alone, which is what [`candidates`] and [`reclaim`] take.
+    Messages,
+    /// Every class: each row whose tombstone the cap covers and that no job row names.
+    EveryClass,
+}
+
+/// A row has ended for the cleanup while its tombstone sits at or below the cap and no job row names it.
+const ENDED: &str = "t.invalidated_commit_seq<=?1
     AND NOT EXISTS(SELECT 1 FROM embedding_jobs j WHERE j.occurrence_id=o.occurrence_id)";
+
+/// A candidate is eligible while it has ended and its class lies within `reach`.
+fn eligible(reach: Reach) -> String {
+    match reach {
+        Reach::Messages => format!("o.class='messages'\n    AND {ENDED}"),
+        Reach::EveryClass => ENDED.to_string(),
+    }
+}
 
 /// The projection's checkpoint caps the caller's prefix. An absent checkpoint yields `i64::MIN`, so no tombstone is eligible; `read_checkpoint` rejects a projection from another kernel incarnation, whose commit sequences are incomparable.
 fn eligibility_cap(
@@ -44,10 +60,11 @@ pub struct CandidatePage {
     pub last_occurrence_id: Option<String>,
 }
 
-/// The tombstone key range drives the scan and `LIMIT` counts every tombstone it visits, so a page costs what the page holds rather than what the table holds; the class is judged per row by `ELIGIBLE`, since a class predicate in `WHERE` would let `LIMIT` skip past other classes' tombstones without bound.
-fn candidates_sql() -> String {
+/// The tombstone key range drives the scan and `LIMIT` counts every tombstone it visits, so a page costs what the page holds rather than what the table holds; the class is judged per row by `eligible`, since a class predicate in `WHERE` would let `LIMIT` skip past other classes' tombstones without bound.
+fn candidates_sql(reach: Reach) -> String {
+    let eligible = eligible(reach);
     format!(
-        "SELECT o.occurrence_id,t.invalidated_commit_seq,({ELIGIBLE})
+        "SELECT o.occurrence_id,t.invalidated_commit_seq,({eligible})
          FROM occurrence_tombstones t
          JOIN occurrences o ON o.occurrence_id=t.occurrence_id
          WHERE t.occurrence_id>?2
@@ -68,9 +85,32 @@ pub fn candidates(
     after: Option<&str>,
     max: NonZeroUsize,
 ) -> Result<CandidatePage, ProjectionError> {
+    candidates_reaching(
+        conn,
+        kernel_incarnation_id,
+        acknowledged_through,
+        after,
+        max,
+        Reach::Messages,
+    )
+}
+
+/// [`candidates`] over the classes that `reach` names.
+///
+/// # Errors
+///
+/// As [`candidates`].
+pub fn candidates_reaching(
+    conn: &GuardedConn<'_>,
+    kernel_incarnation_id: &str,
+    acknowledged_through: i64,
+    after: Option<&str>,
+    max: NonZeroUsize,
+    reach: Reach,
+) -> Result<CandidatePage, ProjectionError> {
     let cap = eligibility_cap(conn, kernel_incarnation_id, acknowledged_through)?;
     let limit = i64::try_from(max.get()).unwrap_or(i64::MAX);
-    let mut statement = conn.prepare_cached(&candidates_sql())?;
+    let mut statement = conn.prepare_cached(&candidates_sql(reach))?;
     let rows = statement
         .query_map(params![cap, after.unwrap_or(""), limit], |row| {
             Ok((
@@ -118,12 +158,34 @@ pub fn reclaim(
     candidates: &[Candidate],
     acknowledged_through: i64,
 ) -> Result<Reclaimed, ProjectionError> {
+    reclaim_reaching(
+        conn,
+        kernel_incarnation_id,
+        candidates,
+        acknowledged_through,
+        Reach::Messages,
+    )
+}
+
+/// [`reclaim`] over the classes that `reach` names.
+///
+/// # Errors
+///
+/// As [`reclaim`].
+pub fn reclaim_reaching(
+    conn: &GuardedConn<'_>,
+    kernel_incarnation_id: &str,
+    candidates: &[Candidate],
+    acknowledged_through: i64,
+    reach: Reach,
+) -> Result<Reclaimed, ProjectionError> {
     let cap = eligibility_cap(conn, kernel_incarnation_id, acknowledged_through)?;
     let mut reclaimed = Reclaimed::default();
+    let eligible = eligible(reach);
     let mut eligible = conn.prepare_cached(&format!(
         "SELECT o.payload_id FROM occurrences o
          JOIN occurrence_tombstones t ON t.occurrence_id=o.occurrence_id
-         WHERE o.occurrence_id=?2 AND t.invalidated_commit_seq=?3 AND ({ELIGIBLE})"
+         WHERE o.occurrence_id=?2 AND t.invalidated_commit_seq=?3 AND ({eligible})"
     ))?;
     let mut vectors =
         conn.prepare_cached("DELETE FROM occurrence_vectors WHERE occurrence_id=?1")?;
@@ -176,7 +238,7 @@ pub fn present(conn: &GuardedConn<'_>, candidate: &Candidate) -> Result<bool, Pr
 mod tests {
     use rusqlite::{Connection, StatementStatus, params};
 
-    use super::candidates_sql;
+    use super::{Reach, candidates_sql};
 
     /// `live` message rows with eight of them tombstoned, and `other` tombstoned rows of another class whose ids sort before every message id.
     fn projection(live: i64, other: i64) -> Connection {
@@ -222,7 +284,7 @@ mod tests {
 
     /// Runs one page of four and returns the ids it visited with the statement's sort and step counts.
     fn page(conn: &Connection) -> (Vec<String>, i32, i32) {
-        let sql = candidates_sql();
+        let sql = candidates_sql(Reach::Messages);
         let plan = conn
             .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
             .unwrap()

@@ -280,3 +280,19 @@ pub fn probe_engine(conn: &impl QueryRow) -> Result<EngineIdentity, ProjectionEr
         sqlite_source_id,
     })
 }
+
+/// Sets FTS5's persistent `secure-delete` option on the index, so that a deleted row's terms are taken out of the
+/// segments in the deleting transaction, where the engine otherwise writes delete keys into a new segment and leaves
+/// the old entries until a merge. The option is stored in the engine's own configuration table and holds for every
+/// later connection.
+///
+/// # Errors
+///
+/// Returns [`ProjectionError::Sqlite`] if the engine refuses the option.
+pub fn take_terms_out_at_delete(conn: &GuardedConn<'_>) -> Result<(), ProjectionError> {
+    conn.execute(
+        "INSERT INTO lexical(lexical, rank) VALUES('secure-delete', 1)",
+        [],
+    )?;
+    Ok(())
+}
