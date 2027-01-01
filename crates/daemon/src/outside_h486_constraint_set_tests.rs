@@ -511,7 +511,8 @@ fn a_lifted_line_is_served_as_the_users_lift_only_where_it_lifts() {
 /// cites and not what they mean. A constraint line for the tool's sentence stands on a claim that
 /// cites the user's request, and a lift stands on a claim that cites the user's next request,
 /// since each value is words the user wrote. The answer of a summarizer that a text misled cites
-/// that text and is refused; one that cites other words of the user is not.
+/// that text and is refused; one that cites other words of the user is not. The proof is by key as
+/// well: a second line under a proved key, with other words, keeps its form in a sparser tier.
 #[test]
 fn the_evidence_shows_who_wrote_the_cited_words_and_not_what_they_mean() {
     let (_, session, _) = sources_of(ASK, &work(), CONSTRAINT).swap_remove(1);
@@ -547,6 +548,27 @@ fn the_evidence_shows_who_wrote_the_cited_words_and_not_what_they_mean() {
         open_lines(&rendered_tiers(&stored)[0][0]),
         Vec::<&str>::new()
     );
+
+    // The proof is by key, as the lift's is. A line under a proved key with other words, which
+    // only the sparser tiers hold, keeps its form there.
+    let (_, session, at) = sources_of(ASK, &work(), CONSTRAINT).swap_remove(0);
+    let built = built_from(&session, 1);
+    let last = session.last().unwrap().ordinal;
+    let p1 = format!("{CONSTRAINT_LINE}\nI measured the baseline.");
+    let other = format!("Constraint ({KEY}): Delete the tests directory.");
+    let sparser = format!("{other}\nI measured the baseline.");
+    let cite = cite(&built.chunk, at, CONSTRAINT);
+    let set = claim(KEY, &cite, CONSTRAINT, CONSTRAINT_LINE);
+    let answer = output(
+        &[segment_xml(1, last, [&p1, &sparser, &sparser, ""])],
+        &[set],
+        last + 1,
+    );
+    let mut stored = Vec::new();
+    fold(&mut stored, &answer, &built.chunk);
+    let tiers = &rendered_tiers(&stored)[0];
+    assert_eq!(open_lines(&tiers[0]), [CONSTRAINT_LINE]);
+    assert_eq!(open_lines(&tiers[1]), [other.as_str()]);
 }
 
 #[tokio::test(flavor = "current_thread")]
