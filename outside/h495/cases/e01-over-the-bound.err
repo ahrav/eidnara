@@ -1,0 +1,22 @@
+live_question: the service's answer is over 1024 records or 8 MiB
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3319,"wait_us":320,"data_root":"/data/tsw/tmp/h495.ofwrpW/d1"}
+{"event":"answered","request_id":"c2","outcome":"unavailable","duration_us":1999,"wait_us":27}
+{"event":"answered","request_id":"c3","outcome":"content","duration_us":415,"wait_us":7}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":405,"wait_us":7}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":406,"wait_us":7}
+{"event":"answered","request_id":"c6","outcome":"content","duration_us":499,"wait_us":7}
+{"event":"answered","request_id":"c7","outcome":"content","duration_us":380,"wait_us":7}
+{"event":"answered","request_id":"c8","outcome":"content","duration_us":381,"wait_us":7}
+{"event":"answered","request_id":"c9","outcome":"content","duration_us":382,"wait_us":7}
+{"event":"answered","request_id":"c10","outcome":"content","duration_us":469,"wait_us":7}
+{"event":"answered","request_id":"c11","outcome":"content","duration_us":393,"wait_us":7}
+{"event":"answered","request_id":"c12","outcome":"content","duration_us":385,"wait_us":7}
+{"event":"answered","request_id":"c13","outcome":"content","duration_us":411,"wait_us":7}
+{"event":"answered","request_id":"c14","outcome":"content","duration_us":349,"wait_us":7}
+{"event":"answered","request_id":"c15","outcome":"content","duration_us":389,"wait_us":7}
+{"event":"answered","request_id":"c16","outcome":"content","duration_us":394,"wait_us":7}
+{"event":"answered","request_id":"c17","outcome":"content","duration_us":457,"wait_us":6}
+{"event":"answered","request_id":"c18","outcome":"content","duration_us":367,"wait_us":7}
+{"event":"answered","request_id":"c19","outcome":"content","duration_us":340,"wait_us":7}
+{"event":"answered","request_id":"c20","outcome":"content","duration_us":393,"wait_us":8}
+{"event":"input_ended"}
