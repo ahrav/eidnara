@@ -768,7 +768,8 @@ i=3; while [ $i -le 7 ] && read -r l; do echo "{{\"request_id\":\"c$i\",\"outcom
     // A Read that answers with no content and a refused Find exit with 1 behind the answers that arrived, and a
     // usage error exits with 2. A gateway that ends ahead of its answer to the Bind, the Find or the Read, and one
     // that binds a version the Bind did not offer, end the client with 1 too. None of the six is a Find that names no
-    // result, so standard error stays empty: a client that says that line at each end with 1 fails here.
+    // result, so none says that line: a client that says it at each end with 1 fails here. The two ends behind an answer
+    // say nothing, and each of the four with no answer of the gateway's says how its request ended.
     let bind_line = bound.lines().next().expect("the Bind's line");
     let missing = format!(
         r#"{bound}
@@ -781,13 +782,18 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
     let unoffered = bind_line.replace(r#""version":1"#, r#""version":2"#) + "\nread -r l";
     let ended_at_find = format!("{bind_line}\nread -r l");
     let ended_at_read = format!("{bound}\nread -r l");
-    for (script, answers) in [
-        (&missing, 3),
-        (&refused, 2),
-        (&"read -r l".to_owned(), 0),
-        (&unoffered, 0),
-        (&ended_at_find, 1),
-        (&ended_at_read, 2),
+    let no_answer = |request: &str, end: &str| {
+        format!("reference_client: the {request} got no answer: {end}\n")
+    };
+    let ended = "the gateway ended while it was pending";
+    let unoffered_version = "the gateway bound a version that the Bind did not offer";
+    for (script, answers, said) in [
+        (&missing, 3, String::new()),
+        (&refused, 2, String::new()),
+        (&"read -r l".to_owned(), 0, no_answer("Bind", ended)),
+        (&unoffered, 0, no_answer("Bind", unoffered_version)),
+        (&ended_at_find, 1, no_answer("Find", ended)),
+        (&ended_at_read, 2, no_answer("Read", ended)),
     ] {
         let output = Command::new(&client)
             .args([workspace, "lantern", "sh", "-c", script])
@@ -799,7 +805,7 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
             answers,
             "{output:?}"
         );
-        assert!(output.stderr.is_empty(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), said, "{output:?}");
     }
     let usage = Command::new(&client)
         .arg(workspace)
