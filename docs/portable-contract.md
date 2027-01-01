@@ -47,6 +47,8 @@ handle allows. In version 2 the shape does not suffice: a tool caller holds the 
 names it takes effect whoever wrote it. So a host that binds version 2 forwards no line that it has not read as a Find
 or a Read or, under a binding whose Bind listed `write`, as a `write` of `memory`. A `capture` and a `write` of
 `host_references` are the host's own lines, as a `reach` and an `end` are: a host forwards none that a tool caller wrote.
+Before handing a tool caller a result of `host_records` or `host_references`, the host follows the rule on its own fetch
+for that reader under [Records the host owns](#records-the-host-owns).
 
 Framing:
 
