@@ -132,6 +132,8 @@ pub(crate) struct Query<'a> {
     /// Whether two equal memories of one source stand in the order of their keys, as version 2 of the contract orders
     /// them; on a version 1 binding they stand in the order of their object ids.
     orders_by_key: bool,
+    /// Outside seat h529's prototype: the level that the host states of its own records, 64 hexadecimal digits.
+    level: Option<&'a str>,
     terms: OnceLock<(String, TermMatcher)>,
 }
 
@@ -147,8 +149,15 @@ impl<'a> Query<'a> {
             received,
             candidates,
             orders_by_key,
+            level: None,
             terms: OnceLock::new(),
         }
+    }
+
+    /// The query of a host that states `level` of its own records, where it states one.
+    pub(crate) fn stating(mut self, level: Option<&'a str>) -> Self {
+        self.level = level;
+        self
     }
 
     /// The string of [`scan_query`] and the matcher of its terms. A query of many terms takes a table to count them, so
@@ -664,6 +673,9 @@ struct Referred {
     snapshot: Option<u64>,
     /// How many the pages served without their fields.
     withheld: usize,
+    /// Outside seat h529's prototype: whether the host stated a level and the daemon held the same one for the source's
+    /// reader ahead of the first page.
+    is_level: bool,
 }
 
 impl Referred {
@@ -675,6 +687,7 @@ impl Referred {
             report: Report::Decided(coverage),
             snapshot: None,
             withheld: 0,
+            is_level: false,
         }
     }
 
@@ -732,7 +745,12 @@ impl Referred {
     }
 
     fn coverage(&self) -> Coverage {
-        let freshness = Freshness::Stale;
+        // The provider vouches for the source only where the host said what its records are and the copy is the same.
+        let freshness = if self.is_level {
+            Freshness::Current
+        } else {
+            Freshness::Stale
+        };
         match self.report {
             Report::Decided(coverage) => coverage,
             Report::Open(None) => Coverage::Complete { freshness },
@@ -769,6 +787,12 @@ async fn read_references<D: Daemon>(
         return Ok(Referred::none(in_time.unwrap_or(Coverage::Unavailable)));
     }
     let (terms, matcher) = query.terms();
+    // The level is asked ahead of the first page: the rows are then read at that state or a later one, so `current` says
+    // that the copy was the host's when the Find began.
+    let is_level = match query.level {
+        Some(stated) => level_held(daemon, source, budget).await.as_deref() == Some(stated),
+        None => false,
+    };
     let marked = format!("{terms} {WITHHELD_TERM}");
     let fits = marked.len() <= MAX_QUERY_BYTES;
     let (mut ids, mut read) = (Vec::new(), Vec::new());
@@ -830,7 +854,24 @@ async fn read_references<D: Daemon>(
         report: Report::Open(gap),
         snapshot: *snapshot,
         withheld,
+        is_level,
     })
+}
+
+/// The level that the daemon holds for the source's reader, while the budget lasts; `None` where it answers none.
+async fn level_held<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+) -> Option<String> {
+    let left = budget.left();
+    if left.is_zero() {
+        return None;
+    }
+    let answer = daemon.level(source.route, left).await.ok()?;
+    let answer: serde_json::Value = serde_json::from_slice(&answer).ok()?;
+    let level = answer["references"]["level"].as_str()?;
+    (answer["state"]["kind"] == AVAILABLE).then(|| level.to_owned())
 }
 
 /// What one pass of a scan holds of the pages it used.

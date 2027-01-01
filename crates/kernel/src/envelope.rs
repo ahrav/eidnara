@@ -836,6 +836,37 @@ impl Envelope<'_> {
         content.map_err(map_sqlite)
     }
 
+    /// Hands `visit` the stored payload of each live decision of the domain `domain_id` under the scope `scope_id`, in no
+    /// order. One that a correction, a retirement or an erase ended is passed over. The read follows the scope's rows, so
+    /// its cost is theirs.
+    pub fn live_decision_payloads(
+        &self,
+        scope_id: &str,
+        domain_id: &str,
+        mut visit: impl FnMut(&[u8]),
+    ) -> Result<(), KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT d.decision_payload FROM decisions d INDEXED BY idx_decisions_scope_fk
+                 CROSS JOIN object_registry o ON o.object_id=d.object_id
+                 WHERE d.scope_id=?1 AND o.domain_id=?2 AND o.invalidated_commit_seq IS NULL",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement
+            .query([scope_id, domain_id])
+            .map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let payload = row.get_ref(0).map_err(map_sqlite)?;
+            visit(
+                payload
+                    .as_blob()
+                    .map_err(|_| KernelError::CorruptCanonicalRow)?,
+            );
+        }
+        Ok(())
+    }
+
     /// One matching term is no proof: a damaged scope can name a second project, whose rows are not this one's.
     fn check_project_scopes(&self, project: &ProjectScope) -> Result<(), KernelError> {
         let scopes: Vec<String> = self

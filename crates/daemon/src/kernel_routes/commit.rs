@@ -1298,13 +1298,15 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
 
 /// `refused` records why `apply` returns `KernelError::Conflict`, since the
 /// kernel raises that same error for storage constraints. `overwrote` is
-/// set where the text of a host's reference was overwritten.
+/// set where the text of a host's reference was overwritten, and `moved` holds what the operations on references did to
+/// the level of their reader.
 fn apply(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
     plan: &CommitPlan,
     refused: &mut Option<CommitFailure>,
     overwrote: &mut bool,
+    moved: &mut reference::Moved,
 ) -> Result<String, KernelError> {
     let mut scopes_ready = [false; 2];
     let mut domains_ready: HashSet<String> = HashSet::new();
@@ -1451,12 +1453,14 @@ fn apply(
             Operation::ArchiveProject { .. } => {}
             Operation::ReferReference(refer) => {
                 let (project, classes) = (&plan.project, plan.classes);
-                let answer =
-                    reference::refer(envelope, project, classes, refer, refused, overwrote)?;
+                let answer = reference::refer(
+                    envelope, project, classes, refer, refused, overwrote, moved,
+                )?;
                 result.reference = Some(answer);
             }
             Operation::RetireReference(retire) => {
-                let answer = reference::retire(envelope, &plan.project, retire, overwrote)?;
+                let answer =
+                    reference::retire(envelope, &plan.project, retire, overwrote, moved)?;
                 result.reference = Some(answer);
             }
             Operation::Disposition { .. } => {
@@ -1518,6 +1522,16 @@ fn run(
     let mut overwrote = false;
     let mut refused = None;
     let mut filter = ScopeFilter::new(&plan.project);
+    // Outside seat h529's prototype: a commit of a reference holds the levels from ahead of the store's writer until its
+    // move is settled, so an ask reads no level between the two.
+    let of_reference = |operation: &Operation| {
+        matches!(
+            operation,
+            Operation::ReferReference(_) | Operation::RetireReference(_)
+        )
+    };
+    let mut levels = (plan.operations.iter().any(of_reference)).then(reference::levels);
+    let mut moved = reference::Moved::default();
     let result = store.commit_with_cancellable_wait(
         budget.eval(),
         || budget.is_exhausted(),
@@ -1525,6 +1539,7 @@ fn run(
         true,
         |envelope| {
             entered = true;
+            moved = reference::Moved::within(store.incarnation());
             if !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
                 let error = KernelError::AdmissionPolicy;
                 super::archive::refuse_write(envelope, plan.project.digest(), error)?;
@@ -1538,12 +1553,23 @@ fn run(
                     return Err(KernelError::Conflict);
                 }
             }
-            let applied = apply(envelope, &mut filter, plan, &mut refused, &mut overwrote);
+            let applied = apply(
+                envelope,
+                &mut filter,
+                plan,
+                &mut refused,
+                &mut overwrote,
+                &mut moved,
+            );
             // Nothing of a failed operation stands.
             overwrote &= applied.is_ok();
             applied
         },
     );
+    if let Some(levels) = &mut levels {
+        moved.settle(levels, result.is_ok());
+    }
+    drop(levels);
     if overwrote {
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
@@ -1614,8 +1640,14 @@ fn run_and_settle(
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
         Order::EraseProject => {
             let by = (operator_id, receipt.commit_seq);
-            super::erase::erase_project(store, project, by, waiting, data_home, budget)
-                .map(|erase| ("erase", erase))
+            // Outside seat h529's prototype: the project's references go with its rows, so no level of it is read while
+            // they are taken, and none is kept behind them.
+            let mut levels = reference::levels();
+            let erased =
+                super::erase::erase_project(store, project, by, waiting, data_home, budget);
+            reference::forget_project(&mut levels, project.digest());
+            drop(levels);
+            erased.map(|erase| ("erase", erase))
         }
         Order::SetArchived(archived) => {
             let may_restore = plan.reporter.harness == crate::OBSERVATIONAL_HARNESS;

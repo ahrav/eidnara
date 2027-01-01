@@ -474,6 +474,37 @@ fn least(sources: &[SourceReport]) -> Coverage {
         .unwrap_or(Coverage::Denied)
 }
 
+/// Outside seat h529's prototype. The line without the member `level` of its `find`, and that member, where it is 64
+/// lower-case hexadecimal digits; any other line as it is, so a `level` of another form is the decoder's to refuse.
+fn stated_level(line: &[u8]) -> (std::borrow::Cow<'_, [u8]>, Option<String>) {
+    let as_it_is = (std::borrow::Cow::Borrowed(line), None);
+    if !line.windows(7).any(|window| window == b"\"level\"") {
+        return as_it_is;
+    }
+    let Ok(mut whole) = serde_json::from_slice::<serde_json::Value>(line) else {
+        return as_it_is;
+    };
+    let stated = whole.get("find").and_then(|find| find.get("level"));
+    let is_digest = |level: &str| {
+        level.len() == 64
+            && level
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    let Some(level) = (stated.and_then(serde_json::Value::as_str)).filter(|it| is_digest(it))
+    else {
+        return as_it_is;
+    };
+    let level = level.to_owned();
+    if let Some(find) = whole.get_mut("find").and_then(serde_json::Value::as_object_mut) {
+        find.remove("level");
+    }
+    match serde_json::to_vec(&whole) {
+        Ok(line) => (std::borrow::Cow::Owned(line), Some(level)),
+        Err(_) => as_it_is,
+    }
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
@@ -500,6 +531,10 @@ pub(crate) async fn answer<D: Daemon>(
             received
         }
     };
+    // Outside seat h529's prototype: a Find's member `level` is read ahead of the decoder, which refuses a member that it
+    // does not know, and the line goes on without it.
+    let (line, level) = stated_level(line);
+    let line = &line[..];
     match decode_request_or_fault(line) {
         Err((Malformed { request_id }, fault)) => refused(request_id, fault),
         Ok(Request::Reach(request)) => {
@@ -578,7 +613,8 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let received = start(request.deadline_ms);
+            let answer = (gateway.find_stating(&request, received, level.as_deref())).await;
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {

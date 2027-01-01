@@ -14,7 +14,12 @@ use crate::transform_unit::PassEntry;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShowRequest {}
+struct ShowRequest {
+    /// Outside seat h529's prototype: whether the answer also holds the level of the references that the route's
+    /// reader handed in, as `references`: the digest in `level` and how many stand in `count`.
+    #[serde(default)]
+    references: bool,
+}
 
 impl HandlerCore {
     /// It asks nothing of the memory switch, since a project whose memory is off keeps what it holds.
@@ -25,7 +30,7 @@ impl HandlerCore {
     ) -> PreparedOutcome {
         let named = request["project_root"].clone();
         let bound = self.kernel_request(entry.route, request, "kernel.project.show");
-        let (scope, ShowRequest {}) = match bound {
+        let (scope, ShowRequest { references }) = match bound {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
@@ -35,21 +40,34 @@ impl HandlerCore {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
         }
         read_unit(entry.runner, move |budget| {
+            // Taken ahead of the store's reader, as a commit of a reference takes them ahead of its writer.
+            let mut levels = references.then(super::reference::levels);
             let counted = scope.store.preview_within_budget(budget, |preview| {
                 let project = scope.project.scope();
                 let count = preview.count_project_decisions(project, MEMORY_DOMAIN_ID)?;
                 let archive = super::archive::state_in(preview, scope.project.digest())?;
-                Ok((count, archive))
+                let level = match &mut levels {
+                    Some(levels) => {
+                        Some(super::reference::level_at(levels, preview, &scope.project)?)
+                    }
+                    None => None,
+                };
+                Ok((count, archive, level))
             });
+            drop(levels);
             match counted {
-                Ok((_, (count, archive))) => kernel_response(
-                    &KernelOutcome::Available,
-                    json!({
+                Ok((_, (count, archive, level))) => {
+                    let mut answer = json!({
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
-                    }),
-                ),
+                    });
+                    if let Some(level) = level {
+                        answer["references"] =
+                            json!({"level": level.hex(), "count": level.count()});
+                    }
+                    kernel_response(&KernelOutcome::Available, answer)
+                }
                 Err(error) => state_only(KernelOutcome::from(error)),
             }
         })

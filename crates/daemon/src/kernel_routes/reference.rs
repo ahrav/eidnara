@@ -7,16 +7,18 @@
 //! revision and no text. A commit that writes a stored revision overwrites the one ahead of it, so of a key's stored
 //! revisions the newest alone can hold a text.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use kernel::{
-    DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget, Sensitivity,
-    SourceClass, StoredDecision, TaintClass, is_clean_identity,
+    CommitReadIncarnation, DecisionPayload, DecisionSpec, Envelope, KernelError, Preview,
+    RemediationTarget, Sensitivity, SourceClass, StoredDecision, TaintClass, is_clean_identity,
 };
 use portable_contract::{
     KEY_BYTES, MAX_CANDIDATE_FIELDS, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 
 use super::commit::{CommitFailure, admit, decision_scope, ensure_writer_domain};
 use super::project::ProjectBinding;
@@ -115,6 +117,152 @@ struct Newest {
     standing: Option<(i64, Vec<String>)>,
 }
 
+/// Outside seat h529's prototype. The level of one reader's copy: the exclusive or of [`Level::term`] over its standing
+/// references, and how many stand. It names no revision and no order: a new revision alone asks for no new hand-in, and
+/// the order is the host's own count. Two copies of one level hold the same keys with the same fields, but for a chance
+/// of one in 2^256 where nobody chooses the texts to that end.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) struct Level {
+    digest: [u8; 32],
+    count: u64,
+}
+
+impl Level {
+    /// SHA-256 over the key and then each field in its order, each behind its length in bytes as a little-endian u64.
+    fn term(key: &str, fields: &[String]) -> [u8; 32] {
+        let mut hasher = Sha256::new();
+        for part in std::iter::once(key).chain(fields.iter().map(String::as_str)) {
+            hasher.update((part.len() as u64).to_le_bytes());
+            hasher.update(part.as_bytes());
+        }
+        hasher.finalize().into()
+    }
+
+    fn turn(&mut self, term: [u8; 32]) {
+        for (held, byte) in self.digest.iter_mut().zip(term) {
+            *held ^= byte;
+        }
+    }
+
+    /// The digest in lower-case hexadecimal, which is what a host states.
+    pub(super) fn hex(&self) -> String {
+        self.digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    pub(super) fn count(&self) -> u64 {
+        self.count
+    }
+}
+
+/// What the operations of one commit do to the level of the reader they write for.
+#[derive(Default)]
+pub(super) struct Moved {
+    /// The store's history that the commit writes in, read under the writer's guard.
+    history: Option<CommitReadIncarnation>,
+    /// The reader's scope id; `None` until a reference changes.
+    reader: Option<String>,
+    turned: [u8; 32],
+    stand_more: i64,
+}
+
+impl Moved {
+    /// Nothing moved yet, in the history `history`.
+    pub(super) fn within(history: CommitReadIncarnation) -> Self {
+        Self {
+            history: Some(history),
+            ..Self::default()
+        }
+    }
+
+    /// `took` stands no longer and `put` stands now, each the fields under `key`.
+    fn change(
+        &mut self,
+        project: &ProjectBinding,
+        key: &str,
+        took: Option<&[String]>,
+        put: Option<&[String]>,
+    ) {
+        self.reader.get_or_insert_with(|| project.reader_id());
+        for (fields, more) in [(took, -1), (put, 1)] {
+            if let Some(fields) = fields {
+                let term = Level::term(key, fields);
+                for (held, byte) in self.turned.iter_mut().zip(term) {
+                    *held ^= byte;
+                }
+                self.stand_more += more;
+            }
+        }
+    }
+
+    /// Moves the level that the process keeps for the reader, where it keeps one, behind a commit that stands. Behind one
+    /// whose end is not known the level is dropped, and the next ask reads the rows.
+    pub(super) fn settle(self, levels: &mut Levels, stands: bool) {
+        let (Some(history), Some(reader)) = (self.history, self.reader) else {
+            return;
+        };
+        let place = (history, reader);
+        if !stands {
+            levels.remove(&place);
+        } else if let Some(level) = levels.get_mut(&place) {
+            level.turn(self.turned);
+            level.count = level.count.saturating_add_signed(self.stand_more);
+        }
+    }
+}
+
+/// The levels that this process was asked for, by the store's history and the reader's scope id. Each is a copy of the
+/// rows and is kept nowhere else: the first ask reads the reader's rows, a commit of a reference moves the level it
+/// finds, and a new process or a restored store has none.
+pub(super) type Levels = HashMap<(CommitReadIncarnation, String), Level>;
+
+static LEVELS: LazyLock<Mutex<Levels>> = LazyLock::new(Mutex::default);
+
+/// The levels, held by one caller at a time. A commit that holds an operation on a reference takes them ahead of the
+/// store's writer and gives them back behind [`Moved::settle`], and an ask takes them ahead of its reader, so no level
+/// is read between a commit and its move.
+pub(super) fn levels() -> MutexGuard<'static, Levels> {
+    LEVELS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Drops every level of the project whose digest is `project`, behind a deletion of its rows.
+pub(super) fn forget_project(levels: &mut Levels, project: &str) {
+    let scope = format!("{}{project}", super::project::SCOPE_ID_PREFIX);
+    levels.retain(|(_, reader), _| !reader.starts_with(&scope));
+}
+
+/// The level of the copy that the route's reader holds, at the preview's state: the kept one, or one read from every
+/// standing row of the reader and kept from here on.
+pub(super) fn level_at(
+    levels: &mut Levels,
+    preview: &Preview<'_>,
+    project: &ProjectBinding,
+) -> Result<Level, KernelError> {
+    let place = (preview.incarnation(), project.reader_id());
+    if let Some(level) = levels.get(&place) {
+        return Ok(*level);
+    }
+    let (mut level, mut is_whole) = (Level::default(), true);
+    preview.live_decision_payloads(&place.1, DOMAIN_ID, |payload| {
+        let stored = StoredDecision::decode(payload).ok();
+        let standing = stored.and_then(|stored| {
+            let told = serde_json::from_str::<(i64, Vec<String>)>(&stored.rationale).ok()?;
+            Some((stored.summary.into_owned(), told.1))
+        });
+        match standing {
+            Some((key, fields)) => {
+                level.turn(Level::term(&key, &fields));
+                level.count += 1;
+            }
+            None => is_whole = false,
+        }
+    })?;
+    if !is_whole {
+        return Err(KernelError::CorruptCanonicalRow);
+    }
+    levels.insert(place, level);
+    Ok(level)
+}
+
 /// The row of a key for the route's principal, by the digest that its ids are made of. Its stored revisions are numbered
 /// from 1 with no gap.
 struct Row(String);
@@ -201,6 +349,7 @@ pub(super) fn refer(
     refer: &Refer,
     refused: &mut Option<CommitFailure>,
     overwrote: &mut bool,
+    moved: &mut Moved,
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &refer.key);
     let newest = row.newest(envelope)?;
@@ -257,6 +406,9 @@ pub(super) fn refer(
     }
     envelope.insert_attributed_decision(spec, attribution)?;
     admit(envelope, &object_id, classes)?;
+    let stood = newest.as_ref().and_then(|newest| newest.standing.as_ref());
+    let took = stood.map(|(_, fields)| &fields[..]);
+    moved.change(project, &refer.key, took, Some(&refer.fields));
     Ok(handed_in)
 }
 
@@ -266,6 +418,7 @@ pub(super) fn retire(
     project: &ProjectBinding,
     retire: &Retire,
     overwrote: &mut bool,
+    moved: &mut Moved,
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &retire.key);
     let Some(newest) = row.newest(envelope)? else {
@@ -278,6 +431,9 @@ pub(super) fn retire(
         return Ok(Answer::Stands { revision, order });
     }
     row.end(envelope, &newest, overwrote)?;
+    if let Some((_, fields)) = &newest.standing {
+        moved.change(project, &retire.key, Some(fields), None);
+    }
     Ok(Answer::Done {
         revision: None,
         order,

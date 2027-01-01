@@ -435,6 +435,17 @@ pub trait Daemon: Sync {
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { panic!("{} captures nothing", std::any::type_name::<Self>()) }
     }
+
+    /// Outside seat h529's prototype. `kernel.project.show` with `references`, whose answer holds the level of the
+    /// references that the route's reader handed in. The default, for an implementation that keeps none, answers as a
+    /// daemon of another build does.
+    fn level(
+        &self,
+        _route: &Self::Route,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { Err(CallFailed::InvalidParams) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -545,6 +556,12 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
+        route.call(&body, limit).await
+    }
+
+    async fn level(&self, route: &Route, limit: Duration) -> Result<Vec<u8>, CallFailed> {
+        let mut body = route.body("kernel.project.show");
+        body["references"] = json!(true);
         route.call(&body, limit).await
     }
 

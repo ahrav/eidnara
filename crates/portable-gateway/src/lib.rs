@@ -1248,6 +1248,21 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        self.find_stating(request, received, None).await
+    }
+
+    /// Outside seat h529's prototype. [`Self::find`] for a host that states the level of its own records in `level`, 64
+    /// lower-case hexadecimal digits: the exclusive or, over the records whose references it handed in for the
+    /// binding's principal, of the SHA-256 of the key and then each field, each behind its length in bytes as a
+    /// little-endian u64. `host_references` then reports `current` where the daemon held the same level for that
+    /// principal when the Find began, and `stale` as before where it did not or could not say.
+    #[must_use = "the answer is Find's only output"]
+    pub async fn find_stating(
+        &self,
+        request: &FindRequest,
+        received: Received,
+        level: Option<&str>,
+    ) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
         // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
         let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
@@ -1279,7 +1294,7 @@ impl<D: Daemon> Gateway<D> {
             references.as_ref(),
             &self.clock,
             &self.met,
-            &find::Query::new(request, received, candidates, orders_by_key),
+            &find::Query::new(request, received, candidates, orders_by_key).stating(level),
             self.scan_bound,
         )
         .await;
