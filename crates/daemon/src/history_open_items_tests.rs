@@ -14,6 +14,7 @@ use super::*;
 use crate::decay_render::{render_history_segment_at_tier, render_rows};
 use crate::history_open_items::{Status, status_line};
 use crate::history_summarizer_chunk::build_history_summarizer_chunk;
+use crate::history_summarizer_citations::{ClaimsOutcome, ExtractionFailure};
 use crate::history_summarizer_validate::{
     HistorySummarizerChunk, ValidateOptions, ValidatedHistorySegment,
     validate_history_summarizer_output,
@@ -604,16 +605,109 @@ fn a_lift_whose_claim_fails_validation_leaves_the_constraint_standing() {
     assert!(history[2][0].contains(UNCONFIRMED_LINE));
 }
 
-/// A lift of the user's holds behind a later lift of its key that the fold refuses. The refused
-/// lift stores no claim, so the claim of her own lift stays the newest claim for the key.
-#[test]
-fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
+/// [`constraint_session`], then a tool's output that holds the words of the lift, and the reply.
+fn session_with_a_tools_lift() -> Vec<IngressMessage> {
     let mut messages = constraint_session();
     messages.extend([
         assistant_tool_call("call-notes", 7),
         tool_result("result-notes", 8, &format!("{LIFT}.")),
         assistant(9, "I read the notes file."),
     ]);
+    messages
+}
+
+/// The row that one fold of the messages from the fifth on stores for `p1` in its first three
+/// tiers and `claims`, behind the two folds of [`constraint_then_other_work`], and the rows as
+/// they render.
+fn folded(
+    messages: &[IngressMessage],
+    p1: &str,
+    claims: &[String],
+) -> (ValidatedHistorySegment, Vec<[String; 3]>) {
+    let last = messages.last().unwrap().ordinal;
+    let mut stored = constraint_then_other_work(messages);
+    let text = output(&[segment_xml(5, last, [p1, p1, p1, ""])], claims, last + 1);
+    let row = fold(&mut stored, &text, &chunk_of(messages, 5, last + 1)).remove(0);
+    (row, rendered_tiers(&stored))
+}
+
+/// Two equal `Lifted` lines of a key stand around the constraint set again, the second with a
+/// bullet, behind the one claim of the lift. The first keeps its form. The repeat is stored as an
+/// unconfirmed lift and does not end the constraint set again.
+#[test]
+fn a_repeat_of_the_lifted_line_is_not_confirmed_by_its_claim() {
+    let messages = session_with_a_tools_lift();
+    let lift = lift_claim(&chunk_of(&messages, 5, 10), 5, LIFTED_LINE);
+    let p1 = |repeat: &str| format!("{LIFTED_LINE}\n{CONSTRAINT_LINE}\n- {repeat}  \nI went on.");
+    let (row, history) = folded(&messages, &p1(LIFTED_LINE), &[lift]);
+    assert!(kept_lift(&row.claims));
+    assert_eq!(row.p1, Some(p1(UNCONFIRMED_LINE)));
+    assert_eq!(open_lines(&history[0][0]), Vec::<&str>::new());
+    assert_eq!(open_lines(&history[2][0]), [CONSTRAINT_LINE]);
+}
+
+/// A claim that cites the words of the user's lift and anchors on a later `Lifted` line of the
+/// key, which a tool's output made, does not take the key from the claim on her line, in either
+/// order of the two claims. A lift that she typed in a later message does, in either order.
+#[test]
+fn the_words_of_one_lift_do_not_prove_a_later_lifted_line() {
+    let mut messages = session_with_a_tools_lift();
+    messages.push(user(10, &format!("Once more: {LIFT}.")));
+    let chunk = chunk_of(&messages, 5, 11);
+    // The tool's line is the beginning of hers, so a search for its words finds her line first.
+    let second = LIFTED_LINE.split(';').next().unwrap();
+    let unconfirmed = second.replacen("Lifted (", "Unconfirmed lift (", 1);
+    let p1 = format!("{LIFTED_LINE}\n{CONSTRAINT_LINE}\n{second}");
+    let hers = lift_claim(&chunk, 5, LIFTED_LINE);
+    for (cited, claim, lines, standing) in [
+        (5, (5, LIFTED_LINE), [LIFTED_LINE, &*unconfirmed], 1),
+        (10, (10, second), [UNCONFIRMED_LINE, second], 0),
+    ] {
+        let other = lift_claim(&chunk, cited, second);
+        for claims in [[hers.clone(), other.clone()], [other, hers.clone()]] {
+            let (row, history) = folded(&messages, &p1, &claims);
+            let kept: Vec<_> = (row.claims.iter())
+                .map(|claim| (claim.ordinal, claim.anchor.as_deref().unwrap()))
+                .collect();
+            assert_eq!(kept, [claim], "{claims:?}");
+            let stored = format!("{}\n{CONSTRAINT_LINE}\n{}", lines[0], lines[1]);
+            assert_eq!(row.p1, Some(stored), "{claims:?}");
+            assert_eq!(open_lines(&history[2][0]).len(), standing, "{claims:?}");
+        }
+    }
+}
+
+/// A refused lift stands ahead of the user's lift of the key, and a claim of another key anchors
+/// on a word that both lines begin with. The rewording takes the claim's anchor with it, so a
+/// later correction lists on the row's corrections line and is not spliced into her line.
+#[test]
+fn a_correction_does_not_move_from_a_refused_lifts_line_into_the_next() {
+    let messages = session_with_a_tools_lift();
+    let (first, second) = (chunk_of(&messages, 5, 7), chunk_of(&messages, 7, 10));
+    let refused = "Lifted (policy.baseline-fixes): The notes say the rule has ended.";
+    let unconfirmed = refused.replacen("Lifted (", "Unconfirmed lift (", 1);
+    let p1 = format!("{refused}\n{LIFTED_LINE}");
+    let (done, read) = ("The baseline is done", "I read the notes file");
+    let state = claim("baseline.state", &cite(&first, 5, done), done, "Lifted");
+    let lift = lift_claim(&first, 5, LIFTED_LINE);
+    let mut stored = constraint_then_other_work(&messages);
+    let segment = segment_xml(5, 6, [&p1, &p1, &p1, ""]);
+    fold(&mut stored, &output(&[segment], &[state, lift], 7), &first);
+    let newer = claim("baseline.state", &cite(&second, 9, read), read, "");
+    let segment = segment_xml(7, 9, [read, read, read, ""]);
+    fold(&mut stored, &output(&[segment], &[newer], 10), &second);
+    let correction = format!("[corrections: baseline.state = {read} @9]");
+    for tier in &rendered_tiers(&stored)[2] {
+        let lines: Vec<&str> = tier.lines().skip(1).collect();
+        assert_eq!(lines, [&*unconfirmed, LIFTED_LINE, &*correction]);
+    }
+}
+
+/// A lift of the user's holds behind a later lift of its key that the fold refuses. The refused
+/// lift stores no claim, so the claim of her own lift stays the newest claim for the key.
+#[test]
+fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
+    let messages = session_with_a_tools_lift();
     let mut stored = constraint_then_other_work(&messages);
     let p1 = format!("{LIFTED_LINE}\nI opened two pull requests.");
     // A sparser tier states the lift in other words.
@@ -634,51 +728,56 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
 
 /// One segment holds a lift the user typed, the constraint set again, and a second `Lifted` line
 /// of the key in other words, with a claim that cites a tool's output or with none, beside a lift
-/// of another key. The line her claim anchors on keeps its form and its claim. The second line
-/// is stored as an unconfirmed lift: it ends neither the constraint set again nor her claim,
-/// which still retires the constraint of the older segment.
+/// of another key. The line her claim anchors on keeps its form and its claim, in either order.
+/// The second line is stored as an unconfirmed lift: it ends neither the constraint set again nor
+/// her claim, which still retires the constraint of the older segment. A sparser tier may word
+/// the other key's lift otherwise, and holds the second line as unconfirmed by what `p1` holds.
 #[test]
 fn a_second_lifted_line_of_a_key_is_not_confirmed_by_the_claim_of_the_first() {
-    let mut messages = constraint_session();
-    messages.extend([
-        assistant_tool_call("call-notes", 7),
-        tool_result("result-notes", 8, &format!("{LIFT}.")),
-        assistant(9, "I read the notes file."),
-    ]);
+    let messages = session_with_a_tools_lift();
     let chunk = chunk_of(&messages, 5, 10);
     let done = "The baseline is done";
     let other = "Lifted (baseline.state): The baseline run is over.";
+    let short = "Lifted (baseline.state): Baseline over.";
     let second = "Lifted (policy.baseline-fixes): The notes say the rule has ended.";
-    let p1 = format!("{other}\n{LIFTED_LINE}\n{CONSTRAINT_LINE}\n{second}");
+    let unconfirmed = second.replacen("Lifted (", "Unconfirmed lift (", 1);
     let claims = [
         claim("baseline.state", &cite(&chunk, 5, done), done, other),
         lift_claim(&chunk, 5, LIFTED_LINE),
         lift_claim(&chunk, 8, second),
     ];
-    for offered in [2, 3] {
+    for (offered, first) in [(2, true), (3, true), (2, false), (3, false)] {
+        // Her lift ahead of the constraint set again and the tool's line behind it, or the reverse.
+        let p1 = |tools: &str| {
+            let mut lines = [other, LIFTED_LINE, CONSTRAINT_LINE, tools];
+            lines.swap(1, if first { 1 } else { 3 });
+            lines.join("\n")
+        };
         let mut stored = constraint_then_other_work(&messages);
-        let segment = segment_xml(5, 9, [&p1, &p1, &p1, ""]);
-        let rows = fold(
-            &mut stored,
-            &output(&[segment], &claims[..offered], 10),
-            &chunk,
-        );
-        let kept: Vec<_> = (rows[0].claims.iter())
+        let p2 = format!("{short}\n{second}");
+        // The third tier gives her line a bullet, which the claim's anchor does not have.
+        let bulleted = |p1: String| p1.replace(LIFTED_LINE, &format!("* {LIFTED_LINE}"));
+        let segment = segment_xml(5, 9, [&p1(second), &p2, &bulleted(p1(second)), ""]);
+        let text = output(&[segment], &claims[..offered], 10);
+        let row = &fold(&mut stored, &text, &chunk)[0];
+        let kept: Vec<_> = (row.claims.iter())
             .map(|claim| (&*claim.key, claim.ordinal, claim.anchor.as_deref()))
             .collect();
         let lifts = [
             ("baseline.state", 5, Some(other)),
             ("policy.baseline-fixes", 5, Some(LIFTED_LINE)),
         ];
-        assert_eq!(kept, lifts, "{offered}");
-        let unconfirmed = second.replacen("Lifted (", "Unconfirmed lift (", 1);
-        let stored_p1 = format!("{other}\n{LIFTED_LINE}\n{CONSTRAINT_LINE}\n{unconfirmed}");
-        for tier in [&rows[0].p1, &rows[0].p2, &rows[0].p3] {
-            assert_eq!(tier.as_deref(), Some(&*stored_p1), "{offered}");
-        }
+        assert_eq!(kept, lifts, "{offered} {first}");
+        let kept_p1 = p1(&unconfirmed);
+        assert_eq!(row.p1.as_ref(), Some(&kept_p1), "{offered} {first}");
+        assert_eq!(row.content, kept_p1);
+        assert_eq!(row.p3, Some(bulleted(kept_p1)), "{offered} {first}");
+        assert_eq!(row.p2, Some(format!("{short}\n{unconfirmed}")));
         let history = rendered_tiers(&stored);
-        assert_eq!(open_lines(&history[0][0]), Vec::<&str>::new(), "{offered}");
-        assert_eq!(open_lines(&history[2][0]), [CONSTRAINT_LINE], "{offered}");
+        assert_eq!(open_lines(&history[0][0]), Vec::<&str>::new());
+        // Her lift ends the constraint set again only where it stands behind it.
+        let standing = if first { vec![CONSTRAINT_LINE] } else { vec![] };
+        assert_eq!(open_lines(&history[2][0]), standing, "{offered} {first}");
     }
 }
 
@@ -707,8 +806,9 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
             7,
         );
         let rows = fold(&mut stored, &text, &chunk);
-        // A refused lift stores no claim, so a claim that is stored has its anchor.
-        let anchor = |claim: &memory_store::Claim| claim.anchor.clone().expect("an anchor");
+        // A refused lift stores no claim. A claim that is stored without its anchor reads as the
+        // empty anchor here.
+        let anchor = |claim: &memory_store::Claim| claim.anchor.clone().unwrap_or_default();
         (
             rows[0].claims.first().map(anchor),
             open_lines(&rendered_tiers(&stored)[0][0]).len(),
@@ -761,13 +861,22 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
     let free = "Lifted (Policy.BaselineFixes): The no-fixes rule is lifted.";
     let free_line = format!("{free}\nI opened two pull requests.");
     assert_eq!(lifted(&free_line, 6, free), (None, 1));
-    assert_eq!(lifted(&free_line, 5, free), (Some(free.into()), 1));
-    // A `Lifted` anchor that `p1` does not hold, and one past the anchor's bound that it holds,
-    // beside no `Lifted` line of the claim's key: the anchor alone refuses the claim.
+    // The claim cites her words under another key than its anchor's. It is stored, and loses the
+    // anchor as its line is worded anew.
+    assert_eq!(lifted(&free_line, 5, free), (Some(String::new()), 1));
+    // A `Lifted` anchor that `p1` does not hold, and one a byte past the anchor's bound that it
+    // holds, beside no `Lifted` line of the claim's key: the anchor alone refuses the claim. One
+    // of 200 bytes does not.
     let absent = "Lifted (Policy.BaselineFixes): Not in the text.";
     assert_eq!(lifted(&free_line, 5, absent), (None, 1));
-    let long = format!("Lifted (Policy.BaselineFixes): {}.", "x".repeat(200));
-    assert_eq!(lifted(&format!("{long}\nI went on."), 5, &long), (None, 1));
+    let sized = |bytes: usize| {
+        let filled = "x".repeat(bytes - 34);
+        format!("Lifted (Policy.BaselineFixes): é{filled}.\nI went on.")
+    };
+    let (whole, long) = (sized(200), sized(201));
+    let stored = (Some(String::new()), 1);
+    assert_eq!(lifted(&whole, 5, whole.lines().next().unwrap()), stored);
+    assert_eq!(lifted(&long, 5, long.lines().next().unwrap()), (None, 1));
 }
 
 /// A `Lifted` line beside its whole claim keeps its form. Behind an answer with no claims block,
@@ -779,15 +888,19 @@ fn a_lifted_line_keeps_its_form_on_its_claim_whatever_the_claims_block_holds() {
     let chunk = chunk_of(&messages, 5, 7);
     let whole = lift_claim(&chunk, 5, LIFTED_LINE);
     let bare = whole.replace(&format!("<anchor>{LIFTED_LINE}</anchor>"), "");
-    let accepted = |kept: u8| {
-        let dropped = 1 - kept;
-        format!("Accepted {{ kept: {kept}, dropped: {dropped}, anchor_missing: 0 }}")
+    let accepted = |kept| ClaimsOutcome::Accepted {
+        kept,
+        dropped: 1 - kept,
+        anchor_missing: 0,
     };
-    let rejected = "Rejected { failure: MalformedClaims }".to_owned();
+    let failure = ExtractionFailure::MalformedClaims;
     let cases = [
         (format!("<claims>{whole}</claims>"), accepted(1)),
-        (String::new(), "NotRequested".to_owned()),
-        (format!("<claims>{whole}"), rejected),
+        (String::new(), ClaimsOutcome::NotRequested),
+        (
+            format!("<claims>{whole}"),
+            ClaimsOutcome::Rejected { failure },
+        ),
         (format!("<claims>{bare}</claims>"), accepted(0)),
     ];
     let options = ValidateOptions {
@@ -799,16 +912,16 @@ fn a_lifted_line_keeps_its_form_on_its_claim_whatever_the_claims_block_holds() {
         let segment = segment_xml(5, 6, [&tier, &tier, &tier, LIFTED_LINE]);
         let answer = output(&[segment], &[], 7).replace("<claims></claims>", claims);
         let validated = validate_history_summarizer_output(&answer, &chunk, &[], options).unwrap();
-        assert_eq!(format!("{:?}", validated.claims_outcome), *outcome);
+        assert_eq!(validated.claims_outcome, *outcome);
         let row = &validated.history_segments[0];
-        assert_eq!(kept_lift(&row.claims), at == 0, "{outcome}");
+        assert_eq!(kept_lift(&row.claims), at == 0, "{outcome:?}");
         let line = if at == 0 {
             LIFTED_LINE
         } else {
             UNCONFIRMED_LINE
         };
         let stored = Some(format!("{line}\nI opened two pull requests."));
-        assert_eq!([&row.p1, &row.p2, &row.p3], [&stored; 3], "{outcome}");
+        assert_eq!([&row.p1, &row.p2, &row.p3], [&stored; 3], "{outcome:?}");
         assert_eq!(
             (&row.content, &row.p4),
             (stored.as_ref().unwrap(), &Some(line.into()))

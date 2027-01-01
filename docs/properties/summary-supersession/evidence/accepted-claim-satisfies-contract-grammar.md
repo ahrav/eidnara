@@ -28,11 +28,13 @@ within `CLAIM_ANCHOR_MAX_BYTES`, and contained in the segment's trimmed
 (`crates/daemon/src/history_open_items.rs::is_lifted_line`) is kept only
 when the value is non-empty, the value lies inside the cited span within one
 of the alias's `user_text` ranges, and the anchor is a whole `Lifted` line of
-that `p1` (`is_lifted_line_of`); otherwise the claim is dropped, as is a claim
+that `p1` (`lifted_line_of`); otherwise the claim is dropped, as is a claim
 whose anchor reads as such a line and fails the bound or the containment. A
 claim under the key of a `Lifted` line of that `p1` is dropped too unless its
 kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
-or none, so the claim of a refused lift stores no value for its key. A later
+or none, so the claim of a refused lift stores no value for its key. Of two
+claims that lift one key, the one that cites the later message stays, and of
+two that cite one message the one on the earlier `Lifted` line. Any other later
 claim for a key removes the earlier one, then each
 segment is truncated to `CLAIMS_PER_SEGMENT`. The position in the vector is
 the index.
