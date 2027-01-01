@@ -6,6 +6,7 @@
 //! that the store refuses.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -20,7 +21,8 @@ use daemon::kernel_route_fixtures::{
 };
 use host_runtime::RouteHandle;
 use kernel::{
-    ArtifactIngestRequest, ArtifactStorageStep, EventKind, Sensitivity, SourceClass, TaintClass,
+    ArtifactGcFault, ArtifactIngestRequest, ArtifactStorageStep, EventKind, Sensitivity,
+    SourceClass, TaintClass,
 };
 use serde_json::{Value, json};
 
@@ -30,6 +32,7 @@ use super::support::data_files::holding;
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, commit_request, object_ids, retire_decision, state_kind, state_reason,
 };
+use super::support::memory_reviewer_publish::now_ms;
 
 /// `word` in clear, in hexadecimal of either case, and in base64 at each of its three places in a group of three bytes,
 /// less the characters that a neighbour of the word shares.
@@ -247,7 +250,7 @@ fn revisions(root: &Path) -> (i64, i64, i64) {
 }
 
 /// Counts the truncating checkpoints from here on, each of which fails where `refused` says so.
-fn count_checkpoints(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
+fn count_tries(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
     let checkpoints = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&checkpoints);
     let errno = refused.then_some(rustix::io::Errno::IO.raw_os_error());
@@ -258,6 +261,14 @@ fn count_checkpoints(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
             errno
         });
     checkpoints
+}
+
+/// [`count_tries`] behind a checkpoint that pays what the store owes from its open on, which a maintenance pass of the
+/// daemon's own would otherwise try under the count.
+fn count_checkpoints(daemon: &KernelDaemon, refused: bool) -> Arc<AtomicUsize> {
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(daemon.store().checkpoint_truncate(soon), Ok(true));
+    count_tries(daemon, refused)
 }
 
 /// Behind a retirement neither the key nor a field stands in a file, a name or a cell, a receipt and a change event among
@@ -738,8 +749,8 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
 }
 
 /// A checkpoint that fails changes no answer: the earlier text then stands, here in the log alone, until the store's next
-/// truncating checkpoint. A repeat under the commit's key is answered from its receipt and runs none, and one under the
-/// key of a hand-in that was overwritten since is refused.
+/// truncating checkpoint, which is owed and which its next maintenance pass runs. A repeat under the commit's key is
+/// answered from its receipt and runs none, and one under the key of a hand-in that was overwritten since is refused.
 #[tokio::test]
 async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is() {
     let daemon = KernelDaemon::start().await;
@@ -747,8 +758,8 @@ async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it
     let alice = alice(&daemon).await;
     let words = ["lanternquay", "cobaltmooring"];
     let first = refer(words[0], 3, 7, &[words[1]]);
-    told(&daemon, alice, "refer", first.clone()).await;
     let checkpoints = count_checkpoints(&daemon, true);
+    told(&daemon, alice, "refer", first.clone()).await;
     // The receipt alone answers so for a key with no row.
     for operation in [retire(words[0], 3), retire("another", 9)] {
         assert_eq!(told(&daemon, alice, "retire", operation).await, gone(7));
@@ -757,8 +768,7 @@ async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it
     let left = words.map(|word| (KERNEL_LOG.to_owned(), word.to_owned()));
     assert_eq!(places(root, &words), BTreeSet::from(left));
     store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, || None);
-    let wait = Instant::now() + Duration::from_secs(20);
-    assert_eq!(store.checkpoint_truncate(wait), Ok(true));
+    store.run_staging_maintenance(0).unwrap();
     assert_eq!(places(root, &words), BTreeSet::new());
     let again = send(&daemon, alice, "refer", first).await;
     assert_eq!(state_reason(&again), Some("operation_key_reused"));
@@ -1008,6 +1018,31 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
     );
 }
 
+/// A hand-in that an earlier checkpoint moved into the store's file, and `operation` sent while a reader stands on that
+/// snapshot: it is answered `answer` all the same, its checkpoint is held back, and the hand-in's field stands in the
+/// store's file. Answers the reader.
+async fn overwritten_under_a_reader(
+    daemon: &KernelDaemon,
+    operation: Value,
+    answer: Value,
+) -> rusqlite::Connection {
+    let (root, alice) = (daemon.data_home(), alice(daemon).await);
+    let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
+    told(daemon, alice, "refer", first).await;
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(daemon.store().checkpoint_truncate(soon), Ok(true));
+    let reader = kernel(root);
+    reader.execute_batch("BEGIN").unwrap();
+    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(held, Ok(1));
+    assert_eq!(told(daemon, alice, "over", operation).await, answer);
+    let left = (KERNEL_STORE.to_owned(), "cobaltmooring".to_owned());
+    assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::from([left]));
+    reader
+}
+
 /// A reader that stands on the hand-in's snapshot holds the checkpoint back, and the retirement is answered all the same.
 /// An earlier checkpoint had moved the hand-in into the store's file, so its words stand there until a checkpoint behind
 /// the reader's end.
@@ -1015,26 +1050,118 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
 async fn a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_file() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
-    let alice = alice(&daemon).await;
     let words = ["lanternquay", "cobaltmooring"];
-    told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
-    let soon = || Instant::now() + Duration::from_secs(20);
-    assert_eq!(store.checkpoint_truncate(soon()), Ok(true));
-    let reader = kernel(root);
-    reader.execute_batch("BEGIN").unwrap();
-    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
-        row.get::<_, i64>(0)
-    });
-    assert_eq!(held, Ok(1));
-    assert_eq!(
-        told(&daemon, alice, "retire", retire(words[0], 3)).await,
-        gone(7)
-    );
+    let reader = overwritten_under_a_reader(&daemon, retire(words[0], 3), gone(7)).await;
     let left = words.map(|word| (KERNEL_STORE.to_owned(), word.to_owned()));
     assert_eq!(places(root, &words), BTreeSet::from(left));
     drop(reader);
-    assert_eq!(store.checkpoint_truncate(soon()), Ok(true));
+    let soon = Instant::now() + Duration::from_secs(20);
+    assert_eq!(store.checkpoint_truncate(soon), Ok(true));
     assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+/// The truncation that a reader held back is owed (issue #2443): the first maintenance pass behind the reader's end pays
+/// it, and no file under the data root holds the retired reference's key or field then. Rejects a store that keeps them
+/// until another overwrite or an erase comes.
+#[tokio::test]
+async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_a_retired_reference() {
+    let daemon = KernelDaemon::start().await;
+    drop(overwritten_under_a_reader(&daemon, retire("lanternquay", 3), gone(7)).await);
+    daemon.store().run_staging_maintenance(0).unwrap();
+    let words = ["lanternquay", "cobaltmooring"];
+    assert_eq!(places(daemon.data_home(), &words), BTreeSet::new());
+}
+
+/// The same for a second hand-in: the pass leaves no word of the field that it overwrote, and the new field stands.
+#[tokio::test]
+async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_overwritten_field() {
+    let daemon = KernelDaemon::start().await;
+    let newer = refer("lanternquay", 4, 8, &["ambertiller"]);
+    drop(overwritten_under_a_reader(&daemon, newer, taken(4, 8)).await);
+    daemon.store().run_staging_maintenance(0).unwrap();
+    assert_eq!(
+        places(daemon.data_home(), &["cobaltmooring"]),
+        BTreeSet::new()
+    );
+    assert_stands(daemon.data_home(), &["ambertiller"]);
+}
+
+/// A pass whose truncation a reader holds back waits for no one, and one whose checkpoint cannot run fails nothing. Either
+/// leaves the truncation owed, and the next pass pays it. Rejects a pass that waits the store's five seconds for a reader,
+/// a try whose failure fails the pass, and a try that clears what it did not pay.
+#[tokio::test]
+async fn a_pass_that_cannot_truncate_waits_for_no_reader_and_leaves_the_truncation_owed() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let reader = overwritten_under_a_reader(&daemon, retire("lanternquay", 3), gone(7)).await;
+    let (held_back, started) = (count_tries(&daemon, false), Instant::now());
+    store.run_staging_maintenance(0).unwrap();
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(1), "{took:?}");
+    drop(reader);
+    let refused = count_tries(&daemon, true);
+    store.run_staging_maintenance(0).unwrap();
+    assert_stands(root, &["cobaltmooring"]);
+    let paid = count_tries(&daemon, false);
+    store.run_staging_maintenance(0).unwrap();
+    let tries = [&held_back, &refused, &paid].map(|tries| tries.load(SeqCst));
+    assert_eq!(tries, [1, 1, 1]);
+    assert_eq!(places(root, &["cobaltmooring"]), BTreeSet::new());
+}
+
+/// A pass whose walk of the artifacts fails tries the owed truncation all the same, so that a fault of the artifact store
+/// keeps no retired word in the store's file. The walk fails here as it reclaims an object that no row names. Rejects a
+/// try that stands behind the walk's answer.
+#[tokio::test]
+async fn a_pass_whose_artifact_walk_fails_pays_the_owed_truncation_all_the_same() {
+    let daemon = KernelDaemon::start().await;
+    drop(overwritten_under_a_reader(&daemon, retire("lanternquay", 3), gone(7)).await);
+    let orphan = super::claims::object(&daemon, "an object that no row names");
+    let shard = orphan.parent().unwrap();
+    std::fs::create_dir_all(shard).unwrap();
+    std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(&orphan, "an object that no row names").unwrap();
+    let (store, fault) = (daemon.store(), ArtifactGcFault::AfterReclaiming);
+    let past_grace = now_ms() + 2 * 60 * 60 * 1_000;
+    let walked = store.run_staging_maintenance_with_fault_for_test(past_grace, fault);
+    assert_eq!(walked.unwrap_err(), kernel::KernelError::Fault);
+    let words = ["lanternquay", "cobaltmooring"];
+    assert_eq!(places(daemon.data_home(), &words), BTreeSet::new());
+}
+
+/// A store owes a truncation from its open on, since the build before it can have ended with one unpaid. Here the reader
+/// outlives the first daemon, whose close then leaves the log and the store's file as they are, and the first pass of the
+/// next daemon pays.
+#[tokio::test]
+async fn a_store_that_opens_behind_an_unpaid_truncation_pays_at_its_first_pass() {
+    let daemon = KernelDaemon::start().await;
+    let reader = overwritten_under_a_reader(&daemon, retire("lanternquay", 3), gone(7)).await;
+    let data = daemon.shutdown_keeping_data().await;
+    drop(reader);
+    let daemon = KernelDaemon::start_in(data, None).await;
+    let (root, words) = (daemon.data_home(), ["lanternquay", "cobaltmooring"]);
+    assert_stands(root, &words);
+    daemon.store().run_staging_maintenance(0).unwrap();
+    assert_eq!(places(root, &words), BTreeSet::new());
+}
+
+/// Where nothing is owed a pass runs no checkpoint: the store's first pass pays what it owes from its open on, and a
+/// request whose own checkpoint emptied the log leaves nothing owed. Rejects a pass that runs a checkpoint each time, and
+/// a debt that the request's own checkpoint does not clear.
+#[tokio::test]
+async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
+    let daemon = KernelDaemon::start().await;
+    let (store, alice) = (daemon.store(), alice(&daemon).await);
+    store.run_staging_maintenance(0).unwrap();
+    let checkpoints = count_tries(&daemon, false);
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!(checkpoints.load(SeqCst), 0);
+    let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
+    told(&daemon, alice, "refer", first).await;
+    told(&daemon, alice, "retire", retire("lanternquay", 3)).await;
+    assert_eq!(checkpoints.load(SeqCst), 1, "the request's own");
+    store.run_staging_maintenance(0).unwrap();
+    assert_eq!(checkpoints.load(SeqCst), 1);
 }
 
 /// A principal's name in which the store's scan finds a secret is refused as an author, so a hand-in on its route is

@@ -33,6 +33,9 @@ const READ_POOL_SIZE: usize = 2;
 /// compile-time limit, which `.cargo/config.toml` sets to the same 16 GiB.
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
+/// How long a maintenance pass waits at the truncation that the store owes, in milliseconds: for the writer, and then,
+/// holding it, for a reader or a lock. The next pass tries again.
+const OWED_TRUNCATION_WAIT_MS: i64 = 25;
 pub(crate) const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -230,6 +233,9 @@ pub struct KernelStore {
     /// Advances when a restore installs a different database under this handle, so a
     /// `CommitReadRequest` captured against the displaced history is refused.
     pub(super) restore_generation: AtomicU64,
+    /// Whether a truncation of the log is owed: from the open on, since the build before this one can have ended with
+    /// one unpaid, and from each [`Self::owe_log_truncation`], until a truncating checkpoint leaves the log empty.
+    truncation_owed: AtomicBool,
     /// Outbox payload rows selected by this store's `read_complete_commits` calls.
     #[cfg(feature = "test-support")]
     pub(super) materialized_outbox_rows: AtomicUsize,
@@ -589,6 +595,7 @@ impl KernelStore {
             classification_generation: AtomicU64::new(0),
             open_nonce,
             restore_generation: AtomicU64::new(0),
+            truncation_owed: AtomicBool::new(true),
             #[cfg(feature = "test-support")]
             materialized_outbox_rows: AtomicUsize::new(0),
             #[cfg(feature = "test-support")]
@@ -886,21 +893,47 @@ impl KernelStore {
     /// Runs a truncating checkpoint of the write-ahead log on the writer and returns whether it was held back by no
     /// one and left the log file empty. The wait for the writer ends at `deadline`; the checkpoint itself waits for a
     /// reader or a lock no longer than the store's busy wait. One that was held back is not tried again here; the
-    /// caller repeats.
+    /// caller repeats, and where the truncation is owed ([`Self::owe_log_truncation`]) the store's maintenance does.
+    /// One that left the log empty pays what is owed.
     ///
     /// # Errors
     ///
     /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
     /// it could not run.
     pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        self.truncate_log(deadline, None)
+    }
+
+    /// Marks a truncation of the log as owed, for the caller whose commit overwrote text that the log or the store's
+    /// file can still hold. [`Self::run_staging_maintenance`] tries it until one leaves the log empty.
+    pub fn owe_log_truncation(&self) {
+        self.truncation_owed.store(true, Ordering::Release);
+    }
+
+    /// Tries the truncation once where it is owed, waiting no longer than [`OWED_TRUNCATION_WAIT_MS`] for the writer
+    /// and then for a reader or a lock. A try that fails or is held back leaves it owed.
+    pub(super) fn pay_owed_truncation(&self) {
+        if self.truncation_owed.load(Ordering::Acquire) {
+            let wait = std::time::Duration::from_millis(OWED_TRUNCATION_WAIT_MS.unsigned_abs());
+            let _ = self.truncate_log(Instant::now() + wait, Some(OWED_TRUNCATION_WAIT_MS));
+        }
+    }
+
+    /// [`Self::checkpoint_truncate`], which waits for a reader or a lock no longer than `wait_ms` where one is given.
+    fn truncate_log(&self, deadline: Instant, wait_ms: Option<i64>) -> Result<bool, KernelError> {
         #[cfg(feature = "test-support")]
         self.storage_step(crate::ArtifactStorageStep::LogTruncate)
             .map_err(|_| KernelError::Io)?;
         let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
-        let held_back: bool = writer
-            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
-            .map_err(super::map_sqlite)?;
-        if held_back {
+        let busy_wait = |ms: i64| writer.pragma_update(None, "busy_timeout", ms);
+        if let Some(wait_ms) = wait_ms {
+            busy_wait(wait_ms).map_err(super::map_sqlite)?;
+        }
+        let held_back = writer.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0));
+        if wait_ms.is_some() {
+            busy_wait(BUSY_TIMEOUT_MS).map_err(super::map_sqlite)?;
+        }
+        if held_back.map_err(super::map_sqlite)? {
             return Ok(false);
         }
         // SQLite does not sync the truncation, and a power cut could bring the frames back. The writer holds the log
@@ -908,7 +941,13 @@ impl KernelStore {
         // ahead of the writer's release, so no later commit of this store stands in the log.
         let log = open_main_file(&suffix_path(&self.db_path, "-wal"))
             .and_then(|log| log.sync_all().and_then(|()| log.metadata()));
-        log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)
+        let emptied = log.map(|log| log.len() == 0).map_err(|_| KernelError::Io)?;
+        if emptied {
+            // Cleared ahead of the writer's release: a commit that overwrites behind this truncation comes behind the
+            // clearing too, and what it marks as owed stays.
+            self.truncation_owed.store(false, Ordering::Release);
+        }
+        Ok(emptied)
     }
 
     /// Opens a window in which stored artifact classification may change.

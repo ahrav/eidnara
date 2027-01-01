@@ -780,6 +780,22 @@ fn each_read_serves_again_on_readers_replaced_once() {
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
+/// A maintenance pass whose walk met wrong bytes runs no truncating checkpoint, which would move them from the log into
+/// the store's file: the rows "the reclaim snapshot's rows" and "the reclaim snapshot's prepare" of [`READS`] hold that,
+/// since the store owes a truncation from its open on and [`Cold::whole_again`] finds the log's length as it was. Here
+/// the other half: the truncation stays owed, and the pass behind the repaired log pays it. Rejects a store that runs
+/// no such checkpoint again once a read of its thread has met wrong bytes.
+#[test]
+fn a_pass_behind_the_repaired_log_pays_the_truncation_that_the_fault_kept_owed() {
+    let cold = Cold::start();
+    let seeded = seed(&cold.store);
+    let whole = cold.zeros_over_pages(&cold.root_pages("tbl_name", "artifact_pending_unlinks"));
+    assert_eq!(reclaim(&cold.store, &seeded), Err(KernelError::Io));
+    cold.whole_again(&whole);
+    assert_eq!(reclaim(&cold.store, &seeded), Ok(true));
+    assert_eq!(std::fs::metadata(&cold.log).unwrap().len(), 0);
+}
+
 #[path = "support/git_fixtures.rs"]
 mod git_fixtures;
 

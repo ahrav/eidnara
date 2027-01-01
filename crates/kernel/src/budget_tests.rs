@@ -255,6 +255,19 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
+/// A maintenance pass shortens the writer's busy wait for its own truncating checkpoint alone, so that a request's
+/// checkpoint behind it waits the store's time for a reader.
+#[test]
+fn a_maintenance_pass_restores_the_writer_timeout_behind_its_truncation() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let timeout = busy_timeout(&store.writer.lock().unwrap());
+    store.run_staging_maintenance(0).unwrap();
+    let log = fs::metadata(suffix_path(&store.db_path, "-wal")).unwrap();
+    assert_eq!(log.len(), 0, "the pass ran its checkpoint");
+    assert_eq!(busy_timeout(&store.writer.lock().unwrap()), timeout);
+}
+
 #[test]
 fn a_stop_after_begin_rolls_back_and_restores_the_admitted_writer_timeout() {
     use rusqlite::hooks::{AuthAction, AuthContext, Authorization, TransactionOperation};

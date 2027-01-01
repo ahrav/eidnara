@@ -41,7 +41,7 @@ pub(crate) fn note_corrupt_class() {
     CORRUPT_CLASS_ERRORS.with(|count| count.set(count.get().wrapping_add(1)));
 }
 
-fn corrupt_class_errors() -> u64 {
+pub(crate) fn corrupt_class_errors() -> u64 {
     CORRUPT_CLASS_ERRORS.with(Cell::get)
 }
 

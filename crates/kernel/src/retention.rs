@@ -193,7 +193,10 @@ impl KernelStore {
         Ok(deleted)
     }
 
-    /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC.
+    /// Runs capture-pin maintenance, staging abandonment and deletion, then artifact GC. Behind them, also where the
+    /// artifact GC failed but met no wrong bytes in the store, it tries once the truncation of the log that the store
+    /// owes ([`Self::owe_log_truncation`]), holding the writer for a reader no longer than 25 ms; a try that fails or is
+    /// held back fails no call, and the next call tries again.
     ///
     /// Staging changes commit before artifact GC acquires the writer. A later artifact-GC failure
     /// does not roll back already committed staging maintenance.
@@ -231,7 +234,14 @@ impl KernelStore {
         // Artifact reclamation acquires the writer itself, so the staging transaction
         // commits and releases the writer before the sweep begins.
         drop(writer);
-        let artifact_gc = self.run_artifact_gc(now, hook, faults)?;
+        let wrong_bytes = crate::pooled::corrupt_class_errors();
+        let artifact_gc = self.run_artifact_gc(now, hook, faults);
+        // Also behind a walk that failed, which a fault of the artifact store can make of every pass, but not behind one
+        // whose read met wrong bytes: the checkpoint would move them from the log into the store's file.
+        if crate::pooled::corrupt_class_errors() == wrong_bytes {
+            self.pay_owed_truncation();
+        }
+        let artifact_gc = artifact_gc?;
         self.reconcile_artifact_usage();
         Ok(StagingMaintenanceResult {
             abandoned_runs,
