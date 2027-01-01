@@ -501,7 +501,7 @@ describe("/eidnara-forget", () => {
 
     it("says of what the daemon did not confirm that it is open, sends it no more, and shows it again", async () => {
         const { sessionFile } = gone("one");
-        noteGoneTold(project, "open-now", undefined, ["one"]);
+        noteGoneTold(project, "open-now", "mira", ["one"]);
         for (const failure of [
             new HostCallError("terminal", "another root", "session_unresolved"),
             new HostCallError("outcome_unknown", "the connection was lost"),
@@ -517,7 +517,7 @@ describe("/eidnara-forget", () => {
             expect([sent, closeSession.mock.calls]).toEqual([[["one", project]], [["one"]]]);
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
         }
-        expect(existsSync(toldFile("one", undefined))).toBe(true);
+        expect(existsSync(toldFile("one", "mira"))).toBe(true);
         expect(readdirSync(getEidnaraStorageDir())).toEqual(["opened-pi"]);
     });
 
