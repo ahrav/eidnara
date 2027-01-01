@@ -1684,7 +1684,7 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -7783,6 +7783,7 @@ fn new_answer_identities(
     for (mid, vector) in own {
         let stored = stored.get(mid);
         if vector.iter().any(tells_of_a_withheld_one) {
+            rows.shown.insert(mid.clone());
             if stored != Some(vector) {
                 rows.upserts.insert(mid.clone(), vector.clone());
             }

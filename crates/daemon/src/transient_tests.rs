@@ -2525,6 +2525,8 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     };
     let block = |kind: &str, digest: &str| json!({ "kind_tag": kind, "byte_fingerprint": digest });
     let copy = copy_turn("a command that ended");
+    let mut own_copy = copy_turn("opencode");
+    own_copy.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
     let plain = pi_turn();
     let [named, own] = [0, 1].map(|at| hex(&plain.digests()[at]));
     let beside_too = beside.clone();
@@ -2625,6 +2627,15 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
             known_too,
             ("r2", 0),
             &*read,
+            true,
+        ),
+        (
+            "its own call names the file to which it was saved",
+            &own_copy,
+            every(),
+            BTreeMap::new(),
+            ("a1", 1),
+            "transient",
             true,
         ),
         (
@@ -3615,6 +3626,12 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
         pass_over(&handler, &turn, &turn.rows).await;
         assert_eq!(sources(&dir), expected, "{tools:?}");
     }
+    // So they do where the list is emptied at once.
+    let (handler, _store, dir, project) = handler_for(&turn, &["question", VAULT], false).await;
+    pass_over(&handler, &turn, &turn.rows).await;
+    bind_list(&handler, &turn, &project, &[], false);
+    pass_over(&handler, &turn, &turn.rows).await;
+    assert_eq!(sources(&dir), [true, false]);
     // Where the tool was never listed both are sources.
     let (handler, _store, dir, _project) = handler_for(&turn, &[], false).await;
     pass_over(&handler, &turn, &turn.rows).await;
@@ -4034,6 +4051,12 @@ async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
         let held = rows.flatten().filter(crate::transient::is_held).count();
         assert!(held >= 2, "{case}: {held}");
         pass_over(&handler, &turn, &turn.rows).await;
+        // Each row that the adoption left has its place in the order of the passes again.
+        let unplaced = "SELECT count(*) FROM block_identities WHERE scan_version<0";
+        let unplaced = store.with_fenced_conn_for_test(|conn| {
+            conn.query_row(unplaced, [], |row| row.get::<_, i64>(0))
+        });
+        assert_eq!(unplaced.unwrap(), 0, "{case}");
         let ledger = turn.results[1];
         let texts = turn
             .results

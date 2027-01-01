@@ -175,6 +175,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         a step whose end is null; opencode; step, call vault | null | ask | step, say; m1#0 m1#1 m3#0 m3#1; false
         an answer with an end of its own, ahead of a step that broke off in the same message; opencode; step, call vault | broke | step, say; m1#0 m1#1 m1#2; false
         a command that the person ran behind a refused step; opencode; step, call vault | refused | line | ran | ask | step, say; m1#0 m1#1 m5#0 m5#1; false
+        an unlisted call in a step with an end of its own, ahead of a step that broke off in the same message; opencode; ask | broke_behind_a_call | step, say; ; false
         a step of the model behind a command that the person ran; opencode; step, call vault | refused | line | replied | step, say; m1#0 m1#1 m3#0 m3#1; false
         a command that the person ran in a subagent; opencode; step, call vault | refused | subtask | ran | step, say; m1#0 m1#1 m4#0 m4#1; false
         a durable step that calls the to-do tool, which is listed; opencode; ask | step, say, call todowrite | step, say | step, say; m2#0 m2#1; false
@@ -714,6 +715,63 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and texts stand in the place of one of the two parts of tools that the message had",
+            ["opencode", "m3"],
+            "step, call lathe, say, say | step, say | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m4", "opaque", "transient, unread"],
+                ["m4", "text", "transient, unread"],
+            ]),
+            None,
+            "m4#0 m4#1",
+            false,
+        ),
+        (
+            "the list was repaired, and a call of the step is gone with its result",
+            ["pi", "m3"],
+            "call lathe | result lathe | say | say",
+            &stored(&[
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "m5#0",
+            false,
+        ),
+        (
+            "the list was repaired, and both calls of a message are gone, one of them with its result",
+            ["pi", "m3"],
+            "nothing | result lathe | say | say",
+            &stored(&[
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "m5#0",
+            false,
+        ),
+        (
+            "the list was repaired, and two calls of the step have one id and one result",
+            ["pi", "m3"],
+            "call lathe, call lathe | result lathe | say | say",
+            &stored(&[
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "m5#0",
+            false,
+        ),
+        (
             "the list was repaired, and a call came behind the answer since",
             ["pi", "m3"],
             "call lathe | result lathe | say, call lathe",
@@ -793,6 +851,29 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
+    }
+    // An answer in a bare text has no block. It comes back beside a call that an earlier step left without a result, and stays
+    // out behind a step of its own that did.
+    for (shown, is_withheld) in [
+        ("call crane | ask | call lathe | result lathe | bare", false),
+        (
+            "ask | ask | call lathe, call crane | result lathe | bare",
+            true,
+        ),
+    ] {
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window("pi", 3, &shown);
+        let known = stored(&[
+            ["m6", "tool_result", "transient, unread"],
+            ["m7", "opaque", "transient, unread"],
+        ]);
+        let begins = id_digest("m3");
+        let last = LastWindow {
+            first: Some(&begins),
+            ..LastWindow::default()
+        };
+        let answers = TransientAnswers::of(&messages, &native, &listed(&[]), &known, last);
+        assert_eq!(answers.include("m7"), is_withheld, "{shown:?}");
     }
     // A window that is empty, or that holds the summary of Pi's own compaction alone, leaves the answer to come.
     let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
@@ -1924,6 +2005,32 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         assert_eq!(offer_on(&handler, 8, offers).await, 0);
         assert_eq!(held(&handler, 8), ["m5"], "{tools:?}, {broken}");
         assert_eq!(queued(&dir), [""; 0], "{tools:?}, {broken}");
+    }
+    // Nor does it on the session's own root for another person than the one whose route made the session.
+    for (tools, person, is_held) in [
+        (&[][..], "bob", true),
+        (&[VAULT], "bob", true),
+        (&[], "alice", false),
+        (&[VAULT], "alice", true),
+    ] {
+        let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[]).await;
+        let bind = |route: u16, tools: &[&str], person: &str| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(listed(tools));
+            bound.principal = Some(person.to_owned());
+            handler.bind_route(test_route(route), bound);
+        };
+        bind(7, tools, "alice");
+        let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
+        pass(&handler, shown_as("pi", &turn)).await;
+        bind(8, &[], person);
+        let jobs = offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
+        assert_eq!(jobs, usize::from(!is_held), "{tools:?}, {person}");
+        assert_eq!(
+            held(&handler, 8).len(),
+            usize::from(is_held),
+            "{tools:?}, {person}"
+        );
     }
     // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool, and where the
     // pass comes on another route.

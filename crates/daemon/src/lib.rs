@@ -8534,8 +8534,8 @@ impl HandlerCore {
 
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
     /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
-    /// cannot be read counts as such a step on a route that lists one. On a route that lists none it tells of no step, and
-    /// neither does a session of another root.
+    /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
+    /// of no step, and neither does a session of another root; a told wait counts where the rest of the state cannot be read.
     pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
         let Ok(binding) = self.facade_binding(channel) else {
             return false;
@@ -11283,13 +11283,13 @@ impl HandlerCore {
         );
         // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
         // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
-        let hold = self.route_hold(channel).unwrap_or_default();
         let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
             None
         } else {
+            let hold = self.route_hold(channel).unwrap_or_default();
             let earlier = memory_capture::lock_hold(&hold).shown();
             Some(AfterCommit {
                 checkpoint,

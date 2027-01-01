@@ -301,7 +301,7 @@ impl TransientAnswers {
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
         // The calls that have no result yet, and the number of the step that answers each.
-        let (mut has_ended, mut freed, mut open) = (false, 0, BTreeMap::new());
+        let (mut has_ended, mut freed, mut open) = (false, 0, Vec::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -312,8 +312,15 @@ impl TransientAnswers {
             // A block that came behind the stored ones goes by the last of them.
             let newest = stored.last().filter(|_| !stored.iter().any(is_held));
             let marked = |at: usize| stored.get(at).or(newest).is_some_and(|one| one.unread_list);
-            // Of a message that has lost a part nobody can tell which result is gone, so nothing in it lets an answer go.
-            let is_all = stored.len() <= content.len();
+            // Of a message that has lost a part, as far as the kinds of its blocks tell, nobody can say which result is gone. So nothing in it lets an answer go, and the next step is as one behind a call without a result.
+            let is_all = line_up(content, stored);
+            // Whether the step of the block at a place has its own end, also where the message broke off behind it.
+            let ends = |at: usize| {
+                let mut rest = content[at..].iter().map(WireBlock::kind);
+                let end =
+                    rest.find(|kind| is_mark(kind, "step-start") || is_mark(kind, "step-finish"));
+                !is_broken_off || end.is_some_and(|kind| is_mark(kind, "step-finish"))
+            };
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
             // role.
@@ -332,7 +339,9 @@ impl TransientAnswers {
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
             } else if content.is_empty()
                 && stored.iter().any(is_of_an_answer)
-                && !((takes_each_copy || open.is_empty() && freed >= step.max(1)) && marked(0))
+                && !((takes_each_copy
+                    || freed >= step.max(1) && !open.iter().any(|(_, by)| *by == step))
+                    && marked(0))
             {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
             }
@@ -374,12 +383,12 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
-                    open.remove(call);
+                    // Two calls can have one id, and a result ends the newest.
+                    if let Some(newest) = open.iter().rposition(|(id, _)| *id == call) {
+                        open.remove(newest);
+                    }
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
-                    if takes_its_copy() {
-                        copies.extend(saved_copies(row, part));
-                    }
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
                     let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
@@ -391,6 +400,10 @@ impl TransientAnswers {
                     let brings_one = names_one
                         || (is_known && was_withheld(content, stored, index))
                         || (is_new && reporting_session(row, part).is_some_and(waits));
+                    // A call that names the file of its own result has read no earlier one.
+                    if takes_its_copy() {
+                        copies.extend(saved_copies(row, part));
+                    }
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
                         copies.extend(saved_copies(row, part));
@@ -413,8 +426,8 @@ impl TransientAnswers {
                         // The next step answers what a call of this one brought. What the provider ran is answered by what the
                         // same step says behind it, or else by the next one too.
                         let is_here = *provider_executed;
-                        freed = freed
-                            .max(step + usize::from(is_the_models && !is_here && !is_broken_off));
+                        freed =
+                            freed.max(step + usize::from(is_the_models && !is_here && ends(index)));
                         (says, has_ended) = (says && !is_here, has_ended && !is_here);
                     }
                     continue;
@@ -427,9 +440,9 @@ impl TransientAnswers {
                     (opens_the_next, says, is_behind) = (false, false, false);
                 }
                 // Where a result of the step ahead is gone, it can be a listed tool's.
-                let is_whole = !open.values().any(|answered_by| *answered_by == step);
-                if is_whole && freed >= step.max(1) && lets_go(index, block) && !is_behind {
-                    withheld.remove(&index);
+                if freed >= step.max(1) && lets_go(index, block) && !is_behind {
+                    let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
+                    _ = is_whole && withheld.remove(&index);
                 }
                 if is_withheld {
                     withheld.insert(index);
@@ -443,8 +456,8 @@ impl TransientAnswers {
                 if let BlockKind::ToolCall { id, input, .. } = kind {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
                     let names_one = copies.iter().any(|copy| holds(input, copy));
-                    let answered_by = (step + 1) * usize::from(!is_broken_off);
-                    open.insert(execution_id(block, id), answered_by);
+                    let answered_by = (step + 1) * usize::from(ends(index));
+                    open.push((execution_id(block, id), answered_by));
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
                     *named = (at, names_one || *named == (at, true));
                 }
@@ -460,7 +473,12 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             // The stored wait ends with the result that it was for, unless a result of that step is gone.
-            let is_freed = freed >= step.max(1) && !open.values().any(|by| *by >= step.max(1));
+            // An answer without a block has one stored all the same, which is of no part that it lost.
+            let is_bare = content.is_empty() && matches!(stored, [one] if one.kind_tag == "opaque");
+            if is_the_models && !is_all && !is_bare {
+                open.push(("", step + usize::from(has_ended)));
+            }
+            let is_freed = freed >= step.max(1) && !open.iter().any(|(_, by)| *by >= step.max(1));
             is_awaited |= resumes_at == Some(at + 1) && !has_answered && !is_freed;
         }
         let has_a_mark = known.values().flatten().any(|block| block.unread_list);
@@ -687,7 +705,7 @@ impl<'a> LastWindow<'a> {
         Self {
             waits_behind: kept.map(|(_, behind)| behind).or(behind),
             first: match kept {
-                Some((first, _)) => Some(first).filter(|first| !first.is_empty()),
+                Some((first, _)) => Some(first),
                 None => meta.first_message_digest.as_deref(),
             }
             .filter(|first| first.len() >= 8),
