@@ -388,7 +388,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    if (!broken) lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    const failed = broken ? [] : runIsolation(out, start);
+    if (!broken) lacks.push(...failed, ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
@@ -396,11 +397,13 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const isHeld = kind && !broken;
     if (isHeld && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
     if (isHeld && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
+    let away = kind && failed.length > 0 ? "isolation-of-a-failed-target" : "";
     if (changed) {
         lacks.push(`${changed} changed while the run was made`);
-        // Without the isolation target's records neither this report nor a later one gives the directory a gate object.
-        renameSync(join(out, "isolation"), join(out, "isolation-of-a-changed-checkout"));
+        away = "isolation-of-a-changed-checkout";
     }
+    // Without the isolation target's records neither this report nor a later one gives the directory a gate object.
+    if (away) renameSync(join(out, "isolation"), join(out, away));
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const status =
         score(scores) ||

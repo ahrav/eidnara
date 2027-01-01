@@ -549,6 +549,31 @@ describe("eval:compare", () => {
             "the isolation target ended with 100 on fixture",
         ]);
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        // A trial has no gate object, and keeps its records where its report reads them.
+        expect(readdirSync(join(out, "isolation")).length).toBe(8);
+    });
+
+    it.each([
+        ["build", 1],
+        ["fixture", 101],
+    ])("leaves no gate object of a run of record whose isolation target failed on %s", async (daemon, status) => {
+        const start = (of: Start) => {
+            planting(of);
+            // The target's records are whole, and the report's step gives an object to a directory that holds them.
+            if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
+                writeFileSync(join(out, "report/gate.json"), "{}");
+            return of.env?.PORTABLE_ISOLATION_DAEMON === daemon ? status : 0;
+        };
+        await withoutNamespaces(root, async () => {
+            expect(await command(ofRecord(), { start })).toBe(1);
+        });
+        expect(heard).toEqual([
+            `the isolation target ended with ${status} on ${daemon}`,
+            "the run has no gate object",
+        ]);
+        expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+        expect(readdirSync(join(out, "isolation-of-a-failed-target")).length).toBe(8);
+        expect(existsSync(join(out, "isolation"))).toBe(false);
     });
 
     it("runs the older-store test over an earlier release, and names its digest and its failure", async () => {
