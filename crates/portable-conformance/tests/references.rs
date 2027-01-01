@@ -65,8 +65,8 @@ enum Fault {
     ComparesTheWriteId,
     /// A `refer` at the standing order with the standing fields is `written` at any revision.
     PassesOverTheRevision,
-    /// A `refer` that differs from the last one in a lower order alone is `written`, or one that differs from what stands in a
-    /// higher order alone is `changed`.
+    /// A `refer` that differs from the last one in a lower order alone is `written`, or one of the standing revision at a higher
+    /// order is `changed`.
     PassesOverTheOrder,
     PassesOverAHigherOrder,
     /// A `refer` is held to the order of its principal's key in another workspace.

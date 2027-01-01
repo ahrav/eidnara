@@ -573,9 +573,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 }
 
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
-/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence, and for
-/// `unavailable` less the new request id, which the mode gives each call. An unknown outcome reads as `unavailable`, as the
-/// table has it. [`refused_step`] has `malformed_request`.
+/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and with what is owed in
+/// the caller's terms, and for `unavailable` less the members of a reference and the new request id, which the mode gives
+/// each call. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -839,7 +839,7 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     read-only: a call records one memory, corrects one or retires one. Pass `source`, a `write_id` that you choose and \
     exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). \
     `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, `memory_read` or an earlier \
-    call of this tool gave. A `put` is for the whole workspace, never for one user alone. The store keeps what is \
+    call of this tool gave. A `put` is for the whole workspace: nothing for one user alone. The store keeps what is \
     written, also behind a correction or a retirement: write no secret. A call repeated under its `write_id` has no \
     further effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
     names; behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and \
@@ -847,7 +847,7 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
     the call with the same `write_id` and arguments a limited number of times, on the same store, workspace and \
     principal alone (elsewhere it is a new write), or report that its outcome is unknown. Repeat so too a denied \
-    `correct` or `retire` still wanted, once an archive ends or, where memory was off, on a new launch. For \
+    `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on. For \
     `write_id_reused`, this call wrote nothing, since an earlier write holds the `write_id`: take a new one only for a \
     write you never sent; for `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
     fix the arguments. A record written with this tool is found by a search of memory; Pi and OpenCode give it no line \
