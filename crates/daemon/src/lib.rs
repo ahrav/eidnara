@@ -46059,9 +46059,9 @@ mod tests {
 
     /// Behind a `session.delete` of an id, at another root as well, and behind the rebinding of its last route to another
     /// id, what each of its readers selected is gone, and what another id's readers selected stands. It rejects a delete
-    /// or a replaced route that leaves the entries or frees another id's, a delete that frees those of its route's
-    /// project alone, and a route that leaves an id which another still carries and frees the id's entries or its own
-    /// reader's.
+    /// or a replaced route that keeps the entries or frees another id's, a delete that frees those of its route's
+    /// project alone, and a route that moves to another id while a second still carries the first and frees that id's
+    /// entries or its own reader's.
     #[tokio::test(flavor = "current_thread")]
     async fn a_delete_and_a_replaced_last_route_free_what_an_id_selected_for_each_reader() {
         let config = default_test_config();
@@ -46097,9 +46097,8 @@ mod tests {
         rebind_to_ses(HER_FORK);
         bind_persons(&handler, &root, &config);
         assert_answered(HER_FORK, "the second text", "the first text").await;
-        for channel in [HER_FORK, HIS_FORK] {
-            rebind_to_ses(channel);
-        }
+        rebind_to_ses(HER_FORK);
+        rebind_to_ses(HIS_FORK);
         bind_persons(&handler, &root, &config);
         for channel in [HER_FORK, HIS_FORK] {
             assert_answered(channel, "the second text", "the second text").await;
