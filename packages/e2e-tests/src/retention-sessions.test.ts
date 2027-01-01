@@ -37,10 +37,15 @@ afterEach(() => {
 describe("the directory of a session", () => {
     it("is one at a time, and nothing of it stands behind it, also where it fails", async () => {
         const hold = Promise.withResolvers<void>();
+        process.env.GIT_DIR = root;
         let own = "";
         const first = inOwnDirectory(async (_env, at, opened) => {
             own = at;
             opened.push({ dispose: async () => expect(process.env.TMPDIR).toBe(join(at, "tmp")) });
+            expect([process.env.GIT_DIR, process.env.NO_PROXY]).toEqual([
+                undefined,
+                "127.0.0.1,localhost",
+            ]);
             await hold.promise;
             throw new Error("the first one failed");
         });
@@ -49,7 +54,12 @@ describe("the directory of a session", () => {
         expect(existsSync(own)).toBe(true);
         hold.resolve();
         await expect(first).rejects.toThrow("the first one failed");
-        expect([process.env.TMPDIR, existsSync(own)]).toEqual([root, false]);
+        expect([process.env.TMPDIR, process.env.GIT_DIR, existsSync(own)]).toEqual([
+            root,
+            root,
+            false,
+        ]);
+        delete process.env.GIT_DIR;
         expect(await inOwnDirectory(async () => "a later one")).toBe("a later one");
     });
 
@@ -73,68 +83,96 @@ describe("what the plugin's search answered", () => {
     const WORDS = "lantern quay";
     const miss = `No results found for "${WORDS}" in the memories of /work/quay.`;
     const withheld =
-        "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it.";
+        "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
     const summary = "A model wrote these summaries.\n\n[messages 1-4] The harbor\n  ";
-    const NOTE =
-        "Memory: the fused search route is unavailable (lane_not_ready); results come from the legacy snapshot scan.\n\n";
+    const DENSE =
+        "Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\n";
+    const one = `Found 1 result for "${WORDS}":\n\n[1] `;
 
     it.each<[string, string, [isHit: boolean, isMiss: boolean, saysWithheld: boolean]]>([
         ["nothing, in a project of that name", miss, [false, true, false]],
         ["nothing, and that results are withheld", `${miss}\n${withheld}`, [false, true, true]],
-        ["nothing, behind a note", `§7§ ${NOTE}${miss}`, [false, true, false]],
+        [
+            "nothing, with another trailer",
+            `${miss}\nSome of it was withheld.`,
+            [false, true, false],
+        ],
+        [
+            "nothing, with half the sentence",
+            `${miss}\n${withheld.slice(0, 90)}`,
+            [false, true, false],
+        ],
+        ["nothing, behind a note", `§7§ ${DENSE}${miss}`, [false, true, false]],
         ["a summary with a word", `${miss}\n\n${summary}a Lantern hangs`, [true, false, false]],
         ["another summary", `${miss}\n\n${summary}a rope`, [false, false, false]],
-        [
-            "a memory of just the words",
-            `Found 1 result for "${WORDS}":\n\n[1] ${WORDS}`,
-            [true, false, false],
-        ],
-        [
-            "another memory",
-            `Found 2 results for "${WORDS}":\n\n[1] it was truncated`,
-            [false, false, false],
-        ],
+        ["a memory of just the words", `${one}${WORDS}`, [true, false, false]],
+        ["another memory", `${one}it was truncated`, [false, false, false]],
         [
             "a memory that quotes the sentence",
-            `Found 1 result for "${WORDS}":\n\n[1] ${withheld}\n[2] a rope`,
+            `${one}${withheld}\n[2] a rope`,
             [false, false, false],
         ],
     ])("is %s", (_what, text, [isHit, isMiss, saysWithheld]) => {
-        expect(readSearch(text, WORDS)).toEqual({ isHit, isMiss, saysWithheld });
+        const read = { isHit, isMiss, saysWithheld, isWhole: true };
+        expect(readSearch(text, WORDS, true)).toMatchObject(read);
     });
 
     it.each([
-        ["Error: the daemon is not there"],
+        ["an error", "Error: the daemon is not there: a lantern", false],
+        ["another search's", miss.replace(WORDS, "a rope"), false],
         [
-            `Memory: the memory read was truncated; older memories were not searched.\n\n${miss}\n${withheld}`,
+            "a part of the memories",
+            `Memory: the memory read was truncated; older memories were not searched.\n\n${miss}`,
+            false,
         ],
-        [`Memory: the fused ranking is degraded: lexical incomplete (deadline).\n\n${miss}`],
-        [`${miss}\n\nThe summaries of this session could not be searched.\n${withheld}`],
-    ])("is refused where a part was not read, case %#", (text) => {
-        expect(() => readSearch(text, WORDS)).toThrow("did not read all");
+        [
+            "a part of the words",
+            `Memory: searched 1 of 2 words; ask again with fewer words for the rest.\n\n${miss}`,
+            false,
+        ],
+        [
+            "an index that changed",
+            `Memory: the fused ranking is degraded: lexical unavailable (snapshot_changed), dense incomplete (coverage_shortfall).\n\n${miss}`,
+            false,
+        ],
+        [
+            "no summaries",
+            `${miss}\n\nThe summaries of this session could not be searched.\n${withheld}`,
+            false,
+        ],
+        [
+            "a summary that it leaves out",
+            `${miss}\n\n(1 summary of this session was found and is not shown, for want of room)`,
+            false,
+        ],
+        ["a memory that it cuts", `${one}a rope… [truncated]`, false],
+        [
+            "a part, which has a word",
+            `${one}a lantern\n\n(8 results omitted to fit the output budget)`,
+            true,
+        ],
+    ])("is not whole: %s", (_what, text, isHit) => {
+        expect(readSearch(text, WORDS, false)).toMatchObject({ isHit, isWhole: false });
     });
 
-    it.each([
-        [
-            `${miss}\n\n(1 summary of this session was found and is not shown, for want of room or by the limit.)`,
-        ],
-        [
-            `Found 9 results for "${WORDS}":\n\n[1] a rope\n\n(8 results omitted to fit the output budget)`,
-        ],
-    ])("is refused where it leaves out what it found, case %#", (text) => {
-        expect(() => readSearch(text, WORDS)).toThrow("does not show all");
+    it("is whole without an index where the stored memories were read in its place", () => {
+        for (const note of [
+            "ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.",
+            "the daemon's ranking is off for this session (disabled): results come from the legacy snapshot scan.",
+            "the fused search route is unavailable (lane_not_ready); results come from the legacy snapshot scan.",
+        ])
+            for (const hasIndex of [false, true])
+                expect(readSearch(`Memory: ${note}\n\n${miss}`, WORDS, hasIndex).isWhole).toBe(
+                    !hasIndex,
+                );
     });
 });
 
 describe("the harness's own store", () => {
-    it("has the text as it was sent, and no digest or other text in its place", () => {
-        const places = (harness: string[]) => ({
-            product: { places: ["store: bytes: value"], further: [] },
-            harness,
-        });
-        requireStored("the answer", places(["opencode.db: cell part.data: value"]));
-        for (const other of [[], ["opencode.db: cell part.data: hex digest"]])
-            expect(() => requireStored("the answer", places(other))).toThrow("did not store");
+    it("has the text as it was sent, and no other", () => {
+        requireStored("the answer", "a rope", "a rope");
+        for (const other of [undefined, "", "a rope.", "so a rope"])
+            expect(() => requireStored("the answer", "a rope", other)).toThrow("did not store");
     });
 
     it("has the plugin's records told from Pi's", () => {
@@ -150,21 +188,47 @@ describe("the harness's own store", () => {
 
     it("has the plugin's records told from OpenCode's", () => {
         const store = new Database(":memory:");
+        store.run("CREATE TABLE session(id TEXT, title TEXT)");
         store.run("CREATE TABLE message(id TEXT, session_id TEXT, data TEXT)");
-        store.run("CREATE TABLE part(message_id TEXT, data TEXT)");
+        store.run("CREATE TABLE part(id TEXT, message_id TEXT, session_id TEXT, data TEXT)");
+        store.run(
+            "INSERT INTO session VALUES ('s', 'OpenCode''s'), ('other', 'a title of the plugin''s')",
+        );
         const put = (id: string, session: string, message: object, part: object) => {
-            const written = [message, part].map((data) => JSON.stringify(data)) as [string, string];
-            store.query("INSERT INTO message VALUES (?1, ?2, ?3)").run(id, session, written[0]);
-            store.query("INSERT INTO part VALUES (?1, ?2)").run(id, written[1]);
-            return written.join("\n");
+            store
+                .query("INSERT INTO message VALUES (?1, ?2, ?3)")
+                .run(id, session, JSON.stringify(message));
+            store
+                .query("INSERT INTO part VALUES (?1, ?2, ?3, ?4)")
+                .run(`part of ${id}`, id, session, JSON.stringify(part));
         };
-        put("own", "s", { providerID: "amazon-bedrock" }, { text: "OpenCode's" });
-        const plugins = [
-            put("summary", "s", { providerID: "eidnara" }, { text: "a summary" }),
-            put("notice", "s", {}, { text: "a notice", ignored: true }),
-            put("marker", "s", {}, { type: "compaction", eidnara: true }),
-            put("work", "other", {}, { text: "of a session of the plugin's own" }),
-        ];
-        expect(openCodePluginRecords(store, "s")).toBe(plugins.join("\n"));
+        put(
+            "own",
+            "s",
+            { providerID: "amazon-bedrock" },
+            { text: "OpenCode's", metadata: { a: 1 } },
+        );
+        put(
+            "typed",
+            "s",
+            {},
+            { text: "OpenCode's", metadata: { "eidnara-typed": "what was typed" } },
+        );
+        put("summary", "s", { providerID: "eidnara" }, { text: "a summary" });
+        put("notice", "s", {}, { text: "a notice", ignored: true });
+        put("marker", "s", {}, { type: "compaction", eidnara: true });
+        put("work", "other", {}, { text: "of a session of its own" });
+        const written = openCodePluginRecords(store, "s");
+        for (const text of [
+            "a title",
+            "what was typed",
+            "a summary",
+            "a notice",
+            "part of marker",
+            "its own",
+        ])
+            expect(written).toContain(text);
+        for (const text of ["OpenCode's", "part of own", "part of typed", "amazon"])
+            expect(written).not.toContain(text);
     });
 });

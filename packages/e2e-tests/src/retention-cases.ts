@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { faultsOf, HARNESSES, linesOf } from "./retention-report";
+import { faultsOf, HARNESSES, linesOf, PREAMBLE } from "./retention-report";
 import { runSession } from "./retention-sessions";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import { buildDirectHostFixture } from "./rust-runner/hermetic-host";
@@ -22,6 +22,7 @@ export function itKeepsNothingOfAListedTool(payloadManifest?: string): void {
         callersLog = join(outside, "eidnara.log");
         writeFileSync(callersLog, "the caller's");
         process.env.EIDNARA_LOG_PATH = callersLog;
+        console.log(PREAMBLE.join("\n"));
     }, 1_500_000);
     afterAll(() => {
         if (EIDNARA_LOG_PATH === undefined) delete process.env.EIDNARA_LOG_PATH;
@@ -37,11 +38,19 @@ export function itKeepsNothingOfAListedTool(payloadManifest?: string): void {
     )(
         "in %s %s",
         async (harness, _what, isListed) => {
-            const shown = await runSession({ harness, isListed, fixtureBin, payloadManifest });
+            // It ends the session itself ahead of the test's limit, which would leave it open.
+            const stop = AbortSignal.timeout(600_000);
+            const shown = await runSession({
+                harness,
+                isListed,
+                fixtureBin,
+                payloadManifest,
+                stop,
+            });
             console.log(linesOf(shown).join("\n"));
             expect(faultsOf(shown)).toEqual([]);
             expect(readFileSync(callersLog, "utf8")).toBe("the caller's");
         },
-        900_000,
+        1_200_000,
     );
 }

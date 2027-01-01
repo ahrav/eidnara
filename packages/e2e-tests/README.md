@@ -210,7 +210,7 @@ speaker of a user's message, and another for the quotation, so what a real model
 session has to be given the typed sentence as the user's, in its block and by its search, and none of the other six so.
 Three more sentences are typed after the same words came in the model's answer, in its plain write or in a quotation of
 somebody else, and each has to stand in the block and be found as the user's. The shared part is
-`src/statement-roads.ts`. It scripts the Anthropic mock, since the Bedrock peer makes no tool call.
+`src/statement-roads.ts`. It scripts the Anthropic mock.
 
 `two-people-pi` and `two-people-opencode` check that a named person's words stay that person's. Two homes name a person
 each in the user file and a third names nobody; all work on one project and one daemon. A sentence is typed under no name.
@@ -381,10 +381,10 @@ Environment:
   `tests/retention-scan.test.ts` with a search index that the daemon builds over that payload's embedding model.
   In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
   first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
-  directory has to find it in the harness's own files alone, and with the tool unlisted in the stores that
-  `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs the sessions of the first
-  file by one command, and those of the second where a payload is built, and prints each place that it finds. Its
-  header says what `TMPDIR` has to be.
+  directory, and of what the programs printed, has to find it in the harness's own files alone, and with the tool
+  unlisted in the stores that `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs
+  the sessions of the second file there by one command, and behind them those of the first where a payload is built,
+  and prints each place that it finds. Its header says what `TMPDIR` has to be.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a

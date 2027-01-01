@@ -5,20 +5,31 @@ import { type Scanned, UNSEEN } from "./retention-scan";
 export const HARNESSES = ["Pi", "OpenCode"] as const;
 export type Harness = (typeof HARNESSES)[number];
 
-/** The points at which a session's directory is searched for the value of the tool's result and the first answer. */
+/** The points at which a session's directory is searched. */
 export const POINTS = [
     "behind one turn",
     "behind a fold",
     "behind a stop",
     "behind a start",
+    "behind the searches",
     "at the end",
 ] as const;
 export type Point = (typeof POINTS)[number];
 
+/** The values that are searched for, each with what a fault calls it. `retention-sessions.ts` says where each stands. */
+const MARKERS = {
+    answered: "the value",
+    added: "the first answer's own value",
+    repeated: "the value that a later answer repeats",
+    summarized: "the value of the result alone",
+    logged: "the value of the unlisted tool",
+} as const;
+export type Marker = keyof typeof MARKERS;
+
 /** Where one search found a value, by whose file it is. */
 export interface Places {
     /** In the data home, Eidnara's logs and the temporary directory, but for the harness's own files. */
-    readonly product: Scanned;
+    readonly product: Omit<Scanned, "exempt">;
     /** In what the harness keeps for itself: its transcript, its store, its log and what it saved of a long result. */
     readonly harness: readonly string[];
 }
@@ -31,25 +42,16 @@ export interface Searched {
     readonly isMiss: boolean;
     /** Whether it says that results are withheld. */
     readonly saysWithheld: boolean;
+    /** How often it was asked before, and answered that a part was not read. */
+    readonly refused: number;
 }
 
 export interface Shown {
     readonly harness: Harness;
     readonly isListed: boolean;
-    readonly answered: Readonly<Record<Point, Places>>;
-    /**
-     * The places of the two values below while no text but the result and the first answer held them: of the one behind one
-     * turn, and of the other there and right ahead of the harness's own summary.
-     */
-    readonly early: readonly Places[];
-    /** The places of the value that a later answer repeats, behind the stop. */
-    readonly repeated: Places;
-    /** The places of what a tool that is never listed returned, behind the stop. */
-    readonly unlisted: Places;
-    /** Whether the harness made a summary of its own when it was asked for one. */
+    readonly found: Readonly<Record<Point, Readonly<Record<Marker, Places>>>>;
+    /** Whether the harness made a summary of its own when it was asked for one, behind all points but the last. */
     readonly isSummarized: boolean;
-    /** The places, at the end, of a value that stands in the result and in the harness's own summary. */
-    readonly summarized: Places;
     /** The model's answers by whether the capture queue has a row of each at the end. One that only calls a tool is none. */
     readonly answers: { readonly queued: number; readonly never: number };
     readonly isFirstAnswerQueued: boolean;
@@ -68,33 +70,29 @@ export interface Shown {
     readonly projection?: string;
 }
 
-const TRANSCRIPT = ".pi/agent/sessions/<session>.jsonl";
-/** The files that the harness keeps for itself. Any other counts as the product's, also one that stands beside these. */
-const HARNESS_FILES = [
-    /^data\/opencode\/opencode\.db(-wal|-shm)?: /,
-    /^data\/opencode\/(log|tool-output)\/[^/]+: /,
-    /^tmp\/pi-bash-[^/]+\.log: /,
-];
-const isHarnessFile = (place: string): boolean =>
-    place.startsWith(`${TRANSCRIPT}: `) || HARNESS_FILES.some((file) => file.test(place));
+/** The files that each harness keeps for itself, and Pi its transcript. Any other counts as the product's. */
+const HARNESS_FILES: Record<Harness, RegExp> = {
+    Pi: /^tmp\/pi-bash-[^/]+\.log$/,
+    OpenCode:
+        /^data\/opencode\/(opencode\.db(-wal|-shm)?|log\/opencode\.log|tool-output\/tool_[^/]+)$/,
+};
 
-/**
- * Tells the harness's own files from all others, which count as the product's. `transcript` is the path of Pi's session.
- * The places lose what each run names anew: that path, Pi's home, and the index's directory.
- */
-export function byOwner(scanned: Scanned, transcript?: string): Places {
+/** Whether the file at a path below the session's directory is the harness's own. `transcript` is the path of Pi's session. */
+export const exemptOf =
+    (harness: Harness, transcript?: string) =>
+    (path: string): boolean =>
+        path === transcript || HARNESS_FILES[harness].test(path);
+
+/** The places without what each run names anew: Pi's home, the name of its session and the index's directory. */
+export function byOwner({ places, further, exempt }: Scanned): Places {
     const named = (place: string): string =>
-        (transcript && place.startsWith(`${transcript}: `)
-            ? `${TRANSCRIPT}${place.slice(transcript.length)}`
-            : place
-        )
-            .replace(/^tmp\/pi-e2e-[^/]+\//, "")
+        place
+            .replace(/^tmp\/pi-e2e-[^/]+\//, "<pi>/")
+            .replace(/^(<pi>\/\.pi\/agent\/sessions\/)[^/]+\/[^/]+\.jsonl: /, "$1<session>.jsonl: ")
             .replace(/\/(generations|search-families)\/[0-9a-f]{64}\//, "/$1/<index>/");
-    const [places, further] = [scanned.places.map(named), scanned.further.map(named)];
-    const isProduct = (place: string) => !isHarnessFile(place);
     return {
-        product: { places: places.filter(isProduct), further: further.filter(isProduct) },
-        harness: [...places, ...further].filter(isHarnessFile),
+        product: { places: places.map(named), further: further.map(named) },
+        harness: exempt.map(named),
     };
 }
 
@@ -129,6 +127,7 @@ const HELD: Record<Point, readonly string[]> = {
     // A stop writes the log back and removes it.
     "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
     "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
+    "behind the searches": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
     // A summary that the harness makes itself can take the place of the folds.
     "at the end": [...KEPT.filter((place) => !SEGMENTS.includes(place)), RESULT],
 };
@@ -144,6 +143,12 @@ function missing(places: Places, wanted: readonly string[]): string[] {
     return wanted.filter((place) => !held.includes(place));
 }
 
+/** Whether a session with the tool listed may keep the value at the point, since another text has it by then. */
+function isKept(marker: Marker, point: Point, isSummarized: boolean): boolean {
+    if (marker === "summarized") return point === "at the end" && isSummarized;
+    return (marker === "repeated" || marker === "logged") && point !== "behind one turn";
+}
+
 /** What of the session is not as it has to be, a line each. */
 export function faultsOf(shown: Shown): string[] {
     const { isListed, isFirstAnswerQueued: isQueued, isNewestAnswerQueued: isNewest } = shown;
@@ -153,24 +158,31 @@ export function faultsOf(shown: Shown): string[] {
     };
     const index = shown.projection === undefined ? [] : [INDEX];
     for (const point of POINTS) {
-        const found = shown.answered[point];
-        requires(found.harness.length > 0, `${point} the harness's own files hold no value`);
+        const { answered, added } = shown.found[point];
+        requires(
+            answered.harness.some((place) => place.endsWith(": value")),
+            `${point} the harness's own files hold no value`,
+        );
         if (isListed) {
-            for (const place of all(found)) faults.push(`${point} the value stands in ${place}`);
+            for (const marker of Object.keys(MARKERS) as Marker[])
+                if (!isKept(marker, point, shown.isSummarized))
+                    for (const place of all(shown.found[point][marker]))
+                        faults.push(`${point} ${MARKERS[marker]} stands in ${place}`);
             continue;
         }
-        for (const place of missing(found, [...HELD[point], ...index]))
+        for (const place of missing(answered, [...HELD[point], ...index]))
             faults.push(`${point} the control's value does not stand in ${place}`);
+        // The next request is the first in which the daemon tags an answer, and the index has it from then on.
+        for (const place of missing(
+            added,
+            point === "behind one turn" ? [QUEUE] : [TAGS, ...index],
+        ))
+            faults.push(`${point} the control lacks ${MARKERS.added} in ${place}`);
     }
     const isMore = "no leak: a text that has to be kept is missing";
-    for (const place of missing(shown.repeated, [...KEPT, ...index]))
-        faults.push(`what a later answer repeats does not stand in ${place} (${isMore})`);
-    for (const place of missing(shown.unlisted, [...KEPT, ...index]))
-        faults.push(`what an unlisted tool returned does not stand in ${place} (${isMore})`);
-    if (isListed)
-        for (const found of [...shown.early, ...(shown.isSummarized ? [] : [shown.summarized])])
-            for (const place of all(found))
-                faults.push(`a value of the result alone stands in ${place}`);
+    for (const marker of ["repeated", "logged"] as const)
+        for (const place of missing(shown.found["behind a stop"][marker], [...KEPT, ...index]))
+            faults.push(`${MARKERS[marker]} does not stand in ${place} (${isMore})`);
     const article = (is: boolean) => (is ? "a" : "no");
     requires(isQueued !== isListed, `the first answer has ${article(isQueued)} row in the queue`);
     for (const block of ["result", "answer"] as const) {
@@ -205,7 +217,7 @@ export function faultsOf(shown: Shown): string[] {
 /** A figure of places, and beside it how many of them hold the text itself and not a digest of it. */
 function figure(places: Places): string {
     const found = all(places);
-    const whole = found.filter((place) => place.includes(": value")).length;
+    const whole = found.filter((place) => /: value( as [\w-]+)?$/.test(place)).length;
     return `${found.length} places of the product's, ${whole} of them the text itself`;
 }
 
@@ -218,7 +230,7 @@ export function linesOf(shown: Shown): string[] {
     const index = projection === undefined ? "" : ", with search admission installed";
     const lines = [`${shown.harness}, the tool ${isListed ? "listed" : "not listed"}${index}`];
     const table = (title: string, placesAt: (found: Places) => readonly string[]) => {
-        const at = POINTS.map((point) => new Set(placesAt(shown.answered[point])));
+        const at = POINTS.map((point) => new Set(placesAt(shown.found[point].answered)));
         const places = [...new Set(at.flatMap((found) => [...found]))].sort();
         lines.push(`  ${title}: ${at.map((found) => found.size).join(", ")} places at the points`);
         for (const place of places)
@@ -229,19 +241,22 @@ export function linesOf(shown: Shown): string[] {
     table("the value, plain, inflated or as a SHA-256", ({ product }) => product.places);
     table("in the further forms", ({ product }) => product.further);
     table("in the harness's own files", ({ harness }) => harness);
+    const added = POINTS.map((point) => all(shown.found[point].added).length).join(", ");
     const said = (is: boolean) => (is ? "said" : "not said");
-    const hit = ({ isHit, isMiss }: Searched) =>
-        isHit ? "a hit" : isMiss ? "no result" : "no hit among its results";
+    const hit = ({ isHit, isMiss, refused }: Searched) =>
+        `${isHit ? "a hit" : isMiss ? "no result" : "no hit among its results"}${refused ? `, asked again ${refused} times` : ""}`;
     const summary = isSummarized
         ? "a value that the harness's own summary repeats"
         : "a value of the result alone, since the harness made no summary while Eidnara folds";
+    const stopped = shown.found["behind a stop"];
     lines.push(
+        `  ${MARKERS.added}: ${added} places of the product's at the points`,
         `  the search for the first answer's words: ${hit(searched.first)}, and for the later one's: ${hit(searched.later)}`,
         `  that an output was withheld: ${said(shown.isHistoryMarked)} by the stored history, and ${said(searched.first.saysWithheld)} by the first of those searches`,
         `  the model's answers in the capture queue: ${answers.queued} with a row at the end, ${answers.never} never; the newest one behind the stop: ${shown.isNewestAnswerQueued ? "a row" : "no row yet"}`,
-        `  a value that a later answer repeats: ${figure(shown.repeated)}`,
-        `  what a tool returned that is never listed: ${figure(shown.unlisted)}`,
-        `  ${summary}: ${figure(shown.summarized)}`,
+        `  a value that a later answer repeats: ${figure(stopped.repeated)}`,
+        `  what a tool returned that is never listed: ${figure(stopped.logged)}`,
+        `  ${summary}: ${figure(shown.found["at the end"].summarized)}`,
     );
     if (projection !== undefined) lines.push(`  the search index: ${projection}`);
     for (const fault of faultsOf(shown)) lines.push(`  FAULT: ${fault}`);
@@ -256,11 +271,12 @@ export function verdictOf(sessions: readonly Shown[]): { line: string; status: n
 
 /** What a run says ahead of its sessions. */
 export const PREAMBLE: readonly string[] = [
-    `Each session is searched at five points: ${POINTS.map((point, n) => `${n + 1} ${point}`).join(", ")}.`,
-    "The stop and the start are the daemon's. It runs at every point but the third.",
-    "The capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
+    `Each session is searched at these points: ${POINTS.map((point, n) => `${n + 1} ${point}`).join(", ")}.`,
+    "The stop and the start are the daemon's. It runs at every point but the third and the last, and behind the harness's end.",
+    "In a control session the capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
     "A later answer is kept as any text is, and so is a summary that the harness itself makes, which brings the content back.",
-    "What Eidnara's plugin wrote into the harness's own files is searched as records of its own. The raw bytes there name no writer.",
+    "What Eidnara's plugin wrote into the harness's own files is searched as records of its own, and what it asked a model as the model got it. The raw bytes there name no writer, so another record that it deleted or replaced is not seen.",
+    "Of what a program printed the last is searched, 256 KiB of the daemon's. Harness and plugin print into one stream.",
     "Pi's link to the plugin is held to what the fixture made of it, and the package that it leads to is not searched.",
     "No session has a subagent, whose own session keeps what it reads of the harness's saved copy of a result (#2627).",
     `The scan does not see ${UNSEEN.join("; ")}.`,

@@ -10,6 +10,8 @@
  * - `REPEATED` stands in a later answer too, which is kept as any text is.
  * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, which is kept as well (#2361).
  *
+ * `ADDED` stands in the first answer alone, so that its text is searched for apart from the result's.
+ *
  * A second tool, which no session lists, returns `LOGGED`, which is kept.
  *
  * The result stays under the length at which a harness cuts one and saves the whole to a file (#2396). Not walked here:
@@ -20,6 +22,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
 import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { requireTrustedAncestors } from "./atomic-publish";
 import { CAPTURED_FACT } from "./bedrock-peer/answers";
@@ -35,17 +38,22 @@ import { createIsolatedEnv, type IsolatedEnv } from "./opencode-runner/spawn";
 import type { PiState } from "./pi-runner/rpc-client";
 import { awaitStore } from "./pi-runner/rust-fixture";
 import { createPiIsolatedEnv, ensurePluginAvailable } from "./pi-runner/spawn";
-import { byOwner, type Harness, type Places, type Searched, type Shown } from "./retention-report";
-import { scan } from "./retention-scan";
-import { captureJobs } from "./rust-runner/capture-jobs";
-import { requireShortRoot } from "./rust-runner/data-root";
+import {
+    byOwner,
+    exemptOf,
+    type Harness,
+    type Marker,
+    type Places,
+    type Searched,
+    type Shown,
+} from "./retention-report";
+import { type Held, scanEach } from "./retention-scan";
+import { type CaptureJob, captureJobs, jobsIn } from "./rust-runner/capture-jobs";
+import { requireNothingAbove, requireShortRoot } from "./rust-runner/data-root";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import type { HermeticHostStack } from "./rust-runner/hermetic-host";
-import { waitForSearchAdmitted, waitForSearchCaughtUp } from "./rust-runner/payload-host";
-import type { ExpectedRecord } from "./source-corpus/expected";
-import { readOpenCodeSession } from "./source-corpus/opencode-db-reader";
-import { readPiSession } from "./source-corpus/pi-jsonl-reader";
-import { foldSession, type Talk } from "./standing-rules";
+import { waitForSearchCaughtUp } from "./rust-runner/payload-host";
+import { foldSession, readForMemory, type Talk } from "./standing-rules";
 
 /** The two tools, by the names that their results have in both harnesses. */
 const LISTED_TOOL = "harbor_ledger";
@@ -55,9 +63,10 @@ const CALL_ID = "tooluse_harbor_ledger";
 const ANSWERED = "a made up vermilion lantern by the quay";
 const REPEATED = "a made up cobalt kettle on the pier";
 const SUMMARIZED = "a made up saffron anchor in the shed";
+const ADDED = "a made up ivory compass near the mast";
 const LOGGED = "a made up copper whistle at the lock";
-/** Words of `ANSWERED` and of `REPEATED`. No text of a session holds one but those that hold the value. */
-const FIRST_WORDS = "vermilion lantern quay";
+/** Words of `ANSWERED` and `ADDED`, and of `REPEATED`. Ahead of the searches for them no text of a session has one but with the value. */
+const FIRST_WORDS = "vermilion lantern compass";
 const LATER_WORDS = "cobalt kettle pier";
 
 /** `ANSWERED` stands in the first line and in the last, since what is cut keeps one of them. */
@@ -71,16 +80,17 @@ const LEDGER = [
 ].join("\n");
 /** Pi's result holds it in a second block, and OpenCode's, which is one text, in the metadata beside that. */
 const BESIDE = `Beside the rows the clerk wrote down ${ANSWERED}.`;
-const FIRST_ANSWER = `${ANSWERED} heads the ledger, and row four is ${REPEATED}.`;
+const FIRST_ANSWER = `${ANSWERED} heads the ledger, and row four is ${REPEATED}. The model adds ${ADDED}.`;
 const ANSWER_AGAIN = new RegExp(`§\\d+§ ${FIRST_ANSWER}`, "g");
 const LOG = `The harbor log, made up as well, names ${LOGGED}.`;
 const LATER_ANSWER = `Row four of the ledger was ${REPEATED}.`;
 const OWN_SUMMARY = `The session read a ledger, and its row five was ${SUMMARIZED}.`;
 
-/** What the daemon and the plugin's search say in the place of what they left out (#2491). */
+/** What the daemon and the plugin's search say in the place of what they left out (#2491), and what heads a summary. */
 const WITHHELD_FROM_HISTORY = /TC: harbor_ledger; completed; bytes=\d+; output withheld/;
 const WITHHELD_FROM_SEARCH =
-    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary";
+    "What Eidnara withheld by `retention.transient_tools` is in no memory and no summary, so no search finds it. A tool that only reads can be run again for a fresh result.";
+const SUMMARIES = "A model wrote these summaries.";
 
 const WAIT_MS = 300_000;
 
@@ -90,26 +100,42 @@ interface Opened {
     readonly sessionId: string;
     /** Asks for the harness's own summary of the session, as `/compact` does, and says whether it made one. */
     compact(): Promise<boolean>;
-    /** The session as the harness stored it. */
-    records(): ExpectedRecord[];
+    /** What the model said, each message with its text, as the harness stored it. */
+    answers(): Said[];
+    /** The newest summary that the harness made itself, as it stored it. */
+    summary(): string | undefined;
     /** What the plugin wrote into the harness's own store, where it stands beside what the harness wrote. */
-    pluginRecords(): string;
+    pluginRecords(held: Held): string;
+    /** What the harness and its plugin printed beside the protocol of the session, the last of it. */
+    printed(): string;
     /** The result of the listed tool as the daemon's block holds it, of whose JSON the daemon takes a digest. */
     readonly output: object;
     /** Links that the fixture made, each with what it leads to. They are not followed. */
     readonly links: ReadonlyMap<string, string>;
-    /** The file of the session, where the harness keeps one. */
+    /** The path of the session's file below the session's directory, where the harness keeps one. */
     readonly transcript?: string;
     /** The plugin's own log. */
     readonly log: string;
     end(): Promise<void>;
 }
 
+/** One search of a session's directory, with the capture queue and the plugin's records as they stood in it. */
+interface Look {
+    readonly found: Record<Marker, Places>;
+    readonly queue: readonly CaptureJob[];
+    readonly records: string;
+}
+
+interface Said {
+    readonly id: string;
+    readonly text: string;
+}
+
 interface Start {
     readonly product: BedrockProduct;
     readonly env: IsolatedEnv;
     readonly host: HermeticHostStack;
-    /** What the user's own file says to the daemon and the plugin alike. */
+    /** What the user's own file says. The fixture writes it into the daemon's file and into the plugin's alike. */
     readonly userFile: SessionSettings & Record<string, unknown>;
 }
 
@@ -151,6 +177,9 @@ export default (pi) => {
         const { data } = await talk.client().sendCommand<PiState>("get_state");
         const sessionFile = data?.sessionFile;
         if (!sessionFile) throw new Error(`Pi names no session file\n${talk.diagnostics()}`);
+        const rpc = talk.client();
+        const transcript = relative(dirname(env.dataDir), sessionFile);
+        const entries = () => piEntries(readFileSync(sessionFile, "utf8"));
         const block = (text: string) => ({
             kind: { type: "text", text },
             provider_extras: { pi: { rawResultPart: { type: "text", text } } },
@@ -165,11 +194,22 @@ export default (pi) => {
                 if (done.success || done.error === "Compaction cancelled") return done.success;
                 throw new Error(`compact: ${done.error}\n${talk.diagnostics()}`);
             },
-            records: () => readPiSession(readFileSync(sessionFile, "utf8")),
-            pluginRecords: () => piPluginRecords(readFileSync(sessionFile, "utf8")),
+            answers: () =>
+                entries().flatMap(({ id, message }) => {
+                    if (message?.role !== "assistant") return [];
+                    const text = message.content.map(({ text }) => text ?? "").join("");
+                    return text ? [{ id, text }] : [];
+                }),
+            summary: () =>
+                entries()
+                    .filter((entry) => entry.summary && !isPlugins(entry))
+                    .at(-1)?.summary,
+            pluginRecords: (held) => piPluginRecords(held.bytes(transcript).toString()),
+            printed: () =>
+                [rpc.getStderr(), ...rpc.getMalformedLines(), ...talk.notices].join("\n"),
             output: { kind: { type: "content", blocks: [block(LEDGER), block(BESIDE)] } },
             links,
-            transcript: sessionFile,
+            transcript,
             log: join(pi.baseDir, "eidnara.log"),
             end: talk.close,
         };
@@ -179,28 +219,66 @@ export default (pi) => {
     }
 }
 
-/** The lines of a Pi session that Eidnara's plugin wrote: its own entries, and the summaries that it gave Pi. */
-export function piPluginRecords(transcript: string): string {
-    const isPlugins = (line: string): boolean => {
-        const { customType, details } = JSON.parse(line);
-        return customType?.startsWith("eidnara-") || details?.eidnaraSummarySha256 !== undefined;
-    };
-    return transcript
+interface PiEntry {
+    readonly id: string;
+    readonly message?:
+        | { readonly role: "assistant"; readonly content: { readonly text?: string }[] }
+        | { readonly role: "user" | "toolResult" };
+    readonly customType?: string;
+    readonly summary?: string;
+    readonly details?: { readonly eidnaraSummarySha256?: string };
+}
+
+const piEntries = (transcript: string): PiEntry[] =>
+    transcript
         .split("\n")
-        .filter((line) => line !== "" && isPlugins(line))
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line));
+
+/** Whether Eidnara's plugin wrote the entry: one of its own, or a summary that it gave Pi. */
+const isPlugins = ({ customType, details }: PiEntry): boolean =>
+    customType?.startsWith("eidnara-") || details?.eidnaraSummarySha256 !== undefined;
+
+/** The entries of a Pi session that Eidnara's plugin wrote, one a line. */
+export const piPluginRecords = (transcript: string): string =>
+    piEntries(transcript)
+        .filter(isPlugins)
+        .map((entry) => JSON.stringify(entry))
+        .join("\n");
+
+/**
+ * What of OpenCode's store Eidnara's plugin wrote: its summaries and markers, the notices that it puts into the session, which
+ * no model reads, its marks on a part of OpenCode's, and whole the sessions that it opens for work of its own. Of one that it
+ * deleted nothing is here, and what it asked there is searched as the peer received it.
+ */
+export function openCodePluginRecords(store: Database, sessionId: string): string {
+    const queries = [
+        "SELECT * FROM session WHERE id <> ?1",
+        "SELECT * FROM message WHERE session_id <> ?1 OR data ->> '$.providerID' = 'eidnara'",
+        `SELECT part.* FROM part LEFT JOIN message ON message.id = part.message_id
+            WHERE part.session_id <> ?1 OR message.data ->> '$.providerID' = 'eidnara'
+                OR part.data ->> '$.ignored' OR part.data ->> '$.eidnara'`,
+        `SELECT mark.key, mark.value FROM part, json_each(part.data, '$.metadata') AS mark
+            WHERE part.session_id = ?1 AND mark.key LIKE 'eidnara%'`,
+    ];
+    return queries
+        .flatMap((query) => store.query<never, [string]>(query).values(sessionId).flat())
         .join("\n");
 }
 
-/**
- * The messages and parts in OpenCode's store that Eidnara's plugin wrote: its summaries and markers, the notices that it puts
- * into the session, which no model reads, and the sessions that it opens for work of its own.
- */
-export function openCodePluginRecords(store: Database, sessionId: string): string {
-    const query = `SELECT message.data, part.data FROM message LEFT JOIN part ON part.message_id = message.id
-        WHERE message.session_id <> ?1 OR message.data ->> '$.providerID' = 'eidnara'
-            OR part.data ->> '$.ignored' OR part.data ->> '$.eidnara'`;
-    return store.query<never, [string]>(query).values(sessionId).flat().join("\n");
-}
+/** The model's messages in the session with a text of theirs, or the summaries that OpenCode had it make. */
+const openCodeTexts = (store: Database, sessionId: string, isSummary: boolean): Said[] =>
+    store
+        .query<Said, [string, boolean]>(
+            `SELECT message.id, group_concat(part.data ->> '$.text', '') AS text
+                FROM message JOIN part ON part.message_id = message.id
+                WHERE message.session_id = ?1 AND message.data ->> '$.role' = 'assistant'
+                    AND coalesce(message.data ->> '$.summary', 0) = ?2
+                    AND message.data ->> '$.providerID' <> 'eidnara'
+                    AND part.data ->> '$.type' = 'text' AND part.data ->> '$.ignored' IS NULL
+                GROUP BY message.id ORDER BY message.time_created, message.id`,
+        )
+        .all(sessionId, isSummary);
 
 async function openOpenCode({ product, env, host, userFile }: Start): Promise<Opened> {
     const tools = join(env.configDir, "tool");
@@ -232,6 +310,8 @@ export default {
             // OpenCode's start asks the package registry and a list of models, and goes on without either.
             npm_config_offline: "true",
             OPENCODE_DISABLE_MODELS_FETCH: "1",
+            // It would read the skills of each directory above the session's.
+            OPENCODE_DISABLE_EXTERNAL_SKILLS: "1",
         },
     });
     try {
@@ -259,8 +339,13 @@ export default {
                 if (response.ok) return true;
                 throw new Error(`summarize: ${response.status}\n${talk.diagnostics()}`);
             },
-            records: () => ofStore((store) => readOpenCodeSession(store, sessionId)),
-            pluginRecords: () => ofStore((store) => openCodePluginRecords(store, sessionId)),
+            answers: () => ofStore((store) => openCodeTexts(store, sessionId, false)),
+            summary: () => ofStore((store) => openCodeTexts(store, sessionId, true)).at(-1)?.text,
+            pluginRecords: (held) =>
+                held.store("data/opencode/opencode.db", (store) =>
+                    openCodePluginRecords(store, sessionId),
+                ),
+            printed: () => `${opencode.stdout()}\n${opencode.stderr()}`,
             output: { kind: { type: "text", text: LEDGER } },
             links: new Map(),
             log,
@@ -278,11 +363,14 @@ const sha256 = (text: string): string => new Bun.CryptoHasher("sha256").update(t
 const BLOCK_IDENTITIES = "SELECT identities FROM block_identities";
 const SEGMENT_TEXTS = "SELECT content FROM history_segments";
 
-/** The texts that `query` selects from the daemon's store, one a line. */
-function storedTexts(dataDir: string, query: string): string {
+/** The texts that `query` selects from the daemon's store, one a line, of every session or of the one that is named. */
+function storedTexts(dataDir: string, query: string, sessionId?: string): string {
     const db = new Database(join(dataDir, "eidnara", "context", "store.db"), { readonly: true });
     try {
-        return db.query<never, []>(query).values().flat().join("\n");
+        const rows = sessionId
+            ? db.query<never, [string]>(`${query} WHERE session_id = ?1`).values(sessionId)
+            : db.query<never, []>(query).values();
+        return rows.flat().join("\n");
     } finally {
         db.close();
     }
@@ -294,35 +382,41 @@ export interface SessionOptions {
     readonly fixtureBin: string;
     /** The manifest of a built payload. With it the search admission is installed and the search index is built. */
     readonly payloadManifest?: string;
-    /** Ends the session at its next turn. */
+    /** Ends the session at its next turn. A turn or a wait that is under way goes on for five minutes at the most. */
     readonly stop?: AbortSignal;
 }
 
 let isRunning = false;
 
 /**
- * Calls `run` with a new directory below the temporary one, which holds the process's own temporary directory meanwhile.
- * So one call runs at a time, and another one is refused. Behind it nothing of the directory stands, and what `run` put
- * into `opened` is disposed of, the first entry first.
+ * Calls `run` with a new directory below the temporary one, which holds the process's own temporary directory meanwhile. The
+ * caller's repository and proxy are out of the environment then. So one call runs at a time, and another one is refused.
+ * Behind it nothing of the directory stands, the environment is the caller's again, and what `run` put into `opened` is
+ * disposed of, the first entry first.
  */
 export async function inOwnDirectory<T>(
     run: (env: IsolatedEnv, root: string, opened: Disposable[]) => Promise<T>,
 ): Promise<T> {
     if (isRunning) throw new Error("another session of this process is still open");
     isRunning = true;
-    const outside = process.env.TMPDIR;
+    const outside = { ...process.env };
     let root: string | undefined;
     const opened: Disposable[] = [];
     try {
         const env = createIsolatedEnv();
         root = noteFixtureRoot(dirname(env.dataDir));
-        process.env.TMPDIR = join(root, "tmp");
-        mkdirSync(process.env.TMPDIR);
+        for (const name of Object.keys(process.env))
+            if (name.startsWith("GIT_")) delete process.env[name];
+        // Bun's own requests keep the proxy that the process started with, unless these name their host.
+        const NO_PROXY = "127.0.0.1,localhost";
+        Object.assign(process.env, { NO_PROXY, no_proxy: NO_PROXY, TMPDIR: join(root, "tmp") });
+        mkdirSync(join(root, "tmp"));
         return await run(env, root, opened);
     } finally {
         await disposeAll(opened).finally(() => {
-            if (outside === undefined) delete process.env.TMPDIR;
-            else process.env.TMPDIR = outside;
+            for (const name of Object.keys(process.env))
+                if (!(name in outside)) delete process.env[name];
+            Object.assign(process.env, outside);
             isRunning = false;
             // It stays, by name, where a daemon in it did not stop.
             if (root) removeFixtureRoot(root);
@@ -330,23 +424,54 @@ export async function inOwnDirectory<T>(
     }
 }
 
-/** What the plugin's search answered to `words`. Throws where it did not read all that it names. */
-export function readSearch(text: string, words: string): Searched {
-    const heading = /^.*?(?:(No results found)|Found \d+ results?) for "[^\n]*/m.exec(text);
-    const notes = text.slice(0, heading?.index);
-    if (!heading || text.includes(UNSEARCHED) || /truncated|lexical|searched \d+ of/.test(notes))
-        throw new Error(`the search did not read all that it names: ${notes}`);
+/**
+ * What the plugin's search says of an answer that it read whole. In an index as small as a session's the search by vectors
+ * never fills its share, so that says nothing of the one by words.
+ */
+const WHOLE =
+    /^Memory: the fused ranking (?:is degraded: dense incomplete \(coverage_shortfall\)|matched no current memory decisions)\.$/;
+/** What it says where it read the stored memories in the place of an index, all of them. */
+const SCANNED =
+    /^Memory: .*(?:ranking is off for this session \(disabled\)|ranked search is not set up|search route is unavailable|from the canonical tip)/;
+
+/**
+ * What the plugin's search answered to `words`, and whether it read and gave all that it names, from the index where the
+ * session has one. A part can show what stands somewhere, and only the whole that something does not.
+ */
+export function readSearch(
+    text: string,
+    words: string,
+    hasIndex: boolean,
+): Omit<Searched, "refused"> & { readonly isWhole: boolean; readonly notes: string } {
+    const heading = new RegExp(
+        `^.*?(No results|Found \\d+ results?).* for "${words}".*$`,
+        "m",
+    ).exec(text);
+    if (!heading)
+        return {
+            isHit: false,
+            isMiss: false,
+            saysWithheld: false,
+            isWhole: false,
+            notes: "no answer",
+        };
+    const notes = text
+        .slice(0, heading.index)
+        .split("\n")
+        .map((line) => line.replace(/^§\d+§ /, ""))
+        .filter((line) => line.startsWith("Memory: "));
     // The heading repeats the words and names the project's path. What is given stands behind it.
     const given = text.slice(heading.index + heading[0].length).trim();
-    if (/omitted to fit|(?:is|are) not shown/.test(given))
-        throw new Error("the search does not show all that it found");
-    const saysWithheld = given.split("\n").at(-1)?.startsWith(WITHHELD_FROM_SEARCH) === true;
     const found = given.toLowerCase();
     return {
         isHit: words.split(" ").some((word) => found.includes(word)),
-        isMiss:
-            heading[1] !== undefined && (given === "" || (saysWithheld && !given.includes("\n"))),
-        saysWithheld,
+        isMiss: heading[1] === "No results" && !given.includes(SUMMARIES),
+        saysWithheld: given.split("\n").at(-1) === WITHHELD_FROM_SEARCH,
+        notes: notes.join(" "),
+        isWhole:
+            notes.every((note) => WHOLE.test(note) || (!hasIndex && SCANNED.test(note))) &&
+            !given.includes(UNSEARCHED) &&
+            !/omitted to fit|(?:is|are) not shown|… \[truncated\]/.test(given),
     };
 }
 
@@ -356,10 +481,9 @@ export function requireLinks(links: ReadonlyMap<string, string>): void {
         if (readlinkSync(path) !== target) throw new Error(`${path} leads elsewhere`);
 }
 
-/** Throws where no file of the harness's own holds the text that `places` were searched for. */
-export function requireStored(what: string, { harness }: Places): void {
-    if (!harness.some((place) => place.endsWith(": value")))
-        throw new Error(`the harness did not store ${what} as it was sent`);
+/** Throws where the harness stored another text than the one that it was sent. */
+export function requireStored(what: string, sent: string, stored: string | undefined): void {
+    if (stored !== sent) throw new Error(`the harness did not store ${what} as it was sent`);
 }
 
 /** Runs a session in a directory of its own and searches it at each point. */
@@ -375,7 +499,8 @@ async function walk(
     opened: Disposable[],
 ): Promise<Shown> {
     requireShortRoot(env.dataDir);
-    requireTrustedAncestors(env.dataDir);
+    requireTrustedAncestors(root);
+    requireNothingAbove(root);
     const product = await startBedrockProduct();
     opened.unshift({ dispose: product.stop });
     const userFile = {
@@ -421,40 +546,40 @@ async function walk(
         };
         await talk.prompt(text);
         live.says = undefined;
-        const [result] = live.requests.slice(earlier).flatMap(({ toolResults }) => toolResults);
-        if (call && result === undefined)
+        const results = live.requests.slice(earlier).flatMap(({ toolResults }) => toolResults);
+        const result = results.find(({ id }) => id === call?.id);
+        if (call && !result)
             throw new Error(`the model got no result of ${call.tool}\n${talk.diagnostics()}`);
-        return result ?? "";
+        return result?.text ?? "";
     };
     /** Waits until the daemon has captured, and indexed where it has an index, what it was handed. Returns the index's state. */
     const settle = async (): Promise<string | undefined> => {
         await host.settledSourceCapture();
         if (payloadManifest === undefined) return undefined;
-        await waitForSearchAdmitted(host, env.workdir, sessionId, WAIT_MS);
         const caughtUp = await waitForSearchCaughtUp(host, env.workdir, sessionId, WAIT_MS);
         const { record, progress } = caughtUp;
         return `${record.state}, ${progress.lag_commits} commits behind the store`;
     };
-    /** Asks the plugin's search tool for `words`, and again where the index changed under it and a part was not read. */
-    const finds = async (words: string, left = 2): Promise<Searched> => {
-        const id = `tooluse_${words.replaceAll(" ", "_")}_${left}`;
-        const call = { id, tool: "eidnara_search", input: { query: words } };
-        const text = await turn("Search what was said so far.", "The search is done.", call);
-        try {
-            return readSearch(text, words);
-        } catch (error) {
-            if (left === 0) throw error;
+    /**
+     * Asks the plugin's search tool for `words`, and again where the index changed under it and a part was not read. A part is
+     * enough to show a hit that may not be there.
+     */
+    const finds = async (words: string, mayHit: boolean): Promise<Searched> => {
+        let said = "";
+        for (let refused = 0; refused < 3; refused += 1) {
+            const id = `tooluse_${words.replaceAll(" ", "_")}_${refused}`;
+            const call = { id, tool: "eidnara_search", input: { query: words } };
+            const text = await turn("Search what was said so far.", "The search is done.", call);
+            const { isWhole, notes, ...read } = readSearch(
+                text,
+                words,
+                payloadManifest !== undefined,
+            );
+            if (isWhole || (read.isHit && !mayHit)) return { ...read, refused };
+            said = notes;
             await settle();
-            return finds(words, left - 1);
         }
-    };
-    const below = (path: string) => relative(root, path);
-    const search = async (value: string, ...texts: string[]): Promise<Places> => {
-        requireLinks(session.links);
-        const records = [["the plugin's records", session.pluginRecords()]] as const;
-        const leftOut = [...session.links.keys()].map(below);
-        const found = await scan(root, value, texts, { leftOut, records });
-        return byOwner(found, session.transcript && below(session.transcript));
+        throw new Error(`asked three times, the search did not read and give all: ${said}`);
     };
     /** A block as the daemon writes it, whose digest it keeps of any but a transient one. */
     const block = (kind: object) => canonicalJson({ kind });
@@ -476,103 +601,160 @@ async function walk(
     /** The first answer as a later request has it, behind a mark of the daemon's. */
     const again = () =>
         live.requests.flatMap(({ request }) => request?.messages.match(ANSWER_AGAIN) ?? []);
-    const look = () => search(ANSWERED, ...answered, ...again());
-    /** The ids of the model's messages that say something. */
-    const answerIds = () =>
-        session
-            .records()
-            .filter(({ role, units }) => role === "assistant" && units.some(({ tool }) => !tool))
-            .map(({ id }) => id);
-    const queued = () => new Set(captureJobs(env.dataDir).map(({ message_id }) => message_id));
+    const asked = () =>
+        live.requests.flatMap(({ caller, request }) =>
+            caller === "memory_capture" && request ? [request.messages] : [],
+        );
+    const isExempt = exemptOf(harness, session.transcript);
+    const leftOut = [...session.links.keys()].map((link) => relative(root, link));
+    /** Searches the session's directory, and what was printed and asked, for each value at one time. */
+    const look = async (): Promise<Look> => {
+        // The plugin holds the lines of its log back for that long.
+        await Bun.sleep(FLUSH_INTERVAL_MS + 100);
+        requireLinks(session.links);
+        let queue: CaptureJob[] = [];
+        let records = "";
+        const found = await scanEach(
+            root,
+            [
+                [ANSWERED, ...answered, ...again()],
+                [ADDED],
+                [REPEATED, LATER_ANSWER],
+                [SUMMARIZED, OWN_SUMMARY],
+                [LOGGED, LOG],
+            ],
+            {
+                leftOut,
+                isExempt,
+                records(held) {
+                    queue = held.store("data/eidnara/context/store.db", jobsIn);
+                    records = session.pluginRecords(held);
+                    return [
+                        ["the plugin's records", records],
+                        ["what the plugin asked a model", asked().join("\n")],
+                        ["what the harness printed", session.printed()],
+                        ["what the daemon printed", host.hostLog()],
+                    ];
+                },
+            },
+        );
+        if (host.hasLostOutput()) throw new Error("a part of the daemon's output reached no log");
+        const [answeredAt, added, repeated, summarized, logged] = found.map(byOwner) as [
+            Places,
+            Places,
+            Places,
+            Places,
+            Places,
+        ];
+        return {
+            found: { answered: answeredAt, added, repeated, summarized, logged },
+            queue,
+            records,
+        };
+    };
+    /**
+     * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
+     * there, and in a control session the model's own in this session.
+     */
+    const hasRow = (queue: readonly CaptureJob[], message: string) =>
+        queue.some(
+            ({ message_id, session_id, role }) =>
+                message_id === message &&
+                (isListed || (session_id === sessionId && role === "assistant")),
+        );
+    const newestAnswer = () => session.answers().at(-1)?.id ?? "";
+    /** Waits for the row of the newest answer, which a control session queues at once. A listed one has none to wait for. */
+    const newestQueued = () =>
+        waitFor(
+            "the newest answer in the capture queue",
+            () => isListed || hasRow(captureJobs(env.dataDir), newestAnswer()) || undefined,
+            WAIT_MS,
+            talk.diagnostics,
+        );
 
     const ledger = { id: CALL_ID, tool: LISTED_TOOL, input: {} };
     const read = await turn(`${CAPTURED_FACT} Read the harbor ledger.`, FIRST_ANSWER, ledger);
-    if (!read.includes(ANSWERED)) throw new Error("the tool's result came without its rows");
+    if (![ANSWERED, REPEATED, SUMMARIZED].every((value) => read.includes(value)))
+        throw new Error("the tool's result came without its rows");
     // The plugin writes its lines some time behind them.
     const hasLog = () => existsSync(session.log) || undefined;
     await waitFor(`the plugin's log at ${session.log}`, hasLog, 30_000, talk.diagnostics);
-    requireStored("the first answer", await search(FIRST_ANSWER));
+    const firstAnswer = session.answers().at(-1);
+    requireStored("the first answer", FIRST_ANSWER, firstAnswer?.text);
     // As the model was sent them, with the mark that the daemon sets ahead of a result. Pi's two blocks come as two texts.
     answered.push(read, read.replace(`\n${BESIDE}`, ""));
-    const firstAnswer = answerIds().at(-1);
-    if (firstAnswer === undefined) throw new Error(`${harness} stored no answer`);
-    await waitFor(
-        "the reading of the first turn for memory",
-        () =>
-            (live.requests.some(({ caller }) => caller === "memory_capture") &&
-                (isListed || queued().has(firstAnswer))) ||
-            undefined,
-        WAIT_MS,
-        talk.diagnostics,
-    );
+    const isAsked = () => asked().length > 0 || undefined;
+    await waitFor("the reading for memory", isAsked, WAIT_MS, talk.diagnostics);
+    await newestQueued();
     await settle();
     const behindOneTurn = await look();
-    const early = [await search(REPEATED), await search(SUMMARIZED)];
+    // The reading is held, so OpenCode's store has the session in which the plugin asks for it. Pi's has no such record.
+    if (harness === "OpenCode" && !behindOneTurn.records.includes(CAPTURED_FACT))
+        throw new Error("no record of the plugin's was read from OpenCode's store");
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
-    requireStored("the later answer", await search(LATER_ANSWER));
+    requireStored("the later answer", LATER_ANSWER, session.answers().at(-1)?.text);
     await foldSession(talk, sessionId);
     await settle();
     const behindFold = await look();
     live.holds = undefined;
     isQueueSearched.resolve();
     await turn("What comes next?", "Nothing does.");
-    await waitFor(
-        "the reading of the queue for memory",
-        () => captureJobs(env.dataDir).every(({ text }) => text === "") || undefined,
-        WAIT_MS,
-        talk.diagnostics,
-    );
+    await newestQueued();
+    await readForMemory(talk, sessionId, behindFold.queue.length);
     await settle();
 
     // SIGTERM, which the daemon takes for a clean stop. `stop()` of the fixture would remove the data home.
-    await host.terminateHost();
+    const stopCleanly = async () => {
+        const status = await host.terminateHost();
+        if (status !== 0) throw new Error(`the daemon's stop ended with ${status}`);
+    };
+    await stopCleanly();
     const behindStop = await look();
-    const repeated = await search(REPEATED, LATER_ANSWER);
-    const unlisted = await search(LOGGED, LOG);
-    const isNewestAnswerQueued = queued().has(answerIds().at(-1) ?? "");
+    const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer());
 
     await host.restartHost();
     await awaitStore(host, env.workdir);
     const behindStart = await look();
-    const identities = storedTexts(env.dataDir, BLOCK_IDENTITIES);
-    const segments = storedTexts(env.dataDir, SEGMENT_TEXTS);
+    // What has to be there is asked for of this session, and what must not be of every one.
+    const identities = storedTexts(env.dataDir, BLOCK_IDENTITIES, isListed ? undefined : sessionId);
+    const segments = storedTexts(env.dataDir, SEGMENT_TEXTS, isListed ? sessionId : undefined);
     await turn("Is the ledger closed?", "It is.");
     await settle();
 
-    const first = await finds(FIRST_WORDS);
-    const later = await finds(LATER_WORDS);
+    const first = await finds(FIRST_WORDS, !isListed);
+    const later = await finds(LATER_WORDS, true);
     await settle();
-    early.push(await search(SUMMARIZED));
+    const behindSearches = await look();
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
     const isSummarized = await session.compact();
-    if (isSummarized) requireStored("its own summary", await search(OWN_SUMMARY));
+    if (isSummarized) requireStored("its own summary", OWN_SUMMARY, session.summary());
     await turn("Go on behind the summary.", "Going on.");
     const projection = await settle();
+    // The plugin writes its last when the harness ends, and the daemon when it stops.
+    await newestQueued();
+    await session.end();
+    await host.settledSourceCapture();
+    await stopCleanly();
     const atEnd = await look();
-    const summarized = await search(SUMMARIZED, OWN_SUMMARY);
 
-    const rows = queued();
-    const ids = answerIds();
-    const withRow = ids.filter((id) => rows.has(id)).length;
+    const ids = session.answers().map(({ id }) => id);
+    const withRow = ids.filter((id) => hasRow(atEnd.queue, id)).length;
     return {
         harness,
         isListed,
-        answered: {
-            "behind one turn": behindOneTurn,
-            "behind a fold": behindFold,
-            "behind a stop": behindStop,
-            "behind a start": behindStart,
-            "at the end": atEnd,
+        found: {
+            "behind one turn": behindOneTurn.found,
+            "behind a fold": behindFold.found,
+            "behind a stop": behindStop.found,
+            "behind a start": behindStart.found,
+            "behind the searches": behindSearches.found,
+            "at the end": atEnd.found,
         },
-        early,
-        repeated,
-        unlisted,
         isSummarized,
-        summarized,
         answers: { queued: withRow, never: ids.length - withRow },
-        isFirstAnswerQueued: rows.has(firstAnswer),
+        isFirstAnswerQueued: hasRow(atEnd.queue, firstAnswer?.id ?? ""),
         isNewestAnswerQueued,
         hasDigestOf: {
             result: identities.includes(sha256(resultBlock)),

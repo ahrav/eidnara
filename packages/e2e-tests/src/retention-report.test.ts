@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
     byOwner,
+    exemptOf,
     faultsOf,
     linesOf,
+    type Marker,
     type Places,
     POINTS,
     type Point,
@@ -11,7 +13,7 @@ import {
     verdictOf,
 } from "./retention-report";
 
-const TRANSCRIPT = ".pi/agent/sessions/<session>.jsonl: bytes: value";
+const TRANSCRIPT = "<pi>/.pi/agent/sessions/<session>.jsonl: bytes: value";
 const LEAK = "data/eidnara/context/store.db: cell tags.source_bytes: value";
 
 /** The places in the store, the kernel and the captured objects that the names stand for. */
@@ -41,6 +43,7 @@ const REQUIRED: Record<Point, Name[]> = {
     "behind a fold": [...captured, ...folds, "queue", "log"],
     "behind a stop": [...captured, ...folds],
     "behind a start": [...captured, ...folds],
+    "behind the searches": [...captured, ...folds],
     "at the end": captured,
 };
 const KEPT: Name[] = ["object", "digest", "evidence", "tags", "content", "p1", "p2"];
@@ -61,29 +64,39 @@ const found = (names: readonly Name[]): Places => {
         harness: [TRANSCRIPT],
     };
 };
-const at = (names: (point: Point) => readonly Name[]): Record<Point, Places> => ({
-    "behind one turn": found(names("behind one turn")),
-    "behind a fold": found(names("behind a fold")),
-    "behind a stop": found(names("behind a stop")),
-    "behind a start": found(names("behind a start")),
-    "at the end": found(names("at the end")),
-});
+/** A session's places of each value: those that `names` gives for a point, or else the value's own below. */
+const at = (
+    isListed: boolean,
+    names: (point: Point, marker: Marker) => readonly Name[] | undefined = () => undefined,
+): Shown["found"] => {
+    const places = (point: Point): Record<Marker, readonly Name[]> => ({
+        answered: isListed ? [] : REQUIRED[point],
+        added: isListed ? [] : [point === "behind one turn" ? "queue" : "tags"],
+        repeated: point === "behind one turn" ? [] : KEPT,
+        summarized: isListed ? [] : ["tags"],
+        logged: point === "behind one turn" ? [] : KEPT,
+    });
+    const all = (point: Point) =>
+        Object.fromEntries(
+            Object.entries(places(point)).map(([marker, own]) => [
+                marker,
+                found(names(point, marker as Marker) ?? own),
+            ]),
+        );
+    return Object.fromEntries(POINTS.map((point) => [point, all(point)])) as Shown["found"];
+};
 
-const HIT: Searched = { isHit: true, isMiss: false, saysWithheld: false };
+const HIT: Searched = { isHit: true, isMiss: false, saysWithheld: false, refused: 0 };
 /** What a search of a listed session answers where it finds nothing. */
-const MISS: Searched = { isHit: false, isMiss: true, saysWithheld: true };
+const MISS: Searched = { isHit: false, isMiss: true, saysWithheld: true, refused: 0 };
 /** What an index can bring to a search in place of what it asks for. */
-const UNRELATED: Searched = { isHit: false, isMiss: false, saysWithheld: false };
+const UNRELATED: Searched = { isHit: false, isMiss: false, saysWithheld: false, refused: 0 };
 
 const LISTED: Shown = {
     harness: "Pi",
     isListed: true,
-    answered: at(() => []),
-    early: [found([]), found([]), found([])],
-    repeated: found(KEPT),
-    unlisted: found(KEPT),
+    found: at(true),
     isSummarized: false,
-    summarized: found([]),
     answers: { queued: 17, never: 4 },
     isFirstAnswerQueued: false,
     isNewestAnswerQueued: false,
@@ -94,9 +107,7 @@ const LISTED: Shown = {
 const CONTROL: Shown = {
     ...LISTED,
     isListed: false,
-    answered: at((point) => REQUIRED[point]),
-    early: [found(["tags"]), found(["tags"]), found(["tags"])],
-    summarized: found(["tags"]),
+    found: at(false),
     isFirstAnswerQueued: true,
     isNewestAnswerQueued: true,
     hasDigestOf: { result: true, answer: true },
@@ -104,60 +115,107 @@ const CONTROL: Shown = {
     isHistoryMarked: false,
 };
 
-/** A kept text in a session with an index. */
-const INDEXED = found([...KEPT, "index"]);
+/** The places of a session whose index has what its stores have. */
+const withIndex = (isListed: boolean): Shown["found"] =>
+    at(isListed, (point, marker) => {
+        if (marker === "answered") return isListed ? [] : [...REQUIRED[point], "index"];
+        if (point === "behind one turn") return undefined;
+        if (marker === "added") return isListed ? [] : ["tags", "index"];
+        return marker === "summarized" ? [] : [...KEPT, "index"];
+    });
 
 describe("what a searched session shows", () => {
     it("is no fault where the listed value stands in the harness's files alone, and the control's in each store", () => {
         expect(faultsOf(LISTED)).toEqual([]);
         expect(faultsOf(CONTROL)).toEqual([]);
-        expect(faultsOf({ ...LISTED, isSummarized: true, summarized: found(["tags"]) })).toEqual(
-            [],
+        const summarized = at(true, (point, marker) =>
+            point === "at the end" && marker === "summarized" ? ["tags"] : undefined,
         );
+        expect(faultsOf({ ...LISTED, isSummarized: true, found: summarized })).toEqual([]);
+        expect(faultsOf({ ...LISTED, found: summarized })).toHaveLength(1);
         const searched = { first: UNRELATED, later: HIT };
         expect(faultsOf({ ...LISTED, searched })).toEqual([]);
     });
 
     it.each(
-        POINTS.map((point) => [point]),
-    )("is a fault where a listed value stands %s", (point) => {
+        POINTS.flatMap((point): [string, Point, Marker][] => [
+            ["the value", point, "answered"],
+            ["the first answer's own value", point, "added"],
+            ...(point === "behind one turn"
+                ? ([
+                      ["the value that a later answer repeats", point, "repeated"],
+                      ["the value of the unlisted tool", point, "logged"],
+                  ] as [string, Point, Marker][])
+                : []),
+            ...(point === "at the end"
+                ? []
+                : ([["the value of the result alone", point, "summarized"]] as [
+                      string,
+                      Point,
+                      Marker,
+                  ][])),
+        ]),
+    )("is a fault where a listed session has %s %s", (what, point, marker) => {
         for (const name of ["tags", "result"] as const) {
-            const answered = at((other) => (other === point ? [name] : []));
-            const fault = `${point} the value stands in ${PLACES[name]}`;
-            expect(faultsOf({ ...LISTED, answered })).toEqual([fault]);
+            const places = at(true, (other, own) =>
+                other === point && own === marker ? [name] : undefined,
+            );
+            expect(faultsOf({ ...LISTED, isSummarized: true, found: places })).toEqual([
+                `${point} ${what} stands in ${PLACES[name]}`,
+            ]);
         }
     });
 
     it.each(
         POINTS.flatMap((point) => REQUIRED[point].map((name): [Point, Name] => [point, name])),
     )("is a fault where the control's search %s misses the place %s", (point, name) => {
-        const answered = at((other) =>
-            REQUIRED[other].filter((place) => other !== point || place !== name),
+        const places = at(false, (other, marker) =>
+            other === point && marker === "answered"
+                ? REQUIRED[other].filter((place) => place !== name)
+                : undefined,
         );
-        expect(faultsOf({ ...CONTROL, answered })).toEqual([
+        expect(faultsOf({ ...CONTROL, found: places })).toEqual([
             `${point} the control's value does not stand in ${PLACES[name]}`,
+        ]);
+    });
+
+    it.each(
+        POINTS.map((point) => [point]),
+    )("is a fault where the control lacks the answer's own value %s", (point) => {
+        const places = at(false, (other, marker) =>
+            other === point && marker === "added" ? [] : undefined,
+        );
+        const place = PLACES[point === "behind one turn" ? "queue" : "tags"];
+        expect(faultsOf({ ...CONTROL, found: places })).toEqual([
+            `${point} the control lacks the first answer's own value in ${place}`,
         ]);
     });
 
     it.each(
         KEPT.map((name) => [name]),
     )("is a fault where a kept text is not in the place %s", (name) => {
-        const places = found(KEPT.filter((place) => place !== name));
-        for (const shown of [LISTED, CONTROL]) {
-            expect(faultsOf({ ...shown, repeated: places })).toEqual([
-                `what a later answer repeats does not stand in ${PLACES[name]} ${MORE}`,
-            ]);
-            expect(faultsOf({ ...shown, unlisted: places })).toEqual([
-                `what an unlisted tool returned does not stand in ${PLACES[name]} ${MORE}`,
-            ]);
-        }
+        for (const [marker, what] of [
+            ["repeated", "the value that a later answer repeats"],
+            ["logged", "the value of the unlisted tool"],
+        ] as const)
+            for (const shown of [LISTED, CONTROL]) {
+                const places = at(shown.isListed, (point, own) =>
+                    point === "behind a stop" && own === marker
+                        ? KEPT.filter((place) => place !== name)
+                        : undefined,
+                );
+                expect(faultsOf({ ...shown, found: places })).toEqual([
+                    `${what} does not stand in ${PLACES[name]} ${MORE}`,
+                ]);
+            }
     });
 
     it("is a fault where the harness's own files hold no value", () => {
         for (const shown of [LISTED, CONTROL]) {
-            const place = { ...shown.answered["behind a stop"], harness: [] };
-            const answered = { ...shown.answered, "behind a stop": place };
-            expect(faultsOf({ ...shown, answered })).toEqual([
+            const stopped = shown.found["behind a stop"];
+            const answered = { ...stopped.answered, harness: [] };
+            const places = { ...shown.found, "behind a stop": { ...stopped, answered } };
+            expect(faultsOf({ ...shown, found: places })).toEqual([
                 "behind a stop the harness's own files hold no value",
             ]);
         }
@@ -235,8 +293,7 @@ describe("what a searched session shows", () => {
                 ...LISTED,
                 searched: { first: { ...MISS, saysWithheld: false }, later: HIT },
                 projection: "current",
-                repeated: INDEXED,
-                unlisted: INDEXED,
+                found: withIndex(true),
             },
             "the search for the first answer's words does not say that results are withheld",
         ],
@@ -255,20 +312,6 @@ describe("what a searched session shows", () => {
             { ...shown, searched: { ...shown.searched, later: UNRELATED } },
             "the search for the later answer's words found no hit",
         ]),
-        ...[0, 1, 2].map((n): [string, Shown, string] => [
-            `a value stands somewhere ahead of its own text, search ${n}`,
-            {
-                ...LISTED,
-                isSummarized: true,
-                early: LISTED.early.map((none, at) => (at === n ? found(["tags"]) : none)),
-            },
-            `a value of the result alone stands in ${LEAK}`,
-        ]),
-        [
-            "the result's own value stands somewhere with no summary of the harness's",
-            { ...LISTED, summarized: found(["tags"]) },
-            `a value of the result alone stands in ${LEAK}`,
-        ],
     ])("is a fault where %s", (_what, shown, fault) => {
         expect(faultsOf(shown)).toEqual([fault]);
         expect(linesOf(shown)).toContain(`  FAULT: ${fault}`);
@@ -277,34 +320,42 @@ describe("what a searched session shows", () => {
 
     it("is a fault where the index does not hold what each session keeps", () => {
         const kept = [
-            `what a later answer repeats does not stand in ${PLACES.index} ${MORE}`,
-            `what an unlisted tool returned does not stand in ${PLACES.index} ${MORE}`,
+            `the value that a later answer repeats does not stand in ${PLACES.index} ${MORE}`,
+            `the value of the unlisted tool does not stand in ${PLACES.index} ${MORE}`,
         ];
-        const values = POINTS.map(
-            (point) => `${point} the control's value does not stand in ${PLACES.index}`,
-        );
-        const index = { projection: "current", repeated: INDEXED, unlisted: INDEXED };
-        expect(faultsOf({ ...LISTED, projection: "current" })).toEqual(kept);
-        expect(faultsOf({ ...CONTROL, projection: "current" })).toEqual([...values, ...kept]);
-        expect(faultsOf({ ...LISTED, ...index })).toEqual([]);
-        expect(faultsOf({ ...CONTROL, ...index })).toEqual(values);
-        const answered = at((point) => [...REQUIRED[point], "index"]);
-        expect(faultsOf({ ...CONTROL, ...index, answered })).toEqual([]);
+        const values = POINTS.flatMap((point) => [
+            `${point} the control's value does not stand in ${PLACES.index}`,
+            ...(point === "behind one turn"
+                ? []
+                : [`${point} the control lacks the first answer's own value in ${PLACES.index}`]),
+        ]);
+        const projection = "current";
+        expect(faultsOf({ ...LISTED, projection })).toEqual(kept);
+        expect(faultsOf({ ...CONTROL, projection })).toEqual([...values, ...kept]);
+        expect(faultsOf({ ...LISTED, projection, found: withIndex(true) })).toEqual([]);
+        expect(faultsOf({ ...CONTROL, projection, found: withIndex(false) })).toEqual([]);
         expect(verdictOf([LISTED, CONTROL])).toEqual({ line: "2 sessions, 0 faults", status: 0 });
     });
 
     it("is printed as places, each with the points at which it stood, and figures", () => {
-        const answered = at((point) => (point === "behind a stop" ? ["tags"] : []));
-        const shown = { ...LISTED, answered, unlisted: found(["tags", "digest"]) };
-        const searched = { first: { ...MISS, saysWithheld: false }, later: HIT };
-        expect(linesOf({ ...shown, searched }).slice(0, 13)).toEqual([
+        const places = at(true, (point, marker) => {
+            if (point !== "behind a stop") return undefined;
+            return marker === "answered"
+                ? ["tags"]
+                : marker === "logged"
+                  ? ["tags", "digest"]
+                  : undefined;
+        });
+        const searched = { first: { ...MISS, saysWithheld: false, refused: 2 }, later: HIT };
+        expect(linesOf({ ...LISTED, found: places, searched }).slice(0, 14)).toEqual([
             "Pi, the tool listed",
-            "  the value, plain, inflated or as a SHA-256: 0, 0, 1, 0, 0 places at the points",
-            `    ..3.. ${LEAK}`,
-            "  in the further forms: 0, 0, 0, 0, 0 places at the points",
-            "  in the harness's own files: 1, 1, 1, 1, 1 places at the points",
-            `    12345 ${TRANSCRIPT}`,
-            "  the search for the first answer's words: no result, and for the later one's: a hit",
+            "  the value, plain, inflated or as a SHA-256: 0, 0, 1, 0, 0, 0 places at the points",
+            `    ..3... ${LEAK}`,
+            "  in the further forms: 0, 0, 0, 0, 0, 0 places at the points",
+            "  in the harness's own files: 1, 1, 1, 1, 1, 1 places at the points",
+            `    123456 ${TRANSCRIPT}`,
+            "  the first answer's own value: 0, 0, 0, 0, 0, 0 places of the product's at the points",
+            "  the search for the first answer's words: no result, asked again 2 times, and for the later one's: a hit",
             "  that an output was withheld: said by the stored history, and not said by the first of those searches",
             "  the model's answers in the capture queue: 17 with a row at the end, 4 never; the newest one behind the stop: no row yet",
             "  a value that a later answer repeats: 7 places of the product's, 5 of them the text itself",
@@ -317,37 +368,48 @@ describe("what a searched session shows", () => {
 
 describe("the harness's own files", () => {
     const session = "tmp/pi-e2e-1798686-ab12cd/.pi/agent/sessions/--work--/2026_01.jsonl";
-    const index = `data/search-families/${"0f".repeat(32)}/search/search.sqlite`;
 
-    it("are told from the product's, whose names are near", () => {
+    it("are told from the product's, whose names are near, and from another harness's", () => {
         const own = {
-            "data/opencode/opencode.db: cell part.data: value":
-                "data/opencode/opencode.db: cell part.data: value",
-            "data/opencode/log/2026.log: bytes: value": "data/opencode/log/2026.log: bytes: value",
-            "tmp/pi-bash-1f.log: bytes: value": "tmp/pi-bash-1f.log: bytes: value",
-            [`${session}: bytes: value`]: TRANSCRIPT,
+            Pi: [session, "tmp/pi-bash-1f.log"],
+            OpenCode: [
+                "data/opencode/opencode.db",
+                "data/opencode/opencode.db-wal",
+                "data/opencode/log/opencode.log",
+                "data/opencode/tool-output/tool_1f",
+            ],
         };
-        const product = {
-            "data/opencode-x/a: bytes: value": "data/opencode-x/a: bytes: value",
-            "data/opencode/eidnara.json: bytes: value": "data/opencode/eidnara.json: bytes: value",
-            "the plugin's records: record: value": "the plugin's records: record: value",
-            [`${session}.bak: bytes: value`]: `${session.slice(session.indexOf(".pi"))}.bak: bytes: value`,
-            "tmp/eidnara-1000/opencode/eidnara.log: bytes: value":
-                "tmp/eidnara-1000/opencode/eidnara.log: bytes: value",
-            "tmp/pi-e2e-1798686-ab12cd/eidnara.log: bytes: value": "eidnara.log: bytes: value",
-            "tmp/data/opencode/a: bytes: value": "tmp/data/opencode/a: bytes: value",
-            [`${index}: cell lexical.original: value`]: PLACES.index,
-            [`data/eidnara/context/kernel/artifacts/objects/${OBJECT}: bytes: value`]:
-                PLACES.object.replace("<object>", OBJECT),
-        };
-        const places = [...Object.keys(own), ...Object.keys(product)];
-        expect(byOwner({ places, further: [] }, session)).toEqual({
-            product: { places: Object.values(product), further: [] },
-            harness: Object.values(own),
-        });
-        expect(byOwner({ places: [], further: places }, session)).toEqual({
-            product: { places: [], further: Object.values(product) },
-            harness: Object.values(own),
+        const product = [
+            `${session}.bak`,
+            `${session}: bytes: value`,
+            "tmp/pi-e2e-1798686-ab12cd/data/opencode/opencode.db",
+            "tmp/pi-bash-1f.log: a",
+            "data/opencode/opencode.db: cell part.data: value",
+            "data/opencode/eidnara.json",
+            "data/opencode/log/eidnara.log",
+            "data/opencode-x/a",
+            "tmp/eidnara.log",
+        ];
+        for (const [harness, other] of [
+            ["Pi", "OpenCode"],
+            ["OpenCode", "Pi"],
+        ] as const) {
+            const isExempt = exemptOf(harness, harness === "Pi" ? session : undefined);
+            expect(own[harness].filter((path) => !isExempt(path))).toEqual([]);
+            expect([...product, ...own[other]].filter(isExempt)).toEqual([]);
+        }
+    });
+
+    it("lose what each run names anew", () => {
+        const index = `data/search-families/${"0f".repeat(32)}/search/search.sqlite`;
+        const places = [
+            `${index}: cell lexical.original: value`,
+            "tmp/pi-e2e-1-a/eidnara.log: bytes: value",
+        ];
+        const shown = [PLACES.index, "<pi>/eidnara.log: bytes: value"];
+        expect(byOwner({ places, further: places, exempt: [`${session}: bytes: value`] })).toEqual({
+            product: { places: shown, further: shown },
+            harness: [TRANSCRIPT],
         });
     });
 });

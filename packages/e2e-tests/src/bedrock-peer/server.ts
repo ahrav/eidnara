@@ -42,11 +42,16 @@ export interface CapturedBedrockRequest {
     systemBlocks: readonly unknown[];
     /** The names of the tools that the request itself defines, so none of the provider's own (`systemTool`). */
     toolNames: readonly string[];
-    /** The texts of the tool results in the last message, one for each call. `request` holds none of them. */
-    toolResults: readonly string[];
+    /** The tool results in the last message by the calls that they answer. `request` holds none of their texts. */
+    toolResults: readonly ToolResult[];
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
     request: ConverseRequest | undefined;
+}
+
+export interface ToolResult {
+    readonly id: string | undefined;
+    readonly text: string;
 }
 
 /** An answer of the model that calls a tool and says nothing. */
@@ -103,12 +108,15 @@ function converseText(body: unknown): ConverseRequest {
 }
 
 function toolResultTexts(body: {
-    messages?: { content?: { toolResult?: { content?: { text?: string }[] } }[] }[];
-}): string[] {
+    messages?: {
+        content?: { toolResult?: { toolUseId?: string; content?: { text?: string }[] } }[];
+    }[];
+}): ToolResult[] {
     const blocks = body.messages?.at(-1)?.content ?? [];
-    return blocks.flatMap(({ toolResult }) =>
-        toolResult ? [(toolResult.content ?? []).map(({ text }) => text ?? "").join("\n")] : [],
-    );
+    return blocks.flatMap(({ toolResult }) => {
+        const text = (toolResult?.content ?? []).map(({ text }) => text ?? "").join("\n");
+        return toolResult ? [{ id: toolResult.toolUseId, text }] : [];
+    });
 }
 
 const errorReply = (status: number, type: string, message: string): Reply => ({

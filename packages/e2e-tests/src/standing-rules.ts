@@ -278,7 +278,7 @@ async function stateIn(
 }
 
 /** Waits until every message of the project's sessions has been read for memory, `count` of them at least. */
-async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
+export async function readForMemory(talk: Talk, sessionId: string, count: number): Promise<void> {
     const identity = talk.identity(sessionId);
     let last: unknown;
     await waitFor(
