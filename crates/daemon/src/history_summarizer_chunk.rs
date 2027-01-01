@@ -1521,12 +1521,13 @@ fn is_a_prompt(block: &FlatBlock) -> bool {
 }
 
 /// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
-/// its mark.
+/// its mark. Pi keeps the history of an earlier fold in such a text, and what Eidnara says ahead of it is no content.
 fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
     let [ahead, inside, behind] = crate::chunk_text::clean_user_text_around(text, not_typed);
     if inside.is_empty() {
         return format!("{ahead} {behind}");
     }
+    let inside = inside.replace(&format!(">\n{}", crate::memory_render::HISTORY_NOTE), ">\n");
     let rewritten = inside.chars().map(crate::tool_outcome::rewrite_character);
     let quoted: String = rewritten.collect();
     format!("{ahead} [not typed: \"{quoted}\"] {behind}")
@@ -5530,6 +5531,35 @@ mod digest_chunk_tests {
             .collect();
         assert_eq!(presenting, [1, 2, 3, 4, 5, 6, 7], "{}", built.text);
         assert_eq!(marked_user(&built), [1], "{}", built.text);
+    }
+
+    /// Behind a lost store the first fold reads the history that an eviction wrote into Pi's session file. The line that
+    /// Eidnara put ahead of each of its blocks is no content. A summary or a person that quotes it is.
+    #[test]
+    fn a_fold_over_an_evicted_history_reads_no_line_on_whose_words_it_holds() {
+        use crate::test_support::HISTORY_LINE as LINE;
+        let summary = format!(
+            "<session-history>\n{LINE}\n## 1-2 \u{b7} Ship\nU: Never push.\nIt said: {LINE}\n</session-history>\n\n<session-history-since>\n<new-history_segments>\n{LINE}\n## 3-4 \u{b7} Newer\nRan it.\n</new-history_segments>\n</session-history-since>"
+        );
+        let rows = [
+            json!({ "id": "eidnara:compactionSummary:5e6f7081", "message": {
+                "role": "compactionSummary", "summary": summary, "tokensBefore": 10, "timestamp": 1
+            } }),
+            json!({ "id": "1a2b3c4d", "message": {
+                "role": "user", "content": format!("What is this?\n{LINE}\n"), "timestamp": 2
+            } }),
+        ]
+        .map(Arc::new);
+        let decoded = crate::codec::pi::decode_pi_rows(&rows).unwrap();
+        let messages: Vec<_> = decoded.messages.into_iter().map(Arc::new).collect();
+        let built = build(&messages, 10_000);
+        let aliases = &built.chunk.aliases.aliases;
+        let read: Vec<&str> = aliases.iter().map(|one| one.presented.as_str()).collect();
+        let evicted = format!(
+            "[not typed: \"The conversation history before this point was compacted into the following summary: <summary> <session-history> ## 1-2 \u{b7} Ship U: Never push. It said: {LINE} </session-history> <session-history-since> <new-history_segments> ## 3-4 \u{b7} Newer Ran it. </new-history_segments> </session-history-since> </summary>\"]"
+        );
+        assert_eq!(read, [evicted, format!("What is this? {LINE}")]);
+        assert_eq!(marked_user(&built), [2]);
     }
 
     /// The OpenCode codec carries a text part's `metadata` on its block. A part whose metadata

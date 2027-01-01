@@ -51,8 +51,8 @@ Tests:
   `std::ptr::eq` to the input.
 - `crates/daemon/src/m0_compose.rs::correction_compose_tests::rows_without_claims_render_the_bytes_they_rendered_before`
   composes m1 over two claim-free rows and compares it with `assemble_m1` over
-  `render_new_history_segments` of the claim-free rows and an empty updates
-  slot. It then stores the same rows with two claims on distinct keys and
+  `render_new_history_segments` of the claim-free rows behind `HISTORY_NOTE`
+  and an empty updates slot. It then stores the same rows with two claims on distinct keys and
   asserts m0 equals the claim-free store's m0 and holds no `[corrected`.
 - `crates/daemon/src/decay_render.rs::tests::render_golden_matches_reference`
   and `render_tight_golden_matches_reference_with_real_estimator` read

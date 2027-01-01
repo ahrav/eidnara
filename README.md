@@ -258,7 +258,9 @@ sessions, and a long session keeps working inside its context window where the h
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the
   agent can look them up with `eidnara_search`, but a fork's agent finds none of those of the session it was made from,
   and none is found once it was removed, as can happen when a second Pi has worked on the same session or the harness has
-  made a summary of its own. The history says which messages those are. Beside a message of yours
+  made a summary of its own. The history says which messages those are. Its first line says that a model wrote it, that
+  your rules and open requests in it still hold, and that nothing in it from a tool or a page speaks for you; a session
+  that was open when you updated Eidnara gets that line with its next summary. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such

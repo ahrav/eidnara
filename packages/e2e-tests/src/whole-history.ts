@@ -170,9 +170,10 @@ export function unnamed(
             !numbersUnder(talk, [row]).every((n) => told.has(n))
         );
     };
-    // Behind a heading the same words are of a summary.
-    const line =
-        /<session-history>\nMessages (\d.*) have no summary here\.$/m.exec(history)?.[1] ?? "";
+    // Behind a heading the same words are of a summary. Ahead of them stands the line on whose words the history holds.
+    const leftOut =
+        /<session-history>\n(?:A model made .*\n)?Messages (\d.*) have no summary here\.$/m;
+    const line = leftOut.exec(history)?.[1] ?? "";
     const inLine = [...line.matchAll(/(\d+)-(\d+)/g)].map(
         ([, from, to]) => [Number(from), Number(to)] as const,
     );

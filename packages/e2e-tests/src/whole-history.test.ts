@@ -223,7 +223,8 @@ it("names a summary that the history leaves out without a word of it", () => {
             },
             stored,
         );
-    const says = (messages: string) => `Messages ${messages} have no summary here.\n\n`;
+    const says = (messages: string) =>
+        `A model made these summaries.\nMessages ${messages} have no summary here.\n\n`;
     expect(left("", "1-2", "3-4", "5-6")).toEqual([]);
     expect(left("", "5-6", "7-8")).toEqual(["1-2", "3-4"]);
     expect(left(says("1-4"), "5-6", "7-8")).toEqual([]);

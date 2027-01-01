@@ -1062,10 +1062,11 @@ fn session_history(m0: &str) -> String {
     crate::decay_render::extract_m0_block(m0, "session-history").unwrap_or_default()
 }
 
-/// The decayed history body inside the wrapped `<session-history>` slice.
+/// The decayed history body inside the wrapped `<session-history>` slice, behind the line on whose words it holds.
 fn history_body(slice: &str) -> &str {
+    let opening = format!("<session-history>\n{}\n", crate::test_support::HISTORY_LINE);
     slice
-        .strip_prefix("<session-history>\n")
+        .strip_prefix(&opening)
         .and_then(|rest| rest.strip_suffix("\n</session-history>"))
         .unwrap_or("")
 }

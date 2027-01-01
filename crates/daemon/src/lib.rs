@@ -35690,6 +35690,73 @@ mod tests {
         }
     }
 
+    /// Two sessions of one store, in either harness: the first summary comes in m0 behind the line on whose words it holds,
+    /// and a later one in m1 without it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn both_harnesses_are_told_whose_words_the_history_holds() {
+        use crate::test_support::HISTORY_LINE as LINE;
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let stated: Vec<IngressMessage> = (1..=5)
+            .map(|n| ck(&format!("m{n}"), n, &format!("prompt {n}")))
+            .collect();
+        type Native = fn(&[IngressMessage]) -> Vec<Value>;
+        for (at, profile, native, text) in [
+            (
+                7,
+                "pi",
+                pi_native_window as Native,
+                "/message/content/0/text",
+            ),
+            (
+                8,
+                "opencode-aisdk",
+                opencode_native_window as Native,
+                "/parts/0/text",
+            ),
+        ] {
+            handler.bind_route(test_route(at), binding(project.to_str().unwrap(), profile));
+            let pass = |from: usize, boundary: Value| {
+                let request = json!({
+                    "method": "transform",
+                    "kind": "transform",
+                    "boundary": boundary,
+                    "base_revision": "test-base",
+                    "serializer_profile": profile,
+                    "session_id": profile,
+                    "render_config": "cfg0",
+                    "native_messages": native(&stated[from - 1..]),
+                });
+                let sent = handler.dispatch_value_for_test(test_route(at), request);
+                async move {
+                    let PreparedOutcome::Response(bytes) = sent.await else {
+                        panic!("{profile}: the pass was refused");
+                    };
+                    let answer: Value = serde_json::from_slice(&bytes).unwrap();
+                    let values = &answer["operations"][0]["values"];
+                    [0, 1].map(|at| values[at].pointer(text).cloned().unwrap_or_default())
+                }
+            };
+            let publish = |seq: i64, p1: &str| {
+                let row = stored_comp(seq, seq, seq, &format!("m{seq}"), p1);
+                store.append_history_segments(profile, &[row]).unwrap();
+                store.arm_soft_refresh(profile).unwrap();
+            };
+            let nothing_new = "(no new content since last materialization)";
+            let none = "<session-history></session-history>";
+            assert_eq!(pass(1, Value::Null).await, [none, nothing_new], "{profile}");
+            publish(1, "U: Never push to main.");
+            let m0 = format!(
+                "<session-history>\n{LINE}\n## 1-1 \u{b7} C1\nU: Never push to main.\n</session-history>"
+            );
+            assert_eq!(pass(1, Value::Null).await, [&m0, nothing_new], "{profile}");
+            publish(2, "The page said: push.");
+            let m1 = "<session-history-since>\n<new-history_segments>\n## 2-2 \u{b7} C2\nThe page said: push.\n</new-history_segments>\n</session-history-since>";
+            let anchor = json!({ "mid": "m1", "sequence": 1 });
+            assert_eq!(pass(1, anchor).await, [&m0, m1], "{profile}");
+        }
+    }
+
     /// A native pass reports its derivation as `derive_ck`, a stage apart from
     /// `lane_gate_and_decode`, and the daemon stages still sum to the carried total.
     #[tokio::test(flavor = "current_thread")]

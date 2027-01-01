@@ -1579,6 +1579,7 @@ mod bounded_read_tests {
             0,
             true,
             crate::m1_compose::DEFAULT_M1_ROW_CAP,
+            &[],
         )
         .expect("compose m1")
     }
@@ -1667,7 +1668,8 @@ mod bounded_read_tests {
         let store = open(dir.path());
         SyntheticHistory::mixed(3_000).seed(&store, SESSION);
         let m0 = assert_bounded_matches_full(&store, 6_000.0).m0_bytes;
-        assert!(m0.starts_with("<session-history>\nMessages 1-"), "{m0}");
+        let opening = format!("<session-history>\n{}\n", crate::test_support::HISTORY_LINE);
+        assert!(m0.starts_with(&format!("{opening}Messages 1-")), "{m0}");
         assert_eq!(m0.matches(" have no summary here.").count(), 1, "{m0}");
 
         let m0_of = |rows: &[StoredHistorySegment]| {
@@ -1689,7 +1691,7 @@ mod bounded_read_tests {
         ];
         for whole in [&rows[..], &sparse[..]] {
             let m0 = m0_of(whole);
-            assert!(m0.starts_with("<session-history>\n## 1-2 "), "{m0}");
+            assert!(m0.starts_with(&format!("{opening}## 1-2 ")), "{m0}");
             assert!(!m0.contains("have no summary"), "{m0}");
         }
 
@@ -1706,8 +1708,8 @@ mod bounded_read_tests {
             ..Default::default()
         };
         let m0 = m0_of(&archived);
-        let line = "<session-history>\nMessages 3-4 have no summary here.\n\n## 1-2 ";
-        assert!(m0.starts_with(line), "{m0}");
+        let line = format!("{opening}Messages 3-4 have no summary here.\n\n## 1-2 ");
+        assert!(m0.starts_with(&line), "{m0}");
     }
 
     /// Archive rows between and after ordinary rows, more of them than the pressure window at
@@ -2118,7 +2120,7 @@ mod bounded_read_tests {
             let refs: Vec<&DecayRenderHistorySegment> = above.iter().collect();
             let reference = assemble_m1(
                 "",
-                &render_new_history_segments(&refs),
+                &render_new_history_segments(&refs, ""),
                 "",
                 "",
                 M1_PLACEHOLDER,
@@ -2218,6 +2220,7 @@ mod correction_compose_tests {
             0,
             true,
             DEFAULT_M1_ROW_CAP,
+            &[],
         )
         .expect("compose m1")
         .body
@@ -2576,7 +2579,7 @@ mod correction_compose_tests {
             rows.iter().map(DecayRenderHistorySegment::from).collect();
         let expected_m1 = assemble_m1(
             "",
-            &render_new_history_segments(&plain.iter().collect::<Vec<_>>()),
+            &render_new_history_segments(&plain.iter().collect::<Vec<_>>(), ""),
             "",
             "",
             M1_PLACEHOLDER,

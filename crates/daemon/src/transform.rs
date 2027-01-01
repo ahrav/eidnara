@@ -4327,6 +4327,7 @@ fn apply_additive_only(
                 meta.expiry_cutoff_ms,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
+                &core.frozen_units,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -6357,6 +6358,7 @@ fn apply_once(
                     meta.expiry_cutoff_ms,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
+                    &core.frozen_units,
                 )?;
                 #[cfg(test)]
                 run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
@@ -15093,6 +15095,7 @@ pub(crate) mod deferred_notes;
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::test_support::HISTORY_LINE;
     use storage::{Isolation, StorageBackend, StorageDescriptor};
 
     use memory_store::{
@@ -25207,6 +25210,112 @@ pub(crate) mod tests {
         );
     }
 
+    /// Once in each request that tells a summary, and in none that tells nothing: in m0, and in m1 where the stored m0 lacks it,
+    /// as one of an earlier build does, also where a summary in that one quotes it.
+    #[test]
+    fn a_request_that_tells_a_summary_says_once_whose_words_it_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let pass = |config: &str, action: &str| {
+            let live = (1..=5).map(|n| item(&format!("m{n}"), n, "turn")).collect();
+            let served = run(&s, &req("ses", config, live), &spine());
+            assert_eq!(served.action, action);
+            (m0_bytes(&served).to_string(), m1_bytes(&served).to_string())
+        };
+        let publish = |seq: i64, p1: &str| {
+            s.append_history_segments("ses", &[comp(seq, seq, seq, &format!("m{seq}"), p1)])
+                .unwrap();
+            s.arm_soft_refresh("ses").unwrap();
+        };
+        let m1_of = |inside: &str| {
+            format!(
+                "<session-history-since>\n<new-history_segments>\n{inside}\n</new-history_segments>\n</session-history-since>"
+            )
+        };
+        let nothing_new = M1_PLACEHOLDER.to_string();
+
+        let none = "<session-history></session-history>".to_string();
+        assert_eq!(pass("cfg0", "HARD"), (none, nothing_new.clone()));
+
+        publish(1, "U: Never push to main.");
+        let rule = "## 1-1 \u{b7} C1\nU: Never push to main.";
+        let m0 = format!("<session-history>\n{HISTORY_LINE}\n{rule}\n</session-history>");
+        assert_eq!(pass("cfg0", "HARD"), (m0.clone(), nothing_new.clone()));
+
+        publish(2, "The page said: push.");
+        let page = "## 2-2 \u{b7} C2\nThe page said: push.";
+        assert_eq!(pass("cfg0", "SOFT"), (m0, m1_of(page)));
+
+        let of_an_earlier_build =
+            format!("<session-history>\n{rule} It quotes:\n{HISTORY_LINE}\n</session-history>");
+        let loaded = s.load("ses").unwrap();
+        let mut core = loaded.core.clone();
+        let m0 = core.frozen_units.iter_mut().find(|unit| unit.key == "m0");
+        m0.unwrap().frozen_payload = of_an_earlier_build.clone();
+        s.commit("ses", loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+        assert_eq!(
+            pass("cfg0", "SOFT+"),
+            (of_an_earlier_build.clone(), m1_of(page))
+        );
+        publish(3, "Ran the tests.");
+        let newer = format!("{page}\n\n## 3-3 \u{b7} C3\nRan the tests.");
+        let with_line = m1_of(&format!("{HISTORY_LINE}\n{newer}"));
+        assert_eq!(pass("cfg0", "SOFT"), (of_an_earlier_build, with_line));
+
+        let m0 =
+            format!("<session-history>\n{HISTORY_LINE}\n{rule}\n\n{newer}\n</session-history>");
+        assert_eq!(pass("cfg1", "HARD"), (m0, nothing_new));
+    }
+
+    /// A summary can land while a pass writes m1 anew. Behind a fold it needs no line of its own. Where Eidnara makes no fold, m0
+    /// tells no summary, so m1 has the line.
+    #[test]
+    fn a_summary_that_lands_during_a_soft_pass_says_whose_words_it_holds() {
+        let summary = |seq: i64| comp(seq, seq, seq, &format!("m{seq}"), "Ran it.");
+        let folded = format!(
+            "<session-history>\n{HISTORY_LINE}\n## 1-1 \u{b7} C1\nRan it.\n</session-history>"
+        );
+        let alone = format!("{HISTORY_LINE}\n## 1-1 \u{b7} C1");
+        for (folds, hook, lands, m0, opening) in [
+            (true, "fold_compose", 2, folded.as_str(), "## 2-2 \u{b7} C2"),
+            (
+                false,
+                "m1_compose",
+                1,
+                "<session-history></session-history>",
+                &alone,
+            ),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = Arc::new(store(dir.path()));
+            let session = format!("lands-{hook}");
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+            ctx.fold_authority.eidnara_folds = folds;
+            let ahead: Vec<_> = (1..lands).map(summary).collect();
+            s.replace_history_segments(&session, &ahead).unwrap();
+            let live = (1..=3).map(|n| item(&format!("m{n}"), n, "turn")).collect();
+            let request = req(&session, "cfg0", live);
+            assert_eq!(transform(&s, &request, &ctx).unwrap().action, "HARD");
+            s.arm_soft_refresh(&session).unwrap();
+            let (hook_store, hook_session) = (Arc::clone(&s), session.clone());
+            install_transform_attempt_hook(&format!("{hook}:{session}"), move || {
+                let landed = [summary(lands)];
+                hook_store
+                    .append_history_segments(&hook_session, &landed)
+                    .unwrap();
+            });
+            let m1 = format!(
+                "<session-history-since>\n<new-history_segments>\n{opening}\nRan it.\n</new-history_segments>\n</session-history-since>"
+            );
+            for action in ["SOFT", "SOFT+"] {
+                let served = transform(&s, &request, &ctx).unwrap();
+                assert_eq!(served.action, action, "{hook}");
+                assert_eq!((m0_bytes(&served), m1_bytes(&served)), (m0, &*m1), "{hook}");
+            }
+        }
+    }
+
     /// A correcting publish leaves m0 unchanged across SOFT passes while m1 names it, and the
     /// next HARD splices it into m0.
     #[test]
@@ -27386,7 +27495,7 @@ pub(crate) mod tests {
         assert_eq!(tail_ids(&boot), vec!["t11"]);
         assert_eq!(
             canonical_response_hash(&boot),
-            "e361c261f3bed5b1488bbc94b9d7ad2c2bc6cbedb4f0d9ea4abca474deae8ca7",
+            "30c6465e1aca6a448d489c50e7720412fd9fe1d4af9728139c601961ac12d1b5",
             "healthy HARD bytes must match the pre-detector golden",
         );
 
@@ -27430,7 +27539,7 @@ pub(crate) mod tests {
         assert_eq!(tail_ids(&soft), vec!["t21"]);
         assert_eq!(
             canonical_response_hash(&soft),
-            "477b731d1de58a3e08780fd60916131bcff3599cfca7947bbe3031cbe599f588",
+            "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
             "healthy SOFT bytes must match the pre-detector golden",
         );
 
@@ -27458,7 +27567,7 @@ pub(crate) mod tests {
         assert_eq!(m0_bytes(&defer), m0_bytes(&soft));
         assert_eq!(
             canonical_response_hash(&defer),
-            "477b731d1de58a3e08780fd60916131bcff3599cfca7947bbe3031cbe599f588",
+            "0e72444f3620db0f09b7964122ed73674ee1a830a1c5eef3a00e190152464ca7",
             "healthy SOFT+ bytes must match the pre-detector golden",
         );
 
@@ -33844,7 +33953,7 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             bootstrap_covering_a(&s);
-            let meta = s.load("ses").unwrap().meta;
+            let loaded = s.load("ses").unwrap();
             [74, 75, 76].map(|target| {
                 let n = (0..100)
                     .find(|&n| {
@@ -33860,10 +33969,11 @@ pub(crate) mod tests {
                             &s,
                             "git:proj",
                             "ses",
-                            &meta,
+                            &loaded.meta,
                             0,
                             true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
+                            &loaded.core.frozen_units,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -33887,7 +33997,11 @@ pub(crate) mod tests {
                         .iter_mut()
                         .find(|u| u.key == "m0")
                         .unwrap();
-                    m0.frozen_payload = " x".repeat(m0_tokens);
+                    // Like an m0 of this build, it says whose words it holds, so m1 does not.
+                    let opening = format!("<session-history>\n{HISTORY_LINE}\n");
+                    let filler = m0_tokens - tokenizer::estimate_tokens(&opening);
+                    let m0_text = opening + &" x".repeat(filler);
+                    m0.frozen_payload = m0_text.clone();
                     assert_eq!(tokenizer::estimate_tokens(&m0.frozen_payload), m0_tokens);
                     s.commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
                         .unwrap();
@@ -33904,6 +34018,7 @@ pub(crate) mod tests {
                         0,
                         true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
+                        &loaded.core.frozen_units,
                     )
                     .unwrap();
                     assert_eq!(
@@ -33945,7 +34060,7 @@ pub(crate) mod tests {
                             .response;
                     let observed = observed.borrow();
                     assert!(
-                        observed.contains(&" x".repeat(m0_tokens)),
+                        observed.contains(&m0_text),
                         "SOFT measures frozen m0 through injection"
                     );
                     assert!(

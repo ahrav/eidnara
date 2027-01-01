@@ -18,6 +18,8 @@ details do not authorize a weaker acceptance threshold.
 - [memory_render.rs:206-215](../../../../../crates/daemon/src/memory_render.rs#L206-L215)
   divides the requested budget by the pressure multiplier before calling the
   renderer, then adds the session-history wrapper or its empty placeholder.
+  Since issue #1324 the wrapper of a body also holds `HISTORY_NOTE`, 48 tokens
+  that the body's budget does not count and the slice below does.
   [memory_render.rs:7-12](../../../../../crates/daemon/src/memory_render.rs#L7-L12)
   keeps the empty wrapper deliberately for prompt-cache stability.
 - [m0_compose.rs:134-173](../../../../../crates/daemon/src/m0_compose.rs#L134-L173)

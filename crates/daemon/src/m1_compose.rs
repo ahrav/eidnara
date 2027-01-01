@@ -295,6 +295,7 @@ fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
+#[allow(clippy::too_many_arguments)]
 pub fn compose_m1(
     store: &MemoryStore,
     note_project_path: &str,
@@ -303,13 +304,16 @@ pub fn compose_m1(
     now_ms: i64,
     temporal_awareness: bool,
     row_cap: usize,
+    frozen_units: &[cache_stability::FrozenUnit],
 ) -> Result<M1Composition, MemoryStoreError> {
     let above =
         store.load_history_segments_above(session_id, meta.folded_history_segment_seq, row_cap)?;
     let rendered_history_segments = render_rows(&above.history_segments, temporal_awareness);
     let memory_updates = render_memory_updates(&above.history_segments);
     let history_segment_refs = rendered_history_segments.iter().collect::<Vec<_>>();
-    let new_history_segments_block = render_new_history_segments(&history_segment_refs);
+    let m0 = frozen_units.iter().find(|unit| unit.key == "m0");
+    let m0 = m0.map_or("", |unit| &unit.frozen_payload);
+    let new_history_segments_block = render_new_history_segments(&history_segment_refs, m0);
     let new_coverage = above
         .newest
         .map(|newest| (newest.end_message_id, newest.end_message as u64))
@@ -425,7 +429,7 @@ mod tests {
                 end_date: Some("2026-01-02".to_string()),
                 ..Default::default()
             };
-            let history = render_new_history_segments(&[&segment]);
+            let history = render_new_history_segments(&[&segment], "");
             assert!(history.contains(date), "{date:?}");
             for (delta, expected) in [
                 (format!("{profile}\n{notes}"), kept),

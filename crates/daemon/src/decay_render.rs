@@ -1016,7 +1016,7 @@ mod tests {
         assert!(archive.archive);
         assert_eq!(render_history_segment_at_tier(&archive, 1), "");
         assert_eq!(
-            crate::memory_render::render_new_history_segments(&[&archive]),
+            crate::memory_render::render_new_history_segments(&[&archive], ""),
             ""
         );
 
