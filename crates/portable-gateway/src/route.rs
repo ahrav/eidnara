@@ -1,7 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open and close, a further route's
 //! open on the first one's connection, the ungated `kernel.read` of the explicit-search surface, a chain lookup
-//! through `kernel.chain` and the `kernel.commit` of a `write`, and nothing else; and [`Wire`], the seam over the internal
-//! client.
+//! through `kernel.chain`, the `kernel.commit` of a `write` and the three steps of the capture queue, and nothing else;
+//! and [`Wire`], the seam over the internal client.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function and an operator's acts, which no
 //! request of the contract reaches, each send their request through a [`Route`] of their own: one of [`Wire`], or in the
@@ -58,7 +58,9 @@ pub enum Unreachable {
     /// does not show whether the cause passes by itself. No attempt follows.
     Down(Cause),
     /// The route opened, and the daemon resolved its root to another project than the root names: a read behind the open
-    /// asks the daemon, which holds its own resolution since the open. The route is closed, and no attempt follows.
+    /// asks the daemon, which holds its own resolution since the open. Where the open itself finds it, the route is closed;
+    /// where the read behind a further route's open finds it ([`Daemon::held`]), the route stays open for its holder to
+    /// close. No attempt follows.
     Moved,
 }
 
@@ -86,7 +88,8 @@ pub enum Cause {
     ConnectFailed,
     /// The connect succeeded, and `host.status` or `route.open` failed, or both succeeded and the read behind the open,
     /// `kernel.project.show`, failed, ran past its limit or answered no state that the gateway knows: the daemon had
-    /// admitted the route then, and the gateway closed it.
+    /// admitted the route then. The open closes its own route, and a further route, which [`Daemon::held`] refused, stays
+    /// open for its holder to close.
     RouteNotOpened,
     /// The connect succeeded, and the daemon answered `host.status` with another wire word than this build's or with
     /// none. No route was asked for.
@@ -302,11 +305,13 @@ impl Rows<'_> {
     }
 }
 
-/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again.
+/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again,
+/// which each send of a reference's has for itself.
 pub struct Commit<'a> {
     /// Its actor is the principal of the binding.
     pub intent: Intent<'a>,
-    /// Over the members of the request alone, and nothing that was read from the store.
+    /// Over the members of the request alone, and nothing that was read from the store. Of a reference it is over the
+    /// operation key alone.
     pub request_digest: &'a str,
     /// The memory tool's, but for a `correct` of a head that was read, which keeps the head's.
     pub source_kind: &'a str,
@@ -316,6 +321,28 @@ pub struct Commit<'a> {
     /// decision nor an observation can have, so the daemon refuses such a commit ahead of its operation with
     /// `invalid:not_found`, whatever the store holds, and answers it only where its key is spent.
     pub is_look_up: bool,
+}
+
+/// A step of the daemon's capture queue on one route.
+#[derive(Clone, Copy)]
+pub enum CaptureStep<'a> {
+    /// `memory.capture`: queues the messages, 1 to 32 of them.
+    HandIn(&'a [HandedIn<'a>]),
+    /// `memory.capture.next`: leases a piece of the model work that the queue needs.
+    Next,
+    /// `memory.capture.submit`: hands back what a model answered to the piece under `lease`.
+    Submit { lease: &'a str, output: &'a str },
+}
+
+/// A message as `memory.capture` takes it.
+#[derive(Serialize)]
+pub struct HandedIn<'a> {
+    pub id: String,
+    /// `user` or `assistant`.
+    pub role: &'static str,
+    pub text: &'a str,
+    /// When the part was handed in, by which the daemon leaves it out or not, as [`Received`](crate::Received) says.
+    pub created_at_ms: u64,
 }
 
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
@@ -392,6 +419,17 @@ pub trait Daemon: Sync {
         _limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
         async { panic!("{} commits nothing", std::any::type_name::<Self>()) }
+    }
+
+    /// Takes `step` on `route`, as a caller whose user sees no notice. The default, for an implementation whose callers
+    /// send no `capture`, panics.
+    fn capture(
+        &self,
+        _route: &Self::Route,
+        _step: CaptureStep<'_>,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        async { panic!("{} captures nothing", std::any::type_name::<Self>()) }
     }
 }
 
@@ -519,6 +557,34 @@ impl Daemon for Wire {
         if commit.is_look_up {
             body["tokens"] = json!([{"object_id": "", "known_as_of": 0}]);
         }
+        route.call(&body, limit).await
+    }
+
+    async fn capture(
+        &self,
+        route: &Route,
+        step: CaptureStep<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let body = match step {
+            CaptureStep::HandIn(messages) => {
+                let mut body = route.body("memory.capture");
+                body["messages"] = json!(messages);
+                body
+            }
+            CaptureStep::Next => {
+                let mut body = route.body("memory.capture.next");
+                body["unattended"] = json!(true);
+                body
+            }
+            CaptureStep::Submit { lease, output } => {
+                let mut body = route.body("memory.capture.submit");
+                body["unattended"] = json!(true);
+                body["lease"] = json!(lease);
+                body["output"] = json!(output);
+                body
+            }
+        };
         route.call(&body, limit).await
     }
 }

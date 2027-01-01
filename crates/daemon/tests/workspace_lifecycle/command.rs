@@ -37,7 +37,7 @@ const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that 
 
 /// Runs the command for `key` in `workspace`: its status, the member `erase` it printed, `null` for none, and its
 /// standard error.
-fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
+pub fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
     let args = [workspace, &["--key", key, "--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended_under(root, erase_command(root, &args));
     (status, printed(&stdout), stderr)
