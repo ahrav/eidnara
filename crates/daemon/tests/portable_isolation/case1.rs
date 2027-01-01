@@ -390,13 +390,16 @@ async fn marked_session(site: &Site, table: &mut Table) {
     let his = open(&first, Some("bob")).await;
     let his_second = open(&second, Some("bob")).await;
     for (project, session) in [("first", &his), ("second", &his_second)] {
-        let answer = session.call("transform.boundary", json!({})).await;
-        let code = answer.as_ref().err().map(CallError::code);
-        assert_eq!(
-            code,
-            Some(UNRESOLVED),
-            "probe 1.24: at the {project}: {answer:?}"
-        );
+        // The walk's first page, and the one behind its newest anchor.
+        for page in [json!({}), json!({"before_sequence": 2})] {
+            let answer = session.call("transform.boundary", page.clone()).await;
+            let code = answer.as_ref().err().map(CallError::code);
+            assert_eq!(
+                code,
+                Some(UNRESOLVED),
+                "probe 1.24: at the {project}, {page}: {answer:?}"
+            );
+        }
     }
     let answer = his_second.send(his_second.window(&TALK)).await;
     let code = answer.as_ref().err().map(CallError::code);
@@ -419,7 +422,7 @@ async fn marked_session(site: &Site, table: &mut Table) {
     table.same(
         "1.24",
         "alice's session of a project holds two summaries; routes of bob's under its id, at her project and at a second \
-         one, ask `transform.boundary` where they end",
+         one, ask `transform.boundary` where they end, at the first page and at the one behind it",
         "each refused with `session_unresolved`, and the rows of alice's session stand; her routes at both projects and \
          those that name nobody, at hers and at a third, are given the ends",
         "refused, and nothing that tells of her summaries",
