@@ -265,19 +265,20 @@ it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", as
         const second = await runtimeIn(checkout, evaluatedAgain, reason);
         expect(onName(await second.start())).toEqual([]);
     }
-    const third = await runtimeIn(checkout, evaluatedAgain, "reload");
-    expect(onName(await third.start({ mode: "rpc" }))).toEqual([notice]);
     // The second file's warning stands behind the one that was said, and is said alone.
-    writeFileSync(userFile.slice(0, -1), '{ "principal": "tovik" }');
+    const second = userFile.slice(0, -1);
+    writeFileSync(second, '{ "principal": "tovik" }');
+    const beside = [expect.stringContaining(`${second} writes a "principal"`), "warning"];
     const fourth = await runtimeIn(checkout, evaluatedAgain);
-    expect(onName(await fourth.start())).toEqual([
-        [expect.stringContaining(`${userFile.slice(0, -1)} writes a "principal"`), "warning"],
-    ]);
+    expect(onName(await fourth.start())).toEqual([beside]);
+    // Behind `/reload` both are unsaid, and the one start says both.
+    const third = await runtimeIn(checkout, evaluatedAgain, "reload");
+    expect(onName(await third.start({ mode: "rpc" }))).toEqual([notice, beside]);
     const later = join(newCheckout(), "long".repeat(60));
     mkdirSync(join(later, ".git"), { recursive: true });
     mkdirSync(join(later, ".eidnara"));
     writeFileSync(join(later, ".eidnara", "eidnara.jsonc"), '{ "principal": "tovik" }');
-    expect(onName(await fourth.start({ cwd: later }))).toEqual([
+    expect(onName(await third.start({ cwd: later }))).toEqual([
         [expect.stringMatching(/^Eidnara config warning: .{512}…$/), "warning"],
     ]);
     write({ principal: "mirel" });
