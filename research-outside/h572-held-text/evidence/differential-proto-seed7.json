@@ -1,0 +1,48 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
+  "sha256": "4440687071d438e89e361b31cb7c49ccd6f2f033c4a2dff08bc6dcc9904d52db"
+ },
+ "seed": 7,
+ "at": "2027-01-01T18:14:00.018Z",
+ "seconds": 157.94646038899998,
+ "totals": {
+  "histories": 300,
+  "probes": 1608,
+  "pairsChecked": 18397,
+  "named": 2146,
+  "namedRight": 2146,
+  "namedWrong": 0,
+  "missed": 0,
+  "movedAtProbe": 2146,
+  "unmovedNamed": 0
+ },
+ "byProbe": {
+  "find-no-match": {
+   "probes": 531,
+   "moved": 727,
+   "named": 727,
+   "missed": 0
+  },
+  "read-unheld": {
+   "probes": 287,
+   "moved": 326,
+   "named": 326,
+   "missed": 0
+  },
+  "read-never-written": {
+   "probes": 790,
+   "moved": 1093,
+   "named": 1093,
+   "missed": 0
+  }
+ },
+ "byChange": {
+  "put": 681,
+  "retire": 704,
+  "correct-twice": 691,
+  "neighbour-put": 623,
+  "correct": 1364
+ },
+ "disagreements": []
+}

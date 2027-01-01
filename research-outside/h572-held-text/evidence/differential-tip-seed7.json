@@ -1,0 +1,577 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip",
+  "sha256": "a5b8fdde30f396a95a815a1d73803724291306e3cb6d12974b0a10185d36b760"
+ },
+ "seed": 7,
+ "at": "2027-01-01T18:13:55.208Z",
+ "seconds": 153.13531074899998,
+ "totals": {
+  "histories": 300,
+  "probes": 1659,
+  "pairsChecked": 17549,
+  "named": 0,
+  "namedRight": 0,
+  "namedWrong": 0,
+  "missed": 1936,
+  "movedAtProbe": 1936,
+  "unmovedNamed": 0
+ },
+ "byProbe": {
+  "find-no-match": {
+   "probes": 548,
+   "moved": 636,
+   "named": 0,
+   "missed": 636
+  },
+  "read-never-written": {
+   "probes": 793,
+   "moved": 1010,
+   "named": 0,
+   "missed": 1010
+  },
+  "read-unheld": {
+   "probes": 318,
+   "moved": 290,
+   "named": 0,
+   "missed": 290
+  }
+ },
+ "byChange": {
+  "put": 705,
+  "retire": 689,
+  "correct-twice": 695,
+  "neighbour-put": 668,
+  "correct": 1391
+ },
+ "disagreements": [
+  {
+   "h": 0,
+   "round": 0,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_e7eafaabab2c295570fdde3689c6de5d",
+   "revision": 1,
+   "witness": {
+    "request_id": "g5-r2",
+    "outcome": "changed",
+    "key": "mem_e7eafaabab2c295570fdde3689c6de5d",
+    "revision": 3
+   }
+  },
+  {
+   "h": 0,
+   "round": 0,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_a1358e8eec34b6ad775aca85508048db",
+   "revision": 1,
+   "witness": {
+    "request_id": "g5-r4",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 0,
+   "round": 0,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_afc26aafb381f16265e397ff03a104df",
+   "revision": 1,
+   "witness": {
+    "request_id": "g5-r5",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 0,
+   "round": 2,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_c98b874823d396d3fc26af63da56191f",
+   "revision": 1,
+   "witness": {
+    "request_id": "g5-r7",
+    "outcome": "changed",
+    "key": "mem_c98b874823d396d3fc26af63da56191f",
+    "revision": 3
+   }
+  },
+  {
+   "h": 1,
+   "round": 1,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_6e3f6dec29ef46f4a804a52157b015e4",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r14",
+    "outcome": "changed",
+    "key": "mem_6e3f6dec29ef46f4a804a52157b015e4",
+    "revision": 2
+   }
+  },
+  {
+   "h": 1,
+   "round": 2,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_bda14db1636842e73d26dc457696f776",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r27",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 1,
+   "round": 2,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_bd0c98d07ebcff67460ec03984f571eb",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r30",
+    "outcome": "changed",
+    "key": "mem_bd0c98d07ebcff67460ec03984f571eb",
+    "revision": 2
+   }
+  },
+  {
+   "h": 1,
+   "round": 3,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_1ac33d85f1fb00e09f0a4a3b4a5d74f2",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r31",
+    "outcome": "changed",
+    "key": "mem_1ac33d85f1fb00e09f0a4a3b4a5d74f2",
+    "revision": 2
+   }
+  },
+  {
+   "h": 1,
+   "round": 3,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_351f4f77f435edea7cc2e412391e8a2d",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r32",
+    "outcome": "changed",
+    "key": "mem_351f4f77f435edea7cc2e412391e8a2d",
+    "revision": 2
+   }
+  },
+  {
+   "h": 1,
+   "round": 3,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_37648cacca6b3197c8e5272d2df27e51",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r34",
+    "outcome": "changed",
+    "key": "mem_37648cacca6b3197c8e5272d2df27e51",
+    "revision": 3
+   }
+  },
+  {
+   "h": 1,
+   "round": 4,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_d173f2815566c6baff42e9e0ca381874",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r39",
+    "outcome": "changed",
+    "key": "mem_d173f2815566c6baff42e9e0ca381874",
+    "revision": 3
+   }
+  },
+  {
+   "h": 1,
+   "round": 5,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_e6e16609641f6a532130da06cf8abe3d",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r43",
+    "outcome": "changed",
+    "key": "mem_e6e16609641f6a532130da06cf8abe3d",
+    "revision": 2
+   }
+  },
+  {
+   "h": 1,
+   "round": 7,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_977898d63b90f2f504f40d82c0012ac0",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r54",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 1,
+   "round": 7,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_1fc817cfa17d282900425e13a50d9709",
+   "revision": 1,
+   "witness": {
+    "request_id": "g8-r55",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_896fc04023dd2ec7f2435b56e85c4937",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r16",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 1,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_4487d7db8d483b254a159afef44268d7",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r24",
+    "outcome": "changed",
+    "key": "mem_4487d7db8d483b254a159afef44268d7",
+    "revision": 2
+   }
+  },
+  {
+   "h": 2,
+   "round": 1,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_63d966b53775e26bc22cbf99622e3387",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r27",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 2,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_2343b87a4d90d2a90777c67e7524b99a",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r31",
+    "outcome": "changed",
+    "key": "mem_2343b87a4d90d2a90777c67e7524b99a",
+    "revision": 2
+   }
+  },
+  {
+   "h": 2,
+   "round": 2,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_9a651534e59e86a65899de485cc3ee90",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r35",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 2,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_ccb99279f62ad2e1f374abca04349b91",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r38",
+    "outcome": "changed",
+    "key": "mem_ccb99279f62ad2e1f374abca04349b91",
+    "revision": 3
+   }
+  },
+  {
+   "h": 2,
+   "round": 3,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_10cd1cc07411cb2950284ebeea42e0a3",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r48",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 4,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_6c3419df2a1c746228dd7301330a60c7",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r59",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 2,
+   "round": 5,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_940a4decc9912c4d25420e8b587918f1",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r64",
+    "outcome": "changed",
+    "key": "mem_940a4decc9912c4d25420e8b587918f1",
+    "revision": 2
+   }
+  },
+  {
+   "h": 2,
+   "round": 5,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_2da1764212ca04178386d82138be2c3c",
+   "revision": 1,
+   "witness": {
+    "request_id": "g11-r68",
+    "outcome": "changed",
+    "key": "mem_2da1764212ca04178386d82138be2c3c",
+    "revision": 2
+   }
+  },
+  {
+   "h": 3,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_5f4da2786c6c8599249cadf5477e6339",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r6",
+    "outcome": "changed",
+    "key": "mem_5f4da2786c6c8599249cadf5477e6339",
+    "revision": 3
+   }
+  },
+  {
+   "h": 3,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_b204fd0505e8c9b523ff80313e3bb9fa",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r15",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 3,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_b255744fe16384468c4637c6e73e4b7e",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r17",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 3,
+   "round": 1,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_c67d92b988f459d9e211e0c5ce1dc7b5",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r28",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 3,
+   "round": 2,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_87d9c1fa0be55c95b30d2cea0b0a9bcd",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r43",
+    "outcome": "changed",
+    "key": "mem_87d9c1fa0be55c95b30d2cea0b0a9bcd",
+    "revision": 2
+   }
+  },
+  {
+   "h": 3,
+   "round": 3,
+   "probed": "find-no-match",
+   "kind": "missed",
+   "key": "mem_aaf7da5c4946731b97895f0af8077314",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r54",
+    "outcome": "changed",
+    "key": "mem_aaf7da5c4946731b97895f0af8077314",
+    "revision": 2
+   }
+  },
+  {
+   "h": 3,
+   "round": 5,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_20fcdc4b1b2152b45af7a4fab6917e96",
+   "revision": 1,
+   "witness": {
+    "request_id": "g14-r83",
+    "outcome": "changed",
+    "key": "mem_20fcdc4b1b2152b45af7a4fab6917e96",
+    "revision": 2
+   }
+  },
+  {
+   "h": 4,
+   "round": 1,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_8a1808893c8a0395a2b1b00947e5ad82",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r32",
+    "outcome": "changed",
+    "key": "mem_8a1808893c8a0395a2b1b00947e5ad82",
+    "revision": 2
+   }
+  },
+  {
+   "h": 4,
+   "round": 1,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_25803deeb75995a39d035e1409383ed9",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r33",
+    "outcome": "changed",
+    "key": "mem_25803deeb75995a39d035e1409383ed9",
+    "revision": 3
+   }
+  },
+  {
+   "h": 4,
+   "round": 2,
+   "probed": "read-unheld",
+   "kind": "missed",
+   "key": "mem_4154fb880d800ae07e9dd61ba5de5799",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r57",
+    "outcome": "changed",
+    "key": "mem_4154fb880d800ae07e9dd61ba5de5799",
+    "revision": 2
+   }
+  },
+  {
+   "h": 4,
+   "round": 3,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_6b6e81b12176c0db60cdf75de89f76f4",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r67",
+    "outcome": "changed",
+    "key": "mem_6b6e81b12176c0db60cdf75de89f76f4",
+    "revision": 4
+   }
+  },
+  {
+   "h": 4,
+   "round": 4,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_f7425983d143a98d3f077f1e03aae968",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r87",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 4,
+   "round": 4,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_456d344028fc4b7467274bc7720bc4dc",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r95",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 4,
+   "round": 4,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_b7293f49ccdf35ecb9b4459933971f91",
+   "revision": 1,
+   "witness": {
+    "request_id": "g17-r96",
+    "outcome": "changed",
+    "key": "mem_b7293f49ccdf35ecb9b4459933971f91",
+    "revision": 2
+   }
+  },
+  {
+   "h": 5,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_490bbe96cc7d120a7ded690dc05ebca0",
+   "revision": 1,
+   "witness": {
+    "request_id": "g20-r11",
+    "outcome": "missing"
+   }
+  },
+  {
+   "h": 5,
+   "round": 0,
+   "probed": "read-never-written",
+   "kind": "missed",
+   "key": "mem_94f3e07a2c10d5a02732e3a17f10dc9e",
+   "revision": 1,
+   "witness": {
+    "request_id": "g20-r12",
+    "outcome": "changed",
+    "key": "mem_94f3e07a2c10d5a02732e3a17f10dc9e",
+    "revision": 2
+   }
+  }
+ ]
+}
