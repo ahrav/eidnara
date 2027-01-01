@@ -122,10 +122,13 @@ was not offered, or refuses a version.
   as one request sent twice.
 - The checker reads version 1 and version 2 as the default branch stood at `8b7de089e4`.
 
-## Two further commits on this branch
+## Three further commits on this branch, in the product's own crates
 
-Behind the monitor's commit the branch holds a failing test and a prototype in the product's own gateway, for the
-one finding of the monitor where the provider can keep its own sentence: a request id that holds the query or the
-handle goes into the gateway's log as sent. `RESULTS.md`, sections 6 and 7, has the runs. They change
-`crates/portable-gateway/src/serve.rs` and nothing else, and are for the lead to rule on; the monitor itself needs
-neither.
+Each is a prototype for the lead to rule on; the monitor needs none of them.
+
+- A failing test and a guard in `crates/portable-gateway/src/serve.rs`, for the one finding of the monitor where the
+  provider can keep its own sentence: a request id that holds the query, the handle or a part's `id` goes into the
+  gateway's log as sent. `RESULTS.md`, sections 6 and 7.
+- `ThroughProgram::left` in `crates/portable-conformance`, with its test: the list that `ThroughClient` keeps of a
+  client it holds, for a client that is a program. It lists what R1 lists, from inside the suite. `RESULTS.md`,
+  section 12.

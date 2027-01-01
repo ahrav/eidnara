@@ -322,6 +322,41 @@ nothing of the program. R2, R3, R5, R6 and R8 read 0 broken in the four runs as 
 suite's own lines there (its cases send another content under one `write_id`, a second `reach` and requests ahead of a
 Bind on purpose).
 
+## 12. The same list inside the suite: a prototype in the conformance crate
+
+`ThroughClient` decides for each step of a client it holds whether the client writes one line or none
+(`Route::Sent`, `Route::Refused`) and lists the steps where the client left that (`ThroughClient::routes`, `left`). It
+counts the lines in the client's own writer, which a program does not have. The commit `dc44fb761b` on this branch
+gives `ThroughProgram` the same list for a program: the far end that both forms share counts each line it reads
+(5 lines in `through_client.rs`), and `ThroughProgram::left` lists each step at which a program wrote a line for a
+step whose line the contract's decoding refuses, or more than one line for one step (41 lines in
+`through_program.rs`, its page's sentence among them). The list fails no step, so every run passes as before. It
+holds nothing of a request that decodes and that the binding does not allow, since the form keeps no binding.
+
+The test `the_form_lists_each_refused_line_that_a_program_hands_to_its_gateway` holds it to the count that the tree's
+own test gives by hand for the release set, 20 refused lines (14 with a member the contract does not define, 6 of
+`out-of-range.json`): `env` is listed 20 times and the example filter at none. A first form of the prototype, which
+read the count that `ThroughClient` keeps in its client's writer, failed that test with 0. With the prototype
+`cargo test --locked -p portable-conformance` prints 16 results, 367 passed and 0 failed; `cargo clippy --locked -p
+portable-conformance --all-targets --all-features -- -D warnings` and the crate's documentation under `-D warnings`
+are clean.
+
+The form's list beside the checker's R1, which two programs of different make count in different places (the relay
+between the program and its gateway; the suite's far end). `suite-through <scratch> <label> <mode> -- <program>`,
+whose row now ends with "steps the form lists":
+
+| Program | release set: the form lists | the checker's R1 | version 2's cases: the form lists | the checker's R1 |
+| --- | --- | --- | --- | --- |
+| `client_filter` | 0 | 0/476 | 0 | 0/168 |
+| the filter of h133 | 0 | 0/474 | 0 | 0/160 |
+| the filter of h325 | 0 | 0/475 | 4 | 4/978 |
+| the filter of h414 | 20 | 20/496 | 28 | 28/1239 |
+| the filter of h501 | 20 | 20/496 | 28 | 28/1239 |
+| `env` | 20 | 20/496 | 28 | 28/1239 |
+| `wiretap strict` | 0 | 0/474 | 0 | 0/1123 |
+
+The two agree for each of the seven programs under both sets.
+
 ## What these runs leave open
 
 - One host, one run of each row but the timings (seven alternating runs of the release set, five of a round, three

@@ -37,11 +37,13 @@ fn through<P: Provider + Send + 'static>(
     env: Vec<(OsString, OsString)>,
     pipes: &Path,
     cases: &[portable_conformance::Case],
-) -> (Report, Option<String>, P) {
+) -> (Report, usize, P) {
     let mut provider = ThroughProgram::new(provider, program, env, pipes.to_owned());
     let report = run(&mut provider, cases, HOST_REVISION);
+    // The form's own list of the steps at which the program wrote what its step's line does not allow.
+    let listed = provider.left().len();
     match provider.into_inner() {
-        Ok(inner) => (report, None, inner),
+        Ok(inner) => (report, listed, inner),
         Err(error) => panic!("the last program ended wrongly: {}", error.0),
     }
 }
@@ -75,19 +77,20 @@ fn main() {
         .create(&pipes)
         .expect("a directory for the named pipes");
     let started = Instant::now();
-    let (at_interface, report) = match mode.as_str() {
+    let (at_interface, report, listed) = match mode.as_str() {
         "scripted" => {
             let cases = load_cases(&fixtures_dir()).expect("the case files load");
             let direct = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
-            let (report, _, _) = through(ScriptedProvider::new(), program, env, &pipes, &cases);
-            (direct, report)
+            let (report, listed, _) =
+                through(ScriptedProvider::new(), program, env, &pipes, &cases);
+            (direct, report, listed)
         }
         "scripted-v2" => {
             let cases = load_cases(&fixtures_version_2_dir()).expect("the case files load");
             let made = || ScriptedProvider::optional_operations().with_write();
             let direct = run(&mut made(), &cases, HOST_REVISION);
-            let (report, _, _) = through(made(), program, env, &pipes, &cases);
-            (direct, report)
+            let (report, listed, _) = through(made(), program, env, &pipes, &cases);
+            (direct, report, listed)
         }
         // Version 2's cases on a real build of this checkout, as the daemon crate's own test runs them through `env`:
         // `H527_LAUNCHER` names a launcher that hands `gateway --seed` to the test seeder and every other call to
@@ -129,12 +132,12 @@ fn main() {
             direct.stop().expect("the daemon stops");
             drop(direct);
             let inner = BuildProvider::new(launch(), &second).expect("the build");
-            let (report, _, mut inner) = through(inner, program, env, &pipes, &cases);
+            let (report, listed, mut inner) = through(inner, program, env, &pipes, &cases);
             inner.stop().expect("the daemon stops");
             drop(inner);
             let _ = std::fs::remove_dir_all(&first);
             let _ = std::fs::remove_dir_all(&second);
-            (at_interface, report)
+            (at_interface, report, listed)
         }
         "release" => {
             let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -156,12 +159,12 @@ fn main() {
             drop(direct);
             let inner =
                 BuildProvider::from_release(&repository, &second).expect("the pinned build");
-            let (report, _, mut inner) = through(inner, program, env, &pipes, &cases);
+            let (report, listed, mut inner) = through(inner, program, env, &pipes, &cases);
             inner.stop().expect("the daemon stops");
             drop(inner);
             let _ = std::fs::remove_dir_all(&first);
             let _ = std::fs::remove_dir_all(&second);
-            (at_interface, report)
+            (at_interface, report, listed)
         }
         _ => {
             eprintln!("suite-through: the mode is scripted, scripted-v2, release or tip-v2");
@@ -190,7 +193,7 @@ fn main() {
         )
     };
     println!(
-        "{label}\t{mode}\tcases {}\t{}\t{}\tcases that differ {}\t{:.1} s",
+        "{label}\t{mode}\tcases {}\t{}\t{}\tcases that differ {}\tsteps the form lists {listed}\t{:.1} s",
         report.cases.len(),
         row("at the interface", &at_interface),
         row("through the program", &report),
