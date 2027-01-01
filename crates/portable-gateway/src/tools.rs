@@ -1009,7 +1009,8 @@ mod tests {
     }
 
     /// No process shows the instant itself, since the wall time of a call is the system's: a rejected approach is
-    /// current a millisecond ahead of its `Expires at` and has run out at it, as a Find received then has it.
+    /// current a millisecond ahead of its `Expires at` and has run out at it, as a Find received then has it. The answer
+    /// has no label, and neither result has a word of one.
     #[test]
     fn a_rejected_approach_has_run_out_at_its_instant_and_not_a_millisecond_ahead() {
         let summary = "Trigger: a\nRejected strategy: b\nRejection reason: c\nExpires at: 5000";
@@ -1024,7 +1025,13 @@ mod tests {
             (5_000, "Use the content as history: "),
         ] {
             let read = result(&answered, &READ, unix_ms, false).expect("a result");
-            let said = read["content"][1]["text"].as_str().expect("a sentence");
+            let blocks = read["content"].as_array().expect("blocks");
+            let [line, said] = blocks.as_slice() else {
+                panic!("at {unix_ms}: {read}")
+            };
+            let line = line["text"].as_str().map(str::as_bytes);
+            assert_eq!(line, Some(&*answered.line), "at {unix_ms}");
+            let said = said["text"].as_str().expect("a sentence");
             assert!(said.starts_with(opening), "at {unix_ms}: {said}");
         }
     }

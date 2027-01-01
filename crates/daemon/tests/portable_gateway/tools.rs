@@ -1764,9 +1764,11 @@ async fn a_read_of_an_expired_rejected_approach_says_that_its_time_has_run_out()
     let current = sentence("content");
     let current = current.as_str();
     let (rejected, ahead) = ("REJECTED_APPROACH", 9_007_199_254_740_991);
+    // In milliseconds. A server that took its clock in seconds would call it ahead.
+    let in_2001 = 1_000_000_000_000;
     let mut kept = Vec::new();
     for (name, category, expires_at, label, next) in [
-        ("meadow", rejected, 1, "inferred", HAS_RUN_OUT),
+        ("meadow", rejected, in_2001, "inferred", HAS_RUN_OUT),
         ("orchard", rejected, 1, "outdated", HAS_RUN_OUT),
         ("thicket", rejected, ahead, "inferred", current),
         ("heath", "FACT", 1, "inferred", current),

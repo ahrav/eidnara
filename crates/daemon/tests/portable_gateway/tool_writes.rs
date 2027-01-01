@@ -489,5 +489,7 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
     words.sort_unstable();
     words.dedup();
     assert_eq!(words.len(), 8, "{words:?}");
-    assert_eq!(server.finish().0, 1, "the last call found the daemon lost");
+    let status = server.wait_for_exit("the server waited for input behind the loss");
+    assert_eq!(status.code(), Some(1));
+    assert_eq!(server.finish().1, Vec::<String>::new());
 }
