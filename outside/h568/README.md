@@ -43,6 +43,7 @@ H568_SIZES=10000 H568_WAY=pass $T h568_restart -- --ignored --nocapture --test-t
 $T h568_cases -- --ignored --nocapture --test-threads=1
 $T h568_guards -- --ignored --nocapture --test-threads=1
 H568_ROOTS=<dir> H568_SIZES=100000 $T h568_pass_limit -- --ignored --nocapture --test-threads=1   # over a fresh copy of stage build
+H568_SIZES=1000 $T h568_generations -- --ignored --nocapture --test-threads=1
 ```
 
 `h568_copies` in two stages makes copies side by side and reads them one after the other: `H568_ROOTS=<dir>
@@ -56,7 +57,7 @@ of the reading.
 - `records/`: what each run printed. `copies-1000-a-tip-*.log` the first six copies of 1,000; `measure-final-q1.log` the
   copies of 0 to 100,000 read with nothing beside them; `measure-with-memory-*.log` the same stores with memory in the
   workspace; `equal-*.log` the pass of equal hand-ins by build and size; `pass-cost-*.log`, `restart-10000-q*.log`,
-  `cases-*.log`, `guards-*.log`, `pass-limit-*.log` the prototype's runs beside the tip's; `measure-writes-q1.log` what a write takes by copy; `disposal-tip-1000-*.log` the ways to throw a
+  `cases-*.log`, `guards-*.log`, `pass-limit-*.log` the prototype's runs beside the tip's; `measure-writes-q1.log` what a write takes by copy; `disposal-tip-1000-*.log` and `generations-tip-1000-q1.log` the ways to throw a
   copy away; `suites-proto2.log` and `suites-proto3.log` the landed suites on the prototype, `gates-head.log` the gates
   at the head. `proto2` is the build at `08c1aac1bb`, `proto3` the head, whose end of a pass goes in parts. A name that
   ends in `-a` was taken while the

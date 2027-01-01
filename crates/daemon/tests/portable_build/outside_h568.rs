@@ -1465,3 +1465,54 @@ fn h568_pass_limit() {
         );
     }
 }
+
+/// A host that keeps no list and makes its copy anew at each start, in a workspace of its own for that generation,
+/// with one memory in it: five generations of the same records under one data root. Each row holds what the
+/// generation's hand-in took and what a Find in its workspace takes, with the rows of the earlier generations
+/// standing in the store beside it.
+#[test]
+#[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
+fn h568_generations() {
+    for size in sizes() {
+        let mut rig = Rig::new();
+        for generation in 1..=5 {
+            let workspace = format!("ws-h568-g{generation}");
+            let mut gateway = Gateway::bound_as(&rig.data_root(), &workspace, PRINCIPAL);
+            let put = gateway.put(&format!("a lantern of generation {generation}"));
+            let begun = Instant::now();
+            for number in 1..=size {
+                let (told, _) =
+                    gateway.refer(&key_of(number), 1, number as u64, &final_fields(number));
+                assert_eq!(told, "written");
+            }
+            let handed = begun.elapsed();
+            drop(gateway);
+            rig.restart();
+            let (all, live, _) = rig.rows();
+            let bytes = rig.store_bytes();
+            let mut gateway = Gateway::bound_as(&rig.data_root(), &workspace, PRINCIPAL);
+            let (keys, report, _) = gateway.find(EVERY, &[SOURCE]);
+            let (mut own, mut named_own) = (Vec::new(), 0);
+            for _ in 0..3 {
+                for number in sample(size, 15) {
+                    let (found, _, took) = gateway.find(&format!("gate{number:06}"), &[SOURCE]);
+                    named_own += usize::from(found == [key_of(number)]);
+                    own.push(took);
+                }
+            }
+            let mut memory = Vec::new();
+            for _ in 0..21 {
+                let (found, _, took) = gateway.find("gate000001", &["memory"]);
+                assert!(found.is_empty());
+                memory.push(took);
+            }
+            println!(
+                "H568\tgeneration\t{size}\t{generation}\t{workspace}\tput={put}\thand_in_ms={}\trows_all={all}\trows_live={live}\tstore_bytes={bytes}\tfind_own_us\t{}\town_named={named_own}/45\tfind_memory_us\t{}\tevery={}\t{report}",
+                handed.as_millis(),
+                spread(own),
+                spread(memory),
+                named(&keys),
+            );
+        }
+    }
+}

@@ -1,0 +1,12 @@
+
+running 1 test
+test outside_h568::h568_generations ... H568	generation	1000	1	ws-h568-g1	put=written	hand_in_ms=4400	rows_all=1000	rows_live=1000	store_bytes=9302016	find_own_us	1712	1647	2435	own_named=45/45	find_memory_us	1482	1417	1728	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	generation	1000	2	ws-h568-g2	put=written	hand_in_ms=5017	rows_all=2000	rows_live=2000	store_bytes=17833984	find_own_us	2081	2003	3097	own_named=45/45	find_memory_us	1840	1799	2152	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	generation	1000	3	ws-h568-g3	put=written	hand_in_ms=5149	rows_all=3000	rows_live=3000	store_bytes=26382336	find_own_us	2472	2386	3835	own_named=45/45	find_memory_us	2213	2147	2675	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	generation	1000	4	ws-h568-g4	put=written	hand_in_ms=5124	rows_all=4000	rows_live=4000	store_bytes=34861056	find_own_us	2820	2738	4034	own_named=45/45	find_memory_us	2570	2517	3140	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	generation	1000	5	ws-h568-g5	put=written	hand_in_ms=5197	rows_all=5000	rows_live=5000	store_bytes=43384832	find_own_us	3434	3327	4643	own_named=45/45	find_memory_us	3169	3100	3833	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; finished in 30.86s
+
+exit 0

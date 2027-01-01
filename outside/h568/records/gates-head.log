@@ -37,3 +37,9 @@ clippy exit 0
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.53s
    Generated /data/tsw/checkout/target/doc/cache_stability/index.html and 19 other files
 doc exit 0
+fmt exit 0
+markers exit 0
+literals exit 0
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.94s
+clippy exit 0
