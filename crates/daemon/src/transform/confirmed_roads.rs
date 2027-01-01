@@ -935,3 +935,58 @@ async fn a_pass_with_nothing_stored_behind_the_rendered_segment_counts_nothing()
     let end = call(&handler, declares_s1(8)).await;
     assert_eq!(short(&end["boundary"]), "m2/1", "{end}");
 }
+
+/// A pass that is held reads the folds up to its bound. What it read is no index of the session's legacy rows: one
+/// that stands behind the bound is missing from no index that the session stores, and the pass that folds it tells
+/// its text.
+#[tokio::test(flavor = "current_thread")]
+async fn a_held_fold_leaves_no_index_without_a_legacy_row_behind_its_bound() {
+    let (handler, store, _dir) = handler_for("hold-legacy");
+    let other_config = |mut request: Value| {
+        request["render_config"] = json!("cfg1");
+        request
+    };
+    store
+        .replace_history_segments(session(), &[fold(1)])
+        .unwrap();
+    let first = call(&handler, declaring(8, Value::Null, None)).await;
+    assert_eq!(short(&first["boundary"]), "m2/1", "{first}");
+    store
+        .append_history_segments(session(), &[fold(2)])
+        .unwrap();
+    let lost = call(&handler, declares_s1(8)).await;
+    assert_eq!(short(&lost["boundary"]), "m4/2", "{lost}");
+    let legacy = StoredHistorySegment {
+        legacy: 1,
+        p1: None,
+        ..fold(3)
+    };
+    store.append_history_segments(session(), &[legacy]).unwrap();
+    // The writer of a legacy row clears the index of them, which this test's writer leaves to its caller.
+    let mut loaded = store.load(session()).unwrap();
+    loaded.meta.legacy_history_segment_seqs = None;
+    let version = loaded.row_version;
+    store
+        .commit(session(), version, &loaded.core, &loaded.meta)
+        .unwrap();
+
+    let held = call(&handler, other_config(declares_s1(8))).await;
+    assert_eq!(held["action"], "HARD", "{held}");
+    assert_eq!(short(&held["boundary"]), "m4/2", "{held}");
+    let index = || {
+        store
+            .load(session())
+            .unwrap()
+            .meta
+            .legacy_history_segment_seqs
+    };
+    let names_it = index().is_none_or(|rows| rows.contains(&3));
+    assert!(names_it, "{:?}", index());
+    let confirmed = call(&handler, other_config(declaring(8, anchor("m4", 2), None))).await;
+    assert_eq!(short(&confirmed["boundary"]), "m6/3", "{confirmed}");
+    assert_eq!(
+        covered_by(&confirmed["messages"].to_string()).0,
+        [1, 2, 3, 4, 5, 6]
+    );
+    assert!(index().is_none_or(|rows| rows.contains(&3)));
+}
