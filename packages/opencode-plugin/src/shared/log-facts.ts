@@ -137,7 +137,8 @@ const ERROR = {
 export const LOG_FACTS = {
     /**
      * A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file.
-     * `edits` is the state of `compaction.edits`: `false` keeps Eidnara's own cuts out of a session that it summarizes.
+     * `edits` is `compaction.edits` as the plugin goes by it: `false` keeps Eidnara's own cuts out of a session that it
+     * summarizes. Beside `unresolved` it is `unset`: the plugin withholds the key of a refused file, whatever it says.
      */
     configuration: {
         state: ["admitted", "unresolved"],

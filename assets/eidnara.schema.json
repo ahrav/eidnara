@@ -801,7 +801,7 @@
           "type": "boolean"
         },
         "edits": {
-          "description": "Three states, read from the user's file alone. Not written (the default): in a session that Eidnara summarizes it makes its own cuts of old tool output, large images and old reasoning. true: the same, and the agent also keeps eidnara_reduce in a session that Eidnara does not summarize. false: in a session that Eidnara summarizes it makes none of those cuts, except where a request nears the model's limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old tool output out, since the request would be refused otherwise. What the agent marks with eidnara_reduce still leaves, and where a drop takes the output from between two steps, the later step loses its reasoning.",
+          "description": "Three states, read from the user's file alone. Not written (the default): in a session that Eidnara summarizes it makes its own cuts of old tool output, large images and old reasoning. true: the same, and the agent also keeps eidnara_reduce in a session that Eidnara does not summarize. false: in a session that Eidnara summarizes it makes none of those cuts, except where a request nears the model's limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old tool output out, since the request would be refused otherwise. What the agent marks with eidnara_reduce still leaves, and where a drop takes the output from between two steps, the later step loses its reasoning. A false that was written while false was the default changed nothing then and holds these cuts back now; take the key out to keep them.",
           "type": "boolean"
         }
       },
