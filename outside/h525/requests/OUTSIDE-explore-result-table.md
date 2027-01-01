@@ -1,4 +1,4 @@
-OUTSIDE explore: result table, part 1 of 2 (the statement by clause, the cases in which it was not met, the sentences held, the bet against the runs)
+OUTSIDE explore: result table, part 1 of 3 (the statement by clause, the cases in which it was not met, the sentences held, the bet against the runs)
 
 ## What I need
 

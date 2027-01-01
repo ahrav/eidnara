@@ -1,4 +1,4 @@
-OUTSIDE explore: result table, part 2 of 2 (each thing tried, what failed or was corrected, what was not done, the decisions, the branch, the avenues)
+OUTSIDE explore: result table, part 2 of 3 (each thing tried, what failed or was corrected, what was not done, the decisions, the branch, the avenues)
 
 ## What I need
 
