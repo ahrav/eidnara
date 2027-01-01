@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/lib.rs (target/debug/deps/daemon-a73cb4f2856e459d)
+
+running 10 tests
+test tests::shutdown_returns_only_once_a_blocking_store_job_has_ended ... ok
+2027-01-01T22:05:24Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:24Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=2123f281d638b89851a96b6c1d2caf6e00ce19111dd458e289a1e80d736b97c0
+2027-01-01T22:05:25Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=99b31bc3f97487c062ef0ad5de2d33bd5274db19d51c797229e3029c82b33764
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: history_summarizer project memory withheld session=ses state=unavailable:store_starting
+2027-01-01T22:05:25Z eidnara-host handler callback panicked (details redacted)
+2027-01-01T22:05:25Z eidnara-pass-timing session=ses total=14.9 handler_total=62.1 request_observed_to_handler=0.0 pass_state_load=0.3 side_channel_drain=0.2 project_memory_read=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.1 snapshot_store=0.0 projection=1.0 projection_reused_messages=0 projection_projected_messages=80 store_cache_state=0.2 store_tags=0.2 store_temporal=0.1 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.0 user_hint=1.4 planning=0.8 state_evolution=4.7 finalize=5.2 tag_overlay=0.0 unit_mint=0.2 temporal=0.0 terse_text_compression=0.0 tail_hygiene=2.0 tokenize_calls=81 tokenize_cache_hits=80 tokenize_cache_misses=0 tokenize_cache_bypassed=1 tokenize_bytes=35 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.9 compose_m0m1=0.9 selection=0.4 transition_detection=0.024 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=1.6 build_tail_loop=1.2 divergence=0.0 store_commit=5.1 trigger_ms=12.2 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=0 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=80 tail_messages_emitted=80
+2027-01-01T22:05:25Z daemon: use-outcome lifecycle write: transform_skipped_unavailable
+test tests::request_budget_host_tests::a_panic_in_tracked_blocking_work_is_typed_and_still_settles ... ok
+2027-01-01T22:05:25Z eidnara-pass-timing session=ses total=37.0 handler_total=116.8 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 project_memory_read=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.1 snapshot_store=0.0 projection=1.0 projection_reused_messages=0 projection_projected_messages=80 store_cache_state=0.1 store_tags=0.3 store_temporal=0.1 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.1 user_hint=1.9 planning=1.0 state_evolution=22.4 finalize=9.3 tag_overlay=0.0 unit_mint=0.2 temporal=0.0 terse_text_compression=0.0 tail_hygiene=17.4 tokenize_calls=81 tokenize_cache_hits=0 tokenize_cache_misses=80 tokenize_cache_bypassed=1 tokenize_bytes=320906 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.6 compose_m0m1=2.6 selection=0.5 transition_detection=0.039 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=2.0 build_tail_loop=1.5 divergence=0.0 store_commit=9.2 trigger_ms=74.5 trigger_boundary_build=15.2 trigger_eval=33.2 trigger_cache_store=0.1 trigger_token_cache_hits=0 trigger_tokenized_blocks=80 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=0 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=80 tail_messages_emitted=80
+2027-01-01T22:05:25Z daemon: use-outcome lifecycle write: transform_skipped_unavailable
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: history_summarizer reattach failed for ses: producer: history_summarizer producer timed out
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::shutdown_cancels_actual_spawned_history_summarizer_reattach_call_site ... ok
+2027-01-01T22:05:25Z [daemon] untagged producer error (deprecated heuristic used): code=timed_out
+2027-01-01T22:05:25Z daemon: history_summarizer firing failed for ses: producer: history_summarizer producer timed out
+test tests::shutdown_cancels_actual_spawned_history_summarizer_start_call_site ... ok
+test tests::request_budget_host_tests::the_guard_drop_alone_interrupts_the_held_read_when_the_host_aborts_the_handler ... ok
+test tests::request_budget_host_tests::cancelling_a_suspended_handler_interrupts_the_held_read_and_joins_it_before_settling ... ok
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt ... ok
+2027-01-01T22:05:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait ... ok
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits ... ok
+test kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 5370 filtered out; finished in 0.56s
+
+exit=0

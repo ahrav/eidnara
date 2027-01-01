@@ -1,0 +1,66 @@
+bun test v1.3.14 (0d9b296a)
+
+src/plugin/conflict-warning-hook.test.ts:
+(pass) conflict-warning senders route through sendIgnoredMessage > defers the conflict warning while the assistant is mid-turn [3.31ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > pins the session's agent, model, and variant onto the conflict warning [5.54ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > re-reads the Desktop state on every call so a reopened project targets its current session [2.48ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > does not persist a second warning while one is already in the session [1.41ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > recognizes a persisted configuration warning as an existing conflict warning [1.27ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > replaces a warning the other disposition left instead of keeping both [1.78ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > persists the conflict warning even when a TUI is connected [1.43ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > routes the enabled confirmation to the TUI toast when a TUI is connected [2.01ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > deletes a warning that later user and assistant turns have buried [1.54ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > finds a warning buried under more than the SDK window through OpenCode's database [640.64ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > skips the enabled confirmation while a warning row survives a failed DELETE [1.51ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > deletes a resolved configuration warning without announcing a re-enable [1.45ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > issues every warning DELETE concurrently so one stalled endpoint costs one timeout [4.29ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > falls back to the Desktop sidecar URL when no serverUrl is supplied [1.65ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > replaces a live warning whose text changed instead of keeping the stale one [1.81ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > deletes the live warning once the conflict clears [1.32ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > keeps an identical live warning without sending it again [1.30ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > leaves a startup warning in place and still delivers the live warning [1.31ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > drops a warning still queued behind an active turn once the conflict clears [1.46ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > serializes reconciliations so a slower warning poll cannot outlive a later clean poll [52.82ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > drops a warning the idle flush already holds once a clean poll clears it [12.19ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > keeps a live warning through the startup cleanup [1.51ms]
+(pass) conflict-warning senders route through sendIgnoredMessage > live fold-authority warnings > does not let a live warning suppress the startup warning [1.40ms]
+
+src/hooks/context/read-session-chunk.test.ts:
+(pass) readSessionChunk > reads raw OpenCode messages with stable ordinals and ids [44.62ms]
+(pass) readSessionChunk > keeps a media-only user turn as a placeholder instead of noise [28.05ms]
+(pass) readSessionChunk > drops ignored text from a turn that also carries real text [0.44ms]
+(pass) readSessionChunk > treats system rows as noise rather than emitting them as blocks [39.57ms]
+(pass) readSessionChunk > summarizes a flat OpenCode tool part through the same field fallbacks as the codec [30.04ms]
+(pass) readSessionChunk > charges the separator between blocks against the budget [39.09ms]
+(pass) readSessionChunk > reuses cached raw messages within nested cache scopes and clears afterward [30.40ms]
+(pass) readSessionChunk > clears the raw-message cache when an async scope rejects [29.57ms]
+(pass) readSessionChunk > keeps the raw-message cache alive until every overlapping async scope settles [30.18ms]
+(pass) readSessionChunk > drops a session's cached rows when a provider is registered or released [19.77ms]
+(pass) readSessionChunk > restores the outer provider when a nested provider scope ends [0.40ms]
+(pass) readSessionChunk > classifies tool arcs by the registered provider's shape [0.67ms]
+(pass) readSessionChunk > releases each provider on its own cleanup when scopes overlap out of order [0.21ms]
+(pass) readSessionChunk > keeps a stale release from unregistering a re-registered provider [0.19ms]
+(pass) readSessionChunk > keeps the active provider's cached rows when an inactive registration is released [0.21ms]
+(pass) readSessionChunk > returns raw message ids through an ordinal [38.74ms]
+(pass) readSessionChunk > bounds the block-token memo by retained characters as well as entries [371.84ms]
+(pass) readSessionChunk > extracts commit hashes into compact assistant block metadata [46.83ms]
+(pass) readSessionChunk > getProtectedTailStartOrdinal > returns 1 when exactly 5 user turns exist [110.49ms]
+(pass) readSessionChunk > getProtectedTailStartOrdinal > returns ordinal of the 5th-to-last user message when 6+ user turns exist [131.46ms]
+(pass) readSessionChunk > getProtectedTailStartOrdinal > returns 1 when fewer than 5 user turns exist [38.73ms]
+(pass) readSessionChunk > getProtectedTailStartOrdinal > ignores system-reminder and ignored synthetic user messages when counting protected tail [121.16ms]
+(pass) readSessionChunk > getProtectedTailStartOrdinal > still counts mixed user messages when real user text remains after stripping reminders [119.32ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > stops before the protected tail messages [59.77ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > reports hasMore false when the remaining eligible tail is only filtered noise [51.33ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > keeps hasMore true when budget-blocked content precedes trailing noise [38.86ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > reports hasMore false when the primed tail ends in an omitted malformed row [37.28ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > counts raw messages from a database that holds a malformed row [32.74ms]
+(pass) readSessionChunk > readSessionChunk with eligibleEndOrdinal > reads a message by id past an earlier malformed row [36.15ms]
+
+src/hooks/context/read-session-db-cache.test.ts:
+(pass) reuses and invalidates session DB statements on Bun and node:sqlite [14957.36ms]
+
+ 53 pass
+ 0 fail
+ 137 expect() calls
+Ran 53 tests across 3 files. [17.65s]
+exit=0

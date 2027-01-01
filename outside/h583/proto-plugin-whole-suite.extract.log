@@ -1,0 +1,10 @@
+651:(fail) conflict-warning senders route through sendIgnoredMessage > finds a warning buried under more than the SDK window through OpenCode's database [21896.60ms]
+3669:(fail) readSessionChunk > bounds the block-token memo by retained characters as well as entries [5161.30ms]
+3686:(fail) reuses and invalidates session DB statements on Bun and node:sqlite [30002.15ms]
+8803:(fail) conflict-warning senders route through sendIgnoredMessage > finds a warning buried under more than the SDK window through OpenCode's database [21896.60ms]
+8805:(fail) readSessionChunk > bounds the block-token memo by retained characters as well as entries [5161.30ms]
+8807:(fail) reuses and invalidates session DB statements on Bun and node:sqlite [30002.15ms]
+8810: 8253 pass
+8812: 3 fail
+8814:Ran 8258 tests across 244 files. [388.95s]
+8815:exit=1
