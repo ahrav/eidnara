@@ -749,6 +749,81 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and a command of the person's has lost one of its two parts",
+            ["opencode", "m3"],
+            "step, call lathe | line | ran | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "opaque", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0 m6#1",
+            false,
+        ),
+        (
+            "the list was repaired, and a step that broke off has lost its part, ahead of a command of the person's",
+            ["opencode", "m3"],
+            "aborted | line | ran | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "opaque", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0 m6#1",
+            false,
+        ),
+        (
+            "the list was repaired, and a text came ahead of the call",
+            ["pi", "m3"],
+            "say, call lathe | result lathe | say | say",
+            &stored(&[
+                ["m3", "tool_call", "a digest"],
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "",
+            false,
+        ),
+        (
+            "the list was repaired, and the text beside the call is gone",
+            ["pi", "m3"],
+            "call lathe | result lathe | say | say",
+            &stored(&[
+                ["m3", "text", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m4", "tool_result", "transient, unread"],
+                ["m5", "text", "transient, unread"],
+            ]),
+            None,
+            "",
+            false,
+        ),
+        (
+            "the list was repaired, and a call of an earlier step without a result has the id of the one that was answered",
+            ["pi", "m3"],
+            "call lathe | ask | call lathe | result lathe | say",
+            &stored(&[
+                ["m6", "tool_result", "transient, unread"],
+                ["m7", "text", "transient, unread"],
+            ]),
+            None,
+            "",
+            false,
+        ),
+        (
             "the list was repaired, and a call of the step is gone with its result",
             ["pi", "m3"],
             "call lathe | result lathe | say | say",
@@ -891,6 +966,33 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         };
         let answers = TransientAnswers::of(&messages, &native, &listed(&[]), &known, last);
         assert_eq!(answers.include("m7"), is_withheld, "{shown:?}");
+    }
+    // A step that broke off has lost one of its two calls with the result. The result that is left ends its own call alone,
+    // also where its id is empty.
+    for id in ["", "c-lathe"] {
+        let mut rows = ["call lathe", "result lathe", "say"];
+        let mut rows = rows.each_mut().map(|shown| row("pi", "", shown));
+        for (row, mid) in rows.iter_mut().zip(["m3", "m4", "m5"]) {
+            row["id"] = json!(mid);
+        }
+        rows[0]["message"]["stopReason"] = json!("aborted");
+        rows[0]["message"]["content"][0]["id"] = json!(id);
+        rows[1]["message"]["toolCallId"] = json!(id);
+        let rows = rows.map(Arc::new);
+        let messages = derived("pi", &rows);
+        let known = stored(&[
+            ["m3", "tool_call", "a digest"],
+            ["m3", "tool_call", "a digest"],
+            ["m4", "tool_result", "transient, unread"],
+            ["m5", "text", "transient, unread"],
+        ]);
+        let begins = id_digest("m3");
+        let last = LastWindow {
+            first: Some(&begins),
+            ..LastWindow::default()
+        };
+        let answers = TransientAnswers::of(&messages, &rows, &listed(&[]), &known, last);
+        assert_eq!(withheld(&answers, &messages), ["m5#0"], "{id:?}");
     }
     // A window that is empty, or that holds the summary of Pi's own compaction alone, leaves the answer to come.
     let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
@@ -2052,6 +2154,44 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
             "{tools:?}, {person}"
         );
     }
+    // So it goes by the mark that the store alone holds, behind a restart.
+    for (tools, person, is_held) in [
+        (&[][..], "bob", true),
+        (&[], "alice", false),
+        (&[VAULT], "alice", true),
+    ] {
+        let (handler, store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+        let bind = |handler: &Handler, tools: &[&str], person: &str| {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(listed(tools));
+            bound.principal = Some(person.to_owned());
+            handler.bind_route(test_route(8), bound);
+        };
+        bind(&handler, tools, "alice");
+        let turn = [("u1", "ask"), ("a1", "call vault"), ("r1", "result vault")];
+        source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &turn)).await;
+        settled(&handler).await;
+        drop((handler, store));
+        let (handler, _store) = fold_authority_handler_tests::restarted(&dir).await;
+        bind(&handler, &[], person);
+        offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
+        assert_eq!(
+            held(&handler, 8).len(),
+            usize::from(is_held),
+            "{tools:?}, {person}"
+        );
+    }
+    // Where the store's rows of the roots are gone, a root on which this process serves the session is another's all the same.
+    let (handler, store, dir, _project) = bound(Arc::default(), "pi", &[]).await;
+    pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
+    let gone = store
+        .with_fenced_conn_for_test(|conn| conn.execute("DELETE FROM transform_session_roots", []));
+    assert_eq!(gone.unwrap(), 1);
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    bind(&handler, 8, &elsewhere, "pi", &[]);
+    offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
+    assert_eq!(held(&handler, 8), ["m5"]);
     // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool, and where the
     // pass comes on another route.
     let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &[]).await;
@@ -2075,6 +2215,103 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         "SELECT count(*) FROM memory_capture_jobs WHERE message_id='a2' AND text='other words'";
     let count: i64 = store.query_row(offered, [], |row| row.get(0)).unwrap();
     assert_eq!(count, 1);
+}
+
+/// Another person's offer is answered the same, byte for byte, whether or not a pass of the session's own person has shown its
+/// message, and no later pass of hers queues it: neither the answer nor the queue tells him which messages she has. It is so on
+/// a route that he opened ahead of her pass and behind it. Her own offer of a message that her pass has shown is queued at
+/// once, on a second route of hers too, and one that no pass has shown waits for her next one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_one_persons_pass_has_shown_is_told_to_no_other_person() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+    let bind = |route: u16, tools: &[&str], person: &str| {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(tools));
+        bound.principal = Some(person.to_owned());
+        handler.bind_route(test_route(route), bound);
+    };
+    let turn = [
+        ("u1", "ask"),
+        ("a1", "call vault"),
+        ("r1", "result vault"),
+        ("a2", "say"),
+        ("u2", "ask"),
+        ("a3", "say"),
+    ];
+    bind(7, &[VAULT], "alice");
+    pass(&handler, shown_as("pi", &turn[..3])).await;
+    bind(7, &[], "alice");
+    bind(8, &[], "bob");
+    pass(&handler, shown_as("pi", &turn)).await;
+    for (route, tools, person) in [(9, &[][..], "bob"), (10, &[], "alice")] {
+        bind(route, tools, person);
+    }
+    let answers = async |route: u16, id: &str| {
+        let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant(id, "say")] });
+        let PreparedOutcome::Response(answer) = handler
+            .handle_memory_capture(test_route(route), &offer)
+            .await
+        else {
+            panic!("{route}, {id}");
+        };
+        settled(&handler).await;
+        answer.to_vec()
+    };
+    for route in [8, 9] {
+        assert_eq!(
+            answers(route, "a3").await,
+            answers(route, "m9").await,
+            "{route}"
+        );
+        assert_eq!(held(&handler, route), ["a3", "m9"]);
+    }
+    for route in [7, 10] {
+        assert_ne!(
+            answers(route, "a3").await,
+            answers(route, "m9").await,
+            "{route}"
+        );
+        assert_eq!(held(&handler, route), ["m9"]);
+    }
+    let before = queued(&dir);
+    let later = [&turn[..], &[("u3", "ask"), ("m9", "say")]].concat();
+    pass(&handler, shown_as("pi", &later)).await;
+    assert_eq!([7, 10].map(|route| held(&handler, route)), [[""; 0]; 2]);
+    assert_eq!([8, 9].map(|route| held(&handler, route)), [["a3", "m9"]; 2]);
+    let count = |ids: Vec<String>| ids.iter().filter(|id| *id == "m9").count();
+    assert_eq!((count(before), count(queued(&dir))), (0, 1));
+}
+
+/// A root whose directory is gone is the session's by the name that it had at the bind, over a route through a link above it,
+/// so an offer there is queued at once. Once the link leads elsewhere, to where no such directory stands either, it waits. It
+/// rejects an offer that asks for the resolved root alone, and one that does not ask whether the link still leads there.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offer_through_a_link_above_a_removed_root_goes_by_where_the_link_leads() {
+    let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &[]).await;
+    let above = canonical_root(dir.path());
+    let (root, link) = (above.join("a/p"), above.join("l"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::os::unix::fs::symlink(above.join("a"), &link).unwrap();
+    bind(&handler, 7, &root, "pi", &[]);
+    pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
+    handler.unbind_route(test_route(7));
+    std::fs::remove_dir(&root).unwrap();
+    bind(&handler, 8, &link.join("p"), "pi", &[]);
+    for (id, leads_elsewhere) in [("m5", false), ("m6", true)] {
+        if leads_elsewhere {
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(above.join("b"), &link).unwrap();
+        }
+        let offer = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [assistant(id, "say")] });
+        handler.handle_memory_capture(test_route(8), &offer).await;
+        settled(&handler).await;
+        assert_eq!(
+            held(&handler, 8).contains(&id.to_owned()),
+            leads_elsewhere,
+            "{id}"
+        );
+    }
 }
 
 /// One message of OpenCode's can hold a durable step and the answer, so its row holds digests and the word. It is no content

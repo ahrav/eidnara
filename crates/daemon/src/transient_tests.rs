@@ -3089,14 +3089,20 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
 }
 
 /// A result whose own call names the file to which the harness saved it was read from no earlier one. So it comes back behind
-/// the repair of an unreadable list, with its answer.
+/// the repair of an unreadable list, with its answer: each is a source then, and has its digest where Eidnara folds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_result_whose_call_names_its_own_file_comes_back_behind_the_repair() {
     let mut turn = copy_turn("opencode");
     turn.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
     turn.rows.truncate(4);
     for is_native in [false, true] {
-        let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
+        let (handler, store, dir, project) = handler_for(&turn, &[], is_native).await;
+        let is_source = |text: &str| {
+            let half = hex(&sha2::Sha256::digest(text.as_bytes())[1..16]);
+            let found = found_below(dir.path(), &[("it".to_owned(), half.into_bytes())]);
+            let mut found = found.iter();
+            found.any(|found| found.ends_with("evidence_meta.artifact_digest: it"))
+        };
         let mut held = Vec::new();
         for tools in [TransientTools::every(), listed(&[])] {
             let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
@@ -3110,9 +3116,25 @@ async fn a_result_whose_call_names_its_own_file_comes_back_behind_the_repair() {
             let is_word =
                 |block: &memory_store::BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
             let words = rows.filter(|(_, row)| row.iter().any(is_word));
-            held.push(words.map(|(mid, _)| mid).collect::<Vec<_>>());
+            let sources = [turn.results[0], "It is long."].map(is_source);
+            held.push((words.map(|(mid, _)| mid).collect::<Vec<_>>(), sources));
         }
-        assert_eq!(held, [vec!["a1", "a2"], vec![]], "{is_native}");
+        let expected = [(vec!["a1", "a2"], [false; 2]), (vec![], [true; 2])];
+        assert_eq!(
+            held,
+            expected.map(|(mids, are)| (mids.into_iter().map(str::to_owned).collect(), are)),
+            "{is_native}"
+        );
+        let rows = store.all_block_identities_for_test(SESSION);
+        let of_both = ["a1", "a2"]
+            .into_iter()
+            .filter_map(|mid| rows.get(mid)?.last());
+        let stored: Vec<_> = of_both
+            .map(|block| block.byte_fingerprint.clone())
+            .collect();
+        let digests = turn.digests().into_iter().map(|digest| hex(&digest));
+        let digests: Vec<_> = digests.filter(|_| !is_native).collect();
+        assert_eq!(stored, digests, "{is_native}");
     }
 }
 

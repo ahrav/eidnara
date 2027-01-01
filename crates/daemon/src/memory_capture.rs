@@ -2933,6 +2933,8 @@ impl HandlerCore {
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
+        let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
+            && !self.process_proves_session(&queue.session, reader.root(), true);
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
@@ -2947,14 +2949,13 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
-            // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session and one list share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
+            // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
             let is_own = || {
-                let named = reader.named.as_deref().unwrap_or(&reader).root();
-                let lineage = store.session_lineage(&queue.session, [reader.root(), named]);
+                let lineage = crate::lineage_of(&store, &queue.session, &reader);
                 lineage.is_ok_and(|(proven, mut marks)| {
                     marks.extend(held_marks);
                     let person = reader.principal_term();
-                    proven != Some(false)
+                    proven.unwrap_or(!is_elsewhere)
                         && !person.is_some_and(|term| crate::refuses_person(&marks, term))
                 })
             };
