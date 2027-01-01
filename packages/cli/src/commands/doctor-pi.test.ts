@@ -1112,8 +1112,9 @@ describe("Pi doctor", () => {
 
     it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {
         const root = makeTempRoot();
-        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const cwd = realpathSync(makeTempRoot("eidnara-pi-doctor-cwd-"));
         writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
         const user = join(root, ".config", "eidnara", "eidnara.jsonc");
         const project = join(cwd, ".eidnara", "eidnara.jsonc");
         const said = (tier: string, path: string) =>
