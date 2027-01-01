@@ -1,8 +1,8 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
+//! takes what a `capture` hands in to the daemon's one capture queue and leases the queue's model work to the host,
 //! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace by a `write`,
-//! denies every `capture`,
 //! and seeds test memory, and erases one memory, deletes a workspace's, archives, restores, counts or writes them to a
 //! file, or stores those of such a file, for an operator, through the daemon.
 //! [`serve`] frames the seven as
@@ -15,7 +15,9 @@
 //! [`serve`], [`serve_arrivals`] and [`serve_tools`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
-//! background work.
+//! background work. A `capture` alone queues anything on it, and is leased the waiting parts of its own session alone. A
+//! `work` can also finish the commit of a result that another session of the workspace and the principal handed back, of
+//! which its answer tells nothing.
 //!
 //! Bind, `reach`, `end`, Find, Read, `write`, `capture` and [`seed`] take a request the contract crate's `decode_request`
 //! accepted, or one built in code that it would accept; Bind, `reach`, `end`, `write` and [`seed`] refuse a request built in code outside those
@@ -33,7 +35,8 @@
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
-//! each `write` that the binding allows and that was not shed, which tells whether its memory is on. No path calls the
+//! each `write` that the binding allows and that was not shed, which tells whether its memory is on. A `capture` takes at
+//! most one step of the capture queue, on the route of Bind's own workspace. No path calls the
 //! daemon's batch eligibility
 //! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
@@ -118,7 +121,7 @@
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
 //!
-//! Find, Read and `write` calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
+//! Find, Read, `write` and `capture` calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
 //!
 //! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
@@ -172,7 +175,7 @@
 //! where the root it resolved is not, byte for byte, the root the gateway named, and the route is then closed and
 //! refused, with `directory_unresolved` for a mapped root and `reserved_path_present` for an unmapped one. The daemon
 //! holds its resolution since the open and resolves again for no request, so a route that passed is the named
-//! project's for every Find, Read and `write` on it.
+//! project's for every Find, Read, `write` and `capture` on it.
 //!
 //! What remains is a daemon whose Kernel store is not open when the route opens: it answers that read `unavailable`
 //! ahead of the comparison, Bind still binds, as the contract says of such a daemon, and the route stands unchecked for
@@ -208,6 +211,7 @@
     clippy::disallowed_methods
 )]
 
+mod capture;
 mod delete;
 mod erase;
 mod export;
@@ -234,10 +238,12 @@ use portable_contract::{
     EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
     Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
     ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
-    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
+    Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, has_host_prefix,
 };
 use subtle::ConstantTimeEq as _;
 
+pub use capture::LEASE_MS;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
@@ -248,8 +254,8 @@ pub use memory_file::{Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, Best, CallFailed, Cause, Commit, Daemon, Matching, NextPage, Route, Rows,
-    Unreachable, Wire,
+    BUSY_WINDOW, Best, CallFailed, CaptureStep, Cause, Commit, Daemon, HandedIn, Matching,
+    NextPage, Route, Rows, Unreachable, Wire,
 };
 pub use seed::{
     FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
@@ -270,14 +276,18 @@ const MEMORY_DOMAIN: &str = "memory";
 
 const AVAILABLE: &str = "available";
 
-/// The operations the build serves on each source of memory. A `write` has a rule of its own, [`Binding::write_source`].
-const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
+/// The operations the build serves on [`MEMORY_SOURCE`]. An alias has the first two alone. A `write` has a rule of its
+/// own, [`Binding::write_source`].
+const SERVED_OPERATIONS: [Operation; 3] = [Operation::Find, Operation::Read, Operation::Capture];
 
 /// The word of Bind's `operations` by which a host allows a binding its one `reach`.
 const REACH: &str = "reach";
 
 /// The word of Bind's `operations` by which a host allows a binding its `end`s.
 const END: &str = "end";
+
+/// The word of Bind's `operations` by which a host allows a binding model work that the host runs.
+const INFER: &str = "infer";
 
 /// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
 #[derive(Debug, Clone)]
@@ -410,7 +420,8 @@ pub struct Binding<D: Daemon = Wire> {
     host_session: String,
     /// The names Bind's `sources` listed, of which the tool mode keeps `memory` alone, less each that an `end` named.
     sources: Vec<String>,
-    /// The operations the host allowed and the build serves, on every source the binding reaches.
+    /// The operations the host allowed and the build serves on this binding: Find and Read on every source it reaches, and
+    /// Capture, which a binding of version 2 with `infer` alone has, on [`MEMORY_SOURCE`].
     served: Vec<Operation>,
     /// Whether Bind's `operations` listed `reach`.
     lists_reach: bool,
@@ -489,7 +500,8 @@ impl<D: Daemon> Binding<D> {
 
     /// The source of memory `name`, where the binding serves `operation` on it.
     fn source<'a>(&'a self, name: &'a str, operation: Operation) -> Option<Source<'a, D::Route>> {
-        if !self.served.contains(&operation) {
+        let is_own = name == MEMORY_SOURCE;
+        if !self.served.contains(&operation) || operation == Operation::Capture && !is_own {
             return None;
         }
         self.memory_of(name)
@@ -554,8 +566,9 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 }
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
-/// with Find, Read and `write`, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No
-/// capability lists an alias, `reach` or `end`, nor `capture`, which this build does not serve. Under version 2 each capability
+/// with Find, Read, Capture and `write`, of which no binding of version 1 has the last two, and [`HOST_RECORDS_SOURCE`]
+/// with Find over the candidates a request carries. No capability lists an alias, `reach`, `end` or `infer`, nor an
+/// operation that this build does not serve. Under version 2 each capability
 /// names its retention class, a constant of the build; version 1 has
 /// no such member. The two versions list the same sources, operations and `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
@@ -751,9 +764,18 @@ impl<D: Daemon> Gateway<D> {
                 return refused(refusal, None);
             }
         };
+        let lists = |word: &str| request.operations.iter().any(|listed| listed == word);
+        let asks_capture = version == CONTRACT_VERSION_2 && request.allows(Operation::Capture);
         let served = (SERVED_OPERATIONS.into_iter())
-            .filter(|operation| request.allows(*operation))
+            .filter(|operation| match operation {
+                Operation::Capture => asks_capture && lists(INFER),
+                _ => request.allows(*operation),
+            })
             .collect();
+        let unsupported = (asks_capture && !lists(INFER)).then_some(Unsupported {
+            operation: Operation::Capture,
+            reason: UnsupportedReason::NeedsInference,
+        });
         let handle = identity::new_handle();
         let scope = BindingScope {
             workspace: request.workspace.clone(),
@@ -771,8 +793,8 @@ impl<D: Daemon> Gateway<D> {
             host_session: request.host_session.clone(),
             sources,
             served,
-            lists_reach: request.operations.iter().any(|word| word == REACH),
-            lists_end: request.operations.iter().any(|word| word == END),
+            lists_reach: lists(REACH),
+            lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
@@ -785,7 +807,7 @@ impl<D: Daemon> Gateway<D> {
                 version,
                 handle,
                 capabilities,
-                unsupported: Vec::new(),
+                unsupported: Vec::from_iter(unsupported),
                 scope,
             },
         }
@@ -1001,14 +1023,47 @@ impl<D: Daemon> Gateway<D> {
         WriteAnswer { request_id, body }
     }
 
-    /// Answers a `capture` `denied`, whatever it holds and whatever the binding allows, since this build serves none. The
-    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
-    /// request is kept but its id in the answer.
+    /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not
+    /// serve one answer `denied`, decided from the gateway's own state with no call to the daemon.
+    ///
+    /// Otherwise each form is at most one step of the daemon's capture queue, on the route of Bind's own workspace, within
+    /// the one budget, `deadline_ms` from `received`. An `offer` queues its parts of `user` and of `assistant` as messages
+    /// of that role, dated at `received`, and keeps nothing of a part of `tool` or of white space alone; one with no other
+    /// part is `accepted` with no call. A `work` answers a lease of the daemon's, with its token as `work_id`, or `idle`
+    /// where the daemon gives none out. A `result` is `taken` where the daemon settled the lease with it, and `expired`
+    /// where it knows no such lease of this binding's workspace, principal and host session, or, with no call, where
+    /// `work_id` has not the form of one. The daemon's `disabled`, its word where capture is turned off, is `denied`,
+    /// whatever the form. Such a `denied` stores nothing of an
+    /// output, but can end the lease that a `result` names, and a `work` can have finished the commit of an earlier result. A
+    /// statement is kept for the binding's principal alone. A
+    /// spent budget, a look at the user's file that got no answer in time, a full queue, a store that failed, a host session that the daemon still knows under another root of the
+    /// workspace, a call that failed and an answer that says none of the above are
+    /// `unavailable`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Gateway::read`] does.
     #[must_use = "the answer is the only output of a `capture`"]
-    pub fn capture(&self, request: &CaptureRequest) -> CaptureAnswer {
+    pub async fn capture(&self, request: &CaptureRequest, received: Received) -> CaptureAnswer {
+        let source = (self.binding(&request.handle).ok())
+            .and_then(|binding| binding.source(MEMORY_SOURCE, Operation::Capture));
+        let outcome = match source {
+            Some(source) => {
+                capture::capture(
+                    &self.daemon,
+                    source.route,
+                    &self.clock,
+                    &self.met,
+                    request,
+                    received,
+                )
+                .await
+            }
+            None => CaptureOutcome::Denied,
+        };
         CaptureAnswer {
             request_id: Some(request.request_id.clone()),
-            body: CaptureBody::Answered(CaptureOutcome::Denied),
+            body: CaptureBody::Answered(outcome),
         }
     }
 

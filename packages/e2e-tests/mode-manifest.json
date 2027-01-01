@@ -266,6 +266,14 @@
             ]
         },
         {
+            "path": "tests/permission-rule-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",

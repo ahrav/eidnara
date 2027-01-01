@@ -4,8 +4,8 @@
  * runner, so the daemon validates the evidence exactly as it does for the
  * command, under the tool's actor, the `assistant` source kind, and the
  * `(session, tool-call id)` identity every tool write uses. The runner's
- * preview supplies whether served visibility changes; the action never asks
- * for confirmation.
+ * preview supplies whether served visibility changes; the action asks for no confirmation of its own;
+ * a `permission` rule of OpenCode may put a question before it.
  */
 
 import { type KernelClient, renderToolStateText, stateKey } from "../../shared/kernel-client";

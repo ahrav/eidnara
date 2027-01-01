@@ -14,14 +14,15 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Lacked, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
-    make_directory, run,
+    ProviderError, Quotation, Sent, SentCapture, Statement, StoreState, Stored, extraction,
+    fixtures_dir, load_cases, make_directory, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
-    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
-    Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
+    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, LeasedWork, Malformed,
+    MemoryContent, Operation, Part, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest,
+    decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, MemoryAct, MemoryOrder, Received, RecordErase, SeedError, SeedMemory,
@@ -86,6 +87,7 @@ struct Store {
     cautions: usize,
     killed: bool,
     clock: Clock,
+    offered: Vec<Part>,
 }
 
 /// The clock of a store's gateways: the host's, but during a call whose budget the library ends
@@ -313,6 +315,7 @@ impl Store {
             cautions: 0,
             killed: false,
             clock: Clock::default(),
+            offered: Vec::new(),
         }
     }
 
@@ -713,7 +716,10 @@ impl Provider for Library {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
-        let request = match decode_request(&request.line()) {
+        let offered = request.parts();
+        let line = request.line();
+        let received = Received::now();
+        let request = match decode_request(&line) {
             Ok(Request::Capture(request)) => request,
             Ok(_) => {
                 return Err(ProviderError(
@@ -726,12 +732,18 @@ impl Provider for Library {
                 return Ok(CaptureAnswer { request_id, body });
             }
         };
-        let (_, store) = self.parts()?;
+        let (runtime, store) = self.parts()?;
+        store.offered.extend(offered);
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(gateway.capture(&request))
+        Ok(runtime.block_on(gateway.capture(&request, received)))
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        let (_, store) = self.parts()?;
+        extraction(work, &store.offered, answer)
     }
 
     fn find(
