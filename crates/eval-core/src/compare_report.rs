@@ -56,7 +56,8 @@ fn looks_once<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     names_once(looks).map(Some)
 }
 
-/// Where a probe looks for what an act leaves behind, in the order of the report's line.
+/// Where a probe looks for what an act leaves behind, in the order of the report's line and of a record,
+/// which is refused in another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RetentionPlace {
@@ -179,7 +180,7 @@ pub enum ReportRefused {
     Means(String, ProjectAge, MemoryMeans),
     /// Two records of one cell cannot be compared, as `score_comparison` holds.
     Cell(CellDisagreement),
-    /// Two records are of this case on one daemon.
+    /// Two records are of this case on this daemon.
     Isolation {
         case: usize,
         daemon: IsolationDaemon,
@@ -348,12 +349,13 @@ fn read_case<'a>(
     let mut probes: BTreeMap<&str, Vec<Read>> = BTreeMap::new();
     for (place, record) in held.into_iter().enumerate() {
         for (name, report) in &record.probes {
-            // A second record is the fixture daemon's. It stands in for a probe that the build's
-            // record says did not run, and for none that it leaves out.
+            // A second record is the fixture daemon's. It adds its report of a probe that the build's
+            // record names, which alone stands where the build did not run it, and of no other.
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
             let reads = probes.entry(name).or_default();
             reads.extend(ran.then_some((report, record)));
+            // A registered report goes ahead of another, and else the first daemon's stays first.
             reads.sort_by_key(|(report, _)| !matches!(report, ProbeReport::Registered(_)));
         }
     }
@@ -785,46 +787,51 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     text + &the_ruled_probes(cases)
 }
 
-/// Which probes the counts read from the fixture daemon's record, and which looked for what an act leaves behind.
+/// Of which probes the own report is the fixture daemon's, and which probes looked for what an act leaves behind.
 fn what_looked(cases: &[Case]) -> String {
     let probes = cases.iter().flat_map(|case| &case.probes);
     let read = probes.filter_map(|(name, reads)| Some((*name, *reads.first()?)));
     let mut read = Vec::from_iter(read);
-    // By case and number, so 1.10 stands behind 1.9.
-    let number = |part: &str| part.parse().unwrap_or(u32::MAX);
-    read.sort_by_key(|(name, _)| Vec::from_iter(name.split('.').map(number)));
-    let named = |names: &[String]| match names {
+    // By case and number, so 1.10 stands behind 1.9, and 3b.1 behind case 3.
+    read.sort_by_key(|(name, _)| {
+        let (case, number) = name.split_once('.').unwrap_or((name, ""));
+        (case, number.parse().unwrap_or(u32::MAX))
+    });
+    let named = |names: &[&str]| match names {
         [] => "none".to_string(),
-        _ => names.join(", "),
+        _ => list(names.iter().map(|name| plain(name))),
     };
     let fixture = |(_, (_, record)): &&(&str, Read)| record.daemon == IsolationDaemon::Fixture;
-    let fixture = Vec::from_iter(read.iter().filter(fixture).map(|(name, _)| plain(name)));
+    let fixture = Vec::from_iter(read.iter().filter(fixture).map(|(name, _)| *name));
     let mut text = "- probes read from the fixture daemon's record: ".to_string();
     text += &match fixture.len() {
         0 => named(&fixture),
         count => format!("{count} ({})", named(&fixture)),
     };
     text += "\n- probes that looked for what an act leaves behind: ";
-    use RetentionPlace::{Answers, Client, Files, Rows};
-    let mut places = [Answers, Rows, Files, Client].map(|place| (place, 0));
-    let (mut looked, mut settled) = (Vec::new(), Vec::new());
+    let mut looked = Vec::new();
     for (name, (report, record)) in read {
         let Some(looks) = &record.retention_looks else {
             return text + NOT_STATED + "\n";
         };
-        if let Some(read) = looks.get(name) {
-            looked.push(plain(name));
-            for (place, count) in &mut places {
-                *count += usize::from(read.contains(place));
-            }
-            let ruled = matches!(report, ProbeReport::Ruled(_));
-            settled.extend(ruled.then(|| plain(name)));
-        }
+        looked.extend(looks.get(name).map(|places| (name, report, places)));
     }
-    let places = places.map(|(place, count)| format!("{}: {count}", flat(place)));
-    let (count, places) = (looked.len(), places.join(", "));
-    let (looked, settled) = (named(&looked), named(&settled));
-    text += &format!("{count} ({looked}), in {places}; ");
+    use RetentionPlace::{Answers, Client, Files, Rows};
+    let places = [Answers, Rows, Files, Client].map(|place| {
+        let count = looked.iter().filter(|at| at.2.contains(&place)).count();
+        format!("{}: {count}", flat(place))
+    });
+    let settled = looked
+        .iter()
+        .filter(|at| matches!(at.1, ProbeReport::Ruled(_)));
+    let settled = named(&Vec::from_iter(settled.map(|at| at.0)));
+    let looked = Vec::from_iter(looked.iter().map(|at| at.0));
+    text += &format!(
+        "{} ({}), in {}; ",
+        looked.len(),
+        named(&looked),
+        places.join(", ")
+    );
     text + &format!("settled by a sentence of the contract: {settled}\n\n{HOW_THEY_LOOKED}\n\n")
 }
 

@@ -9,9 +9,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use eval_core::{
-    ReportRefused, ReportedRun, ScoreRefused, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
-    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
+    IsolationDaemon, ReportRefused, ReportedRun, ScoreRefused, parse_comparison_labels,
+    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
+    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
+    score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -100,8 +101,10 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
     let reported = reported.map_err(|error| {
         let said = match error {
             ReportRefused::Isolation { case, daemon } => {
-                let daemon = json!(daemon);
-                let daemon = daemon.as_str().unwrap_or_default();
+                let daemon = match daemon {
+                    IsolationDaemon::Build => "build",
+                    IsolationDaemon::Fixture => "fixture",
+                };
                 format!("two records of case {case} on the {daemon} daemon")
             }
             _ => format!("{error} beside {scores:?}"),

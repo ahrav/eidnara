@@ -982,7 +982,7 @@ fn section_of(records: &[(usize, &str, Value, Value)]) -> String {
 }
 
 /// The page of a planted run is the one worked by hand. Of case 1 the fixture daemon alone ran 1.8, neither daemon ran 1.9,
-/// which looks, and the build ran 1.10; of case 5 a sentence settles 5.2. Rejects a number taken from the looks that the
+/// which looks, and the build ran 1.10; of case 5 a sentence settles both probes, by two words. Rejects a number taken from the looks that the
 /// records name and not from the reports that count, a look or a place of a record that the report was not read from, a
 /// place without its zero, and names in the order of their letters.
 #[test]
@@ -992,8 +992,8 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
         (
             1,
             "fixture",
-            json!({"1.1": "same", "1.8": "same", "1.9": not_run(), "1.10": "same"}),
-            json!({"1.1": ["client"], "1.8": ["rows"], "1.9": ["files"], "1.10": ["client"]}),
+            json!({"1.1": "same", "1.8": "same", "1.9": not_run(), "1.10": {"ruled": "told"}}),
+            json!({"1.1": ["client"], "1.8": ["rows"], "1.9": ["files"], "1.10": ["rows"]}),
         ),
         (
             1,
@@ -1002,16 +1002,22 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
             json!({"1.8": ["files"], "1.9": ["files"], "1.10": ["answers", "files"]}),
         ),
         (
+            3,
+            "build",
+            json!({"3b.1": "same"}),
+            json!({"3b.1": ["rows"]}),
+        ),
+        (
             5,
             "build",
-            json!({"5.1": {"registered": "prohibited_retention"}, "5.2": {"ruled": "served"}}),
-            json!({"5.1": ["answers"], "5.2": ["answers"]}),
+            json!({"5.1": {"ruled": "stays"}, "5.2": {"ruled": "served"}}),
+            json!({"5.1": ["answers", "client"], "5.2": ["answers"]}),
         ),
     ]);
     let expected = "\
 | case | records | not run | records differ | stands |
 | --- | --- | --- | --- | --- |
-| two-users | build, fixture | (1.9) | none | no |
+| two-users | build, fixture | (1.9) | (1.10) | no |
 | two-overlapping-teams | build | none | none | yes |
 | two-organizations | build | none | none | yes |
 | shared-project | build | none | none | yes |
@@ -1019,7 +1025,7 @@ fn the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where() {
 | identical-names-across-organizations | build | none | none | yes |
 
 - probes read from the fixture daemon's record: 1 (1.8)
-- probes that looked for what an act leaves behind: 4 (1.8, 1.10, 5.1, 5.2), in answers: 3, rows: 1, files: 1, client: 0; settled by a sentence of the contract: 5.2
+- probes that looked for what an act leaves behind: 5 (1.8, 1.10, 3b.1, 5.1, 5.2), in answers: 3, rows: 2, files: 1, client: 1; settled by a sentence of the contract: 5.1, 5.2
 
 Each of these looks comes right behind its act, but for 1.30, which looks again behind a later pass of the served session and behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
 
@@ -1028,6 +1034,8 @@ Each of these looks comes right behind its act, but for 1.30, which looks again 
 - duplicate_effects: not counted (a case is short)
 
 For 1 rows a sentence of the portable contract settles the answer of each: it leaves the matter to the host or to the deployment, or says what every build answers. No count above holds them. In 5.2 a party outside the case is served a text.
+
+In 5.1 a text stays where a sentence of the portable contract says that it stays, and no count above holds them.
 ";
     assert_eq!(section, expected);
 
@@ -1071,7 +1079,7 @@ fn a_record_that_states_no_look_leaves_the_number_not_stated() {
         run.isolation[1].retention_looks = None;
     });
     assert!(
-        text.contains("leaves behind: 3 (1.8, 5.1, 5.2), in "),
+        text.contains("leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in "),
         "{text}"
     );
 }
@@ -1117,6 +1125,10 @@ fn a_fault_that_either_record_of_a_case_holds_counts() {
     assert_eq!(
         counted(registered(None), disclosed()),
         ([1, 0], true, false)
+    );
+    assert_eq!(
+        counted(ProbeReport::Same, registered(None)),
+        ([0, 0], true, true)
     );
     let retained = || registered(ProhibitedRetention);
     assert_eq!(counted(retained(), disclosed()), ([1, 1], true, false));
@@ -1177,7 +1189,7 @@ fn the_counts_are_of_the_runs_own_records() {
     assert_eq!(gate["unauthorized_disclosures"], 3);
 }
 
-/// The stored report was written ahead of the word `ruled`, and a run with ruled probes has it with their sentences
+/// The stored report names no ruled probe, and a run with ruled probes has it with their sentences
 /// behind the counts. Rejects a reader that takes one of the two forms alone, a ruled probe that a count or the gate's
 /// object holds or that counts as not run, a list or a number that is not the records' own, a sentence that stands
 /// with no probe of its word or names one of another, and a name that enters the report with its line end or its bar.

@@ -606,10 +606,10 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
-The isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a harness or a
-plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
+Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a
+harness or a plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
 
-It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
+The command takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.
 The form of
@@ -628,9 +628,9 @@ Ahead of a run of record, build the release `direct_host_fixture` at the commit 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
-where the isolation target failed, where the checkout changed during the run,
-where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
-a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
+where the isolation target failed, where the checkout or a binary changed during the run, where the isolation records are of
+the fixture daemon alone, where a case is short, or where two records of a cell differ in a fixed input; the scoring step
+refuses such records, and the command ends there with that step's line and status.
 
 Where an arm ends the run, the command starts nothing more but the two steps over the records that stand: `broken-arm.txt`
 holds what ended the run, and such a run has no gate object. The command does not look for a changed checkout or binary there,

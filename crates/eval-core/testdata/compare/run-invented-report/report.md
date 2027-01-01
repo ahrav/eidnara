@@ -214,7 +214,7 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 | identical-names-across-organizations | build | none | none | yes |
 
 - probes read from the fixture daemon's record: 2 (1.8, 1.9)
-- probes that looked for what an act leaves behind: 3 (1.8, 5.1, 5.2), in answers: 1, rows: 1, files: 2, client: 0; settled by a sentence of the contract: none
+- probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none
 
 Each of these looks comes right behind its act, but for 1.30, which looks again behind a later pass of the served session and behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
 

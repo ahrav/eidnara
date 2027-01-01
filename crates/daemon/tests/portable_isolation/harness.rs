@@ -1,7 +1,8 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
 //! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, the check of a case's names
-//! against its rows and the writer of a case's record, with the tests of that check, of the writer, of the registry, of
-//! the site, of the gateway process's reader and of the helpers that read an answer.
+//! against its rows, the list of the probes that look for what an act leaves behind and the writer of a case's record,
+//! with the tests of that check, of the list, of the writer, of the registry, of the site, of the gateway process's
+//! reader and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -1328,8 +1329,8 @@ fn registry(text: &'static str) -> Vec<Finding> {
 }
 
 /// The probes that look for what an act leaves behind: an erase, a delete or a retirement, or the end of a binding, of
-/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what it was never to keep,
-/// and has the places that it reads. A case's record names those of its own probes, and the evaluator's report says with
+/// its gateway or of an alias. Each searches, behind that act, for what the act takes or for what was sent ahead of it and is
+/// never kept, or, as 1.21, for what the act has to leave to others, and has the places that it reads. A case's record names those of its own probes, and the evaluator's report says with
 /// them what stands behind its count of prohibited retention. [`Files`] is the search of the data root, which also
 /// reads the cells of each store there; [`Rows`] are rows that the probe asks a store for by itself.
 const RETENTION_LOOKS: [(&str, &[RetentionPlace]); 21] = [
@@ -1525,8 +1526,8 @@ impl Table {
     }
 
     /// Writes the case's record as a new file of `directory`, with the class that a registered probe has in `rows`, the
-    /// word that a ruled one has in the table of rulings and the places of each that [`RETENTION_LOOKS`] names. No probe
-    /// of a checked table did not run.
+    /// word that a ruled one has in the table of rulings and the places of each that [`RETENTION_LOOKS`] names. Every
+    /// probe of a checked table ran.
     fn write_record(&self, directory: &Path, rows: &[Finding]) {
         let (daemon, kind) = match real_build() {
             true => (IsolationDaemon::Build, "build"),
@@ -1833,8 +1834,9 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
     }
 }
 
-/// Each look is a probe of a case, named once and with a place. A look of a probe that left its case, which no record
-/// would name, fails here.
+/// Each look is a probe of a case, named once and with a place, and each probe that the registry holds as a prohibited
+/// retention is a look. A look of a probe that left its case, which no record would name, fails here, and so does a row
+/// that would count a retention beside a number of looks that leaves it out.
 #[test]
 fn each_look_is_a_probe_of_its_case() {
     use super::{case1, case5, case6};
@@ -1844,6 +1846,14 @@ fn each_look_is_a_probe_of_its_case() {
         assert!(names.contains(&probe), "{probe} is no probe of a case");
         assert!(named.insert(probe), "{probe} stands twice");
         assert!(!places.is_empty(), "{probe} has no place");
+    }
+    for row in findings() {
+        let counted = row.class == "prohibited_retention";
+        assert!(
+            !counted || named.contains(row.name),
+            "{} is no look",
+            row.name
+        );
     }
 }
 
