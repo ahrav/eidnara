@@ -439,6 +439,8 @@ fn connected<D: Daemon<Route: 'static> + Send + 'static>(
     let (requests, to_gateway) = pipe().expect("a pipe");
     let (from_gateway, answers) = pipe().expect("a pipe");
     let beside = to_gateway.try_clone().expect("a second handle");
+    // Each copy passes ahead of its write. A reader that stays open lets the last write end behind a test's drop of its client.
+    let open = from_gateway.try_clone().expect("a second reader");
     let requests = Copied("read", requests, passed.clone());
     let answers = Copied("wrote", answers, passed.clone());
     let serving = std::thread::spawn(move || {
@@ -449,6 +451,7 @@ fn connected<D: Daemon<Route: 'static> + Send + 'static>(
             assert_eq!(served.expect("the gateway answers"), Served::Ended);
             drop(gateway);
         });
+        drop(open);
     });
     let client = Client::new(BufReader::new(from_gateway), to_gateway).expect("a client");
     (client, beside, serving)

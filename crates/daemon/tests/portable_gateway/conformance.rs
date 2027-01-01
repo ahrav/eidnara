@@ -31,6 +31,7 @@ use portable_gateway::{
 use serde_json::{Value, json};
 
 use super::label::disposition;
+use super::process::Halted;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
 use super::version_2::{
@@ -86,6 +87,8 @@ struct Store {
     puts: usize,
     cautions: usize,
     killed: bool,
+    /// The daemon while a store state holds it paused; its drop lets the daemon go.
+    halted: Option<Halted>,
     clock: Clock,
     offered: Vec<Part>,
 }
@@ -247,9 +250,11 @@ impl Library {
         Ok((&self.runtime, store))
     }
 
-    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on.
+    /// Ends the open store's gateways and its daemon, inside the runtime their clients run on. A daemon that a case left
+    /// paused is let go first, so that no close waits on it.
     fn end_store(&mut self) {
-        if let Some(store) = self.store.take() {
+        if let Some(mut store) = self.store.take() {
+            drop(store.halted.take());
             self.runtime.block_on(async move {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
@@ -314,6 +319,7 @@ impl Store {
             puts: 0,
             cautions: 0,
             killed: false,
+            halted: None,
             clock: Clock::default(),
             offered: Vec::new(),
         }
@@ -593,6 +599,12 @@ impl Provider for Library {
             StoreState::Behind { .. } => Err(ProviderError(
                 "the library serves no derived state".to_owned(),
             )),
+            StoreState::Paused | StoreState::Resumed => {
+                let halted =
+                    matches!(state, StoreState::Paused).then(|| Halted::stopped(self.daemon_pid()));
+                self.parts()?.1.halted = halted;
+                Ok(())
+            }
         }
     }
 
@@ -957,11 +969,9 @@ fn a_restart_of_the_store_starts_another_daemon() {
     assert_ne!(library.daemon_pid(), ended);
 }
 
-/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
-/// the crash for the outage. The daemon ends by another signal than the provider's, and is seen ended ahead of the statement.
-#[test]
-#[should_panic(expected = "the daemon ended by itself")]
-fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+/// States `state` at a daemon that ended by itself, by another signal than the provider's, and is seen ended ahead of the
+/// statement.
+fn states_at_a_daemon_that_ended(state: &StoreState) {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
     let pid = library.daemon_pid();
@@ -976,7 +986,23 @@ fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
         assert!(Instant::now() < deadline, "the daemon runs on");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let _ = library.set_store(&StoreState::Unavailable);
+    let _ = library.set_store(state);
+}
+
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Unavailable);
+}
+
+/// Ahead of a pause it fails the statement at once: the wait for the stop reads that the daemon has ended. Rejects a
+/// provider that waits on for a stop that never comes.
+#[test]
+#[should_panic(expected = "the process stands stopped")]
+fn a_daemon_that_ended_ahead_of_a_stated_pause_fails_it() {
+    states_at_a_daemon_that_ended(&StoreState::Paused);
 }
 
 /// Rejects a repeat at a refusal that no repeat clears, at `search_projection` or at an answer with no state, and one that

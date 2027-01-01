@@ -279,12 +279,17 @@ sessions, and a long session keeps working inside its context window where the h
   made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
-  right. The agent is told that the later statement holds, beside the history and in the tool's answer.
+  right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
+  as the output of a `!` command in Pi or a file attached in OpenCode. The agent is told that the later statement holds,
+  beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
-  you press Escape, close the session or quit, until it is answered or its time limit ends. A session that you delete in
-  OpenCode, or forget in Pi with `/eidnara-forget`, has its call cancelled, and a stop of the daemon ends every call. A
-  return to a long branch can bring that wait too, since an edit takes away the summaries of what stood behind it.
+  you press Escape, until it is answered or its time limit ends. When you quit the harness or it is killed, or you leave
+  the session in Pi with `/new`, `/resume` or `/reload`, the call has two minutes more at the most. If the session has
+  asked the daemon again by then, a call that is still under way goes on. If not, it is cancelled, and the summary is
+  made again when you next work in the session. A session that you delete in OpenCode, or forget in Pi with
+  `/eidnara-forget`, has its call cancelled, and a stop of the daemon ends every call. A return to a long branch can
+  bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
   last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store
@@ -456,13 +461,24 @@ same line in a file again and reports it in the same words in an answer that mem
 
 | Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
 |---|---|---|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
-| OpenCode 1.19.6 | `@eidnara/opencode` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
-| Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
+| Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; with the registration alone, two models called it in 30 of 30 outside runs that named Eidnara's memory, and in 0 of 12 that said "remember" or "update the project memory", which wrote the harness's own memory instead; with a sentence in the project's `CLAUDE.md` that names the tool, such plain requests called it in 30 of 30; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
 
-Each cell says what this build serves.
+Each cell says what this build serves. A host that speaks the contract's own lines is served what [the contract's
+document](docs/portable-contract.md#what-the-default-branchs-build-serves) lists. In OpenCode the summaries stand in
+Eidnara's store alone, and in Pi in its session file too, once Pi has committed the compaction that holds them: see
+[Turning Eidnara off](#turning-eidnara-off) before you take Eidnara out.
 
-Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
+The repository's comparison of memory means, `eval:compare`, ran twice, each time on 42 questions about a fresh project
+and about an aged one: in Pi 1.10.0, then with other questions in Pi 1.10.0 and OpenCode 1.19.6. With a plain keyed
+search over the log of past turns at hand the harness answered all 42 each time; the questions suit a search by whole
+words. With Eidnara and ranked search, which a standard installation does not set up, it answered 39 of 42 in the first
+run and 38 in the second, alone 27 and 24, and with Eidnara's memory off 28 on the fresh project and 27 on the aged one
+in the first run, and 24 in the second. For the questions, with Eidnara's own model calls counted in, Pi took 81 to 173
+percent more input tokens with Eidnara than alone, and OpenCode 29 percent more on the fresh project and 4 percent fewer
+on the aged one. [The report](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02) says what the runs
+leave out.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch names the project's directory (`directory` with
@@ -492,8 +508,12 @@ Outside a container too the path is what counts. A project that is moved or rena
 name on a new machine, begins without its statements; they stay in the store, and
 [an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
-directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
-them back. Give the folder its old name again and they are there again, with no command.
+directory above it holds a `.git`, one that holds an empty `.git` of its own; and it needs that path archived first, by
+`workspace archive`; where you may not make it, as under another person's home, write the file on the old machine),
+and a link at the old path does not bring them back. Once `workspace import` says `done`, run `workspace restore` for
+the old path: while it is archived a folder at that path has memory off, and what is typed there is as a rule not
+read for memory later. Give the folder its old name again and they are there again, with no command unless that path
+is archived or `workspace delete-memory` ended the memory there.
 
 To take the memory to another machine:
 
@@ -576,21 +596,34 @@ open, continue and delete the other's there, whatever `principal` is set.
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
 names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
 `PI_CODING_AGENT_DIR` as well, and no session directory that both name. Under one login this keeps the memories and
-sessions of the two from mixing, and each can still read the other's files.
+sessions of the two from mixing, and each can still read the other's files. The plugins then keep a log for each data
+home, whose path `eidnara doctor` prints, and the doctor and its `--issue` report under a data home read that log
+alone. Leave `EIDNARA_LOG_PATH` unset for it, or give each launch a file of its own: an absolute path there is the log
+of every launch that has it, for the plugins, the doctor and the report, whatever the data home and the harness, and a
+relative one is taken from the directory in which each of them runs. A data home is
+told by its path as the launch writes it, with no symbolic link followed, so write it the same way for the harness
+and for the doctor. The log that they kept for the whole login before this release stays where it was, with the
+lines of both up to then. From then on it is the log of the login's own home, and of a launch that has no data home
+at all: a launch whose data home is the
+`.local/share` of the home that the system records for the login, named or not, goes on in it, and a launch with any
+other data home, named or taken from another `HOME`, neither writes nor reads it any more. Delete it, and an
+`eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one.
 
 ## Install
 
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
-Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. From
-`eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`: load
-them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
-`main`, go on here.
+Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
+page of the release that GitHub marks "Latest" holds the five packages built for Linux on x64, with `SHA256SUMS`, as
+that of each release of Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and
+holds no packages. Load the five, check them, and go on at "Install the tarballs into a directory of their own". To
+build them yourself, as for `main`, go on here.
 
-Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
-hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
+Build them from the [release](https://github.com/ahrav/eidnara/releases/latest) that GitHub marks "Latest": in a clone
+of this repository, take its tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no
+server for news of itself. To hear of the next release, choose Watch, then Custom, then Releases at the head of the
+repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
 and a C compiler that answers to the name `cc`, with its linker, as `gcc` with binutils, which Rust needs to link.
@@ -888,7 +921,7 @@ A sensitivity class protects the bytes in the workspace that declared it. The sc
 
 What a fresh install does:
 
-- Memory of what you type is on once a summarizer model is named.
+- Memory of what you type is on once a summarizer model is named; until then what is said waits in Eidnara's store.
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
@@ -1490,7 +1523,7 @@ release names these cases yet: version 2 is a draft until one publishes it, and 
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
 start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
-`build`. Take the case files from a checkout of the release's tag. The second line that
+`build`. Take the crates and the case files both at the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
 result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
 `BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
@@ -1503,11 +1536,13 @@ hold more cases that the pinned build does not serve, so the block fails there a
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
 
-[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
-correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of four shared acceptance cases, a
+ranking over the host's own records, a correction across two harnesses, a replay beside fresh work, and recovery and
+rollback, to what a provider answers and to the case file that
 states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
-`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
-`shared-case-3-`.
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-1-` to
+`shared-case-4-`. Three files of the fourth case pause the store, so that a request meets its deadline: the suite's
+providers of this checkout do that themselves, and a provider of your own that cannot fails those three.
 
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
@@ -1521,7 +1556,8 @@ Where the store is put back from an earlier copy or made anew, the references st
 answer says so: the host hands each record in again and retires again what it retired since.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+members name the contract, the build and the host, to which the crates of the default branch add `case_set`, below:
+`contract_version` is the
 version of the contract that the release states, `build` is the name that the provider gave its build, for
 `from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
 not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
@@ -1533,8 +1569,9 @@ word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their dire
 the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
 the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
 `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
-release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
-a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
+release has published version 2 yet, and its case files still change between commits. Note beside each result the
+commit that the crates and the case files were taken from: an older suite can fail newer case files, or a newer build,
+for a fault of its own. The report does not say whether a client's program stood between the suite and the build: note
 that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
@@ -1554,6 +1591,14 @@ println!("{report:#?}");
 let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
+
+A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
+since it hands every line on unchanged. So run the cases a second time with
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. No case
+asks whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
+`unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
+the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
+among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
@@ -1962,11 +2007,15 @@ notes.
   that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
-  an `eidnara.log` and at most one full `eidnara.log.1`, one for all your data roots, the reports of
-  `eidnara doctor --issue`, and what a run that was cut off left there.
+  an `eidnara.log` and at most one full `eidnara.log.1` of the launches whose data home is the `.local/share` of the
+  login's own home, or that have none, and beside them a directory `data-home-` and 16 hexadecimal digits with the same
+  two files for each other data home of a launch, the reports of `eidnara doctor --issue`, and what a run that was cut
+  off left there.
 
 Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
-`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the
+`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`; where `EIDNARA_LOG_PATH` is set, the
+plugins' log is the file that it names, a relative path from the directory in which the harness ran, and it is set
+aside at 16 MiB only where it stands below your `eidnara-` directory of the temporary directory. The settings are apart, in the
 directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
@@ -2330,8 +2379,12 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
-only to sessions of the same project that name the same principal. The list of files that your messages named goes the
-same way. A file that an earlier release noted in such a session stays the project's. In a session
+only to sessions of the same project that name the same principal. The list of files that your messages named is kept
+apart further: a session that names you lists the files that sessions under your name noted, and no others. A file
+that a session with no name noted, or that an earlier release noted in any session, is listed only in sessions that
+name nobody, so once you set a name your sessions no longer list those, and a block that then lists no file gives your
+statements no time of their recording; a session that was given such a line
+before keeps it until its memory block is composed anew. In a session
 that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
@@ -2404,8 +2457,15 @@ and it can dispute none of them. Your own `/eidnara-memory-mark` is not held to 
 
 [`docs/DECISIONS.md`](docs/DECISIONS.md) records what was measured: the defaults of memory capture and of the
 `<project-memory>` block, on Pi 0.80.2 (D18, D19). [What the measurements say](#what-the-measurements-say) gives the
-public figures and says that they were not taken again on this release. No entry records a measurement of what the
-history fold, the search hint or Eidnara in OpenCode gains.
+public figures and says that they were not taken again on this release.
+The comparison under [Supported harnesses and platform](#supported-harnesses-and-platform) gives capture, the memory
+block, the memory tool and the search over memories one figure together: 11 to 14 more right answers of 42 than with
+memory off in Pi, and 14 more in OpenCode, each with ranked search, which a standard installation does not set up. With
+a plain keyed search at hand the harness answered 3 or 4 more than with Eidnara. With memory off, Eidnara in OpenCode
+gave no more right answers than OpenCode alone. In a trial in Pi without the history fold the right answers were the
+same with memory on, and with the fold the requests of the history held an estimated 13 to 19 percent fewer input
+tokens, by their bytes, while the 42 questions took 0.2 to 0.9 million input tokens more (D138). No figure stands for
+the fold in OpenCode, or for the search hint, the guidance text, the note tool or the to-do list alone.
 A setting that the file does not name follows the default of each release,
 unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction,
 as the three memory switches to `false` alone ([Turning memory off for one project](#turning-memory-off-for-one-project)).
@@ -2452,15 +2512,15 @@ unless the call is part of such an answer, whether the call failed, and how long
 summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
 what it does not write: your harness's own transcript holds each result and the whole conversation, and the provider of
-your model received both. While a tool is listed, an answer of the model is offered for memory only when a later
+your model received both. While a tool is listed, and in a session where this version of Eidnara has withheld something, an answer of the model is offered for memory only when a later
 request of its session follows it, so a session's last answer is not remembered. Where `question` is listed, what you
 type into OpenCode's question tool is part of its result: Eidnara keeps it nowhere and makes no memory of it. The parts
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
 again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before;
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says how to remove that.
-What Eidnara has withheld in a session stays withheld there when you take its tool off the list, as long as the list names another tool and Eidnara makes the session's summaries. Where it makes none, it can keep what the session still shows of the listed tool's own result, and the rest stays withheld; with no tool listed, and in a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
+What Eidnara has withheld in a session stays withheld there when you take its tool off the list, once this version has withheld something in that session. Where your harness makes the session's summaries itself, a result that only an earlier version withheld can be kept again once you take its tool off the list. In a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
 Where
-Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld, but for the output of a `!` line and what a person types into `question`.
+Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Behind the repair it takes up again the results that this version withheld only because it could not read the list, but for those of the tools that the repaired list names. It takes up the answer to such a result only where the conversation still shows that result.
 Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
@@ -2470,8 +2530,7 @@ text is, and it can go into a summary or a memory. That holds also for a call th
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
 such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
-output. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
@@ -2481,6 +2540,13 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
 which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
 script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
+
+What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
+a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
+`task` too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
+summarized the first session. The list keeps out what a result says and not how long it is, also of a record that a
+listed tool fetched from elsewhere.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
@@ -2754,8 +2820,14 @@ in the first instants of the call, nor while it waits to ask a provider again, a
 
 To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
 `packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
-`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
-are of an earlier evaluator and were not measured by that comparison.
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is.
+The section "A comparison of record" of the same file describes a second comparison, `eval:compare`, which also runs a
+plain keyed search. For each way it states task correctness, missed evidence, stale answers, duplicate actions, latency,
+calls, tokens and index upkeep, and it counts each miss by the stage that lost it, where that can be told. You bring the
+questions and their right answers as files. What its two runs found stands under [Supported harnesses and
+platform](#supported-harnesses-and-platform), and in full in [their
+report](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02). The figures below are of an earlier
+evaluator and were measured by neither of the two.
 
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:

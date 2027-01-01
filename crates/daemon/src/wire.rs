@@ -139,9 +139,12 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
-    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
+    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer or of a harness's own summary ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
+    /// Whether the block is transient as one of a harness's own summary. Its role does not say so: Pi's stands under the user's.
+    #[serde(skip_serializing)]
+    of_a_withheld_summary: bool,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -216,7 +219,7 @@ impl FlatBlock {
         if self.transient { &Value::Null } else { input }
     }
 
-    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer stands for all of them, by their size alone.
+    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
     pub(crate) fn shown_text<'t>(
         &'t self,
         message: impl IntoIterator<Item = &'t FlatBlock>,
@@ -233,7 +236,11 @@ impl FlatBlock {
             return Cow::Borrowed("");
         }
         let bytes: usize = texts.map(|block| block.text().len()).sum();
-        Cow::Owned(format!("[answer withheld; bytes={bytes}]"))
+        let what = match self.of_a_withheld_summary {
+            true => "harness summary",
+            false => "answer",
+        };
+        Cow::Owned(format!("[{what} withheld; bytes={bytes}]"))
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
@@ -468,10 +475,12 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+            flat.of_a_withheld_summary = ingress.answers.is_a_summary(&msg.mid);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
+                    unread_list: false,
                 });
             }
             builder.blocks.push(flat);
@@ -490,8 +499,12 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: "opaque".to_owned(),
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                    unread_list: false,
                 });
             }
+            let blocks = &builder.blocks[builder.blocks.len() - content.len()..];
+            let own = |index: usize| Some(fingerprint_digest(&blocks.get(index)?.content_hash));
+            (ingress.answers).mark_unread(&msg.mid, content, &mut identities, own);
             slot.insert(identities);
         }
     }
@@ -667,6 +680,7 @@ fn flatten_block(
         bytes,
         content_hash,
         transient: false,
+        of_a_withheld_summary: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,
@@ -687,6 +701,12 @@ fn canonical_block_receipt(
     content_hash
         .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, bytes.as_bytes()).as_ref());
     Ok((bytes, content_hash))
+}
+
+/// The digest that the stored identity of `block` holds where it is kept, or nothing where the block has no canonical form.
+pub(crate) fn block_digest(block: &WireBlock) -> String {
+    let receipt = canonical_block_receipt(&mut Default::default(), block);
+    receipt.map_or_else(|_| String::new(), |(_, hash)| fingerprint_digest(&hash))
 }
 
 fn tool_arc_id(mid: &str, call_id: &str) -> String {

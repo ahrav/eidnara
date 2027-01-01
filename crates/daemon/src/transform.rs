@@ -247,7 +247,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a harness's own summary that is withheld.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
     withheld_results: Box<[String]>,
@@ -1687,7 +1687,7 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool or the session has withheld something (which reads the window's
 /// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
 /// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
@@ -3699,7 +3699,9 @@ pub(crate) fn window_shows_session(
     drop(messages);
     shown.retain(|_, blocks| !blocks.is_empty());
     let mids: Vec<&str> = shown.keys().map(String::as_str).collect();
-    let stored = store.load_block_identities(session_id, &mids)?;
+    let mut stored = store.load_block_identities(session_id, &mids)?;
+    // The mark beside a digest says nothing of the content.
+    (stored.values_mut().flatten()).for_each(|block| block.unread_list = false);
     if stored
         .iter()
         .any(|(mid, blocks)| shown.get(mid) == Some(blocks))
@@ -4463,7 +4465,7 @@ fn apply_additive_only(
     // Native adoption clears the identity rows a legacy compaction-off row
     // recorded; the clear rides the adopting commit as the adoption does.
     let clear_identities = authority.adopt == Some(false);
-    let identities = new_answer_identities(store, req, &projection, clear_identities)?;
+    let identities = new_answer_identities(store, req, &meta, &projection)?;
     let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
@@ -5775,9 +5777,11 @@ fn apply_once(
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
     // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    // A harness's own summary is known by its native row.
     if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
+        && !req.transient_answers.is_a_summary(mid)
         && let Some(vector) = projection.identity_by_mid.get(mid)
-        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        && vector.iter().any(tells_of_a_withheld_one)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -5789,9 +5793,10 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            // A shell line of the user's needs no row to be known again, as an answer does.
+            // A shell line of the user's and a harness's own summary need no row to be known again, as an answer does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || req.transient_answers.is_a_summary(&message.mid)
                     || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
@@ -7394,12 +7399,13 @@ fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
         && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
 }
 
-/// `stored` with this pass's entry for each block that the user's list took up or let go since, or `None` where there is none.
+/// `stored` with this pass's entry for each block that the user's list took up or let go since, or whose mark of an unreadable
+/// list came or went, or `None` where there is none.
 fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
     let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
     let mut relisted = stored.to_vec();
     for (stored, block) in relisted.iter_mut().zip(vector) {
-        if is_withheld(stored) != is_withheld(block) {
+        if is_withheld(stored) != is_withheld(block) || stored.unread_list != block.unread_list {
             stored.clone_from(block);
         }
     }
@@ -7717,10 +7723,15 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
     })
 }
 
+/// Whether `block` is of what a pass has withheld: it holds the word, or the digest that stood when the list could not be read.
+fn tells_of_a_withheld_one(block: &BlockIdentity) -> bool {
+    block.byte_fingerprint == TRANSIENT_DIGEST || block.unread_list
+}
+
 /// Where `vector` or the `other` one that the log names beside it holds a transient block, no digest goes into the prefix.
 fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
     let mut vector = vector.to_vec();
-    if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+    if (vector.iter().chain(other)).any(tells_of_a_withheld_one) {
         for block in &mut vector {
             TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
         }
@@ -7738,6 +7749,8 @@ fn apply_ingress_scalars(
 ) {
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
+    meta.has_withheld |=
+        !req.transient_answers.is_empty() || projection.blocks.iter().any(|block| block.transient);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7780,30 +7793,39 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
     }
 }
 
-/// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
-/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
+/// The identity rows by which a later pass knows again what this one withholds: a transient result once the user's list names
+/// its tool no more, an answer once the harness's own compaction has taken the result, and a result that brought what a
+/// transient one held once it has taken what told of that. The rows of a transient shell line and of the harness's own
+/// summaries tell of none. A pass of a
+/// session that the harness folds writes no other, and deletes the row of a message that it takes up again behind the repair
+/// of the list: the row would withhold the answer once more when a compaction has taken the result.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
+    meta: &ModuleMeta,
     projection: &FlatProjection,
-    clears: bool,
 ) -> Result<BlockIdentityDelta, MemoryStoreError> {
     let mut rows = BlockIdentityDelta::default();
-    if req.transient_answers.is_empty() {
+    if !meta.has_withheld {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
-    let stored = match clears {
-        true => BTreeMap::new(),
-        false => store.load_block_identities(&req.session_id, &mids)?,
-    };
-    let own = mids
-        .iter()
-        .filter_map(|mid| projection.identity_by_mid.get_key_value(*mid));
-    let new = own.filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
-    rows.upserts
-        .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
+    let own = &projection.identity_by_mid;
+    let mids: Vec<&str> = own.keys().map(String::as_str).collect();
+    let stored = store.load_block_identities(&req.session_id, &mids)?;
+    for (mid, vector) in own {
+        let stored = stored.get(mid);
+        if vector.iter().any(tells_of_a_withheld_one) {
+            rows.shown.insert(mid.clone());
+            if stored != Some(vector) {
+                rows.upserts.insert(mid.clone(), vector.clone());
+            }
+        } else if stored.is_some_and(|stored| {
+            !stored.iter().any(crate::transient::is_held)
+                && stored.iter().any(|block| block.unread_list)
+        }) {
+            rows.deletes.insert(mid.clone());
+        }
+    }
     Ok(rows)
 }
 
@@ -7872,7 +7894,7 @@ fn apply_ingress_identities(
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
     for (mid, vector) in &projection.identity_by_mid {
-        if (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+        if vector.iter().any(tells_of_a_withheld_one) {
             identities.delta.shown.insert(mid.clone());
         }
         if provisional_tail_mid == Some(mid.as_str()) || lineage_anchor_mid == Some(mid.as_str()) {
@@ -8745,17 +8767,12 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
     texts.collect()
 }
 
-/// Whether the `texts` of one message, each as the store masks it, tell together of a secret that none of them tells
-/// alone, with a break between them. A text that ends in its own secret tells nothing of the next one so. A scan that
-/// fails tells of one.
+/// Whether the `texts` of one message, as they came and with a break between them, tell together of a secret that none
+/// of them tells alone: the whole masks a place that a text by itself keeps. A value with no quotes ends at the break,
+/// so a text that ends in its own secret tells nothing of the next one. A mask ahead of the look would hide a larger
+/// secret behind a smaller one. A message of one text needs no look at the whole. A scan that fails tells of one.
 fn tell_a_secret_together(texts: &[&str]) -> bool {
-    let masked = texts.iter().map(|text| served_text::served_or_none(text));
-    let Some(masked) = masked.collect::<Option<Vec<_>>>() else {
-        return true;
-    };
-    let masked = Vec::from_iter(masked.iter().map(|text| &**text));
-    let alone = (masked.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
-    served_text::served_parts(&masked, "\n") != Vec::from_iter(alone)
+    texts.len() > 1 && served_text::masks_more_together(texts, "\n") != Some(false)
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
@@ -19956,6 +19973,7 @@ pub(crate) mod tests {
         let replay_identity = vec![BlockIdentity {
             kind_tag: "tool_call".to_string(),
             byte_fingerprint: wire::fingerprint(REPLAY_BASIS_COVERED_BYTES),
+            ..Default::default()
         }];
         assert_eq!(typed_identity.len(), 1);
         assert_eq!(typed_identity[0].kind_tag, "tool_call");
@@ -25833,6 +25851,7 @@ pub(crate) mod tests {
             let block = |&(kind, bytes): &(&str, &str)| BlockIdentity {
                 kind_tag: kind.to_string(),
                 byte_fingerprint: bytes.to_string(),
+                ..Default::default()
             };
             kinds.iter().map(block).collect()
         };
@@ -26076,6 +26095,22 @@ pub(crate) mod tests {
                 "{step}"
             );
         }
+        // A list that names the tool again behind one that could not be read takes the mark away beside a late blank too.
+        let named = &s.all_block_identities_for_test("ses")["a1"];
+        let mut unread = named.clone();
+        unread[2].unread_list = true;
+        assert_eq!(relisted(&unread, named).as_ref(), Some(named));
+        assert_eq!(relisted(named, named), None);
+        // The log names the change by no digest that stands beside the mark.
+        let prefixes = ["one", "two"].map(|digest| {
+            let mut kept = named.clone();
+            kept[2].byte_fingerprint = digest.to_owned();
+            let mut marked = kept.clone();
+            marked[2].unread_list = true;
+            [(&kept, &marked), (&marked, &kept)]
+                .map(|(one, other)| block_identity_hash_prefix(one, other))
+        });
+        assert_eq!(prefixes[0], prefixes[1]);
     }
 
     /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of
@@ -32917,13 +32952,15 @@ pub(crate) mod tests {
     /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
     /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
     /// another tool, that goes by OpenCode's sentence or by the result's own name alone, or that drops the call and its
-    /// result with it.
+    /// result with it. The rule goes by the tool's name and by no harness, so one that holds it for OpenCode and Pi alone
+    /// fails under the third profile.
     #[test]
     fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
         for (profile, answered_as) in [
             (SerializerProfile::OpencodeAiSdk, "question"),
             (SerializerProfile::Pi, "question"),
             (SerializerProfile::Pi, "tool"),
+            (SerializerProfile::ClaudeCodeAnthropic, "question"),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -33075,7 +33112,10 @@ pub(crate) mod tests {
     }
 
     /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
-    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`.
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`. One message
+    /// of the assistant's can ask the person and read a file, and a daemon that refuses each tool block of such a message
+    /// refuses the call of that `read` too. Text is refused in a message of any role but the assistant's, and a daemon that
+    /// refuses it in the user's alone leaves out `told`.
     #[test]
     fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
         let mut messages = Vec::new();
@@ -33086,6 +33126,15 @@ pub(crate) mod tests {
             ("list", ["tool", "read"]),
         ] {
             messages.extend(under_one_id(mid, names, "text"));
+        }
+        let [mut both, answer] = answered_call("both", "both-answer", ["question"; 2], "text");
+        let [mut beside, output] = answered_call("beside", "beside-output", ["read"; 2], "text");
+        both.ck.content_mut().append(beside.ck.content_mut());
+        messages.extend([both, answer, output]);
+        for (mid, role) in [("told", "system"), ("said", "assistant")] {
+            let mut text = item(mid, 0, "text");
+            text.ck.role = role.to_string();
+            messages.push(text);
         }
         for (ordinal, message) in (1..).zip(&mut messages) {
             message.ordinal = ordinal;
@@ -33104,7 +33153,41 @@ pub(crate) mod tests {
             });
         let (refused, _) = split_user_text_drops(queued.collect(), &projection);
         let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
-        assert_eq!(refused, ["ask#0", "ask-result#0", "odd#0", "odd-result#0"]);
+        assert_eq!(
+            refused,
+            [
+                "ask#0",
+                "ask-result#0",
+                "odd#0",
+                "odd-result#0",
+                "both#0",
+                "both-answer#0",
+                "told#0"
+            ]
+        );
+    }
+
+    /// A dropped result leaves its call where that call stands as a skeleton or as an edit marker, and takes it along
+    /// otherwise. Two exchanges can have one call id. A daemon that reads the call's kind under that id spares the later
+    /// exchange for the skeleton of the earlier one, and one that finds no call's kind takes the skeleton out.
+    #[test]
+    fn an_agent_drop_of_a_result_goes_by_the_kind_of_its_own_call() {
+        let mut messages = Vec::new();
+        for mid in ["early", "late"] {
+            messages.extend(under_one_id(mid, ["read"; 2], "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("kinds", "cfg0", messages).messages).unwrap();
+        let frozen = [
+            red_unit("early#0", "skeleton", "[skeleton]"),
+            red_unit("early-result#0", "drop", "[dropped]"),
+            red_unit("late-result#0", "drop", "[dropped]"),
+        ];
+        let frozen = FrozenUnitLookup::Scan(&frozen);
+        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
+        assert_eq!(taken, HashSet::from(["late#0".to_string()]));
     }
 
     /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a

@@ -2056,7 +2056,10 @@ repository.
   agent, also where OpenCode starts another instance of the plugin in the same process. Where one agent's own entry
   allows the tool again, the user's sessions under the other agents keep their tags with no tool. Where the plugin
   finds no database file of OpenCode, as with `OPENCODE_DB=:memory:`, it cannot read a first prompt and takes the tool
-  as present, also where the configuration takes it away.
+  as present, also where the configuration takes it away. Two texts of a message that tell of a secret only with
+  nothing between them, as a name that is cut in two, store their text in a session without the tool as with it. Where
+  a pass stored a text whose secret is open at its end, and a later pass adds a second text of the same message that
+  ends it, the end stays in clear; so does a text that comes behind one that could not be scanned.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
@@ -3016,7 +3019,12 @@ serve versions 1 and 2 already.
 ### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
-  decead2c2. The campaign runs on.
+  decead2c2. The campaign runs on. Its words on a summary's run behind a session that somebody left are narrowed since
+  #1324: the run goes on for 120 seconds behind the close of the session's last route and is cancelled then, where no
+  route of the session stands, and the next pass begins it again. 120 seconds lie above the 90 seconds that a request of
+  a harness waits for the daemon at most, and a call with nobody there then holds a provider for two minutes and no
+  longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
+  lost, asks the daemon again was not measured.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
@@ -3099,6 +3107,12 @@ serve versions 1 and 2 already.
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
   four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on; its
   words on a `retire` that names no order have given way to D140 since #2721.
+  Since #2665 a method that answers or writes by what it read of its route's session asks again and reads anew
+  wherever the store's count of first marks and first rows moved. On a route that names a person it does so also
+  where this process holds that person's mark on the route's own root. On a route that names nobody its first read
+  stands where this process holds the session proven on that root and no delete of any session has begun or ended
+  since that read's turn began. The comparison's report, which the text below announces, is published since 2027-01-01 as
+  the release page `evaluation-2027.01.02`.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,

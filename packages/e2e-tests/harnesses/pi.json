@@ -11,15 +11,15 @@
     "capabilities": {
         "tool_access": {
             "state": "yes",
-            "reason": "with memory off, `eidnara_search` answers the session's summaries alone"
+            "reason": "`eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone"
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
+            "reason": "through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
         },
         "automatic_capture": {
             "state": "yes",
-            "reason": "once a summarizer model is named at `eidnara setup`",
+            "reason": "what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`",
             "default": "memory.auto_capture"
         },
         "history_editing": {

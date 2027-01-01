@@ -2346,7 +2346,7 @@ fn injected_storage_error() -> StorageError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// The engine's word for a full device is exhausted storage under every limit; a failed write is while the log
@@ -2382,7 +2382,7 @@ mod tests {
         }
     }
 
-    fn request(key: &str) -> ArtifactIngestRequest {
+    pub(in crate::cas) fn request(key: &str) -> ArtifactIngestRequest {
         ArtifactIngestRequest {
             intent: intent(key),
             payload: b"stored twice".to_vec(),
@@ -2402,7 +2402,7 @@ mod tests {
         }
     }
 
-    fn intent(key: &str) -> crate::CommitIntent {
+    pub(in crate::cas) fn intent(key: &str) -> crate::CommitIntent {
         crate::CommitIntent {
             producer: "test".to_string(),
             operation_key: key.to_string(),
@@ -2413,7 +2413,7 @@ mod tests {
     }
 
     /// A store that holds one reference, to the bytes of every [`request`].
-    fn store_of_one_reference() -> (tempfile::TempDir, KernelStore) {
+    pub(in crate::cas) fn store_of_one_reference() -> (tempfile::TempDir, KernelStore) {
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         store
