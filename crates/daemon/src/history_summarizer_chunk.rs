@@ -2752,10 +2752,12 @@ mod tests {
                             BlockIdentity {
                                 kind_tag: "text".to_string(),
                                 byte_fingerprint: "0".repeat(64),
+                                ..Default::default()
                             },
                             BlockIdentity {
                                 kind_tag: "tool_call".to_string(),
                                 byte_fingerprint: "f".repeat(30_000),
+                                ..Default::default()
                             },
                         ],
                     )
@@ -3116,6 +3118,7 @@ mod tests {
                     .map(|len| BlockIdentity {
                         kind_tag: "text".to_string(),
                         byte_fingerprint: "f".repeat(len),
+                        ..Default::default()
                     })
                     .collect();
                 (message.mid.clone(), block_identities)
