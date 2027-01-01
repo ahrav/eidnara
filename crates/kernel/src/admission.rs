@@ -244,10 +244,11 @@ impl ServingPosition<'_> {
 pub struct MatchingDecisions {
     /// The tip of the walk's read.
     pub tip: i64,
-    /// Each decision the test kept or whose payload is too long to be tested, in serving order.
+    /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
+    /// admission hides it on every surface.
     pub candidates: Vec<MatchingCandidate>,
-    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
-    /// oldest; the walk tested every decision it would test of each newer commit it reached.
+    /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
+    /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
     /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
     pub by_scope: bool,
@@ -274,7 +275,7 @@ pub struct MatchingCandidate {
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkBounds {
-    /// The most decisions it tests, where its first commit alone holds no more.
+    /// The most decisions it counts, where its first commit alone holds no more.
     pub decisions: usize,
     /// The stored payload bytes past which it goes on to no further commit.
     pub payload_bytes: u64,
@@ -3756,18 +3757,21 @@ impl KernelStore {
     /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
     /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
-    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts and the commit
-    /// its registry row names, where it has one, so a decision costs its step and the caller's test of its payload, and
-    /// no join of the served read. It does not compare that commit with the decision's own.
-    /// It tests no visibility and no snapshot bound beyond the creating
-    /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
-    /// serves, at the snapshot.
+    /// The walk reads the table `decisions`, the admissions of each decision it counts, and of a candidate the lengths of
+    /// its registry texts and the commit its registry row names, where it has one, so a decision costs its step, a look
+    /// at its own admissions, with its registry row where one of them hides it, and the caller's test of its payload,
+    /// and no join of the served read. It does not compare that commit with the decision's own.
+    /// A decision whose own newest admission at the snapshot hides it on every surface (one rejected, contradicted or
+    /// quarantined, or of the class `secret`) is no candidate, and `keeps` is not handed its payload; it counts toward
+    /// both bounds as one tested does. The walk tests no other visibility and no snapshot bound beyond the creating and
+    /// the invalidating commit: a candidate is a row to read by id, and that read decides what a surface serves, at the
+    /// snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
-    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
+    /// the decisions it counted past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
-    /// not copied or tested: its decision is a candidate whatever it holds, so the read by id judges it, and it counts
-    /// toward both bounds.
+    /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
+    /// the read by id judges it, and it counts toward both bounds.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3797,7 +3801,7 @@ impl KernelStore {
     ///
     /// The walk tests a commit's decisions once it has listed the commit whole and its bounds keep it, and tests each
     /// decision once. The bounds are the call's: where a walk of one scope's rows gives way to the commit index, what
-    /// the first walk tested counts for both. The second still tests its first commit whole, so the decisions of
+    /// the first walk counted counts for both. The second still tests its first commit whole, so the decisions of
     /// that commit which stand out of the order of the commits can take the call past either bound; the kernel's one
     /// writer produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
     /// row and holds one commit's payloads at a time, at most 32 MiB of them; every other payload is read by its row
@@ -3850,6 +3854,13 @@ impl KernelStore {
             let mut tests = CommitTests {
                 test: &mut *keeps,
                 by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
+                may_hide: tx
+                    .prepare_cached(&ANY_HIDING_ADMISSION_SQL)
+                    .map_err(map_sqlite)?,
+                hides: tx
+                    .prepare_cached(&OWN_ADMISSION_HIDES_SQL)
+                    .map_err(map_sqlite)?,
+                requested,
                 largest_payload: bounds.largest_payload,
                 budget,
                 judged: HashMap::new(),
@@ -4002,23 +4013,62 @@ struct ListedDecision {
     kept: bool,
 }
 
-/// The test of a matching walk's decisions, with the statement that reads a payload by its row.
+/// Whether the admission `a` alone hides its object on every surface: its visibility is one that no surface serves, or
+/// its class is `secret`. The served read only restricts what an object's own newest admission allows.
+fn hides_everywhere_sql() -> String {
+    format!(
+        "(a.visibility NOT IN ('{}','{}') OR a.sensitivity_class='{}')",
+        VisibilityRow::Automatic.as_str(),
+        VisibilityRow::ExplicitLabeled.as_str(),
+        Sensitivity::Secret.as_str(),
+    )
+}
+
+/// Whether any admission of the object `:object_id` at the snapshot hides it so. Where none does, its newest one does
+/// not, and a walk asks no more.
+static ANY_HIDING_ADMISSION_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT EXISTS(SELECT 1 FROM admission_decisions a
+             WHERE a.subject_object_id=:object_id AND a.commit_seq<=:governing_as_of AND {})",
+        hides_everywhere_sql()
+    )
+});
+
+/// Whether the admission that the served read takes for the newest of the object `:object_id` itself hides it so.
+static OWN_ADMISSION_HIDES_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT EXISTS(SELECT 1 FROM object_registry o
+             JOIN admission_decisions a ON a.admission_decision_id={}
+             WHERE o.object_id=:object_id AND {})",
+        served_own_decision_sql("own"),
+        hides_everywhere_sql()
+    )
+});
+
+/// The test of a matching walk's decisions, with the statements that read a payload by its row and judge a decision's
+/// own admissions at the snapshot `requested`.
 struct CommitTests<'a, 't> {
     test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
+    may_hide: rusqlite::CachedStatement<'t>,
+    hides: rusqlite::CachedStatement<'t>,
+    requested: i64,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
-    /// What a walk of one scope's rows that gave way found of the decisions it tested, by row, so that the walk
-    /// by commits behind it tests none of them again.
+    /// What a walk of one scope's rows that gave way found of the decisions it counted, by row, so that the walk
+    /// by commits behind it counts and tests none of them again.
     judged: HashMap<i64, bool>,
-    /// The decisions tested and their payload bytes, over both walks where one gave way: what the bounds are held to.
+    /// The decisions counted, those left untested among them, and their payload bytes, over both walks where one gave
+    /// way: what the bounds are held to.
     tested: usize,
     tested_bytes: u64,
 }
 
 impl CommitTests<'_, '_> {
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
-    /// keeps. `read` is its payload where the listing read it with the row; any other is read here by its row.
+    /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
+    /// the time of a walk does not follow what it holds. `read` is its payload where the listing read it with the row;
+    /// any other is read here by its row.
     fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
         // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
         // takes few, so the walk asks it here, before each decision it tests.
@@ -4030,6 +4080,16 @@ impl CommitTests<'_, '_> {
         }
         self.tested += 1;
         self.tested_bytes += row.payload_bytes;
+        let at_snapshot = rusqlite::named_params! {
+            ":object_id": row.object_id, ":governing_as_of": self.requested,
+        };
+        let asks = |statement: &mut rusqlite::CachedStatement<'_>| {
+            (statement.query_row(at_snapshot, |answer| answer.get::<_, bool>(0)))
+                .map_err(map_sqlite)
+        };
+        if asks(&mut self.may_hide)? && asks(&mut self.hides)? {
+            return Ok(false);
+        }
         if row.payload_bytes > self.largest_payload {
             return Ok(true);
         }
@@ -4097,8 +4157,8 @@ impl<'a> MatchingWalk<'a> {
     }
 
     /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless those
-    /// not tested yet would bring the decisions tested past the bound, or the payloads tested have passed theirs, where
-    /// the walk ends before that commit; the first commit a walk lists and one with none left to test end no walk. The
+    /// not counted yet would bring the decisions counted past the bound, or the payloads counted have passed theirs, where
+    /// the walk ends before that commit; the first commit a walk lists and one with none left to count end no walk. The
     /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
     fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
         let left = |row: &&ListedDecision| !tests.judged.contains_key(&row.rowid);
