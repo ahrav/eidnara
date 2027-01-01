@@ -25,7 +25,7 @@ host stop
 Each case runs in a workspace of its own, named by `RUN` (`RUN=2 bash …/case2.sh` for a second run on the same data
 root). A case writes its lines and answers to `$H524_SCRATCH/case<n>/transcript.txt` and its rows to
 `$H524_SCRATCH/table.tsv`. Cases 5, 5b, 13 and 18 take a size and a run number (`case5.sh 1000 1`). Case 10 reads the
-references that `case5.sh 1000 1` and `case5.sh 1000 2` leave standing. Cases 7, 9, 9b, 11 and 15 archive a workspace,
+references that `case5.sh 1000 1` and `case5.sh 1000 2` leave standing. Cases 7, 9, 9b, 11, 15 and 20 archive a workspace, kill the daemon,
 write the daemon's user file, or stop and start the daemon: give them a data root that nothing else uses.
 
 ## The cases
@@ -49,6 +49,7 @@ write the daemon's user file, or stop and start the daemon: give them a data roo
 | 17 | single sentences of the contract on references, each tried once |
 | 18 | one question beside D dead references and 3 open ones |
 | 19 | a host that forwards its tool caller's Finds on the binding on which it hands references in |
+| 20 | the daemon killed by SIGKILL right behind a `retire` that answered `written`, ten rounds |
 
 ## What the seat saw
 

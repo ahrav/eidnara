@@ -114,3 +114,4 @@
 19	the same Find of the tool caller on a binding that lists memory alone	0	report ["memory:complete","host_references:denied"]
 19	the host's own Find on its own binding, whose results it fetches before it shows one	2	expected 2; two gateways for one reader
 19	a binding without find among its operations: the tool caller's Find	-	{"results":[],"sources":[{"source":"memory","outcome":"denied"},{"source":"host_references","outcome":"denied"}]}
+20	alice behind a retire answered written and a SIGKILL of the daemon right behind it, 10 rounds: results summed	0	expected 0
