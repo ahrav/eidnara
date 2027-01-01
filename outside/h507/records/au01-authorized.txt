@@ -1,0 +1,33 @@
+## AU1 a launch of versions 1 and 2 that lists find and read alone
+launch: eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-u","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read"]}'
+{"handshake":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"tools":["memory_find","memory_read"]}
+{"label":"put","error":{"code":-32602,"message":"Unknown tool"}}
+{"exit":0,"signal":null,"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3777,\"wait_us\":0,\"mapped\":false,\"data_root\":\"/data/tsw/tmp/h507.J4b8k6/data\",\"capabilities\":[{\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\",\"source\":\"memory\"}],\"version\":2}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"input_ended\"}"]}
+count behind (workspace show --workspace ws-u): {"memories":0,"kept_for_one_person":0,"state":"open"}
+
+## AU2 a launch of version 2 alone that lists write and no find or read
+launch: eidnara-host gateway --tools '{"request_id":"launch","versions":[2],"workspace":"ws-u","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["write"]}'
+{"handshake":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"tools":["memory_find","memory_read","memory_write"]}
+{"label":"put","structuredContent":{"key":"mem_7c34c5d729a3cea8f2b2f1f466baaf69","outcome":"written","request_id":"call-1","revision":1},"firstTextEqualsStructured":true,"texts":["For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."]}
+{"label":"find","structuredContent":{"request_id":"call-2","results":[],"sources":[{"outcome":"denied","source":"memory"}]},"firstTextEqualsStructured":true,"texts":["Do not resend; the binding does not allow the request."]}
+{"exit":0,"signal":null,"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3258,\"wait_us\":0,\"mapped\":false,\"data_root\":\"/data/tsw/tmp/h507.J4b8k6/data\",\"capabilities\":[{\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\",\"source\":\"memory\"}],\"version\":2}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"written\",\"duration_us\":4451,\"wait_us\":13}","{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"denied\",\"duration_us\":24,\"wait_us\":8}","{\"event\":\"input_ended\"}"]}
+count behind (workspace show --workspace ws-u): {"memories":1,"kept_for_one_person":0,"state":"open"}
+
+## AU3 a launch that lists write and host_records, and no memory
+launch: eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-u","principal":"me","host_session":"tools-1","sources":["host_records"],"operations":["find","read","write"]}'
+{"handshake":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"tools":["memory_find","memory_read"]}
+{"label":"put","error":{"code":-32602,"message":"Unknown tool"}}
+{"exit":0,"signal":null,"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3476,\"wait_us\":0,\"mapped\":false,\"data_root\":\"/data/tsw/tmp/h507.J4b8k6/data\",\"capabilities\":[{\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\",\"source\":\"memory\"}],\"version\":2}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"input_ended\"}"]}
+count behind (workspace show --workspace ws-u): {"memories":1,"kept_for_one_person":0,"state":"open"}
+
+## AU4 the README's first launch again: the put of AU2 under its write_id, a Find
+launch: eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-u","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"]}'
+{"handshake":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"label":"put again","structuredContent":{"key":"mem_7c34c5d729a3cea8f2b2f1f466baaf69","outcome":"written","request_id":"call-1","revision":1},"firstTextEqualsStructured":true,"texts":["For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."]}
+{"label":"find","structuredContent":{"request_id":"call-2","results":[{"key":"mem_7c34c5d729a3cea8f2b2f1f466baaf69","label":"inferred","provenance":{"author":"me","scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"firstTextEqualsStructured":true,"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."]}
+{"exit":0,"signal":null,"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3268,\"wait_us\":0,\"mapped\":false,\"data_root\":\"/data/tsw/tmp/h507.J4b8k6/data\",\"capabilities\":[{\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\",\"source\":\"memory\"}],\"version\":2}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"written\",\"duration_us\":658,\"wait_us\":10}","{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"complete\",\"duration_us\":976,\"wait_us\":10}","{\"event\":\"input_ended\"}"]}
+count behind (workspace show --workspace ws-u): {"memories":1,"kept_for_one_person":0,"state":"open"}
+

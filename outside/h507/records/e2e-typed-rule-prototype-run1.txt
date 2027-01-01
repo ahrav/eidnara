@@ -1,0 +1,23 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/tool-mode-correction-of-a-typed-rule-pi.test.ts:
+h507 found: {"structured":{"request_id":"call-1","results":[{"key":"mem_dc9e3d795729dca3004373a191e572c1","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 read: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Name every temporary file with the prefix zq17.","summary":"User stated: Name every temporary file with the prefix zq17."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 corrected: {"structured":{"refusal":"record_protected","request_id":"call-2"},"texts":["Not retryable: this change is not allowed for the requested pair. For a `write` of `memory` through this server: nothing was written, and the record stands as it was. This build protects a record that is the user's own statement or has an approval behind it, one that another road than a `write` and the memory tools of Pi and OpenCode recorded, as a capture of what was said in a session is, and from a `correct` one whose source kind or person it cannot keep. To state the correction, `put` a new record, unless one with those words stands already. The record itself is the user's to change: where the workspace is a project of Pi or OpenCode, in a session there, with a sentence typed as a message or with `/eidnara-memory-mark mark_stale` and the id that its list shows."]}
+h507 retired: {"structured":{"refusal":"record_protected","request_id":"call-3"},"texts":["Not retryable: this change is not allowed for the requested pair. For a `write` of `memory` through this server: nothing was written, and the record stands as it was. This build protects a record that is the user's own statement or has an approval behind it, one that another road than a `write` and the memory tools of Pi and OpenCode recorded, as a capture of what was said in a session is, and from a `correct` one whose source kind or person it cannot keep. To state the correction, `put` a new record, unless one with those words stands already. The record itself is the user's to change: where the workspace is a project of Pi or OpenCode, in a session there, with a sentence typed as a message or with `/eidnara-memory-mark mark_stale` and the id that its list shows."]}
+h507 readBehind: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Name every temporary file with the prefix zq17.","summary":"User stated: Name every temporary file with the prefix zq17."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-4","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 pis: "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_dc9e3d795729dca3004373a191e572c1 to take it out. The typed rule is normally enough; if the old rule still shows afterwards, take it out with that mark, and do not mark the new one. If memory was switched off for this session since this call read the memory, that is the cause instead."
+(pass) a rule that the user typed in Pi, corrected from a harness with tool access alone > is found and read by the tool-only harness as the user's rule [0.15ms]
+(pass) a rule that the user typed in Pi, corrected from a harness with tool access alone > is refused a correction and a retirement there, and stands as it was [0.05ms]
+(pass) a rule that the user typed in Pi, corrected from a harness with tool access alone > is told there where the rule can be corrected [0.06ms]
+(pass) a rule that the user typed in Pi, corrected from a harness with tool access alone > is told so by Pi's own memory tool, which names the user's statement and the ways on [0.04ms]
+
+ 4 pass
+ 0 fail
+ 9 expect() calls
+Ran 4 tests across 1 file. [3.77s]
+
+real	0m3.794s
+user	0m3.292s
+sys	0m1.417s
+exit 0

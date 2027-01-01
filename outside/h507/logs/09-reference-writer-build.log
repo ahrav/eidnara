@@ -1,0 +1,28 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.189
+   Compiling serde_json v1.0.151
+   Compiling serde v1.0.229
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling cfg-if v1.0.4
+   Compiling cpufeatures v0.2.17
+   Compiling zmij v1.0.23
+   Compiling generic-array v0.14.7
+   Compiling syn v3.0.4
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling getrandom v0.2.17
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling serde_derive v1.0.229
+   Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.20s
+
+real	0m9.242s
+user	0m18.978s
+sys	0m3.401s
+exit 0

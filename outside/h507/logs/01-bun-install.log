@@ -1,0 +1,9 @@
+bun install v1.3.14 (0d9b296a)
+
+$ git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true
+
+12 packages installed [928.00ms]
+
+real	0m0.933s
+user	0m0.076s
+sys	0m0.429s

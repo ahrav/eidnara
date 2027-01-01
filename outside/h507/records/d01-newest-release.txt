@@ -1,0 +1,16 @@
+## D1 the newest release (eidnara-2026.12.29), installed from its five published tarballs into a directory and a data root of its own; sha256sum -c SHA256SUMS: 5 of 5 OK
+$ sha256sum node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+9eef827b9252670f3a45952ac4a0fa865c1d81ed00f226d8114a867b290a7302  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+1e838e62c11a20b01c3c1b8ced07c73da6bc3bcc60596b9a0cf68b82b537c696  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json   (the build of the tip, for comparison)
+$ eidnara daemon start
+Daemon start: running (started)
+Daemon status: running (healthy)
+## D2 the launch of the default branch's README, as printed, on the release's eidnara-host
+launch: eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-1","principal":"me","host_session":"tools-1","sources":["memory"],"operations":["find","read","write"]}'
+{"handshake":{"capabilities":{"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"tools":["memory_find","memory_read"]}
+{"label":"put","error":{"code":-32602,"message":"Unknown tool"}}
+{"label":"find harbor","structuredContent":{"request_id":"call-1","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"firstTextEqualsStructured":true,"texts":["Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named."]}
+{"exit":0,"signal":null,"stderr":["{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3138,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}","{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}","{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":682,\"wait_us\":7}","{\"event\":\"input_ended\"}"]}
+count behind: eidnara-host: workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], or delete-memory --workspace <id> [--directory <dir>] --operator <id>
+usage: eidnara-host <command>

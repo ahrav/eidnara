@@ -1,0 +1,38 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-kept-for-search-retire.test.ts:
+h507 stored: [["User stated: Wait for the review of yk31.","visible"]]
+h507 found: {"structured":{"request_id":"call-1","results":[{"key":"mem_c71d45d2730df1a7fd99e6660e945121","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+h507 read: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Wait for the review of yk31.","summary":"User stated: Wait for the review of yk31."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 retired: {"structured":{"refusal":"record_protected","request_id":"call-2"},"texts":["Not retryable: this change is not allowed for the requested pair. For a `write` of `memory` through this server: nothing was written, and the record stands as it was. This build protects a record that is the user's own statement or has an approval behind it, one that another road than a `write` and the memory tools of Pi and OpenCode recorded, as a capture of what was said in a session is, and from a `correct` one whose source kind or person it cannot keep. To state the correction, `put` a new record, unless one with those words stands already. The record itself is the user's to change: where the workspace is a project of Pi or OpenCode, in a session there, with a sentence typed as a message or with `/eidnara-memory-mark mark_stale` and the id that its list shows."]}
+h507 retiredAgain: {"structured":{"refusal":"record_protected","request_id":"call-3"},"texts":["Not retryable: this change is not allowed for the requested pair. For a `write` of `memory` through this server: nothing was written, and the record stands as it was. This build protects a record that is the user's own statement or has an approval behind it, one that another road than a `write` and the memory tools of Pi and OpenCode recorded, as a capture of what was said in a session is, and from a `correct` one whose source kind or person it cannot keep. To state the correction, `put` a new record, unless one with those words stands already. The record itself is the user's to change: where the workspace is a project of Pi or OpenCode, in a session there, with a sentence typed as a message or with `/eidnara-memory-mark mark_stale` and the id that its list shows."]}
+h507 readBehind: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Wait for the review of yk31.","summary":"User stated: Wait for the review of yk31."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-4","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 pisArchive: "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_c71d45d2730df1a7fd99e6660e945121 takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_c71d45d2730df1a7fd99e6660e945121 hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead."
+h507 pisArchiveAgain: "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_c71d45d2730df1a7fd99e6660e945121 takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_c71d45d2730df1a7fd99e6660e945121 hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead."
+h507 readBehindPi: {"structured":{"content":{"category":"PROJECT_RULES","rationale":"Wait for the review of yk31.","summary":"User stated: Wait for the review of yk31."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1},"texts":["Use the content; it is current at the revision asked for."]}
+h507 foundBehindPi: {"structured":{"request_id":"call-2","results":[{"key":"mem_c71d45d2730df1a7fd99e6660e945121","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]},"texts":["Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched."]}
+197 |         await product?.stop();
+198 |         for (const dir of [dataDir, env?.baseDir]) if (dir) rmSync(dir, { recursive: true, force: true });
+199 |     });
+200 | 
+201 |     it("is kept for the search alone", () => {
+202 |         expect(JSON.stringify(out.stored)).toContain("labeled");
+                                                 ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "labeled"
+Received: "[[\"User stated: Wait for the review of yk31.\",\"visible\"]]"
+
+      at <anonymous> (/data/tsw/checkout/packages/e2e-tests/tests/h507-kept-for-search-retire.test.ts:202:44)
+(fail) a typed sentence that memory keeps for the search alone, retired from a harness with tool access alone > is kept for the search alone [0.38ms]
+(pass) a typed sentence that memory keeps for the search alone, retired from a harness with tool access alone > is refused a retirement in the tool mode [0.05ms]
+
+ 1 pass
+ 1 fail
+ 2 expect() calls
+Ran 2 tests across 1 file. [3.84s]
+
+real	0m3.868s
+user	0m3.427s
+sys	0m1.303s
+exit 1

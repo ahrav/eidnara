@@ -1,0 +1,6 @@
+## K1 two servers of one workspace and principal at once (host_session tools-1 and tools-2), each sending the same forty puts under the same forty write_ids, and a third that starts beside them
+server a:      40 "outcome":"written" 
+server b:      40 "outcome":"written" 
+server c:      40 "outcome":"written" 
+keys named by the three servers for the forty write_ids: 40 distinct
+count behind (workspace show --workspace ws-k): {"memories":40,"kept_for_one_person":0,"state":"open"}
