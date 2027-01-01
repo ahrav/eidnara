@@ -1,0 +1,25 @@
+Fri Jan  1 17:07:05 UTC 2027
+== the level index under a scan bound of 170
+bound-tip: 1915 questions, 7660 Finds in 97.0 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+bound-proto: 1915 questions, 3830 Finds in 51.2 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+== the archive
+{"state":"archived","at":"2027-01-01T17:09:34Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h570.Nm0296/d1
+archived-tip: 1915 questions, 9575 Finds in 2.3 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-del in ws-h570-del, stated 2302
+archived-proto: 1915 questions, 3830 Finds in 1.0 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-del in ws-h570-del, stated 2302
+== a hand-in under the archive
+# /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} principal h570-del
+# Under the archive: a hand-in, the mark read back by a Find, and by a retire at order 0.
+> {"write":{"request_id":"w1","handle":"HANDLE","source":"host_references","write_id":"h570-del-under-archive","deadline_ms":5000,"refer":{"key":"pr/9002","revision":1,"order":1,"fields":["a record handed in under the archive","state: open"]}}}
+< {"request_id":"w1","outcome":"denied"}   (0.58 ms)
+> {"find":{"request_id":"p1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":1,"deadline_ms":5000}}
+< {"request_id":"p1","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (0.28 ms)
+> {"write":{"request_id":"w2","handle":"HANDLE","source":"host_references","write_id":"h570-del-read-under-archive","deadline_ms":5000,"retire":{"key":"zqlevelmarkh570","revision":0,"order":0}}}
+< {"request_id":"w2","outcome":"denied"}   (0.78 ms)
+== the restore
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h570.Nm0296/d1
+unarchived-tip: 1915 questions, 9575 Finds in 93.6 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-del in ws-h570-del, stated 2302
+unarchived-proto: 1915 questions, 3830 Finds in 41.9 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-del in ws-h570-del, stated 2302
+Fri Jan  1 17:11:54 UTC 2027
+exit=0

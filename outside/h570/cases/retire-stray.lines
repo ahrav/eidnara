@@ -1,0 +1,3 @@
+# the first mark of the week-old index stood under another key; it is retired here
+{"write":{"request_id":"r1","handle":"HANDLE","source":"host_references","write_id":"h570-week-stray-mark","deadline_ms":5000,"retire":{"key":"h570/level-mark","revision":1389,"order":1389}}}
+{"find":{"request_id":"p1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":4,"deadline_ms":5000}}

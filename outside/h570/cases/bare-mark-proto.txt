@@ -1,0 +1,19 @@
+# /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} principal h570-bare
+# A mark with no field, under a principal with one reference of a record beside it.
+> {"write":{"request_id":"w1","handle":"HANDLE","source":"host_references","write_id":"h570-bare-r1","deadline_ms":5000,"refer":{"key":"pr/9001","revision":3,"order":1,"fields":["the level of the harbor crane","state: open"]}}}
+< {"request_id":"w1","outcome":"written","key":"pr/9001","revision":3}   (3.43 ms)
+> {"write":{"request_id":"w2","handle":"HANDLE","source":"host_references","write_id":"h570-bare-mark","deadline_ms":5000,"refer":{"key":"zqlevelmarkh570","revision":77,"order":77,"fields":[]}}}
+< {"request_id":"w2","outcome":"written","key":"zqlevelmarkh570","revision":77}   (6.88 ms)
+# No question finds a mark that has no field: its own word, and a word that its key holds.
+> {"find":{"request_id":"f1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":5,"deadline_ms":5000}}
+< {"request_id":"f1","results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (4.83 ms)
+> {"find":{"request_id":"f2","handle":"HANDLE","query":"level","sources":["host_references"],"limit":5,"deadline_ms":5000}}
+< {"request_id":"f2","results":[{"source":"host_references","key":"pr/9001","revision":3}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (3.21 ms)
+# The host reads it back by a retire at order 0.
+> {"write":{"request_id":"w3","handle":"HANDLE","source":"host_references","write_id":"h570-bare-read","deadline_ms":5000,"retire":{"key":"zqlevelmarkh570","revision":0,"order":0}}}
+< {"request_id":"w3","outcome":"changed","key":"zqlevelmarkh570","revision":77}   (3.28 ms)
+# The question with the host's position stated, 77 and then 78.
+> {"find":{"request_id":"f3","handle":"HANDLE","query":"level","sources":["host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":77,"fields":[]}]}}
+< {"request_id":"f3","results":[{"source":"host_references","key":"pr/9001","revision":3}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"current"}]}   (7.71 ms)
+> {"find":{"request_id":"f4","handle":"HANDLE","query":"level","sources":["host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":78,"fields":[]}]}}
+< {"request_id":"f4","results":[{"source":"host_references","key":"pr/9001","revision":3}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"},{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (3.16 ms)

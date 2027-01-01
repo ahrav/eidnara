@@ -1,0 +1,6 @@
+after-1-plain: plain@10 10.79 ms
+after-1-read: read@1 3.22 ms, plain@10 19.33 ms
+after-1-probe: probe@1 4.71 ms, plain@10 11.49 ms
+after-2-plain: plain@10 11.37 ms
+after-2-read: read@1 3.22 ms, plain@10 19.25 ms
+after-2-probe: probe@1 4.69 ms, plain@10 11.37 ms

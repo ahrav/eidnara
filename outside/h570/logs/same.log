@@ -1,0 +1,7 @@
+level-tip against level-plain: 7660 Finds in both, 7660 with equal results and reports
+day-tip against day-plain: 7660 Finds in both, 7660 with equal results and reports
+level-tip against level-proto, the index's freshness word aside: 3830 Finds in both, 3828 with equal results and reports; the first that differ: w1-417|stated|10, w1-417|stated|32
+day-tip against day-proto, the index's freshness word aside: 3830 Finds in both, 3828 with equal results and reports; the first that differ: w1-417|stated|10, w1-417|stated|32
+week-tip against week-proto, the index's freshness word aside: 3830 Finds in both, 3827 with equal results and reports; the first that differ: w1-417|stated|10, w1-417|stated|32, w1-451|stated|32
+cut-tip against cut-proto, the index's freshness word aside: 3830 Finds in both, 3828 with equal results and reports; the first that differ: w1-417|stated|10, w1-417|stated|32
+rest-level-tip against rest-level-proto, the index's freshness word aside: 3830 Finds in both, 3828 with equal results and reports; the first that differ: w1-417|stated|10, w1-417|stated|32

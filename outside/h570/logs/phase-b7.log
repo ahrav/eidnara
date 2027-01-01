@@ -1,0 +1,21 @@
+Fri Jan  1 16:41:13 UTC 2027
+== the workspace before the delete
+{"memories":162,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h570.Nm0296/d1
+== the delete
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h570.Nm0296/d1
+{"joined":[],"state":"done"}
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data root: /data/tsw/tmp/h570.Nm0296/d1
+{"memories":0,"kept_for_one_person":0,"state":"open"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h570.Nm0296/d1
+deleted-tip: 1915 questions, 9575 Finds in 40.8 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-del in ws-h570-del, stated 2302
+deleted-proto: 1915 questions, 3830 Finds in 18.5 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-del in ws-h570-del, stated 2302
+== the contract's road behind the delete: the host's own list says level, so the batch is empty
+h570-del: from the host's own list, which says 2027-01-01T00:00:00Z (position 2302); to 2027-01-01T00:00:00Z (position 2302): 0 records the index lacked, 0 whose title or state had changed, 1161 left as they stood; 0 writes and 0 Finds in 0.01 s; a write: median - ms, 95th - ms; outcomes {}; the mark: none
+deleted-list-proto: 1915 questions, 3830 Finds in 18.4 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-del in ws-h570-del, stated 2302
+== the mark's road behind the delete: the store holds no mark, so the whole index is handed in again
+h570-del: from the store's mark, which stands at no position (no mark) (read in 3.39 ms); to 2027-01-01T00:00:00Z (position 2302): 1161 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 2323 writes and 1 Finds in 9.25 s; a write: median 3.95 ms, 95th 5.34 ms; outcomes {"missing":1161,"written":1162}; the mark: written
+deleted-healed-proto: 1915 questions, 3830 Finds in 41.6 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-del in ws-h570-del, stated 2302
+Fri Jan  1 16:43:24 UTC 2027
+exit=0

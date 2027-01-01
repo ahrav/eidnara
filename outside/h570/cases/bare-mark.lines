@@ -1,0 +1,11 @@
+# A mark with no field, under a principal with one reference of a record beside it.
+{"write":{"request_id":"w1","handle":"HANDLE","source":"host_references","write_id":"h570-bare-r1","deadline_ms":5000,"refer":{"key":"pr/9001","revision":3,"order":1,"fields":["the level of the harbor crane","state: open"]}}}
+{"write":{"request_id":"w2","handle":"HANDLE","source":"host_references","write_id":"h570-bare-mark","deadline_ms":5000,"refer":{"key":"zqlevelmarkh570","revision":77,"order":77,"fields":[]}}}
+# No question finds a mark that has no field: its own word, and a word that its key holds.
+{"find":{"request_id":"f1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":5,"deadline_ms":5000}}
+{"find":{"request_id":"f2","handle":"HANDLE","query":"level","sources":["host_references"],"limit":5,"deadline_ms":5000}}
+# The host reads it back by a retire at order 0.
+{"write":{"request_id":"w3","handle":"HANDLE","source":"host_references","write_id":"h570-bare-read","deadline_ms":5000,"retire":{"key":"zqlevelmarkh570","revision":0,"order":0}}}
+# The question with the host's position stated, 77 and then 78.
+{"find":{"request_id":"f3","handle":"HANDLE","query":"level","sources":["host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":77,"fields":[]}]}}
+{"find":{"request_id":"f4","handle":"HANDLE","query":"level","sources":["host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":78,"fields":[]}]}}

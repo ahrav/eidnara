@@ -1,0 +1,3 @@
+the writer: 471 writes, the mark sent at 5769.2 ms and answered at 5903.5 ms
+h570-week: 60 questions asked in turn, 480 Finds; by the mark's write: before {"current":0,"stale":308,"other":0}, while it was on its way {"current":10,"stale":2,"other":0}, behind it {"current":160,"stale":0,"other":0}
+answers that read current and hold the level index's records: 170; that read current and do not: 0; that read stale and hold the level index's records: 74; reports other than complete: 1

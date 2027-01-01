@@ -1,0 +1,16 @@
+# /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} principal h570-rest
+# The store's mark of h570-rest stands at position 2302. A second, older copy of the host hands in its own mark: the position of its own last hand-in, 2186, at the order of that position.
+> {"write":{"request_id":"w1","handle":"HANDLE","source":"host_references","write_id":"h570-rest-old-copy-mark","deadline_ms":5000,"refer":{"key":"zqlevelmarkh570","revision":2186,"order":2186,"fields":["zqlevelmarkh570"]}}}
+< {"request_id":"w1","outcome":"changed","key":"zqlevelmarkh570","revision":2302}   (3.67 ms)
+# The mark read back by a Find for its word.
+> {"find":{"request_id":"p1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":1,"deadline_ms":5000}}
+< {"request_id":"p1","results":[{"source":"host_references","key":"zqlevelmarkh570","revision":2302}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (10.61 ms)
+# The mark read back by a retire at order 0, which takes out nothing that was handed in at an order above 0.
+> {"write":{"request_id":"w2","handle":"HANDLE","source":"host_references","write_id":"h570-rest-read-mark","deadline_ms":5000,"retire":{"key":"zqlevelmarkh570","revision":0,"order":0}}}
+< {"request_id":"w2","outcome":"changed","key":"zqlevelmarkh570","revision":2302}   (3.24 ms)
+# The same read of a key that was never handed in.
+> {"write":{"request_id":"w3","handle":"HANDLE","source":"host_references","write_id":"h570-rest-read-none","deadline_ms":5000,"retire":{"key":"zqnosuchmarkh570","revision":0,"order":0}}}
+< {"request_id":"w3","outcome":"missing"}   (4.09 ms)
+# The mark still stands behind those reads.
+> {"find":{"request_id":"p2","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":1,"deadline_ms":5000}}
+< {"request_id":"p2","results":[{"source":"host_references","key":"zqlevelmarkh570","revision":2302}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}   (5.75 ms)

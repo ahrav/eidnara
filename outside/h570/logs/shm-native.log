@@ -1,0 +1,43 @@
+$ test "$(uname -s)-$(uname -m)" = Linux-x86_64 && cargo build --release -p shm-native --locked && cp -f ../../target/release/libshm_native.so ./shm_native.node
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.229
+   Compiling napi-build v2.4.1
+   Compiling futures-sink v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling slab v0.4.12
+   Compiling futures-io v0.3.34
+   Compiling unicode-segmentation v1.13.3
+   Compiling serde v1.0.229
+   Compiling rustix v1.1.4
+   Compiling serde_json v1.0.151
+   Compiling linux-raw-sys v0.12.1
+   Compiling ctor v1.0.13
+   Compiling hashbrown v0.16.1
+   Compiling rustc-hash v2.1.3
+   Compiling nohash-hasher v0.2.0
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling napi-sys v3.3.0
+   Compiling futures-channel v0.3.34
+   Compiling napi v3.12.2
+   Compiling shm-native v0.1.0 (/data/tsw/checkout/packages/shm-native)
+   Compiling convert_case v0.12.0
+   Compiling generic-array v0.14.7
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling hmac v0.12.1
+   Compiling futures-macro v0.3.34
+   Compiling thiserror-impl v2.0.20
+   Compiling serde_derive v1.0.229
+   Compiling futures-util v0.3.34
+   Compiling napi-derive-backend v6.1.3
+   Compiling thiserror v2.0.20
+   Compiling napi-derive v3.6.4
+   Compiling shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+   Compiling futures-executor v0.3.34
+   Compiling futures v0.3.34
+    Finished `release` profile [optimized] target(s) in 8.61s
+exit=0

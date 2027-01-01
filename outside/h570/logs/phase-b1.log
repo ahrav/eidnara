@@ -1,0 +1,5 @@
+Fri Jan  1 16:24:22 UTC 2027
+h570-level: a first hand-in; to 2027-01-01T00:00:00Z (position 2302): 1161 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1162 writes and 0 Finds in 6.10 s; a write: median 4.40 ms, 95th 17.25 ms; outcomes {"written":1162}; the mark: written
+h570-rest: from the host's own list, which says 2026-12-31T00:00:00Z (position 2186); to 2027-01-01T00:00:00Z (position 2302): 42 records the index lacked, 50 whose title or state had changed, 1069 left as they stood; 93 writes and 0 Finds in 0.87 s; a write: median 11.35 ms, 95th 13.89 ms; outcomes {"written":93}; the mark: written
+h570-cut: the gateway's process was ended behind 46 writes of the batch; no mark was handed in and the ledger file was not written
+Fri Jan  1 16:24:30 UTC 2027

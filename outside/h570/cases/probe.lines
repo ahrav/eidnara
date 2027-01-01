@@ -1,0 +1,8 @@
+# the probe: the mark read back by one Find for its word
+{"find":{"request_id":"p1","handle":"HANDLE","query":"zqlevelmarkh570","sources":["host_references"],"limit":1,"deadline_ms":5000}}
+# a question over the memory and the index, as the tip takes it
+{"find":{"request_id":"q1","handle":"HANDLE","query":"gateway deadline","sources":["memory","host_references"],"limit":5,"deadline_ms":5000}}
+# the same question with the host's position stated under the mark's key: 1389 is where the week-old index was handed in
+{"find":{"request_id":"q2","handle":"HANDLE","query":"gateway deadline","sources":["memory","host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":1389,"fields":[]}]}}
+# the same with the remote's position of the questions' instant, 2302
+{"find":{"request_id":"q3","handle":"HANDLE","query":"gateway deadline","sources":["memory","host_records","host_references"],"limit":5,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"zqlevelmarkh570","revision":2302,"fields":[]}]}}

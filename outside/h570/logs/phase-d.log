@@ -1,0 +1,21 @@
+Fri Jan  1 17:15:43 UTC 2027
+h570-lag-6: a first hand-in; to 2026-12-31T18:00:00Z (position 2285): 1154 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1155 writes and 0 Finds in 17.23 s; a write: median 10.90 ms, 95th 40.21 ms; outcomes {"written":1155}; the mark: written
+h570-lag-3: a first hand-in; to 2026-12-31T21:00:00Z (position 2293): 1157 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1158 writes and 0 Finds in 17.47 s; a write: median 10.77 ms, 95th 38.60 ms; outcomes {"written":1158}; the mark: written
+h570-lag-1: a first hand-in; to 2026-12-31T23:00:00Z (position 2301): 1161 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1162 writes and 0 Finds in 17.54 s; a write: median 10.42 ms, 95th 39.23 ms; outcomes {"written":1162}; the mark: written
+lag-1-tip: 1915 questions, 5745 Finds in 114.5 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-1 in ws-h570, stated 2302
+lag-6-tip: 1915 questions, 5745 Finds in 115.0 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-6 in ws-h570, stated 2302
+lag-3-tip: 1915 questions, 5745 Finds in 116.3 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-3 in ws-h570, stated 2302
+lag-1-proto: 1915 questions, 3830 Finds in 97.4 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-1 in ws-h570, stated 2302
+lag-6-proto: 1915 questions, 3830 Finds in 97.4 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-6 in ws-h570, stated 2302
+lag-3-proto: 1915 questions, 3830 Finds in 96.6 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-3 in ws-h570, stated 2302
+h570-lag-96: a first hand-in; to 2026-12-28T00:00:00Z (position 1681): 849 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 850 writes and 0 Finds in 12.14 s; a write: median 9.79 ms, 95th 37.68 ms; outcomes {"written":850}; the mark: written
+h570-lag-48: a first hand-in; to 2026-12-30T00:00:00Z (position 2056): 1070 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1071 writes and 0 Finds in 15.60 s; a write: median 9.86 ms, 95th 39.01 ms; outcomes {"written":1071}; the mark: written
+h570-lag-12: a first hand-in; to 2026-12-31T12:00:00Z (position 2266): 1148 records the index lacked, 0 whose title or state had changed, 0 left as they stood; 1149 writes and 0 Finds in 15.86 s; a write: median 9.61 ms, 95th 36.98 ms; outcomes {"written":1149}; the mark: written
+lag-96-tip: 1915 questions, 5745 Finds in 130.6 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-96 in ws-h570, stated 2302
+lag-12-tip: 1915 questions, 5745 Finds in 138.2 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-12 in ws-h570, stated 2302
+lag-48-tip: 1915 questions, 5745 Finds in 138.6 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-lag-48 in ws-h570, stated 2302
+lag-96-proto: 1915 questions, 3830 Finds in 105.7 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-96 in ws-h570, stated 2302
+lag-12-proto: 1915 questions, 3830 Finds in 107.4 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-12 in ws-h570, stated 2302
+lag-48-proto: 1915 questions, 3830 Finds in 107.4 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-lag-48 in ws-h570, stated 2302
+Fri Jan  1 17:23:56 UTC 2027
+exit=0

@@ -1,0 +1,18 @@
+Fri Jan  1 16:44:05 UTC 2027
+time-1-tip-a: 1915 questions, 3830 Finds in 46.4 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-1-proto-a: 1915 questions, 3830 Finds in 46.3 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-1-proto-b: 1915 questions, 3830 Finds in 45.9 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-1-tip-b: 1915 questions, 3830 Finds in 44.7 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-1-plain: 1915 questions, 5745 Finds in 75.4 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-2-tip-a: 1915 questions, 3830 Finds in 44.7 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-2-proto-a: 1915 questions, 3830 Finds in 45.1 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-2-proto-b: 1915 questions, 3830 Finds in 44.9 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-2-tip-b: 1915 questions, 3830 Finds in 44.7 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-2-plain: 1915 questions, 5745 Finds in 77.1 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-3-tip-a: 1915 questions, 3830 Finds in 45.9 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-3-proto-a: 1915 questions, 3830 Finds in 46.1 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-3-proto-b: 1915 questions, 3830 Finds in 45.9 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {"EIDNARA_PROTOTYPE_LEVEL_MARK":"zqlevelmarkh570"} as h570-rest in ws-h570, stated 2302
+time-3-tip-b: 1915 questions, 3830 Finds in 46.5 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+time-3-plain: 1915 questions, 5745 Finds in 77.5 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+Fri Jan  1 16:57:04 UTC 2027
+exit=0
