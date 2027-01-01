@@ -1,0 +1,5 @@
+model_inference / assistant_inference / approve / approved / automatic / admit|36
+explicit_user / user_explicit / accepted_adr / approved / automatic / admit|36
+model_inference / assistant_inference / other / candidate / explicit_labeled / deny|7
+model_inference / assistant_inference / mark_stale / approved / explicit_labeled / deny|4
+model_inference / assistant_inference / mark_stale / candidate / explicit_labeled / deny|2

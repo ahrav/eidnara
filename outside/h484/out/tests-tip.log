@@ -1,0 +1,29 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 57.37s
+────────────
+ Nextest run ID 38a96f73-bcde-45c8-9a06-bc6187869a26 with nextest profile: ci
+    Starting 1 test across 1 binary (425 tests skipped)
+        FAIL [  40.789s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+  stdout ───
+
+    running 1 test
+    test stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block ... FAILED
+
+    failures:
+
+    failures:
+        stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 425 filtered out; finished in 40.78s
+
+  stderr ───
+
+    thread 'stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block' (492009) panicked at crates/daemon/tests/portable_gateway/stated.rs:47:5:
+    {"error":{"code":-32601,"message":"Method not found"},"id":1,"jsonrpc":"2.0"}
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  40.792s] 1 test run: 0 passed, 1 failed, 425 skipped
+        FAIL [  40.789s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+error: test run failed

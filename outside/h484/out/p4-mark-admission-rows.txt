@@ -1,0 +1,7 @@
+subject_object_id                     source_kind  source_class     taint_class          event_kind    maturity   disposition  visibility        outcome  reason        
+------------------------------------  -----------  ---------------  -------------------  ------------  ---------  -----------  ----------------  -------  --------------
+stm_c5e4172a2f46d69b889e5aabdbff2918  user         explicit_user    user_explicit        accepted_adr  approved   active       automatic         admit    memory_capture
+mem_c5e4172a2f46d69b889e5aabdbff2918  assistant    model_inference  assistant_inference  approve       approved   active       automatic         admit    memory_capture
+mem_c5e4172a2f46d69b889e5aabdbff2918  assistant    model_inference  assistant_inference  mark_stale    approved   stale        explicit_labeled  deny     kernel.commit 
+mem_e7762f5dea4612fae77460e901608049  assistant    model_inference  assistant_inference  other         candidate  active       explicit_labeled  deny     kernel.commit 
+mem_e7762f5dea4612fae77460e901608049  assistant    model_inference  assistant_inference  mark_stale    candidate  stale        explicit_labeled  deny     kernel.commit 

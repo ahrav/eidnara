@@ -1,0 +1,161 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 10s
+────────────
+ Nextest run ID 6aff493b-c7d5-42bb-a4f8-078875be97e8 with nextest profile: ci
+    Starting 70 tests across 1 binary (356 tests skipped)
+        PASS [   0.117s] ( 1/70) daemon::portable_gateway write_calls::the_commit_of_a_write_carries_its_identity_and_its_bound
+        PASS [   0.122s] ( 2/70) daemon::portable_gateway writes::a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log
+        PASS [   0.175s] ( 3/70) daemon::portable_gateway tools::an_option_the_tool_mode_does_not_take_is_a_usage_error
+        PASS [   0.713s] ( 4/70) daemon::portable_gateway write_calls::a_commit_whose_limit_its_encoding_spends_is_not_sent
+        PASS [  59.611s] ( 5/70) daemon::portable_gateway tools::a_failed_read_or_write_ends_the_serving_with_its_error
+        FAIL [  59.634s] ( 6/70) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+  stdout ───
+
+    running 1 test
+    test stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block ... FAILED
+
+    failures:
+
+    failures:
+        stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 425 filtered out; finished in 59.63s
+
+  stderr ───
+
+    thread 'stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block' (56130) panicked at crates/daemon/tests/portable_gateway/stated.rs:82:5:
+    assertion `left == right` failed
+      left: 3
+     right: 2
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  59.671s] ( 7/70) daemon::portable_gateway tools::a_launch_that_does_not_bind_answers_nothing_and_ends_with_status_3
+        PASS [  59.784s] ( 8/70) daemon::portable_gateway tools::a_call_of_any_other_name_reaches_no_decoder
+        PASS [  59.797s] ( 9/70) daemon::portable_gateway tools::a_launch_that_maps_an_existing_project_says_so_in_its_log
+        PASS [  59.968s] (10/70) daemon::portable_gateway tools::a_path_written_by_the_readmes_rule_maps_its_own_project
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_refused_call_names_the_rule_and_the_argument
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_finds_sentence_goes_by_its_report_and_its_results
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_launch_beside_the_reserved_path_does_not_bind
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::an_answer_that_is_not_the_retires_own_is_unavailable
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::an_empty_find_reads_the_same_for_every_cause
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_launch_that_allows_host_records_lets_no_call_send_one
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_line_handed_over_is_held_to_the_line_bound
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_tool_server_has_a_serving_gateways_huge_page_flag
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::the_working_directory_the_environment_and_the_client_move_no_answer
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_server_keeps_the_memory_switch_its_launch_found
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::an_answer_that_carries_a_label_carries_the_labels_row
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::each_message_gets_the_reply_of_its_arm
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::the_readmes_mapped_launch_reads_the_projects_memory
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_call_that_the_launch_withheld_is_denied
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::each_answer_of_the_daemon_gives_the_word_of_the_table
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_write_built_in_code_is_held_to_the_contracts_bounds
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::an_answer_without_a_label_is_as_today
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_commit_refused_behind_a_moved_head_names_what_stands_there
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_alone
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_shared_record_of_another_lineage_is_protected
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_write_that_its_client_gave_up_makes_no_call
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_correct_that_could_not_keep_what_its_record_is_is_refused
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_binding_made_while_memory_is_off_writes_nothing_until_it_ends
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_put_with_the_statement_and_one_without_it_are_two_writes
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_denied_write_moves_no_commit_whatever_it_names
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_principal_that_the_scan_flags_puts_and_corrects_nothing
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_correct_sent_again_is_written_also_once_its_record_is_protected
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::an_archive_that_lands_within_a_write_leaves_it_unavailable
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_correct_that_sends_back_what_was_read_stores_no_object
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::each_call_of_a_write_is_given_what_is_left_of_its_deadline
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::a_write_that_another_overtakes_at_any_call_takes_no_second_effect
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_put_is_stored_as_the_memory_tools_create_is
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_calls::of_two_corrections_at_once_one_is_written
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_not
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_binding_that_lists_no_read_is_told_changed_and_missing
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_put_that_reads_as_captures_own_is_the_callers_text
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_put_alone_creates_the_memory_of_an_unmapped_workspace
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_correct_of_a_marked_record_has_the_label_of_a_new_one
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_rule_the_person_typed_stands_in_the_next_session_behind_every_write
+        PASS [  60.043s] (11/70) daemon::portable_gateway tools::a_launch_beside_the_reserved_path_does_not_bind
+        PASS [  60.051s] (12/70) daemon::portable_gateway tools::a_tool_server_has_a_serving_gateways_huge_page_flag
+        SLOW [> 60.000s] (─────) daemon::portable_gateway tools::the_listing_is_the_readmes_and_states_the_contracts_bounds
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_receipts::a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_nothing
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::a_write_that_finds_the_daemon_gone_ends_the_gateway
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_receipts::a_captured_record_is_changed_by_a_route_that_names_no_principal_alone
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::an_object_under_a_writes_operation_key_decides_nothing_of_the_write
+        SLOW [> 60.000s] (─────) daemon::portable_gateway write_effects::an_archive_denies_each_write_until_its_restore
+        PASS [  60.270s] (13/70) daemon::portable_gateway tools::a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word
+        PASS [  60.295s] (14/70) daemon::portable_gateway tools::a_refused_call_names_the_rule_and_the_argument
+        PASS [  60.403s] (15/70) daemon::portable_gateway tools::an_answer_that_carries_a_label_carries_the_labels_row
+        PASS [  60.568s] (16/70) daemon::portable_gateway write_calls::a_write_built_in_code_is_held_to_the_contracts_bounds
+        PASS [  60.576s] (17/70) daemon::portable_gateway tools::a_launch_of_version_2_logs_the_retention_classes
+        PASS [  60.578s] (18/70) daemon::portable_gateway tools::a_line_handed_over_is_held_to_the_line_bound
+        PASS [  60.726s] (19/70) daemon::portable_gateway write_calls::an_answer_that_is_not_the_retires_own_is_unavailable
+        PASS [  60.819s] (20/70) daemon::portable_gateway tools::each_message_gets_the_reply_of_its_arm
+        PASS [  60.938s] (21/70) daemon::portable_gateway tools::the_listing_is_the_readmes_and_states_the_contracts_bounds
+        PASS [  61.118s] (22/70) daemon::portable_gateway write_effects::a_binding_that_lists_no_read_is_told_changed_and_missing
+        PASS [  61.270s] (23/70) daemon::portable_gateway write_effects::a_denied_write_moves_no_commit_whatever_it_names
+        PASS [  61.351s] (24/70) daemon::portable_gateway write_calls::each_call_of_a_write_is_given_what_is_left_of_its_deadline
+        PASS [  61.463s] (25/70) daemon::portable_gateway write_effects::a_principal_that_the_scan_flags_puts_and_corrects_nothing
+        PASS [  61.603s] (26/70) daemon::portable_gateway write_effects::the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told
+        PASS [  61.623s] (27/70) daemon::portable_gateway write_effects::a_correct_that_could_not_keep_what_its_record_is_is_refused
+        PASS [  61.676s] (28/70) daemon::portable_gateway tools::the_readmes_mapped_launch_reads_the_projects_memory
+        PASS [  61.878s] (29/70) daemon::portable_gateway write_calls::a_write_that_another_overtakes_at_any_call_takes_no_second_effect
+        PASS [  61.889s] (30/70) daemon::portable_gateway write_effects::a_correct_of_a_marked_record_has_the_label_of_a_new_one
+        PASS [  61.991s] (31/70) daemon::portable_gateway write_effects::a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_record
+        PASS [  61.993s] (32/70) daemon::portable_gateway write_calls::each_answer_of_the_daemon_gives_the_word_of_the_table
+        PASS [  62.003s] (33/70) daemon::portable_gateway write_calls::a_write_that_its_client_gave_up_makes_no_call
+        PASS [  62.005s] (34/70) daemon::portable_gateway write_calls::an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing
+        PASS [  62.092s] (35/70) daemon::portable_gateway write_effects::a_put_alone_creates_the_memory_of_an_unmapped_workspace
+        PASS [  62.095s] (36/70) daemon::portable_gateway write_calls::a_record_hidden_ahead_of_the_commit_is_missing_and_not_protected
+        PASS [  62.145s] (37/70) daemon::portable_gateway write_effects::a_put_that_reads_as_captures_own_is_the_callers_text
+        PASS [  62.334s] (38/70) daemon::portable_gateway write_calls::a_commit_refused_behind_a_moved_head_names_what_stands_there
+        PASS [  62.357s] (39/70) daemon::portable_gateway write_effects::behind_an_erase_a_write_that_wrote_the_text_is_refused_and_a_retire_is_not
+        PASS [  62.398s] (40/70) daemon::portable_gateway write_effects::a_correct_that_sends_back_what_was_read_stores_no_object
+        PASS [  62.504s] (41/70) daemon::portable_gateway write_calls::a_write_id_spent_ahead_of_the_read_of_a_protected_pair_is_reused
+        PASS [  62.533s] (42/70) daemon::portable_gateway write_effects::a_put_is_stored_as_the_memory_tools_create_is
+        PASS [  62.651s] (43/70) daemon::portable_gateway write_receipts::a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_nothing
+        PASS [  62.699s] (44/70) daemon::portable_gateway write_effects::a_write_that_finds_the_daemon_gone_ends_the_gateway
+        PASS [  62.703s] (45/70) daemon::portable_gateway write_effects::an_archive_denies_each_write_until_its_restore
+        PASS [  62.907s] (46/70) daemon::portable_gateway write_calls::a_refused_call_of_a_write_names_another_build_at_the_read_of_its_pair_alone
+        PASS [  62.940s] (47/70) daemon::portable_gateway write_receipts::a_captured_record_is_changed_by_a_route_that_names_no_principal_alone
+        PASS [  62.962s] (48/70) daemon::portable_gateway write_calls::of_two_corrections_at_once_one_is_written
+        PASS [  62.967s] (49/70) daemon::portable_gateway write_effects::a_binding_made_while_memory_is_off_writes_nothing_until_it_ends
+        PASS [  63.003s] (50/70) daemon::portable_gateway write_effects::a_put_with_the_statement_and_one_without_it_are_two_writes
+        PASS [  63.049s] (51/70) daemon::portable_gateway write_effects::a_write_whose_answer_was_lost_with_its_gateway_is_written_once
+        PASS [  63.075s] (52/70) daemon::portable_gateway write_effects::a_correct_sent_again_is_written_also_once_its_record_is_protected
+        PASS [  63.240s] (53/70) daemon::portable_gateway write_effects::a_shared_record_of_another_lineage_is_protected
+        PASS [  63.383s] (54/70) daemon::portable_gateway write_effects::an_object_under_a_writes_operation_key_decides_nothing_of_the_write
+        PASS [  63.423s] (55/70) daemon::portable_gateway write_effects::a_rule_the_person_typed_stands_in_the_next_session_behind_every_write
+        PASS [  63.509s] (56/70) daemon::portable_gateway write_calls::an_archive_that_lands_within_a_write_leaves_it_unavailable
+        PASS [  68.334s] (57/70) daemon::portable_gateway write_calls::a_write_whose_call_fails_is_unavailable_and_settled_by_its_resend
+        PASS [  92.813s] (58/70) daemon::portable_gateway tools::a_finds_sentence_goes_by_its_report_and_its_results
+        PASS [  92.826s] (59/70) daemon::portable_gateway tools::a_server_keeps_the_memory_switch_its_launch_found
+        PASS [  92.868s] (60/70) daemon::portable_gateway tools::an_answer_without_a_label_is_as_today
+        PASS [  93.006s] (61/70) daemon::portable_gateway tools::two_calls_sent_together_are_answered_in_order_under_their_ids
+        PASS [  93.059s] (62/70) daemon::portable_gateway tools::the_working_directory_the_environment_and_the_client_move_no_answer
+        PASS [  93.158s] (63/70) daemon::portable_gateway tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence
+        PASS [  93.236s] (64/70) daemon::portable_gateway tools::a_launch_that_allows_host_records_lets_no_call_send_one
+        PASS [  93.328s] (65/70) daemon::portable_gateway tools::a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2
+        PASS [  93.349s] (66/70) daemon::portable_gateway tools::a_call_that_the_launch_withheld_is_denied
+        PASS [  93.393s] (67/70) daemon::portable_gateway tools::no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it
+        PASS [  93.531s] (68/70) daemon::portable_gateway tools::no_log_line_and_no_result_holds_a_handle_a_query_or_a_name
+        PASS [  93.764s] (69/70) daemon::portable_gateway tools::an_empty_find_reads_the_same_for_every_cause
+        PASS [  94.002s] (70/70) daemon::portable_gateway tools::a_call_that_names_an_authority_is_refused_and_moves_no_answer_beside_it
+────────────
+     Summary [  94.004s] 70 tests run: 69 passed (60 slow), 1 failed, 356 skipped
+        FAIL [  59.634s] ( 6/70) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+error: test run failed
+exit=100

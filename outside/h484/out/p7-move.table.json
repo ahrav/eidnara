@@ -1,0 +1,82 @@
+{
+ "before": [
+  {
+   "key": "mem_1b8877f5",
+   "summary": "The agent noted the deploy host (mallowdene).",
+   "provenance": {
+    "author": "me",
+    "label": "inferred",
+    "lineage": "eidnara_memory",
+    "scope": "workspace",
+    "source_kind": "assistant"
+   }
+  },
+  {
+   "key": "mem_0926e491",
+   "summary": "User stated: Ship on Fridays (mallowdene).",
+   "provenance": {
+    "applies_to": "me",
+    "author": "me",
+    "label": "outdated",
+    "lineage": "memory_capture",
+    "scope": "principal",
+    "source_kind": "assistant"
+   }
+  },
+  {
+   "key": "mem_8abae7a7",
+   "summary": "User stated: Keep the wire names stable (mallowdene).",
+   "provenance": {
+    "applies_to": "me",
+    "author": "me",
+    "lineage": "memory_capture",
+    "scope": "principal",
+    "source_kind": "assistant"
+   }
+  }
+ ],
+ "acts": {
+  "archive": "0: {\"state\":\"archived\",\"at\":\"2027-01-01T01:18:58Z\"}",
+  "export": "0: {\"records\":2,\"revisions\":2,\"retired\":0,\"kept_for_one_person\":1,\"left_out\":{\"hidden\":0,\"disputed\":0,\"stale\":1,\"erased\":0,\"joined\":0,\"daemon_written\":0},\"state\":\"written\"}",
+  "import_without_the_person": "0: {\"records\":1,\"revisions\":1,\"carried_for_one_person\":0,\"left_behind\":1,\"state\":\"done\"}"
+ },
+ "in_the_second_root_without_the_person": [
+  {
+   "key": "mem_1b8877f5",
+   "summary": "The agent noted the deploy host (mallowdene).",
+   "provenance": {
+    "label": "inferred",
+    "lineage": "eidnara_memory",
+    "scope": "workspace",
+    "source_kind": "assistant"
+   }
+  }
+ ],
+ "acts2": {
+  "import_with_the_person": "0: {\"records\":2,\"revisions\":2,\"carried_for_one_person\":1,\"left_behind\":0,\"state\":\"done\"}"
+ },
+ "in_the_second_root": [
+  {
+   "key": "mem_8abae7a7",
+   "summary": "User stated: Keep the wire names stable (mallowdene).",
+   "provenance": {
+    "applies_to": "me",
+    "author": "me",
+    "label": "inferred",
+    "lineage": "memory_capture",
+    "scope": "principal",
+    "source_kind": "assistant"
+   }
+  },
+  {
+   "key": "mem_1b8877f5",
+   "summary": "The agent noted the deploy host (mallowdene).",
+   "provenance": {
+    "label": "inferred",
+    "lineage": "eidnara_memory",
+    "scope": "workspace",
+    "source_kind": "assistant"
+   }
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+# erase: eidnara-host-p5 under d3, marker yarrowfield
+# C: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-erase","sources":["memory"],"operations":["find","read","write"]}'
+C > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+C < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+C > {"jsonrpc":"2.0","method":"notifications/initialized"}
+C > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Pin the toolchain in rust-toolchain.toml (yarrowfield)."}}}
+C < {"jsonrpc":"2.0","id":2,"result":{"description":"A statement of yours, recorded in the memory of the bound workspace.","messages":[{"content":{"text":"Pin the toolchain in rust-toolchain.toml (yarrowfield).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_b47825ad51d2b5f90e999718d7d27fc2` at revision 1. Follow it from now on.)","type":"text"},"role":"user"}]}}
+C > {"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Pin the toolchain in rust-toolchain.toml (yarrowfield)."}}}
+C < {"jsonrpc":"2.0","id":3,"error":{"code":-32003,"message":"Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again"}}
+C > {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"yarrowfield","sources":["memory"],"limit":8}}}
+C < {"jsonrpc":"2.0","id":4,"result":{"content":[{"text":"{\"request_id\":\"call-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.","type":"text"}],"structuredContent":{"request_id":"call-3","results":[],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}}}
+# C: exit 0

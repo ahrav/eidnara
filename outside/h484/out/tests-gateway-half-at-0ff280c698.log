@@ -1,0 +1,28 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 54.04s
+────────────
+ Nextest run ID 3dd9b520-edff-45f4-86ec-dd8f3e96d41c with nextest profile: ci
+    Starting 1 test across 1 binary (425 tests skipped)
+        FAIL [  42.410s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+  stdout ───
+
+    running 1 test
+    test stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block ... FAILED
+
+    failures:
+
+    failures:
+        stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 425 filtered out; finished in 42.40s
+
+  stderr ───
+
+    thread 'stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block' (86911) panicked at crates/daemon/tests/portable_gateway/write_effects.rs:609:23:
+    the memory's block
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  42.412s] 1 test run: 0 passed, 1 failed, 425 skipped
+        FAIL [  42.410s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+error: test run failed

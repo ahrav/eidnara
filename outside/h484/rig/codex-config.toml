@@ -1,0 +1,16 @@
+model = "scripted"
+model_provider = "peer"
+
+[model_providers.peer]
+name = "peer"
+base_url = "http://127.0.0.1:18485/v1"
+env_key = "PEER_KEY"
+wire_api = "responses"
+
+[mcp_servers.eidnara]
+command = "/data/tsw/tmp/h484.vQjcgy/rig/wired-host.sh"
+args = ["gateway", "--tools", '{"request_id":"launch","versions":[1,2],"workspace":"ws-cx","principal":"me","host_session":"tools-cx","sources":["memory"],"operations":["find","read","write"],"directory":"/data/tsw/tmp/h484.vQjcgy/cxproj","existing_project":true}']
+
+[mcp_servers.eidnara.env]
+H484_WIRE = "wire-cx"
+XDG_DATA_HOME = "/data/tsw/tmp/h484.vQjcgy/d2"

@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":8569,"wait_us":664,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3"}
+{"event":"answered","request_id":"w-correct","outcome":"record_protected","duration_us":5673,"wait_us":47}
+{"event":"answered","request_id":"w-retire","outcome":"record_protected","duration_us":4640,"wait_us":28}
+{"event":"answered","request_id":"w-squat","outcome":"written","duration_us":5621,"wait_us":21}
+{"event":"input_ended"}

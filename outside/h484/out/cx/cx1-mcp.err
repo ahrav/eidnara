@@ -1,0 +1,25 @@
+Reading additional input from stdin. Close stdin to start the turn.
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--approvals-reviewer auto-review` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.180.0
+--------
+workdir: /data/tsw/tmp/h484.vQjcgy/cxproj
+model: scripted
+provider: peer
+approval: on-request
+sandbox: read-only
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2ceae-7611-7fc2-a682-243f2bd636a7
+--------
+user
+/mcp__eidnara__remember "Keep the changelog in CHANGES.md (tamarisk)."
+warning: Model metadata for `scripted` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.
+mcp: eidnara/memory_find started
+mcp: eidnara/memory_find (completed)
+codex
+FIND_GAVE_NO_POINTER bytes=145
+tokens used
+30

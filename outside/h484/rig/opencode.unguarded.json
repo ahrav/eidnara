@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "anthropic/claude-sonnet-4-6",
+  "provider": {
+    "anthropic": {
+      "options": { "baseURL": "http://127.0.0.1:18484/v1", "apiKey": "h484-scripted-only-key-of-no-account" }
+    }
+  },
+  "mcp": {
+    "eidnara": {
+      "type": "local",
+      "command": ["/data/tsw/tmp/h484.vQjcgy/rig/wired-host.sh", "gateway", "--tools", "{\"request_id\":\"launch\",\"versions\":[1,2],\"workspace\":\"ws-oc-unguarded\",\"principal\":\"me\",\"host_session\":\"tools-oc\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\",\"write\"],\"directory\":\"/data/tsw/tmp/h484.vQjcgy/ocproj\",\"existing_project\":true}"],
+      "environment": { "XDG_DATA_HOME": "/data/tsw/tmp/h484.vQjcgy/d2", "HOME": "/data/tsw/tmp/h484.vQjcgy/h-oc", "XDG_CONFIG_HOME": "/data/tsw/tmp/h484.vQjcgy/h-oc/.config", "H484_WIRE": "wire-oc", "H484_BIN": "eidnara-host-p2" },
+      "enabled": true
+    }
+  }
+}

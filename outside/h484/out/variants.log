@@ -1,0 +1,14 @@
+== head ab88775bdc 01:19:33
+head exit=0
+== gateway's half alone (the daemon's commit.rs and memory_capture.rs as origin/main) 01:19:52
+M  crates/daemon/src/kernel_routes/commit.rs
+M  crates/daemon/src/memory_capture.rs
+gateway-half exit=100
+== default branch's product code 01:21:33
+M  crates/daemon/src/kernel_routes/commit.rs
+M  crates/daemon/src/memory_capture.rs
+M  crates/portable-gateway/src/lib.rs
+M  crates/portable-gateway/src/tools.rs
+M  crates/portable-gateway/src/write.rs
+tip exit=100
+== restored 01:23:12

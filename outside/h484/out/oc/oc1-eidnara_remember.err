@@ -1,0 +1,8 @@
+[91m[1mError: [0m{
+  "name": "UnknownError",
+  "data": {
+    "message": "Unexpected server error. Check server logs for details.",
+    "ref": "err_a82f8223"
+  }
+}
+[91m[1mError: [0mCommand not found: "eidnara_remember". Available commands: init, review, eidnara:remember, eidnara:mark_stale, customize-opencode

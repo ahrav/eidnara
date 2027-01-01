@@ -1,0 +1,19 @@
+{
+ "contradiction": {
+  "first": "mem_57250794f306bc278e509c6aea4692ff",
+  "second": "mem_1a85b53c1050f672ca18161edda4404c",
+  "found": [
+   "mem_1a85b53c1050f672ca18161edda4404c@1:no label",
+   "mem_57250794f306bc278e509c6aea4692ff@1:no label"
+  ]
+ },
+ "two_principals": {
+  "me": "mem_b73e26953a3d00fa4658e4b6c8e8d3eb",
+  "you": "mem_83279d86c25f8a9d7cb09ac366aa12c0",
+  "same_key": false,
+  "found": [
+   "mem_83279d86c25f8a9d7cb09ac366aa12c0@1:no label",
+   "mem_b73e26953a3d00fa4658e4b6c8e8d3eb@1:no label"
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+# cell cx0-hello
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9116,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":2577,"wait_us":64}
+# cell cx1-slash
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9532,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":2559,"wait_us":69}
+# cell cx1-mcp
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9234,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-06-18","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":2581,"wait_us":37}

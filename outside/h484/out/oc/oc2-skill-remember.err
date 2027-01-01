@@ -1,0 +1,5 @@
+[0m
+> build · claude-sonnet-4-6
+[0m
+[0m✗ [0mSkill "remember" failed
+[91m[1mError: [0mSkill "remember" not found. Available skills: customize-opencode

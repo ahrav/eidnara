@@ -1,0 +1,6 @@
+
+<USER_DIRECTIVES>
+mem_12bdec2fa11eda956a9c8d82f67df235: User stated: Always run the unit tests before a commit.
+</USER_DIRECTIVES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.
+

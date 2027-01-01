@@ -1,0 +1,63 @@
+{
+ "memory_off": {
+  "capabilities": {
+   "prompts": {},
+   "tools": {}
+  },
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "found_once_on_again": []
+ },
+ "archived": {
+  "archive": "{\"state\":\"archived\",\"at\":\"2027-01-01T00:30:35Z\"}",
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "restore": "{\"state\":\"open\"}",
+  "after_restore": "recorded"
+ },
+ "secret": {
+  "answer": "recorded",
+  "found": 1,
+  "read_holds_the_value": true,
+  "read": "{\"category\":\"USER_DIRECTIVES\",\"rationale\":\"Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (foxglovehythesecret).\",\"summary\":\"User stated: Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (foxglovehyth"
+ },
+ "readers": {
+  "recorded": true,
+  "as_me": [
+   "mem_adc20ea0fcd11c458f1de0d50cb3f928@1:no label"
+  ],
+  "as_you": [
+   "mem_adc20ea0fcd11c458f1de0d50cb3f928@1:no label"
+  ],
+  "under_version_1": [
+   "mem_adc20ea0fcd11c458f1de0d50cb3f928@1:no label"
+  ]
+ },
+ "other_workspace": [],
+ "long_statement": {
+  "bytes": 134400,
+  "answer": {
+   "code": -32602,
+   "message": "Invalid params"
+  },
+  "found": 0
+ },
+ "at_once": {
+  "first": "mem_143175013b42fb6b508c08eb142ab0b2",
+  "second": "mem_143175013b42fb6b508c08eb142ab0b2",
+  "same_key": true,
+  "found": 1
+ },
+ "erased": {
+  "erase": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+  "again": {
+   "code": -32003,
+   "message": "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again"
+  },
+  "found": []
+ }
+}

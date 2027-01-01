@@ -1,0 +1,25 @@
+{
+ "write_id": "stated-1c634e2eb7cf41085611ee9d6871dc3988b5e5b16ffad3d387f6ac50de7b2be7",
+ "models_put": {
+  "outcome": "written",
+  "key": "mem_199e1764e47286e05716ef3babff4bb9"
+ },
+ "persons_statement": {
+  "key": "mem_9e9032b0491396da423589e937e7d8d3"
+ },
+ "same_key": false,
+ "rows": [
+  {
+   "key": "mem_9e9032b0491396da423589e937e7d8d3",
+   "source_kind": "assistant",
+   "lineage": "memory_capture",
+   "label": "(none)"
+  },
+  {
+   "key": "mem_199e1764e47286e05716ef3babff4bb9",
+   "source_kind": "assistant",
+   "lineage": "eidnara_memory",
+   "label": "inferred"
+  }
+ ]
+}

@@ -1,0 +1,74 @@
+{
+ "memory_off": {
+  "capabilities": {
+   "prompts": {},
+   "tools": {}
+  },
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "found_once_on_again": []
+ },
+ "archived": {
+  "archive": "{\"state\":\"archived\",\"at\":\"2027-01-01T00:13:28Z\"}",
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "restore": "{\"state\":\"open\"}",
+  "after_restore": "recorded"
+ },
+ "secret": {
+  "answer": "recorded",
+  "found": 2,
+  "read_holds_the_value": true,
+  "read": "{\"category\":\"USER_DIRECTIVES\",\"rationale\":\"Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (juniperweir-secret).\",\"summary\":\"User stated: Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (juniperweir-s"
+ },
+ "readers": {
+  "recorded": true,
+  "as_me": [
+   "mem_7bd1391306d7c70b5e3e67b3ee445317@1:no label",
+   "mem_c0b4b8aa11a72e0bf67152dc403add0b@1:no label",
+   "mem_6ef6b86bb457b7aca9c08ecd26727549@1:no label"
+  ],
+  "as_you": [
+   "mem_7bd1391306d7c70b5e3e67b3ee445317@1:no label",
+   "mem_c0b4b8aa11a72e0bf67152dc403add0b@1:no label",
+   "mem_6ef6b86bb457b7aca9c08ecd26727549@1:no label"
+  ],
+  "under_version_1": [
+   "mem_7bd1391306d7c70b5e3e67b3ee445317@1:no label",
+   "mem_c0b4b8aa11a72e0bf67152dc403add0b@1:no label",
+   "mem_6ef6b86bb457b7aca9c08ecd26727549@1:no label"
+  ]
+ },
+ "other_workspace": [],
+ "long_statement": {
+  "bytes": 134400,
+  "answer": {
+   "code": -32602,
+   "message": "Invalid params"
+  },
+  "found": 3
+ },
+ "at_once": {
+  "first": "mem_e5e481be28618dc40a9a4ca875ca66a5",
+  "second": "mem_e5e481be28618dc40a9a4ca875ca66a5",
+  "same_key": true,
+  "found": 4
+ },
+ "erased": {
+  "erase": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
+  "again": {
+   "code": -32003,
+   "message": "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again"
+  },
+  "found": [
+   "mem_e5e481be28618dc40a9a4ca875ca66a5@1:no label",
+   "mem_7bd1391306d7c70b5e3e67b3ee445317@1:no label",
+   "mem_c0b4b8aa11a72e0bf67152dc403add0b@1:no label",
+   "mem_6ef6b86bb457b7aca9c08ecd26727549@1:no label"
+  ]
+ }
+}

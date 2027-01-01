@@ -1,0 +1,17 @@
+{
+ "first": "Keep migrations reversible (woodruffe). … mem_99fd9b840ae38917c9386288f0827426",
+ "restarts": [
+  "\"state\":\"stopped\"",
+  "\"state\":\"running\"",
+  "\"state\":\"stopped\"",
+  "\"state\":\"running\""
+ ],
+ "second": "Keep migrations reversible (woodruffe). … mem_99fd9b840ae38917c9386288f0827426",
+ "same_answer": true,
+ "marked": "I marked the memory under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1 as  … mem_99fd9b840ae38917c9386288f0827426",
+ "marked_again_equal": true,
+ "the_statement_again_behind_the_mark": "Keep migrations reversible (woodruffe). … mem_99fd9b840ae38917c9386288f0827426",
+ "found": [
+  "mem_99fd9b840ae38917c9386288f0827426@1:outdated"
+ ]
+}

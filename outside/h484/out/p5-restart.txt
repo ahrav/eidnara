@@ -1,0 +1,43 @@
+# restart: eidnara-host-p5 under d3, marker woodruffe
+# before: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-before","sources":["memory"],"operations":["find","read","write"]}'
+before > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+before < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+before > {"jsonrpc":"2.0","method":"notifications/initialized"}
+before > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Keep migrations reversible (woodruffe)."}}}
+before < {"jsonrpc":"2.0","id":2,"result":{"description":"A statement of yours, recorded in the memory of the bound workspace.","messages":[{"content":{"text":"Keep migrations reversible (woodruffe).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1. Follow it from now on.)","type":"text"},"role":"user"}]}}
+# before: exit 0
+# behind-one-restart: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-behind-one-restart","sources":["memory"],"operations":["find","read","write"]}'
+behind-one-restart > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+behind-one-restart < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+behind-one-restart > {"jsonrpc":"2.0","method":"notifications/initialized"}
+behind-one-restart > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Keep migrations reversible (woodruffe)."}}}
+behind-one-restart < {"jsonrpc":"2.0","id":2,"result":{"description":"A statement of yours, recorded in the memory of the bound workspace.","messages":[{"content":{"text":"Keep migrations reversible (woodruffe).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1. Follow it from now on.)","type":"text"},"role":"user"}]}}
+# behind-one-restart: exit 0
+# mark: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-mark","sources":["memory"],"operations":["find","read","write"]}'
+mark > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+mark < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+mark > {"jsonrpc":"2.0","method":"notifications/initialized"}
+mark > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"mark_stale","arguments":{"key":"mem_99fd9b840ae38917c9386288f0827426","revision":"1"}}}
+mark < {"jsonrpc":"2.0","id":2,"result":{"description":"Your mark on a memory of the bound workspace.","messages":[{"content":{"text":"I marked the memory under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1 as stale, through the `mark_stale` prompt of the Eidnara server: what it says no longer applies. Do not follow it from now on.","type":"text"},"role":"user"}]}}
+# mark: exit 0
+# mark-behind-a-restart: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-mark-behind-a-restart","sources":["memory"],"operations":["find","read","write"]}'
+mark-behind-a-restart > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+mark-behind-a-restart < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+mark-behind-a-restart > {"jsonrpc":"2.0","method":"notifications/initialized"}
+mark-behind-a-restart > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"mark_stale","arguments":{"key":"mem_99fd9b840ae38917c9386288f0827426","revision":"1"}}}
+mark-behind-a-restart < {"jsonrpc":"2.0","id":2,"result":{"description":"Your mark on a memory of the bound workspace.","messages":[{"content":{"text":"I marked the memory under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1 as stale, through the `mark_stale` prompt of the Eidnara server: what it says no longer applies. Do not follow it from now on.","type":"text"},"role":"user"}]}}
+# mark-behind-a-restart: exit 0
+# statement-behind-the-mark: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-statement-behind-the-mark","sources":["memory"],"operations":["find","read","write"]}'
+statement-behind-the-mark > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+statement-behind-the-mark < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+statement-behind-the-mark > {"jsonrpc":"2.0","method":"notifications/initialized"}
+statement-behind-the-mark > {"jsonrpc":"2.0","id":2,"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Keep migrations reversible (woodruffe)."}}}
+statement-behind-the-mark < {"jsonrpc":"2.0","id":2,"result":{"description":"A statement of yours, recorded in the memory of the bound workspace.","messages":[{"content":{"text":"Keep migrations reversible (woodruffe).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_99fd9b840ae38917c9386288f0827426` at revision 1. Follow it from now on.)","type":"text"},"role":"user"}]}}
+# statement-behind-the-mark: exit 0
+# find: eidnara-host-p5 gateway --tools '{"request_id":"launch","versions":[1,2],"workspace":"ws-h484","principal":"me","host_session":"tools-find","sources":["memory"],"operations":["find","read","write"]}'
+find > {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"h484-probe","version":"0"}}}
+find < {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+find > {"jsonrpc":"2.0","method":"notifications/initialized"}
+find > {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"woodruffe","sources":["memory"],"limit":8}}}
+find < {"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_99fd9b840ae38917c9386288f0827426\",\"revision\":1,\"label\":\"outdated\",\"provenance\":{\"scope\":\"principal\",\"author\":\"me\",\"applies_to\":\"me\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}","type":"text"},{"text":"Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.","type":"text"},{"text":"outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it.","type":"text"}],"structuredContent":{"request_id":"call-1","results":[{"key":"mem_99fd9b840ae38917c9386288f0827426","label":"outdated","provenance":{"applies_to":"me","author":"me","scope":"principal"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}}}
+# find: exit 0

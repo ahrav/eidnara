@@ -1,0 +1,56 @@
+OUTSIDE explore: a prompt is the person's word: the tool mode can take a statement and a mark on the one request class that a model cannot send (prototype, 4 commits, a test at three trees)
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h484 (explore, fields; for the source's statement O5.2), host x86_64 by `uname -m`, default branch at `103c6626f2e0e63975a1869dab754cbf62fb9932`. The measurement at the tip stands in `OUTSIDE-explore-tool-mode-is-the-models-word-alone`; what four harnesses do with a prompt in `OUTSIDE-explore-prompt-by-host`; the must-nots and the limits in `OUTSIDE-explore-prompt-must-nots-and-limits`.
+
+**The idea, from another field.** An operating system does not ask a program who is typing. It keeps a trusted path: a channel that the untrusted program cannot write to, so that what arrives on it is the person's. The secure attention key is one, `sudo` reading the terminal and not standard input is one, `SO_PEERCRED` is one (the kernel names the peer, the sender cannot). Integrity models add the rule "no write up": a lower level never raises its own. The kernel store of this product already has the levels and the rule (`SourceClass::ExplicitUser` above `ModelInference`; "a caller may lower the derived class but never raise it"). What the tool mode lacks is the path. The protocol has it: a `prompts/get` is sent by the client on a person's act, and a model has no request by which to send one. So the server can know whose word a text is by the method it arrived on, with no field that a caller fills. M7's sentence "a tool caller that states who typed a text would select its own authority" stays true and stops blocking: no tool caller states anything.
+
+**The prototype.** Branch `eid-outside/eid-1/outside-h484-fields`, four commits on the tip, no pull request:
+
+| commit | what it does | production lines |
+| --- | --- | --- |
+| `ff38475468` | gateway: where the launch lists `write` and the bound answer of version 2 lists `write` for `memory`, the handshake lists `prompts` beside `tools`, with one prompt `remember(text)`. A `prompts/get` writes one `write` line under a flag of the gateway that no request line sets (as `serve_tools` already sets `binds_memory_alone` around its Bind), and the `put` is committed under the source kind `user`, the lineage `user_prompt` and an operation key of its own domain. The reply is one message of role `user` with the statement and its key. A binding that cannot write answers as before. | +237 −9 in `tools.rs`, `write.rs`, `lib.rs` of `crates/portable-gateway/src` |
+| `39966e15a8` | daemon: on a route of the observational harness (`cli`, a gateway's), an inserted decision of the memory domain under the kind `user` and the lineage `user_prompt` is stored by the daemon's own `record_reviewed_sentence(…, approve = true)`: a capture row that opens `User stated: `, and behind it a statement record admitted as `explicit_user` / `user_explicit`. | +38 in `crates/daemon/src/kernel_routes/commit.rs` |
+| `605aed2d3d` | gateway: a statement of one word is refused with a sentence that names the quotes (see the hosts). | +9 |
+| `0ff280c698` | gateway: a second prompt, `mark_stale(key, revision)`, commits the disposition `mark_stale` of the pair's head under the kind `user`, as `packages/opencode-plugin/src/shared/memory-mark-command.ts` sends the mark of a person's command. The daemon is not changed for it. | +148 −77 in `tools.rs`, +31 −1 in `write.rs` |
+
+Whole prototype: +385 −9 lines in 4 production files (329 lines that are neither comment nor blank). My bet said "under about 150 production lines" for the first commit; it took 237 with its comments.
+
+**The builds.** Debug builds of `eidnara-host` (`cargo build --locked -p daemon --bin eidnara-host`), each started over a development payload as `crates/daemon/tests/portable_build.rs` starts one, under data roots of the seat's own; no Install block, no input fetched, no model named. By the second line of `--version`: tip `bd9d4df2…`, first commit `81e54d72…`, second `1309129d…`, third `ec9125c4…`, head `51b8fb576c50fa56245e7adcf14a19fc2d55f77c0e2ca73f1b6d64384c2d2e16`. The client is the seat's own (`outside/h484/rig/peer.ts`); each transcript holds every line sent and answered.
+
+**What the runs show.**
+
+1. *The gateway's half alone, on the tip's daemon* (`out/p1-on-tip-daemon.txt`, `rig/proto.ts`). Handshake: `"capabilities":{"prompts":{},"tools":{}}`. `prompts/get` of `remember` with "Always run the unit tests before a commit (thistlewharf)." answers a message that opens with those words and ends "recorded as my own statement […] under the key `mem_de6e6bdc97d74cd098a27cbb3659c0cd` at revision 1. Follow it from now on.)". A second server finds 1 result and reads `"provenance":{"author":"me","label":"inferred","lineage":"user_prompt","scope":"workspace","source_kind":"user"}`. The store admits it as `model_inference` / `user_inferred`, `candidate`, `explicit_labeled`, `deny` (`out/d1-admission-rows.txt`). So with no change of the daemon the statement is stored once, found, read, told apart from the agent's write by kind and lineage, and still `inferred`: the commit route has no way up.
+2. *With the daemon's half* (`out/p4-proto.txt`, head build). The same hand-in reads `"content":{"category":"USER_DIRECTIVES","summary":"User stated: Always run the unit tests before a commit (alderwick).","rationale":"Always run the unit tests before a commit (alderwick)."}` with `"provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"}` and no label. The store's rows (`out/p2-admission-rows.txt`): the statement record `explicit_user` / `user_explicit` / `accepted_adr` / `approved` / `automatic` / `admit`; the memory `approve` / `approved` / `automatic` / `admit` with that record as its approval. Over all runs of the seat on that data root: 36 statements, 36 such pairs of rows (`out/d2-admission-row-counts.txt`).
+3. *No model call.* The daemon had no user file and no model; a sentence typed in Pi under such a daemon waits in the queue ("Until one is configured […] captured turns wait in the queue", README). The statement is `approved` at the commit that stored it.
+4. *The model's road cannot touch it.* Through a gateway without `--tools`, bound under version 2 with `write`, a `correct` and a `retire` of the statement's pair both answer `record_protected`, on the tip's daemon and on the prototype's. A contract `put` of the same words writes another record, the agent's (`eidnara_memory`, `inferred`). A contract `put` sent first under the very `write_id` that the prompt's line names (`stated-` and a digest of the words, which anyone can work out) also writes its own record, and the person's hand-in behind it gets another key and the person's provenance (`out/p4-squat.txt`: `same_key: false`).
+5. *No tool call reaches it.* `tools/call` of `remember` or of `mark_stale`: `{"code":-32602,"message":"Unknown tool"}`.
+6. *The same words are one record.* Handed in twice, with other white space around them, from two servers at once: one key (`again_equal: true`; `at_once.same_key: true`, 1 found).
+7. *The next session is given it.* The seat's test runs the tool mode as a process over the fixture daemon and asks for the first pass of a session of the harness `pi`, as the repository's `a_rule_the_person_typed_stands_in_the_next_session_behind_every_write` does. The block, word for word (`out/next-session-block.txt`, 452 bytes): `<USER_DIRECTIVES>`, then `mem_12bdec2fa11eda956a9c8d82f67df235: User stated: Always run the unit tests before a commit.`, then `</USER_DIRECTIVES>` and the block's note. The contract's `put` of a category that the block shows (`CONSTRAINTS`) is in no byte of that pass.
+8. *The person's mark.* `prompts/get` of `mark_stale` with `{"key":"mem_c5e4172a2f46d69b889e5aabdbff2918","revision":"1"}` answers "I marked the memory […] as stale […]. Do not follow it from now on." A Find then answers that key with `"label":"outdated"` where it had none, the store's row reads `mark_stale` / `stale` / `explicit_labeled` / `deny`, and the first pass of a later session holds no `<project-memory>` (`out/later-session-pass.json`, 0 occurrences). A record that the agent wrote is marked the same way (`inferred` to `outdated`). A key that is not there answers `-32005`, another revision `-32004`, a revision in words `Invalid params` (`out/p4-mark.txt`). The daemon's commit route took the mark as it stands: 0 lines changed there.
+
+**The test, at three trees** (`crates/daemon/tests/portable_gateway/stated.rs` on the branch, `rig/variants.sh`, at the head `0ff280c698`):
+
+| tree | result |
+| --- | --- |
+| the head | passes; with it 69 of the repository's own tests of the tool mode and of a write (`tools::`, `write_effects::`, `writes::`, `write_calls::`, `write_receipts::`): "70 tests run: 70 passed" |
+| the gateway's half alone (the daemon's `commit.rs` as the default branch has it) | fails at `write_effects.rs:609`, "the memory's block": the next session is given no block |
+| the default branch's product code | fails at `stated.rs:42` with `{"error":{"code":-32601,"message":"Method not found"},"id":1,"jsonrpc":"2.0"}` |
+
+At the head also: `cargo +1.98 nextest run --profile ci --locked -p portable-gateway -p portable-contract` passes, `cargo +1.98 clippy --locked -p daemon -p portable-gateway --all-targets --all-features -- -D warnings` passes, `cargo fmt --check` and `scripts/forbid-comment-markers.sh` pass (`out/final-checks.log`).
+
+**Against the statement O5.2.** With the prototype a harness with tool access alone gets retrieval and explicit memory in the person's own word: stated, found, given unasked to the next Pi session, protected from the model's writes, and taken back by the person's mark. That holds where the harness hands the person's words to the server, which 2 of the 4 harnesses I ran do (next request). It also gives "context selection on its own" something to select where no summarizer model is named: a rule that needed no capture.
+
+**What I would change.** One ticket: the tool mode serves the person's statement and the person's mark on the protocol's user-controlled class. Its open points, each from a run:
+
+1. A word of Bind's `operations` of its own for the person's channel. The prototype takes `write`, so a host cannot give the person the prompt without giving the model #2080's tool.
+2. A road of the daemon's own for a host-attested statement: the prototype borrows `record_reviewed_sentence`, whose row says `"recorded_by":"change_detection"`, names the gateway's route as its session (`gw-…`) and is the project's shared row also where the launch names a principal; capture keeps such a statement for that name.
+3. The hosts: serve it where the person's words reach the server, and refuse a client's placeholder (next request).
+4. The contract keeps its sentence: no `write` of a request line makes a record the user's own. The tool mode's section gains the prompt.
+
+**Limits.** Debug builds, a development payload, no model, no search index, one run a cell but the three that a second marker repeated. The block is the fixture daemon's first pass for the harness `pi`; no Pi was run. Times are not given.

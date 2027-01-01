@@ -1,0 +1,55 @@
+[
+ {
+  "act": "state",
+  "key": "mem_fce62b3d3c465618e9d979286f7ddd55",
+  "find": [
+   "mem_fce62b3d…:no label"
+  ]
+ },
+ {
+  "act": "mark the first",
+  "said": "marked"
+ },
+ {
+  "act": "state the same words again",
+  "key": "mem_6139fe8fd93faebd891f9841578d67b6",
+  "new_key": true,
+  "find": [
+   "mem_6139fe8f…:no label",
+   "mem_fce62b3d…:outdated"
+  ]
+ },
+ {
+  "act": "and once more",
+  "key": "mem_6139fe8fd93faebd891f9841578d67b6",
+  "same_as_the_second": true
+ },
+ {
+  "act": "mark the second",
+  "said": "marked"
+ },
+ {
+  "act": "state again",
+  "key": "mem_d5a71c944a5c3606ca243d7f39e4e063",
+  "new_key": true,
+  "find": [
+   "mem_d5a71c94…:no label",
+   "mem_6139fe8f…:outdated",
+   "mem_fce62b3d…:outdated"
+  ]
+ },
+ {
+  "act": "an operator erases the third",
+  "said": "0: {\"joined\":[],\"state\":\"done\"}"
+ },
+ {
+  "act": "state again behind the erase",
+  "key": "mem_eb4c62c2850b56343a4abad684ca6348",
+  "new_key": true,
+  "find": [
+   "mem_eb4c62c2…:no label",
+   "mem_6139fe8f…:outdated",
+   "mem_fce62b3d…:outdated"
+  ]
+ }
+]

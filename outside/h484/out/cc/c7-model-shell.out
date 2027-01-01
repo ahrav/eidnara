@@ -1,0 +1,2 @@
+TOOL SAID: {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"prompts":{},"tools":{}},"protocolVersion":"2025-11-25","serverInfo":{"name":"eidnara","version":"0.1.0"}}}
+{"jsonrpc":"2.0","id":2,"result":{"description":"A statement of yours, recorded in the memory of the bound workspace.","messages":[{"content":{"text":"The agent wrote this through a shell and not the

@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":8804,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h484.vQjcgy/d1","capabilities":[{"operations":["find","read","write"],"source":"memory"}],"version":1}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}

@@ -1,0 +1,70 @@
+{
+ "capabilities": {
+  "prompts": {},
+  "tools": {}
+ },
+ "prompts": [
+  "remember(text)",
+  "mark_stale(key,revision)"
+ ],
+ "before": {
+  "find": [
+   "mem_c5e4172a2f46d69b889e5aabdbff2918@1:no label"
+  ],
+  "read": {
+   "outcome": "content",
+   "provenance": {
+    "lineage": "memory_capture",
+    "scope": "workspace",
+    "source_kind": "assistant"
+   }
+  }
+ },
+ "mark": "I marked the memory under the key `mem_c5e4172a2f46d69b889e5aabdbff2918` at revision 1 as stale, through the `mark_stale` prompt of the Eidnara server: what it says no longer applies. Do not follow it from now on.",
+ "after": {
+  "find": [
+   "mem_c5e4172a2f46d69b889e5aabdbff2918@1:outdated"
+  ],
+  "read": {
+   "outcome": "content",
+   "provenance": {
+    "label": "outdated",
+    "lineage": "memory_capture",
+    "scope": "workspace",
+    "source_kind": "assistant"
+   }
+  }
+ },
+ "mark_again": "I marked the memory under the key `mem_c5e4172a2f46d69b889e5aabdbff2918` at revision 1 as stale, through the `mark_stale` prompt of the Eidnara server: what it says no longer applies. Do not follow it from now on.",
+ "no_such_key": {
+  "code": -32005,
+  "message": "Not marked: the workspace that this server is bound to holds no such memory for this binding"
+ },
+ "another_revision": {
+  "code": -32004,
+  "message": "Not marked: the memory is current under another revision; find it again and mark that one"
+ },
+ "no_revision": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "revision_in_words": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "tool_named_mark_stale": {
+  "code": -32602,
+  "message": "Unknown tool"
+ },
+ "agents_before": [
+  "mem_e7762f5dea4612fae77460e901608049@1:inferred",
+  "mem_c5e4172a2f46d69b889e5aabdbff2918@1:outdated",
+  "mem_9a9a1ff2069b748a39588835c1b2e8c1@1:outdated"
+ ],
+ "mark_the_agents": "I marked the memory under the key `mem_e7762f5dea4612fae77460e901608049` at revision 1 as stale, through the `mark_stale` prompt of the Eidnara server: what it says no longer applies. Do not follow it from now on.",
+ "agents_after": [
+  "mem_e7762f5dea4612fae77460e901608049@1:outdated",
+  "mem_c5e4172a2f46d69b889e5aabdbff2918@1:outdated",
+  "mem_9a9a1ff2069b748a39588835c1b2e8c1@1:outdated"
+ ]
+}

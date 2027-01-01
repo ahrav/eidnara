@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "eidnara": {
+      "command": "/data/tsw/tmp/h484.vQjcgy/rig/wired-host.sh",
+      "args": [
+        "gateway",
+        "--tools",
+        "{\"request_id\":\"launch\",\"versions\":[1,2],\"workspace\":\"ws-gm\",\"principal\":\"me\",\"host_session\":\"tools-gm\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\",\"write\"],\"directory\":\"/data/tsw/tmp/h484.vQjcgy/gmproj\",\"existing_project\":true}"
+      ],
+      "env": {
+        "XDG_DATA_HOME": "/data/tsw/tmp/h484.vQjcgy/d2",
+        "H484_WIRE": "wire-gm"
+      }
+    }
+  },
+  "security": {
+    "auth": {
+      "selectedType": "gemini-api-key"
+    }
+  }
+}

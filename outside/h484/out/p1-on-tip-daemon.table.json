@@ -1,0 +1,86 @@
+{
+ "capabilities": {
+  "prompts": {},
+  "tools": {}
+ },
+ "prompts": [
+  "remember"
+ ],
+ "first": "Always run the unit tests before a commit (thistlewharf).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_de6e6bdc97d74cd098a27cbb3659c0cd` at revision 1. Follow it from now on.)",
+ "again_equal": true,
+ "tool_named_remember": {
+  "code": -32602,
+  "message": "Unknown tool"
+ },
+ "unknown_prompt": {
+  "code": -32602,
+  "message": "Unknown prompt"
+ },
+ "no_text": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "empty_text": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "other_argument": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "text_not_a_string": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "found": 1,
+ "found_label": "inferred",
+ "read_provenance": {
+  "author": "me",
+  "label": "inferred",
+  "lineage": "user_prompt",
+  "scope": "workspace",
+  "source_kind": "user"
+ },
+ "read_content": {
+  "category": "USER_DIRECTIVES",
+  "rationale": "",
+  "summary": "Always run the unit tests before a commit (thistlewharf)."
+ },
+ "contract_correct": "record_protected",
+ "contract_retire": "record_protected",
+ "log_holds_write_id": false,
+ "contract_put_same_words": {
+  "outcome": "written",
+  "same_key_as_the_statement": false
+ },
+ "found_after": [
+  "mem_dab7fe6c571912e0368a34d503c9a326@1:inferred",
+  "mem_de6e6bdc97d74cd098a27cbb3659c0cd@1:inferred"
+ ],
+ "version_1": {
+  "capabilities": {
+   "tools": {}
+  },
+  "list": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "get": {
+   "code": -32601,
+   "message": "Method not found"
+  }
+ },
+ "no_write_word": {
+  "capabilities": {
+   "tools": {}
+  },
+  "list": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "get": {
+   "code": -32601,
+   "message": "Method not found"
+  }
+ }
+}

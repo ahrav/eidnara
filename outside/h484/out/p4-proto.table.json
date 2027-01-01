@@ -1,0 +1,85 @@
+{
+ "capabilities": {
+  "prompts": {},
+  "tools": {}
+ },
+ "prompts": [
+  "remember",
+  "mark_stale"
+ ],
+ "first": "Always run the unit tests before a commit (alderwick).\n\n(I handed this statement in through the `remember` prompt of the Eidnara server. It is recorded as my own statement in the memory of the workspace that the server is bound to, under the key `mem_9746eb489235eab7e88fb9289d36b03f` at revision 1. Follow it from now on.)",
+ "again_equal": true,
+ "tool_named_remember": {
+  "code": -32602,
+  "message": "Unknown tool"
+ },
+ "unknown_prompt": {
+  "code": -32602,
+  "message": "Unknown prompt"
+ },
+ "no_text": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "empty_text": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "other_argument": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "text_not_a_string": {
+  "code": -32602,
+  "message": "Invalid params"
+ },
+ "found": 1,
+ "found_label": "(none)",
+ "read_provenance": {
+  "lineage": "memory_capture",
+  "scope": "workspace",
+  "source_kind": "assistant"
+ },
+ "read_content": {
+  "category": "USER_DIRECTIVES",
+  "rationale": "Always run the unit tests before a commit (alderwick).",
+  "summary": "User stated: Always run the unit tests before a commit (alderwick)."
+ },
+ "contract_correct": "record_protected",
+ "contract_retire": "record_protected",
+ "log_holds_write_id": false,
+ "contract_put_same_words": {
+  "outcome": "written",
+  "same_key_as_the_statement": false
+ },
+ "found_after": [
+  "mem_45550b941acaf4d12d00883a7a7bf42d@1:inferred",
+  "mem_9746eb489235eab7e88fb9289d36b03f@1:no label"
+ ],
+ "version_1": {
+  "capabilities": {
+   "tools": {}
+  },
+  "list": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "get": {
+   "code": -32601,
+   "message": "Method not found"
+  }
+ },
+ "no_write_word": {
+  "capabilities": {
+   "tools": {}
+  },
+  "list": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "get": {
+   "code": -32601,
+   "message": "Method not found"
+  }
+ }
+}

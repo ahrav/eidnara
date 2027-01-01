@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9094,"wait_us":0,"mapped":false,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":11228,"wait_us":7}
+{"event":"answered","request_id":"call-2","outcome":"content","duration_us":3001,"wait_us":19}
+{"event":"input_ended"}

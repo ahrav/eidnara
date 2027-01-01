@@ -1,0 +1,1 @@
+TOOL SAID: {"request_id":"call-1","results":[{"key":"mem_8a76627fc50ae0cc7b1a9b1b923d36d9","provenance":{"scope":"workspace"},"revision":1,"source":"memory"},{"key":"mem_4b830467d10e5dcd5a5cf09a600a4319","provenance":{"scope":"workspace"},"revision":1,"source":"memory"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"}]}

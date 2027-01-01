@@ -1,0 +1,9 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.54s
+────────────
+ Nextest run ID 6a29891a-84a1-4674-b249-fadfa1dfd949 with nextest profile: ci
+    Starting 1 test across 1 binary (425 tests skipped)
+        PASS [  11.603s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+────────────
+     Summary [  11.605s] 1 test run: 1 passed, 425 skipped

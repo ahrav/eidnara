@@ -1,0 +1,45 @@
+wire	h0-hello	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h1-person	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	h1-quoted	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	h1-single	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	h2-skill-mcp__eidnara__remember	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h2-skill-eidnara-remember	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h2-skill--mcp__eidnara__remember	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h2-skill-remember	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h2b-turn1	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	h2b-turn2	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	h1-unquoted-p3	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	h4-ask	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire	c1-remember	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	c2-unquoted	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	c3-ask	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire	c4-mark	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	c5-ask-again	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire	c6-model-skill	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	c7-model-shell	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	c8-ask-shell	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire	c7b-model-shell-unallowed	 server/discover initialize notifications/initialized tools/list prompts/list
+wire	c8b-ask	 server/discover initialize notifications/initialized tools/list prompts/list tools/call server/discover initialize notifications/initialized tools/list
+wire	p5c1-remember	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	p5c3-ask	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire	p5c4-mark	 server/discover initialize notifications/initialized tools/list prompts/list prompts/get
+wire	p5c5-ask-again	 server/discover initialize notifications/initialized tools/list prompts/list tools/call
+wire-oc	oc0-hello	 initialize notifications/initialized tools/list
+wire-oc	oc1-eidnara-remember	 initialize notifications/initialized tools/list prompts/list prompts/get
+wire-oc	oc1-remember	 initialize notifications/initialized tools/list prompts/list
+wire-oc	oc1-mcp__eidnara__remember	 initialize notifications/initialized tools/list prompts/list
+wire-oc	oc1-eidnara_remember	 initialize notifications/initialized tools/list prompts/list
+wire-oc	oc2-skill-eidnara-remember	 initialize notifications/initialized tools/list initialize notifications/initialized tools/list
+wire-oc	oc2-skill-remember	 initialize notifications/initialized tools/list initialize notifications/initialized tools/list
+wire-oc	oc3-unguarded	 initialize notifications/initialized tools/list prompts/list prompts/get
+wire-oc	oc4-placeholder	 initialize notifications/initialized tools/list prompts/list prompts/get
+wire-oc	oc5-mark	
+wire-gm	gm0-hello	 initialize notifications/initialized prompts/list tools/list tools/call
+wire-gm	gm1--remember---eep-the-ch	 initialize notifications/initialized prompts/list tools/list prompts/get tools/call
+wire-gm	gm1--remember---text---ag-	 initialize notifications/initialized prompts/list tools/list prompts/get tools/call
+wire-gm	gm1--remember--ag-releases	 initialize notifications/initialized prompts/list tools/list prompts/get tools/call
+wire-gm	gm2-mark	 initialize notifications/initialized prompts/list tools/list prompts/get tools/call
+wire-gm	gm2-mark-named	 initialize notifications/initialized prompts/list tools/list prompts/get tools/call
+wire-cx	cx0-hello	 server/discover initialize notifications/initialized tools/list tools/call
+wire-cx	cx1-slash	 server/discover initialize notifications/initialized tools/list tools/call
+wire-cx	cx1-mcp	 server/discover initialize notifications/initialized tools/list tools/call

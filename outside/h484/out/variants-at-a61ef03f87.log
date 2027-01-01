@@ -1,0 +1,12 @@
+== head a61ef03f87 01:00:52
+head exit=0
+== gateway's half alone (daemon's commit.rs as origin/main) 01:01:10
+M  crates/daemon/src/kernel_routes/commit.rs
+gateway-half exit=100
+== default branch's product code 01:02:47
+M  crates/daemon/src/kernel_routes/commit.rs
+M  crates/portable-gateway/src/lib.rs
+M  crates/portable-gateway/src/tools.rs
+M  crates/portable-gateway/src/write.rs
+tip exit=100
+== restored 01:04:25

@@ -1,0 +1,18 @@
+{
+ "key": "mem_b47825ad51d2b5f90e999718d7d27fc2",
+ "without_the_principal": {
+  "status": 1,
+  "err": "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached only with --principal <name>. For a memory of a project that a harness works in, add --directory with a directory of that project.; data root: "
+ },
+ "with_the_principal": [
+  {
+   "status": 0,
+   "out": "{\"joined\":[],\"state\":\"done\"}"
+  }
+ ],
+ "the_same_words_again": {
+  "code": -32003,
+  "message": "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again"
+ },
+ "found": []
+}

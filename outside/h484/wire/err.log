@@ -1,0 +1,125 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9752,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h0-hello
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9382,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h1-person
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9516,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":9048,"wait_us":16}
+{"event":"input_ended"}
+# cell h1-quoted
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9595,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":8470,"wait_us":33}
+{"event":"input_ended"}
+# cell h1-single
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9381,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":8093,"wait_us":19}
+{"event":"input_ended"}
+# cell h2-skill-mcp__eidnara__remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9466,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h2-skill-eidnara-remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9621,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h2-skill--mcp__eidnara__remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9228,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h2-skill-remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9217,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h2b-turn1
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9440,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":8726,"wait_us":20}
+{"event":"input_ended"}
+# cell h2b-turn2
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9430,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h1-unquoted-p3
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9380,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell h4-ask
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":10986,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":14718,"wait_us":35}
+{"event":"input_ended"}
+# cell c1-remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9695,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":9091,"wait_us":21}
+{"event":"input_ended"}
+# cell c2-unquoted
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9360,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell c3-ask
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9746,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":8606,"wait_us":40}
+{"event":"input_ended"}
+# cell c4-mark
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9803,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":9823,"wait_us":20}
+{"event":"input_ended"}
+# cell c5-ask-again
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9651,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":7136,"wait_us":42}
+{"event":"input_ended"}
+# cell c6-model-skill
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9584,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell c7-model-shell
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9724,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell c8-ask-shell
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9434,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":13089,"wait_us":36}
+{"event":"input_ended"}
+# cell c7b-model-shell-unallowed
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9693,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell c8b-ask
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9661,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":11883,"wait_us":29}
+{"event":"input_ended"}
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9801,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell p5c1-remember
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9532,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":13262,"wait_us":18}
+{"event":"input_ended"}
+# cell p5c3-ask
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9490,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":7051,"wait_us":32}
+{"event":"input_ended"}
+# cell p5c4-mark
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9582,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":9681,"wait_us":20}
+{"event":"input_ended"}
+# cell p5c5-ask-again
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9387,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d3","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":6794,"wait_us":37}
+{"event":"input_ended"}

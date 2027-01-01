@@ -1,0 +1,58 @@
+{
+ "memory_off": {
+  "capabilities": {
+   "prompts": {},
+   "tools": {}
+  },
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "found_once_on_again": []
+ },
+ "archived": {
+  "archive": "{\"state\":\"archived\",\"at\":\"2027-01-01T00:53:45Z\"}",
+  "answer": {
+   "code": -32001,
+   "message": "Not recorded: the binding does not allow it, or memory is off for the workspace"
+  },
+  "restore": "{\"state\":\"open\"}",
+  "after_restore": "recorded"
+ },
+ "secret": {
+  "answer": "recorded",
+  "found": 1,
+  "read_holds_the_value": true,
+  "read": "{\"category\":\"USER_DIRECTIVES\",\"rationale\":\"Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (pennyroyalsecret).\",\"summary\":\"User stated: Deploy with the token ghp_(36 made-up characters, left out of this copy) from the vault (pennyroyalsecre"
+ },
+ "readers": {
+  "recorded": true,
+  "as_me": [
+   "mem_00e0032a9bc9dd265c7688000d5391be@1:no label"
+  ],
+  "as_you": [],
+  "under_version_1": []
+ },
+ "other_workspace": [],
+ "long_statement": {
+  "bytes": 134400,
+  "answer": {
+   "code": -32602,
+   "message": "Invalid params"
+  },
+  "found": 0
+ },
+ "at_once": {
+  "first": "mem_d575056ea4f87ef1add7512868e1734a",
+  "second": "mem_d575056ea4f87ef1add7512868e1734a",
+  "same_key": true,
+  "found": 1
+ },
+ "erased": {
+  "erase": "eidnara-host workspace: no memory of that workspace has that key where this command reaches; nothing was written; a memory kept for one principal is reached onl",
+  "again": "mem_db3417b98c5001203bbcddb053729e19",
+  "found": [
+   "mem_db3417b98c5001203bbcddb053729e19@1:no label"
+  ]
+ }
+}

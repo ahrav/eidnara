@@ -1,0 +1,116 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.57s
+────────────
+ Nextest run ID 1634d2ea-09d6-4ac6-996e-81aa7aba65b2 with nextest profile: ci
+    Starting 107 tests across 3 binaries
+        PASS [   0.009s] (  1/107) daemon::portable_build a_data_root_that_is_no_utf_8_is_refused_before_any_start
+        PASS [   0.009s] (  2/107) daemon::portable_build a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own
+        PASS [   0.027s] (  3/107) daemon::portable_build a_launcher_whose_first_bytes_cannot_be_read_gives_no_provider
+        PASS [   0.056s] (  4/107) daemon::portable_build a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider
+        PASS [   0.088s] (  5/107) daemon::portable_build a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced
+        PASS [   0.092s] (  6/107) daemon::portable_build a_line_that_does_not_decode_fails_the_call_in_both_readings
+        PASS [   0.105s] (  7/107) daemon::portable_build open_reads_the_status_again_while_the_store_is_starting
+        PASS [   0.142s] (  8/107) daemon::portable_build an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case
+        PASS [   0.149s] (  9/107) daemon::portable_build a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once
+        PASS [   0.149s] ( 10/107) daemon::portable_build a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail
+        PASS [   0.152s] ( 11/107) daemon::portable_build a_stopped_provider_s_drop_leaves_the_next_run_s_directory
+        PASS [   0.165s] ( 12/107) daemon::portable_build a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone
+        PASS [   0.205s] ( 13/107) daemon::portable_build a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest
+        PASS [   0.212s] ( 14/107) daemon::portable_build a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding
+        PASS [   0.272s] ( 15/107) daemon::portable_build an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order
+        PASS [   0.291s] ( 16/107) daemon::portable_build a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer
+        PASS [   0.629s] ( 17/107) daemon::portable_build a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway
+        PASS [   1.118s] ( 18/107) daemon::portable_build a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow
+        PASS [   1.210s] ( 19/107) daemon::portable_build an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call
+        PASS [   1.545s] ( 20/107) daemon::portable_build a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root
+        PASS [   1.769s] ( 21/107) daemon::portable_build a_script_has_no_program_until_one_is_named_and_a_changed_one_fails_the_start
+        PASS [   3.160s] ( 22/107) daemon::portable_build a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start
+        PASS [   3.733s] ( 23/107) daemon::portable_build resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding
+        PASS [   3.868s] ( 24/107) daemon::portable_build resumed::behind_a_scripted_gateway_each_end_says_its_line
+        PASS [   4.941s] ( 25/107) daemon::portable_build a_directory_name_two_cases_map_reaches_a_project_of_each
+        PASS [   4.980s] ( 26/107) daemon::portable_build the_builds_fixture_is_private_under_an_open_umask
+        PASS [   5.144s] ( 27/107) daemon::portable_build a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word
+        PASS [   5.192s] ( 28/107) daemon::portable_build a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build
+        PASS [   5.431s] ( 29/107) daemon::portable_build a_memory_corrected_twice_reads_its_latest_text_under_its_first_key
+        PASS [   5.504s] ( 30/107) daemon::portable_build a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand
+        PASS [   5.537s] ( 31/107) daemon::portable_build resumed::a_task_reaches_a_persons_own_record_under_her_name_alone
+        PASS [   5.620s] ( 32/107) daemon::portable_build a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew
+        PASS [   5.941s] ( 33/107) daemon::portable_build a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word
+        PASS [   5.988s] ( 34/107) daemon::portable_build resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text
+        PASS [   6.032s] ( 35/107) daemon::portable_build the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop
+        PASS [   6.083s] ( 36/107) daemon::portable_build a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it
+        PASS [   6.154s] ( 37/107) daemon::portable_build one_find_over_the_six_scopes_passes_on_a_real_build
+        PASS [   6.217s] ( 38/107) daemon::portable_build resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project
+        PASS [   6.266s] ( 39/107) daemon::portable_build the_provider_answers_three_calls_of_the_case_behind_the_end_on_a_real_build
+        PASS [   6.314s] ( 40/107) daemon::portable_build the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated
+        PASS [   6.324s] ( 41/107) daemon::portable_build a_statement_longer_than_one_argument_is_seeded_in_parts
+        PASS [   6.638s] ( 42/107) daemon::portable_build every_reach_case_passes_on_a_real_build
+        PASS [   6.646s] ( 43/107) daemon::portable_build an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending
+        PASS [   7.426s] ( 44/107) daemon::portable_build no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics
+        PASS [   7.712s] ( 45/107) daemon::portable_build a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call
+        PASS [  10.128s] ( 46/107) daemon::portable_build a_child_output_past_its_bound_or_held_open_fails_the_start
+        PASS [  10.205s] ( 47/107) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  11.046s] ( 48/107) daemon::portable_build host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+        PASS [  11.660s] ( 49/107) daemon::portable_build host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+        PASS [  12.534s] ( 50/107) daemon::portable_build one_build_has_one_program_at_the_interface_and_behind_a_program_on_either_side
+        PASS [  17.249s] ( 51/107) daemon::portable_build generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  27.590s] ( 52/107) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  44.190s] ( 53/107) daemon::portable_build the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+        SLOW [> 60.000s] (───────) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [  69.075s] ( 54/107) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [   3.764s] ( 55/107) daemon::portable_build the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+        PASS [   2.112s] ( 56/107) daemon::portable_build the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input
+        PASS [   0.562s] ( 57/107) daemon::portable_build the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input
+        PASS [  55.582s] ( 58/107) daemon::portable_build the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+        PASS [  59.643s] ( 59/107) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [   0.009s] ( 60/107) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
+        PASS [   0.009s] ( 61/107) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
+        PASS [   0.009s] ( 62/107) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+        PASS [   0.009s] ( 63/107) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
+        PASS [   0.009s] ( 64/107) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
+        PASS [   0.009s] ( 65/107) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
+        PASS [   0.009s] ( 66/107) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
+        PASS [   0.009s] ( 67/107) daemon::portable_isolation harness::a_case_that_leaves_out_its_last_step_fails
+        PASS [   0.009s] ( 68/107) daemon::release_contract_conformance source_health_vocabulary_matches_the_release_contract
+        PASS [   0.009s] ( 69/107) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
+        PASS [   0.009s] ( 70/107) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
+        PASS [   0.009s] ( 71/107) daemon::release_contract_conformance the_texts_for_a_full_daemon_have_the_number_of_its_connections
+        PASS [   0.009s] ( 72/107) daemon::release_contract_conformance committed_f32_bundle_matches_the_approved_identities_and_the_lock
+        PASS [   0.009s] ( 73/107) daemon::release_contract_conformance the_pi_manifest_path_names_the_locked_pi_and_node_releases
+        PASS [   0.009s] ( 74/107) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
+        PASS [   0.010s] ( 75/107) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
+        PASS [   0.009s] ( 76/107) daemon::release_contract_conformance published_closure_manifest_schema_matches_the_runtime_types
+        PASS [   0.009s] ( 77/107) daemon::release_contract_conformance lock_platform_blocks_match_the_release_contract
+        PASS [   0.010s] ( 78/107) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
+        PASS [   0.009s] ( 79/107) daemon::release_contract_conformance credential_constants_match_the_release_contract
+        PASS [   0.010s] ( 80/107) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
+        PASS [   0.008s] ( 81/107) daemon::release_contract_conformance provider_credential_matrix_matches_the_published_doc
+        PASS [   0.010s] ( 82/107) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
+        PASS [   0.010s] ( 83/107) daemon::release_contract_conformance the_portable_contract_has_the_number_of_a_later_builds_connections
+        PASS [   0.012s] ( 84/107) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
+        PASS [   0.012s] ( 85/107) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
+        PASS [   0.018s] ( 86/107) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
+        PASS [   0.024s] ( 87/107) daemon::release_contract_conformance the_portable_contract_pairs_three_reasons_with_their_remediations
+        PASS [   0.030s] ( 88/107) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
+        PASS [   0.035s] ( 89/107) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
+        PASS [   0.041s] ( 90/107) daemon::portable_isolation harness::a_flood_of_answer_lines_fails_the_next_call
+        PASS [   0.054s] ( 91/107) daemon::portable_isolation cited::each_cited_sentence_stands_in_the_contract
+        PASS [   0.134s] ( 92/107) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
+        PASS [   0.212s] ( 93/107) daemon::release_contract_conformance rust_canonical_encoding_reproduces_every_qualified_closure_digest
+        PASS [   0.253s] ( 94/107) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
+        PASS [   0.298s] ( 95/107) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
+        PASS [   0.374s] ( 96/107) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
+        PASS [   1.883s] ( 97/107) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
+        PASS [   2.487s] ( 98/107) daemon::portable_isolation case4::case4_a_shared_project
+        PASS [   2.515s] ( 99/107) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
+        PASS [   2.877s] (100/107) daemon::portable_isolation case5::case5_a_revoked_membership
+        PASS [   3.291s] (101/107) daemon::portable_isolation case3::case3_two_organizations
+        PASS [   3.363s] (102/107) daemon::portable_isolation case2::case2_two_overlapping_teams
+        PASS [   3.818s] (103/107) daemon::portable_build the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading
+        PASS [   4.648s] (104/107) daemon::portable_isolation case1::case1_two_users
+        PASS [   7.075s] (105/107) daemon::portable_isolation case6::case6_identical_names
+        PASS [  31.652s] (106/107) daemon::portable_build the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+        SLOW [> 60.000s] (───────) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [  79.541s] (107/107) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+────────────
+     Summary [ 270.281s] 107 tests run: 107 passed (2 slow), 0 skipped

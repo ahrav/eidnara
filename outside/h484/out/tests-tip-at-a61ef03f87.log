@@ -1,0 +1,44 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+warning: struct `StatedSentence` is never constructed
+    --> crates/daemon/src/memory_capture.rs:7552:19
+     |
+7552 | pub(crate) struct StatedSentence<'a> {
+     |                   ^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `record_stated_sentence` is never used
+    --> crates/daemon/src/memory_capture.rs:7568:15
+     |
+7568 | pub(crate) fn record_stated_sentence(
+     |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `daemon` (lib) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 57.12s
+────────────
+ Nextest run ID 60c7f30f-d85f-41cd-9379-e0d5984647ad with nextest profile: ci
+    Starting 1 test across 1 binary (425 tests skipped)
+        FAIL [  40.574s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+  stdout ───
+
+    running 1 test
+    test stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block ... FAILED
+
+    failures:
+
+    failures:
+        stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 425 filtered out; finished in 40.57s
+
+  stderr ───
+
+    thread 'stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block' (122957) panicked at crates/daemon/tests/portable_gateway/stated.rs:46:5:
+    {"error":{"code":-32601,"message":"Method not found"},"id":1,"jsonrpc":"2.0"}
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  40.577s] 1 test run: 0 passed, 1 failed, 425 skipped
+        FAIL [  40.574s] (1/1) daemon::portable_gateway stated::a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block
+error: test run failed

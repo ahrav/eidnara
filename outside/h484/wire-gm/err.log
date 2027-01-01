@@ -1,0 +1,39 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9567,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"input_ended"}
+# cell gm0-hello
+# cell gm0-hello
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9351,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"complete","duration_us":2394,"wait_us":50}
+{"event":"input_ended"}
+# cell gm1--remember---eep-the-ch
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9158,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":13884,"wait_us":81}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":3106,"wait_us":53}
+{"event":"input_ended"}
+# cell gm1--remember---text---ag-
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9648,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":10866,"wait_us":71}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":3067,"wait_us":51}
+{"event":"input_ended"}
+# cell gm1--remember--ag-releases
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9776,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":10508,"wait_us":85}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":3099,"wait_us":54}
+{"event":"input_ended"}
+# cell gm2-mark
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9434,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":24098,"wait_us":74}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":2872,"wait_us":53}
+{"event":"input_ended"}
+# cell gm2-mark-named
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":9453,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h484.vQjcgy/d2","capabilities":[{"operations":["find","read","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"written","duration_us":7065,"wait_us":82}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":2420,"wait_us":54}
+{"event":"input_ended"}

@@ -1,0 +1,45 @@
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"mcp-test-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"ping","jsonrpc":"2.0","id":1}
+# cell gm0-hello
+# cell gm0-hello
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"9d3ff5ae-e252-4beb-8dfd-48f821ecb155"}},"jsonrpc":"2.0","id":3}
+# cell gm1--remember---eep-the-ch
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Keep the changelog in CHANGES.md (gorsehaven)."}},"jsonrpc":"2.0","id":3}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"c0e3fbbc-f6a5-4d48-8608-c308ee3558e0"}},"jsonrpc":"2.0","id":4}
+# cell gm1--remember---text---ag-
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Tag releases with a leading v (gorsehaven)."}},"jsonrpc":"2.0","id":3}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"b893d73d-323a-4867-868e-f5b4a11982b2"}},"jsonrpc":"2.0","id":4}
+# cell gm1--remember--ag-releases
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"prompts/get","params":{"name":"remember","arguments":{"text":"Tag releases with a leading v and sign them (gorsehaven)."}},"jsonrpc":"2.0","id":3}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"cc286ab5-d736-4a2b-aca7-c87a7afee9c6"}},"jsonrpc":"2.0","id":4}
+# cell gm2-mark
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"prompts/get","params":{"name":"mark_stale","arguments":{"key":"mem_0d11c157c646571769728db37c126a70","revision":"1"}},"jsonrpc":"2.0","id":3}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"c495d27e-e4e1-46a3-a480-e19c203dff61"}},"jsonrpc":"2.0","id":4}
+# cell gm2-mark-named
+{"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.74.1"}},"jsonrpc":"2.0","id":0}
+{"method":"notifications/initialized","jsonrpc":"2.0"}
+{"method":"prompts/list","params":{},"jsonrpc":"2.0","id":1}
+{"method":"tools/list","params":{},"jsonrpc":"2.0","id":2}
+{"method":"prompts/get","params":{"name":"mark_stale","arguments":{"key":"mem_0d11c157c646571769728db37c126a70","revision":"1"}},"jsonrpc":"2.0","id":3}
+{"method":"tools/call","params":{"name":"memory_find","arguments":{"query":"harbor","sources":["memory"],"limit":5},"_meta":{"progressToken":"d333c303-ac6a-48c6-a42e-72af461bf701"}},"jsonrpc":"2.0","id":4}

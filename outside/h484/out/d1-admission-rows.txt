@@ -1,0 +1,9 @@
+subject_object_id                     source_kind  source_id       source_class     taint_class          event_kind  maturity   disposition  visibility        outcome  reason       
+------------------------------------  -----------  --------------  ---------------  -------------------  ----------  ---------  -----------  ----------------  -------  -------------
+mem_b0a6ea2737830f107861eee824b96702  assistant    eidnara_memory  model_inference  assistant_inference  other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_204f47cec4d57e5b20148a03c4deb4ab  user         user_prompt     model_inference  user_inferred        other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_b74b11de58560ccfc12bbfd377a16cc1  assistant    eidnara_memory  model_inference  assistant_inference  other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_de6e6bdc97d74cd098a27cbb3659c0cd  user         user_prompt     model_inference  user_inferred        other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_dab7fe6c571912e0368a34d503c9a326  assistant    eidnara_memory  model_inference  assistant_inference  other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_286a1d968fbb0e9dfa08bf526ca0abb4  assistant    eidnara_memory  model_inference  assistant_inference  other       candidate  active       explicit_labeled  deny     kernel.commit
+mem_25fc2114560b497c617e2530f5b5a154  user         user_prompt     model_inference  user_inferred        other       candidate  active       explicit_labeled  deny     kernel.commit

@@ -1,0 +1,4 @@
+== head ab88775bdc6b383383c7cbac8b84ea2a616c5a6b 01:23:12
+portable-conformance exit=0 01:23:37
+daemon --test portable_gateway (whole) exit=0 01:27:23
+daemon --test portable_build --test release_contract_conformance --test portable_isolation exit=0 01:31:58
