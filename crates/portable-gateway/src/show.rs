@@ -42,6 +42,13 @@ pub struct Shown {
     root: Option<String>,
 }
 
+impl Shown {
+    /// The memories that the workspace holds.
+    pub(crate) fn memories(&self) -> u64 {
+        self.memories
+    }
+}
+
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
     /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;

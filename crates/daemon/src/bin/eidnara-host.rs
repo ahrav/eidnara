@@ -437,6 +437,7 @@ enum Command {
     Memory(portable_gateway::MemoryOrder),
     /// Counts the memories of a workspace or an existing project through the running daemon.
     ShowWorkspace(portable_gateway::WorkspaceShow),
+    RenameWorkspace(portable_gateway::WorkspaceRename),
     /// Writes the memories of an archived workspace or existing project to a file.
     ExportWorkspace(portable_gateway::WorkspaceExport),
     /// Stores the memories of an exported file in a workspace or an existing project through the running daemon.
@@ -579,6 +580,8 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
             return parse_memory_order(MemoryAct::Delete, "delete-memory", rest);
         }
         ["show", rest @ ..] => return parse_show(rest).map(Command::ShowWorkspace),
+        ["rename", rest @ ..] => return parse_rename(rest, false).map(Command::RenameWorkspace),
+        ["link", rest @ ..] => return parse_rename(rest, true).map(Command::RenameWorkspace),
         ["archive", rest @ ..] => return parse_memory_order(MemoryAct::Archive, "archive", rest),
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
@@ -672,6 +675,29 @@ fn parse_show(args: &[&str]) -> Result<portable_gateway::WorkspaceShow, String> 
         workspace,
         directory,
     })
+}
+
+/// The arguments of `workspace rename` and of `workspace link`, a prototype of an outside seat (h515).
+fn parse_rename(args: &[&str], link: bool) -> Result<portable_gateway::WorkspaceRename, String> {
+    let names = ["--workspace", "--from", "--to", "--operator"];
+    let [workspace, from, to, operator] = workspace_values(args, names)?;
+    let act = if link { "link" } else { "rename" };
+    let required = |value: Option<String>, name| {
+        value.ok_or_else(|| format!("workspace {act} requires {name}"))
+    };
+    let rename = portable_gateway::WorkspaceRename {
+        workspace: required(workspace, "--workspace")?,
+        directory: required(to, "--to")?,
+        was: required(from, "--from")?,
+        operator: required(operator, "--operator")?,
+        link,
+    };
+    check_workspace(&rename.workspace, Some(&rename.directory))?;
+    if !rename.was.starts_with('/') || rename.was.len() > portable_contract::MAX_DIRECTORY_BYTES {
+        return Err("--from requires an absolute path of at most 4096 bytes".to_owned());
+    }
+    check_operator(&rename.operator)?;
+    Ok(rename)
 }
 
 /// Holds an operator's id to the bounds of the daemon's.
@@ -1272,6 +1298,29 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
     status
 }
 
+/// Names a folder for the memory of the project that stood at another path and prints what it then reaches as one JSON
+/// line, with one line on standard error; the status is 0 where the name stands. A prototype of an outside seat (h515).
+fn rename_workspace(rename: &portable_gateway::WorkspaceRename) -> i32 {
+    let done = (|| {
+        let (_, connection_file) = admitted_paths()?;
+        let runtime = Runtime::for_gateway()?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let named = runtime.inner.block_on(rename.send(&config));
+        runtime.inner.shutdown_background();
+        let named = named?;
+        print_line(&named).map_err(|_| "rename applied; its line was not printed".to_owned())
+    })();
+    let (status, line) = match done {
+        Ok(()) => (
+            0,
+            "the folder reaches the memory that was kept under the other path; no memory was rewritten".to_owned(),
+        ),
+        Err(reason) => (1, reason),
+    };
+    workspace_line(&line);
+    status
+}
+
 /// Writes an archived workspace's memories to the file that `export` names and prints their count as one JSON line, with
 /// one line on standard error; the status is 0 where both are done. Every other end that it reaches takes its file back,
 /// has one line on standard error and the status 1, and nothing that standard output holds counts then: a print that
@@ -1433,6 +1482,11 @@ usage: eidnara-host <command>
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
       (prints a line only where the delete has begun, and exits 0 only where that line says done)
+  workspace rename --workspace <id> --from <old dir> --to <dir> --operator <id>
+      (a prototype: names the project at --to for the memory that it held at --from, its path before it was
+       renamed or moved; each memory keeps its key and revisions, and a folder at --from later starts anew)
+  workspace link --workspace <id> --from <other dir> --to <dir> --operator <id>
+      (a prototype: as rename, and the folder at --from keeps its name, so both reach one memory)
   workspace show --workspace <id> [--directory <dir>]
       (prints how many memories one workspace holds and how many of them are kept for one person)
       (writes nothing)
@@ -4036,6 +4090,7 @@ fn real_main() -> i32 {
         Command::EraseRecord(erase) => erase_record(&erase),
         Command::Memory(order) => order_memory(&order),
         Command::ShowWorkspace(show) => show_workspace(&show),
+        Command::RenameWorkspace(rename) => rename_workspace(&rename),
         Command::ExportWorkspace(export) => export_workspace(&export),
         Command::ImportWorkspace(import) => import_workspace(&import),
         Command::BuildProfile => {

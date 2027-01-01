@@ -334,6 +334,8 @@ pub(crate) struct RouteBindings {
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
     /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
     archives: kernel_routes::archive::Archives,
+    /// The identity that each root reaches which an operator named for another project's memory (`kernel_routes/names.rs`), held here so that a bind asks the store for none.
+    names: kernel_routes::names::Names,
 }
 
 struct BoundRoute {
@@ -400,6 +402,21 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 }
 
 impl RouteBindings {
+    /// Holds `names` as the names that stand. A route that is bound keeps the project that it was bound to.
+    pub(crate) fn set_names(&mut self, names: kernel_routes::names::Names) {
+        self.names = names;
+    }
+
+    /// `project` read as the project that an operator named its root for, or as the project of its root's own digest where none did. The root's digest is asked, and not the binding's, so that a binding that is bound again is read the same.
+    fn known_as(&self, project: kernel_routes::ProjectBinding) -> kernel_routes::ProjectBinding {
+        if self.names.is_empty() {
+            return project;
+        }
+        let name = kernel_routes::root_digest(project.root());
+        let identity = kernel_routes::names::identity_of(&self.names, &name).to_owned();
+        project.known_as(&identity)
+    }
+
     /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
     pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
         let held = self.archives.get(digest).and_then(|held| held.newest());
@@ -4857,8 +4874,9 @@ impl HandlerCore {
                                 kernel_routes::kernel_root_for(path),
                                 policy,
                                 cancel.clone(),
-                                |archives| {
+                                |archives, names| {
                                     let mut bindings = bindings.lock().expect("bindings mutex");
+                                    bindings.set_names(names);
                                     for (digest, archive) in archives {
                                         bindings.set_archive(&digest, archive);
                                     }
@@ -5442,6 +5460,7 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
+            binding.kernel_project = bindings.known_as(binding.kernel_project);
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);

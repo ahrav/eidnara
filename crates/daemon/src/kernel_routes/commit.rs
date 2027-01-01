@@ -203,6 +203,14 @@ enum Operation {
         operator_id: String,
         archived: bool,
     },
+    /// Names the bound project's root for the project that the root with the digest `known_as` reaches, and retires that
+    /// root's name unless `link` is set; it stands alone in its commit, which changes no row (`names.rs`).
+    NameProject {
+        operator_id: String,
+        known_as: String,
+        #[serde(default)]
+        link: bool,
+    },
     /// Keeps a host's pointer to a record of its own for the route's principal; it stands alone in its commit.
     ReferReference(Refer),
     /// Overwrites the reference that stands under a key; it stands alone in its commit.
@@ -249,6 +257,7 @@ enum Order<'a> {
     EraseRecord(&'a str),
     EraseProject,
     SetArchived(bool),
+    NameProject { known_as: &'a str, link: bool },
 }
 
 impl Operation {
@@ -265,6 +274,17 @@ impl Operation {
                 operator_id,
                 archived,
             } => Some((Order::SetArchived(*archived), operator_id)),
+            Self::NameProject {
+                operator_id,
+                known_as,
+                link,
+            } => Some((
+                Order::NameProject {
+                    known_as,
+                    link: *link,
+                },
+                operator_id,
+            )),
             Self::InsertDecision { .. }
             | Self::SupersedeDecision { .. }
             | Self::RetireDecision { .. }
@@ -1449,6 +1469,8 @@ fn apply(
             Operation::EraseProject { .. } => {}
             // The state is set behind this commit, in a commit of the daemon's own.
             Operation::ArchiveProject { .. } => {}
+            // The name is set behind this commit, in a commit of the daemon's own.
+            Operation::NameProject { .. } => {}
             Operation::ReferReference(refer) => {
                 let (project, classes) = (&plan.project, plan.classes);
                 let answer =
@@ -1594,6 +1616,7 @@ fn run_and_settle(
             Order::EraseRecord(object_id) => json!(object_id),
             Order::EraseProject => Value::Null,
             Order::SetArchived(archived) => json!(archived),
+            Order::NameProject { known_as, link } => json!([known_as, link]),
         };
         *digest = identity_digest(json!([digest, ordered, operator_id]).to_string().as_bytes());
     }
@@ -1622,6 +1645,10 @@ fn run_and_settle(
             let act = (operator_id, archived, may_restore);
             super::archive::set(store, project, act, waiting, bindings, budget)
                 .map(|archive| ("archive", archive))
+        }
+        Order::NameProject { known_as, link } => {
+            let act = (operator_id, known_as, link);
+            super::names::set(store, project, act, bindings, budget).map(|name| ("name", name))
         }
     };
     let settled = settled.map_err(behind_the_commit);
@@ -1695,7 +1722,7 @@ impl HandlerCore {
                     || operator_id.trim().is_empty()
                     || operator_id.len() > MAX_OPERATOR_ID_BYTES
                     // The state's readers are told the id as it was given, so the Kernel has to store it so.
-                    || matches!(order, Order::SetArchived(_))
+                    || matches!(order, Order::SetArchived(_) | Order::NameProject { .. })
                         && !kernel::is_clean_identity(operator_id)
             })
         };
@@ -1717,7 +1744,10 @@ impl HandlerCore {
         // has no way back, and an archive takes the memory it reaches out of use.
         if matches!(
             order,
-            Some((Order::EraseProject | Order::SetArchived(_), _))
+            Some((
+                Order::EraseProject | Order::SetArchived(_) | Order::NameProject { .. },
+                _
+            ))
         ) && scope.project.root().as_os_str() != named_root.as_str()
         {
             return state_only(KernelOutcome::invalid(InvalidReason::ProjectMismatch));
@@ -2101,6 +2131,7 @@ impl Operation {
             | Self::EraseDecision { .. }
             | Self::EraseProject { .. }
             | Self::ArchiveProject { .. }
+            | Self::NameProject { .. }
             | Self::ReferReference(_)
             | Self::RetireReference(_)
             | Self::Disposition { .. } => false,

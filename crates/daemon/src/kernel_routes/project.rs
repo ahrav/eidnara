@@ -84,6 +84,15 @@ impl ProjectBinding {
         &self.scope
     }
 
+    /// The same root as a route reads it where an operator named it for the project with the digest `identity`
+    /// (`names.rs`): the root stays the place of the project's files and of its configuration, and every row is read
+    /// and written under `identity`. The route's principal stands as it was.
+    pub(crate) fn known_as(mut self, identity: &str) -> Self {
+        self.digest = identity.to_owned();
+        let principal = self.principal.take().map(|principal| principal.name);
+        self.read_by(principal.as_deref())
+    }
+
     /// The principal that the route names, as the route gave it.
     pub(crate) fn principal(&self) -> Option<&str> {
         self.principal.as_ref().map(|principal| &*principal.name)

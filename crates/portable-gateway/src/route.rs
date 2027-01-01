@@ -382,6 +382,13 @@ pub trait Daemon: Sync {
         async { Ok(()) }
     }
 
+    /// The id of the scope of the rows that every principal of the project of `route` reads, where the daemon told it
+    /// behind the route's open. The default, for an implementation that names no project, tells none, and the gateway
+    /// then takes the scope of the root's own digest.
+    fn shared_scope(&self, _route: &Self::Route) -> Option<String> {
+        None
+    }
+
     /// Ends `route`, which [`Daemon::open`] or [`Daemon::open_beside`] gave, and no other route of its connection, unless
     /// the close cannot be sent: then the connection ends. It answers whether the connection still stands, once the close is
     /// sent: the daemon frees the route behind that. A second close of one route sends nothing. The default, for an
@@ -489,6 +496,10 @@ impl Daemon for Wire {
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = route.client.is_live();
         held.map_err(|failed| if is_live { failed } else { ended })
+    }
+
+    fn shared_scope(&self, route: &Route) -> Option<String> {
+        route.shared_scope.get().cloned()
     }
 
     async fn close_beside(&self, route: &Route) -> bool {
@@ -606,6 +617,9 @@ pub struct Route {
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
+    /// The id of the scope under which the daemon keeps the rows that every principal of the route's project reads, as
+    /// the daemon's answer to [`Route::held`] told it; unset where that answer told none.
+    shared_scope: std::sync::OnceLock<String>,
 }
 
 /// Opens a route through `daemon` with the root, the session and the principal `identity` gives. It answers Bind's
@@ -802,6 +816,7 @@ impl Route {
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
+                shared_scope: std::sync::OnceLock::new(),
             }),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
@@ -818,7 +833,12 @@ impl Route {
     /// that its caller drops during this read is closed by the next one.
     async fn held(&self) -> Result<(), Unreachable> {
         let shown = self.request(&self.body("kernel.project.show")).await;
-        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
+        let shown = shown.as_ref().unwrap_or(&Value::Null);
+        // The daemon names the project that the root reaches, which an operator can have named for another's memory.
+        if let Some(scope_id) = shown["scope_id"].as_str() {
+            let _ = self.shared_scope.set(scope_id.to_owned());
+        }
+        let state = &shown["state"];
         let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
         match state["kind"].as_str() {
             Some(AVAILABLE | "unavailable") => Ok(()),

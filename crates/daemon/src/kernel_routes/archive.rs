@@ -406,7 +406,7 @@ pub(crate) mod tests {
         let coordinator = KernelOpenCoordinator::new();
         let mut loaded = None;
         let cancel = CancellationToken::new();
-        let keep = |archives: Archives| {
+        let keep = |archives: Archives, _names| {
             assert!(coordinator.kernel_store().is_err());
             loaded = Some(["digest", "another"].map(|digest| archives[digest].is_archived()));
         };

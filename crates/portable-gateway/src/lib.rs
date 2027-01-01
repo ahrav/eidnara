@@ -227,6 +227,7 @@ mod identity;
 mod import;
 mod memory_file;
 mod read;
+mod rename;
 mod route;
 mod seed;
 mod serve;
@@ -258,6 +259,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
 pub use memory_file::{Revision, RevisionState};
+pub use rename::{Renamed, WorkspaceRename};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
@@ -453,12 +455,15 @@ struct Reached<R> {
 }
 
 impl<R> Reached<R> {
-    /// The memory at `root` that `route`, opened for `identity`, reaches.
-    fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
+    /// The memory at `root` that `route`, opened for `identity`, reaches. `told` is the id of the project's shared scope
+    /// as the daemon named it behind the route's open: an operator can have named the root for the project that stood
+    /// at another path. Where the daemon told none, the scope is that of the root's own digest.
+    fn of(route: R, told: Option<String>, root: &Path, identity: &Identity<'_>) -> Self {
         let names_principal = identity.route_principal().is_some();
+        let shared = || told.unwrap_or_else(|| identity::shared_scope(root));
         Self {
             route,
-            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+            shared_scope: names_principal.then(shared),
         }
     }
 }
@@ -818,6 +823,7 @@ impl<D: Daemon> Gateway<D> {
             reason: UnsupportedReason::NeedsInference,
         });
         let handle = identity::new_handle();
+        let told = self.daemon.shared_scope(&route);
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -837,7 +843,7 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
-            memory: Reached::of(route, &project_root, &identity),
+            memory: Reached::of(route, told, &project_root, &identity),
             project_root,
             reached: None,
             opening: Vec::new(),
@@ -928,7 +934,10 @@ impl<D: Daemon> Gateway<D> {
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
         let opened = binding.opening.drain(..).zip(&entries);
-        let reached = opened.map(|(route, (identity, root))| Reached::of(route, root, identity));
+        let reached = opened.map(|(route, (identity, root))| {
+            let told = daemon.shared_scope(&route);
+            Reached::of(route, told, root, identity)
+        });
         binding.reached = Some(aliases.zip(reached).collect());
         Ok(ReachOutcome::Reached)
     }

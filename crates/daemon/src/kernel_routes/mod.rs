@@ -17,6 +17,7 @@ mod export;
 pub mod health;
 pub mod ingest;
 pub(crate) mod kept_lists;
+pub(crate) mod names;
 mod payload_terms;
 pub(crate) mod project;
 pub mod read;
@@ -376,7 +377,7 @@ impl KernelOpenCoordinator {
         root: PathBuf,
         policy: StoreOpenPolicy,
         cancel: CancellationToken,
-        before_ready: impl FnOnce(archive::Archives),
+        before_ready: impl FnOnce(archive::Archives, names::Names),
     ) {
         // The paused test clock moves this `Instant`; `std::time::Instant` would
         // hold the window open forever under `start_paused`.
@@ -398,12 +399,12 @@ impl KernelOpenCoordinator {
                 of_another_mode = directories_of_another_mode(&root).await;
             }
             match opened {
-                Ok((store, archives)) => {
+                Ok((store, archives, names)) => {
                     if cancel.is_cancelled() {
                         self.mark_unavailable(UnavailableKind::Store);
                         return;
                     }
-                    before_ready(archives);
+                    before_ready(archives, names);
                     self.install(health::observed(store));
                     if attempt > 0 {
                         reportln!(
@@ -474,7 +475,7 @@ impl KernelOpenCoordinator {
         policy: StoreOpenPolicy,
         cancel: CancellationToken,
     ) {
-        self.open_with(root, policy, cancel, |_| {}).await;
+        self.open_with(root, policy, cancel, |_, _| {}).await;
     }
 }
 
@@ -641,11 +642,14 @@ fn open_failure_line(
 /// A worker panic is reported as a failed open rather than re-raised: the
 /// open task owns the phase transition, and a panic would end it while the
 /// phase still reads `Starting`.
-async fn open_once(root: PathBuf) -> Result<(KernelStore, archive::Archives), KernelError> {
+async fn open_once(
+    root: PathBuf,
+) -> Result<(KernelStore, archive::Archives, names::Names), KernelError> {
     let open = move || {
         let store = KernelStore::open(&root)?;
         let archives = archive::load(&store, "")?;
-        Ok((store, archives))
+        let names = names::load(&store)?;
+        Ok((store, archives, names))
     };
     match tokio::task::spawn_blocking(open).await {
         Ok(result) => result,

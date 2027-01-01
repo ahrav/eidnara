@@ -48,6 +48,7 @@ impl HandlerCore {
                         "memories": count.live,
                         "kept_for_one_principal": count.kept_for_one_principal,
                         "archive": archive,
+                        "scope_id": scope.project.scope_id(),
                     }),
                 ),
                 Err(error) => state_only(KernelOutcome::from(error)),
