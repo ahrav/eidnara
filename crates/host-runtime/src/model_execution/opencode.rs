@@ -744,7 +744,8 @@ pub fn provider_error_end(is_stop: bool, status: Option<u16>, text: &str) -> Bac
         None => "UnknownError",
     };
     let data = serde_json::json!({
-        "message": text, "statusCode": status, "isRetryable": status.is_some()
+        "message": text, "statusCode": status,
+        "isRetryable": status.is_some_and(|status| status == 429 || status >= 500)
     });
     error_terminal(&serde_json::json!({"error": {"name": name, "data": data}}))
 }

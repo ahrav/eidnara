@@ -4248,8 +4248,8 @@ fn an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provide
     );
 
     for (text, exit, doubted) in [
-        ("403: Made up: against the policy, try again", "0", true),
-        ("403: Made up: against the policy, try again", "2", true),
+        ("403: Made up: your input was flagged, try again", "0", true),
+        ("403: Made up: your input was flagged, try again", "2", true),
         ("403: Made up: the key was refused", "0", false),
     ] {
         let setup = RunSetup::new();

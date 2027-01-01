@@ -312,6 +312,8 @@ enum Kind {
     /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it, and the chunk
     /// counts as behind a stop.
     Doubt,
+    /// It refuses the key: review closes for the process.
+    Closing,
     /// It passes: the waits as for each refusal for load.
     Passing,
     /// It lasts, and each attempt asks again.
@@ -350,10 +352,21 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
     for (kind, ends) in [
         (Kind::Stop, read(true, 400, "Made up: blocked")),
         (Kind::Doubt, read(false, 400, policy)),
-        (Kind::Doubt, read(false, 403, policy)),
-        (Kind::Passing, read(false, 429, quota)),
         (
             Kind::Doubt,
+            read(false, 403, "Made up: your input was flagged"),
+        ),
+        (
+            Kind::Closing,
+            read(
+                false,
+                403,
+                "Made up: this API key is blocked by the organization's policy",
+            ),
+        ),
+        (Kind::Passing, read(false, 429, quota)),
+        (
+            Kind::Lasting,
             read(
                 false,
                 404,
@@ -428,11 +441,19 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
                 let (rig, host) = thursday_to_review(&scripted, memory_config()).await;
                 scripted.ends(&vec![None; usize::from(flagged)]);
                 scripted.ends(&[failure; 4]);
-                assert_eq!(drained(&rig).await.0, 1, "{of}");
+                let settled = usize::from(kind != Kind::Closing);
+                assert_eq!(drained(&rig).await.0, settled, "{of}");
                 let sends = match kind {
-                    Kind::Stop | Kind::Doubt => 1 + usize::from(flagged),
+                    Kind::Stop | Kind::Doubt | Kind::Closing => 1 + usize::from(flagged),
                     Kind::Passing | Kind::Lasting => 4,
                 };
+                let is_open = rig.status.activation_state() == ActivationState::Open;
+                assert_eq!(is_open, kind != Kind::Closing, "{of}");
+                if !is_open {
+                    assert_eq!(scripted.sends(), sends, "{of} {flagged}");
+                    host.end().await;
+                    continue;
+                }
                 let root = rig.project.to_string_lossy().to_string();
                 let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
                 let (sends, reason) = match kind {
@@ -445,7 +466,6 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
                     assert_ne!(first.1.prompt, second.1.prompt, "{of}");
                 }
                 assert_eq!(outcomes.outcomes[0].abstained_reason, Some(reason), "{of}");
-                assert_eq!(rig.status.activation_state(), ActivationState::Open);
                 host.end().await;
             }
 

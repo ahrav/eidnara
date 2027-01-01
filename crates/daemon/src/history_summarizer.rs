@@ -507,7 +507,7 @@ fn count_on_chunk(
 pub enum ChunkFault {
     /// A retry of the same bytes would likely fail again: the answer was refused, the provider found the text too long, or it refused the request for good.
     Failed,
-    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. An error of the provider that can be about the content counts here too, since the same bytes are not sent again. It is one failure, and the next chunk is built under half of the budget at once.
+    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. An error of the provider that can be about the content counts here too, since the same bytes can be refused again. It is one failure, and the next chunk is built under half of the budget at once. A chunk that is shorter than that goes out whole again.
     Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
@@ -555,7 +555,7 @@ fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
 }
 
-/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content, and the chunk goes to no model again as it is.
+/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing and counts as behind a content filter's stop, so a later firing can send the first model the same messages.
 fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
@@ -5999,6 +5999,59 @@ mod tests {
         }
         let count = |failures| (1, Some((failures, 0)), false);
         assert_eq!(ends, [count(4), count(5), count(6)]);
+    }
+
+    /// A provider's words for a fault of the key or of the route are no doubt, though they name a policy: the next model
+    /// gets the chunk, and its summary stands. Rejects a working model that is not asked, and a count of the chunk.
+    #[tokio::test]
+    async fn a_policy_of_the_account_leaves_the_chunk_to_the_next_model() {
+        use host_runtime::model_execution::{backend::BackendTerminal, opencode, pi};
+        for (status, text) in [
+            (
+                403,
+                "Made up: this API key is blocked by the organization's policy",
+            ),
+            (
+                404,
+                "Made up: no endpoint matches the organization's data policy",
+            ),
+        ] {
+            for end in [
+                opencode::provider_error_end(false, Some(status), text),
+                pi::provider_error_end(false, &format!("{status}: {text}")),
+            ] {
+                let BackendTerminal::Failed(error) = end else {
+                    panic!("{end:?}")
+                };
+                let failed = HistorySummarizerProducerError::RunFailed {
+                    run_id: "run-1".to_owned(),
+                    detail: error.message,
+                    classification: Some(ErrorClassification {
+                        class: ErrorClass::from_wire(error.class.as_wire_str()).unwrap(),
+                        retry_after_secs: None,
+                        scope: ErrorScope::Model,
+                    }),
+                    class_field_present: true,
+                };
+                assert_eq!(chunk_fault(&failed), None, "{failed:?}");
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                seed_prior_history_segment(&store);
+                let chunk = history_summarizer_chunk();
+                let prior = prior_ranges();
+                let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+                let mut producer = ScriptedProducer::default()
+                    .with_start(Ok(run_handle("run-1")))
+                    .with_start(Ok(run_handle("run-2")))
+                    .with_output(Err(failed))
+                    .with_output(Ok(producer_output(history_summarizer_xml("summary"))));
+                let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+                let ended = run_history_summarizer_firing(&mut producer, request).await;
+                assert!(ended.is_ok(), "{status}");
+                assert_eq!(producer.observed_starts.len(), 2, "{status}");
+                assert_eq!(phase_and_counts(&store).1, None, "{status}");
+            }
+        }
     }
 
     /// The daemon goes down while the second model is at work, and the next one takes that run up. The stop ahead of it was

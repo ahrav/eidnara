@@ -1790,7 +1790,8 @@ mod tests {
         }
         // These can be about the content, and no word of theirs is known for the filter's stop. A 401 or a 403 beside them changes nothing.
         for doubted in [
-            "403: Made up: against the policy. Please try again with another prompt.",
+            "400: Made up: against the policy. Please try again with another prompt.",
+            "403: Made up: your input was flagged",
             r#"400 {"type":"error","error":{"message":"Made up: blocked"}}"#,
             "OpenAI API error (400): Made up: blocked",
             r#"{"error":{"message":"Made up: blocked"}}"#,

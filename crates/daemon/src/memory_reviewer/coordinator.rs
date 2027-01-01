@@ -175,7 +175,7 @@ pub struct StageOne {
     pub project: String,
     /// The pause between two stage-1 attempts of one run after an attempt ended without an answer, but for a transient one (`SendError::Transient`, `resend_wait`).
     pub retry_pause: Duration,
-    /// Whether the stage-1 model is a default derived from the review model's name that no answer has proven. A run whose request to it fails asks the review model for its remaining stage-1 attempts, so the review is decided whatever the host's catalog holds.
+    /// Whether the stage-1 model is a default derived from the review model's name that no answer has proven. A run whose request to it fails, but for an error that can be about the content of the request, asks the review model for its remaining stage-1 attempts, so the review is decided whatever the host's catalog holds.
     pub unproven_default: bool,
 }
 
