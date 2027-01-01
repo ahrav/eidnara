@@ -1,0 +1,5 @@
+start 1: exit 1 after 27 s: eval:compare: the arm pi-fresh-none: Error: turn 1:1 offered bash,edit,read,write and the inputs state
+start 2: exit 1 after 10 s: eval:compare: the arm pi-fresh-keyed: Error: turn 1:1 offered bash,edit,mcp__keyed__lookup,mcp__keyed__search,read,write and the inputs state
+start 3: exit 1 after 20 s: eval:compare: the arm pi-fresh-eidnara: Error: turn 1:1 offered bash,edit,eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,read,todowrite,write and the inputs state
+start 4: exit 1 after 33 s: eval:compare: the arm pi-fresh-eidnara_off: Error: turn 1:1 offered bash,edit,eidnara_note,eidnara_reduce,eidnara_search,read,todowrite,write and the inputs state
+start 5: exit 0 after 108 s: {"no_gate":["kind_not_stated"],"report":{"path":"/data/tsw/tmp/h487.LmQW/rpi5/report/report.md","sha256":"198a6774615a3d3a2cd71c70955d75a11eb67379cfdcafdb45e23b4cc6a0e6a6"}}

@@ -1,0 +1,70 @@
+opencode-aged-eidnara	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-005	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-009	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-013	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-014	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara_off	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-003	UNKNOWN	capture	retrieval	capture=holds retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-006	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-011	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-keyed	task-016	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-005	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-none	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-none	task-009	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-aged-none	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-013	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-014	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-none	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-005	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-009	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-013	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-014	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara_off	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=unseen selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-003	UNKNOWN	capture	retrieval	capture=holds retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-006	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-011	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-keyed	task-016	UNKNOWN	capture	selection	capture=holds retrieval=holds selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-005	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-006	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-007	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-008	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-009	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-010	UNKNOWN	model_input	model_input	model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-011	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-013	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-014	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-none	task-016	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-

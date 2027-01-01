@@ -19,3 +19,11 @@ on the default branch at `103c6626f2` (host x86_64, 31 December 2026 to 1 Januar
 - `refusals/`: the four starts that ended at a refusal of the tools.
 
 The findings went to the lead as requests `OUTSIDE-use-*`.
+
+Added behind the first push:
+
+- `prog/refusal-loop.sh`: the same walk as `guess-loop.sh` for any harness file, with the refused list put into the
+  file of inputs by the loop itself. `prog/pair-truth.ts`: the scripted model's truth for the pair of `pair-files.ts`.
+- `pi/`: the five starts for `harnesses/pi.json`, the lists of tools that they gave (`inputs.json`), and the run.
+- `r4/`, `in-pair/`: the run over the generator's own pair (16 tasks), its labels and the scripted model's truth.
+- `diary.md`: each step of the seat with its time and what it printed.
