@@ -14,11 +14,12 @@
 //! and does not fence a restore.
 //!
 //! A pass opens the project's root once and reads both directories and
-//! every file through that descriptor. It lists nothing where the kernel
-//! names the descriptor otherwise than the binding does, as where a link
-//! has taken the root's place. The history reader opens the repository by
-//! the root's path and answers only where its work tree is the directory
-//! that the pass opened. `docs/` is opened beneath the root: one that
+//! every file through that descriptor. It opens no link in the root's own
+//! place, and it lists nothing where the kernel names the descriptor
+//! otherwise than the binding does, as where a link above the root leads
+//! elsewhere. The history reader opens the repository by the root's path
+//! and answers only where its work tree is the directory that the pass
+//! opened. `docs/` is opened beneath the root: one that
 //! is a link or another mount adds no path, and neither does any on a host
 //! that refuses `openat2`.
 
@@ -215,13 +216,14 @@ fn push_markdown(found: &mut Vec<(String, i64)>, dir: BorrowedFd<'_>, prefix: &s
             continue;
         };
         let path = format!("{prefix}{name}");
-        if kind.is_file() && is_governed_markdown(&path) {
-            // `DirEntry::metadata` does not follow a link; a governed entry
-            // is a regular file here.
-            let modified_ms = entry.metadata().ok().map_or(i64::MIN, |meta| {
-                let ms = meta.mtime_nsec() / 1_000_000;
-                meta.mtime().saturating_mul(1_000).saturating_add(ms)
-            });
+        // `DirEntry::metadata` does not follow a link; a governed entry is a
+        // regular file here.
+        if kind.is_file()
+            && is_governed_markdown(&path)
+            && let Ok(meta) = entry.metadata()
+        {
+            let ms = meta.mtime_nsec() / 1_000_000;
+            let modified_ms = meta.mtime().saturating_mul(1_000).saturating_add(ms);
             found.push((path, modified_ms));
         }
     }
@@ -477,11 +479,6 @@ mod tests {
         assert!(listed[0].content.starts_with("Guide.md "), "{listed:?}");
     }
 
-    thread_local! {
-        static SCRIPT: std::cell::RefCell<std::collections::VecDeque<rustix::io::Result<OwnedFd>>> =
-            std::cell::RefCell::default();
-    }
-
     /// Sets when `file` changed on disk, in seconds from 1970.
     fn aged(file: &Path, at_s: i64) {
         let by = std::time::Duration::from_secs(at_s.unsigned_abs());
@@ -556,7 +553,8 @@ mod tests {
         repository_with(&other, "Guide.md");
         let (_store_dir, store, project) = begun(&root);
         let at = store.capture_commit_read_target().unwrap();
-        for _ in 0..60 {
+        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while std::time::Instant::now() < read_by {
             let wait = changes::PassWait::default();
             let listed = crate::confined_path::with_test_openat2(
                 || {
@@ -576,6 +574,7 @@ mod tests {
             }
             std::fs::remove_file(&root).unwrap();
             std::fs::rename(dir.path().join("moved"), &root).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
         panic!("the history answered no pass");
     }
@@ -641,9 +640,10 @@ mod tests {
 
     /// A root reached through a link above it at the bind lists, and so does
     /// one whose directory was gone at the bind and is made anew. Where that
-    /// link then leads to another directory, a root bound by that spelling
-    /// opens no more. Rejects a refusal of every path that ever held a link, and
-    /// a check that takes any directory for a root that was gone.
+    /// link then leads to another repository, a root bound by that spelling
+    /// opens no more, and a pass lists nothing. Rejects a refusal of every path
+    /// that ever held a link, a check that takes any directory for a root that
+    /// was gone, and a pass that makes no check.
     #[test]
     fn a_root_reached_through_a_link_above_it_lists() {
         for gone_at_the_bind in [false, true] {
@@ -664,20 +664,24 @@ mod tests {
                 "{listed:?}"
             );
 
-            std::fs::create_dir_all(dir.path().join("second/own")).unwrap();
+            repository_with(&dir.path().join("second/own"), "Other.md");
             std::fs::remove_file(dir.path().join("above")).unwrap();
             symlink(dir.path().join("second"), dir.path().join("above")).unwrap();
-            assert_eq!(
-                open_own_root(&project, open_dir).is_none(),
-                gone_at_the_bind
-            );
+            let opened = open_own_root(&project, open_dir);
+            assert_eq!(opened.is_none(), gone_at_the_bind);
+            if gone_at_the_bind {
+                let wait = changes::PassWait::default();
+                let listed = lines(&store, &project, at, None, &wait).unwrap();
+                assert!(listed.is_empty(), "{listed:?}");
+                assert!(!wait.lacks_an_answer(), "the history was asked");
+            }
         }
     }
 
     /// More documents changed last than history is asked about, in a `docs`
     /// that is a link and then in one that cannot be opened beneath the root,
-    /// leave the root's document listed. Rejects a look at whether `docs` is a
-    /// link followed by a listing by its path.
+    /// leave the root's document listed. Rejects a listing of `docs` by its path
+    /// that ranks what no sample could read.
     #[test]
     fn docs_not_opened_beneath_the_root_push_no_root_document_out() {
         let dir = tempfile::tempdir().unwrap();
@@ -706,6 +710,11 @@ mod tests {
         );
     }
 
+    thread_local! {
+        static SCRIPT: std::cell::RefCell<std::collections::VecDeque<rustix::io::Result<OwnedFd>>> =
+            std::cell::RefCell::default();
+    }
+
     /// The answers that [`scripted`] gives, the next one first. Behind the last, each open is refused.
     fn script(answers: impl IntoIterator<Item = rustix::io::Result<OwnedFd>>) {
         SCRIPT.set(answers.into_iter().collect());
@@ -724,7 +733,8 @@ mod tests {
     }
 
     /// The `docs` that the confinement opened is listed, whatever stands at
-    /// that path by then. Rejects a listing by the path behind that open.
+    /// that path by then. Rejects a listing by the path, behind that open or in
+    /// its place.
     #[test]
     fn docs_are_listed_through_the_directory_that_was_opened() {
         let dir = tempfile::tempdir().unwrap();
@@ -743,18 +753,19 @@ mod tests {
     /// `docs` that opens. Rejects a ranking of what no sample could read.
     #[test]
     fn files_that_do_not_open_beneath_the_root_take_no_place() {
+        let more = HISTORY_ASK_CAP + 1;
         for refused_in in ["", "docs"] {
             let dir = tempfile::tempdir().unwrap();
             let (root, docs) = (dir.path(), dir.path().join("docs"));
             std::fs::create_dir(&docs).unwrap();
             std::fs::write(root.join("Guide.md"), "Made up.\n").unwrap();
             aged(&root.join("Guide.md"), 1);
-            for index in 0..57 {
+            for index in 0..more {
                 let refused = root.join(refused_in).join(format!("d{index}.md"));
                 std::fs::write(refused, "Made up.\n").unwrap();
             }
-            // Behind the 57 the script is at its end, and `Guide.md` has the fallback of a file at the root.
-            let refusals = (0..57).map(|_| Err(rustix::io::Errno::XDEV));
+            // Behind those the script is at its end, and `Guide.md` has the fallback of a file at the root.
+            let refusals = (0..more).map(|_| Err(rustix::io::Errno::XDEV));
             script(std::iter::once(Ok(open_dir(&docs).unwrap())).chain(refusals));
             assert_eq!(scripted_candidates(root), ["Guide.md"], "{refused_in:?}");
         }
