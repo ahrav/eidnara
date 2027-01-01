@@ -843,6 +843,166 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
     }
 }
 
+/// The marks of a person, each with the label that a record is served with behind it.
+const MARKS: [(&str, &str); 2] = [("mark_stale", "outdated"), ("mark_disputed", "disputed")];
+
+/// The pair of a record that the write `id` of the `put` `form` starts and a person then marks by `event`, with what a
+/// Read of it answers behind the mark.
+async fn marked(
+    daemon: &Daemon,
+    writer: &Writer,
+    event: &str,
+    id: &str,
+    form: Value,
+) -> (Pair, Value) {
+    let pair = pair_of(&writer.write(id, form).await);
+    let mark = vec![disposition(&pair.0, event)];
+    daemon.commit(Path::new(ALPHA_ROOT), id, mark).await;
+    let read = writer.read(&pair).await;
+    (pair, read)
+}
+
+/// The `correct` of `pair` that sends back the content which the Read `read` answered.
+fn sent_back((key, revision): &Pair, read: &Value) -> Value {
+    json!({"correct": {"key": key, "revision": revision, "content": read["content"]}})
+}
+
+/// A `correct` that sends the content which a Read of its pair answers, of a record that a person marked stale or
+/// disputed, is refused with `record_protected`, also sent again and on a binding that lists no `read`: its commit would
+/// write the same content as a revision that is served as `inferred`, and the mark would be off though no word changed.
+/// Nothing is committed, and a Read answers the pair, the content and the mark's label as before. A `retire` of the marked
+/// record takes effect and is the control of the tip. Rejects the build of the default branch at `04aa09b269`, which
+/// answers `written` for each mark and serves the record as `inferred`, a build that keeps a marked record from every
+/// change, a `retire` among them, and one that refuses on a binding alone which may read.
+async fn the_content_of_a_marked_record_is_not_written_again(event: &str, label: &str) {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let mut request = writing(WORKSPACE, "p-1", "s-2");
+    request.operations = vec!["write".to_owned()];
+    let unread = Writer::of(daemon.unhurried(), &request).await;
+    let (first, read) = marked(&daemon, &writer, event, "put", put("a velvet harbor")).await;
+    assert_eq!(read["provenance"]["label"], label);
+    let tip = daemon.tip().await;
+    let equal = correct(&first, "a velvet harbor");
+    for sender in [&writer, &unread, &writer] {
+        let answer = sender.write("equal", equal.clone()).await;
+        assert_eq!(answer, refused("record_protected"));
+    }
+    assert_eq!(daemon.tip().await, tip);
+    assert_eq!(writer.read(&first).await, read);
+    let retired = writer.write("retire", retire(&first)).await;
+    assert_eq!(retired, named("written", &first));
+    assert_eq!(daemon.tip().await, tip + 1);
+    assert_eq!(writer.read(&first).await, said("missing"));
+}
+
+#[tokio::test]
+async fn a_correct_of_the_content_of_a_stale_record_is_refused_and_its_retire_is_not() {
+    the_content_of_a_marked_record_is_not_written_again("mark_stale", "outdated").await;
+}
+
+#[tokio::test]
+async fn a_correct_of_the_content_of_a_disputed_record_is_refused_and_its_retire_is_not() {
+    the_content_of_a_marked_record_is_not_written_again("mark_disputed", "disputed").await;
+}
+
+/// Each member of the content counts: a `correct` of a marked record that changes its category alone, or its rationale
+/// alone, sends another content and is written as its next revision, with the label of a new one. Rejects a build that
+/// compares the summaries alone, which refuses both.
+#[tokio::test]
+async fn a_correct_of_a_marked_record_in_another_category_or_rationale_is_written() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    for (event, _) in MARKS {
+        for (member, other) in [("category", "CONSTRAINTS"), ("rationale", "a tin reason")] {
+            let id = format!("{event} {member}");
+            let (first, _) = marked(&daemon, &writer, event, &id, put(&id)).await;
+            let mut form = correct(&first, &id);
+            form["correct"]["content"][member] = json!(other);
+            let answer = writer.write(&format!("{id} again"), form).await;
+            assert_eq!(answer, named("written", &next(&first)), "{id}");
+            let read = writer.read(&next(&first)).await;
+            assert_eq!(read["content"][member], other, "{id}");
+            assert_eq!(read["provenance"]["label"], "inferred", "{id}");
+        }
+    }
+}
+
+/// A `correct` that sends the content of a record which nobody marked is written as its next revision: the refusal is of a
+/// person's mark alone. Sent again once a person marked that revision, it is answered `written` with the same pair,
+/// commits nothing, and the mark's label stands on the head: the receipt is asked ahead of the record. Rejects a build
+/// that refuses every `correct` of the content that stands, and one that judges the head of the key ahead of the
+/// receipt, which refuses the write sent again.
+#[tokio::test]
+async fn a_correct_of_equal_content_that_took_effect_is_written_again_behind_a_mark() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    for (event, label) in MARKS {
+        let first = pair_of(&writer.write(event, put(event)).await);
+        assert_eq!(writer.read(&first).await["provenance"]["label"], "inferred");
+        let (id, form) = (format!("{event} again"), correct(&first, event));
+        let second = named("written", &next(&first));
+        assert_eq!(writer.write(&id, form.clone()).await, second, "{event}");
+        let mark = vec![disposition(&object_of(&daemon, event), event)];
+        daemon.commit(Path::new(ALPHA_ROOT), event, mark).await;
+        let tip = daemon.tip().await;
+        assert_eq!(writer.write(&id, form).await, second, "{event} again");
+        assert_eq!(daemon.tip().await, tip, "{event}");
+        let read = writer.read(&next(&first)).await;
+        assert_eq!(read["provenance"]["label"], label, "{event}: {read}");
+    }
+}
+
+/// The content that counts is what a Read answers: of a marked record whose stored summary holds a secret, a `correct`
+/// that sends back the answered text, with the secret masked, is refused, and the store's text stands. Rejects a build
+/// that takes a text with the store's mask in it for another than the stored one, which takes the mark off and stores
+/// the mask in the secret's place.
+#[tokio::test]
+async fn a_correct_of_the_masked_text_that_a_read_answers_of_a_marked_record_is_refused() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let form = put("a velvet harbor");
+    let (first, _) = marked(&daemon, &writer, "mark_stale", "put", form).await;
+    let stored = flagged("a velvet harbor");
+    let payload = json!({"summary": stored, "rationale": "a copper reason", "author": "p-1"});
+    super::own::plant(&daemon, &first.0, &payload.to_string());
+    let read = writer.read(&first).await;
+    let masked = "a velvet harbor GPG_PASSPHRASE=<REDACTED:password>";
+    assert_eq!(read["content"]["summary"], masked, "{read}");
+    assert_eq!(read["provenance"]["label"], "outdated", "{read}");
+    let tip = daemon.tip().await;
+    let answer = writer.write("equal", sent_back(&first, &read)).await;
+    assert_eq!(answer, refused("record_protected"));
+    assert_eq!(daemon.tip().await, tip);
+    assert_eq!(object_of(&daemon, &stored), first.0);
+}
+
+/// So it is of a marked record whose rationale has the form of the product's capture: a `correct` that sends back what a
+/// Read answers in the object's place is refused, and the object still stands in the store. Rejects a build that
+/// compares with the stored rationale, which takes the mark off and stores the answered text in the object's place.
+#[tokio::test]
+async fn a_correct_of_what_a_read_answers_for_the_object_of_a_marked_record_is_refused() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let object = r#"{"source":"memory_capture","lead":"a brass bell","quote":"rings twice"}"#;
+    let mut form = put("a velvet harbor");
+    form["put"]["content"]["rationale"] = json!(object);
+    let (first, read) = marked(&daemon, &writer, "mark_disputed", "put", form).await;
+    let answered = "a brass bell [\u{2026}] rings twice";
+    assert_eq!(read["content"]["rationale"], answered, "{read}");
+    assert_eq!(read["provenance"]["label"], "disputed", "{read}");
+    let tip = daemon.tip().await;
+    let answer = writer.write("equal", sent_back(&first, &read)).await;
+    assert_eq!(answer, refused("record_protected"));
+    assert_eq!(daemon.tip().await, tip);
+    let rationale = "SELECT json_extract(CAST(decision_payload AS TEXT), '$.rationale') FROM decisions \
+                     WHERE object_id = ?1";
+    let kept: String = store(&daemon)
+        .query_row(rationale, [&first.0], |row| row.get(0))
+        .unwrap();
+    assert_eq!(kept, object);
+}
+
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
 /// `correct` with a word that names no cause, and the gateway answers `unavailable`. A `retire`, which writes no revision, takes
 /// effect, and the store holds the name with the secret masked.
