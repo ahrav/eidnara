@@ -454,6 +454,10 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     );
     let one = found(&[ranked("memory", "k")], json!([memory]));
     let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
+    // A list that the gateway cut at its scan bound, and the Find that follows it without the record that is gone.
+    let bound = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}, searched[1]]);
+    let mut fewer = sent.clone();
+    fewer["find"]["candidates"] = [BUOY, CRANE].iter().map(candidate).collect();
     let at_one = |mut of: Value| {
         of["revision"] = json!(1);
         of
@@ -483,13 +487,14 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 16] = [
+    let rows: [Row; 17] = [
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, [vec![], vec![]], Err("the gateway takes no candidates"), 2),
         ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![both.clone()]], Err("the Find was not served; see the gateway's log"), 2),
         ("records that were not searched", |_| {}, true, [vec![found(&[], with("unavailable"))], vec![sent.clone()]], Ok(found(&[], with("unavailable"))), 2),
-        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent.clone()]], Ok(found(&[], cut)), 2),
+        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent.clone()]], Ok(found(&[], cut.clone())), 2),
+        ("a list of 31 beside a partial report whose record is gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), true, [[vec![found(&[&full[..30], &[ranked("host_records", TIDE)][..]].concat(), bound)], vec![content.clone(); 30], vec![found(&[], cut.clone())]].concat(), [&sends(&sent, &[2])[..31], &sends(&fewer, &[33])[..1]].concat()], Ok(found(&[], cut)), 3),
         ("a gap of a later build", denies, true, [vec![found(&[], partial)], vec![alone.clone()]], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
         ("a Find with no answer", denies, true, [vec![], vec![alone.clone()]], Err("the Find was not served; see the gateway's log"), 1),
         ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
