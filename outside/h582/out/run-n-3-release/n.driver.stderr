@@ -1,0 +1,4 @@
+/data/tsw/checkout/outside/h582/drive.sh: line 16: "${GW[1]}": Bad file descriptor
+/data/tsw/checkout/outside/h582/drive.sh: line 17: "${GW[0]}": Bad file descriptor
+/data/tsw/checkout/outside/h582/drive.sh: line 22: GW[1]: ambiguous redirect
+/data/tsw/checkout/outside/h582/drive.sh: line 23: wait: `': not a pid or valid job spec

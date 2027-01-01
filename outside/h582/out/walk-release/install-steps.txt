@@ -1,0 +1,13 @@
+20:52:51 START bun install --frozen-lockfile
+20:52:52 END status 0: bun install --frozen-lockfile
+20:52:52 START cargo build --release -p daemon --bin eidnara-host --locked
+20:54:45 END status 0: cargo build --release -p daemon --bin eidnara-host --locked
+20:54:45 START bun run --cwd packages/shm-native build:native
+20:54:53 END status 0: bun run --cwd packages/shm-native build:native
+20:54:53 START bun run build
+20:55:00 END status 0: bun run build
+20:55:33
+$ bun scripts/build-host-payload.ts --release
+built production payload at <checkout>/packages/host-linux-x64-gnu (payload-manifest digest 200df4d440cad3a08127e6fa46f42ca14a71de9b363115a6e42ed1b8f32f685c, launcher sha256 1afce3f24e6d789abdc06edc66d27f7a2e0fa41c15595fc00ae9065c52ec60cb)
+exit 0
+20:55:36

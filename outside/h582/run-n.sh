@@ -10,8 +10,12 @@ root=$scratch/root; cfg=$scratch/cfg; home=$scratch/home; payload=$scratch/paylo
 mkdir -p "$cfg" "$home" "$payload/bin" "$out/op" || exit 1
 mkdir -m 700 "$root" || exit 1
 printf '#dev-binary-bytes' > "$payload/bin/tool"; chmod 700 "$payload/bin/tool"; printf 'dev notices' > "$payload/notices.txt"
+# A release build takes a payload with its digest alone: H582_PAYLOAD_DIR and H582_PAYLOAD_DIGEST name one, as the
+# README's block for the pinned build passes them, and the development payload is then left unused.
+launch=(--payload-dir "$payload")
+[ -n "${H582_PAYLOAD_DIR:-}" ] && launch=(--payload-dir "$H582_PAYLOAD_DIR" --payload-manifest-digest "$H582_PAYLOAD_DIGEST")
 e() { env -i PATH=/usr/bin:/bin HOME="$home" XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$root" "$@"; }
-start() { e EIDNARA_HOST_TEST_PHASE_CAP_MS=30000 EIDNARA_HOST_TEST_ALLOW_SELF_EXEC=1 "$host" start --payload-dir "$payload" < /dev/null > "$out/op/$1.out" 2> "$out/op/$1.err"; }
+start() { e EIDNARA_HOST_TEST_PHASE_CAP_MS=30000 EIDNARA_HOST_TEST_ALLOW_SELF_EXEC=1 "$host" start "${launch[@]}" < /dev/null > "$out/op/$1.out" 2> "$out/op/$1.err"; }
 start start || exit 1
 "$here/drive.sh" "$host" "$root" "$cfg" "$home" "$here/cases/n.tsv" "$out/n" 2> "$out/n.driver.stderr"
 start start-again || exit 1

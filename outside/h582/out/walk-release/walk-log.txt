@@ -1,0 +1,4 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"<scratch>/w/data"}
+{"event":"answered","request_id":"w-1","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":N,"wait_us":N}
+{"event":"input_ended"}

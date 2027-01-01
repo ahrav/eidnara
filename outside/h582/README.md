@@ -19,6 +19,10 @@ as the daemon crate's own tests make one) under a data root of the run's own.
   a stop of the daemon under the binding, an operator's export), and `out/run-n-1` and `out/run-n-2` are its two runs,
   on the build of the first commit of this branch, as `out/run1` to `out/run3` are. `out/run4-prototype` is one run of
   `run-all.sh` on the build of the prototype commit.
+- `out/run5-release` and `out/run-n-3-release` are one run of each script on a release build of the same source, installed
+  by the README's Install block with the payload that `bun run payload:release` made (`H582_PAYLOAD_DIR` and
+  `H582_PAYLOAD_DIGEST` name it); `walk-release.sh` says how it was typed, and `out/walk-release` holds the first
+  `written` refer of that build. `result-rows.sh` makes the rows of the result table from a run's `table.tsv`.
 - `forms-table.sh` makes `out/<run>/forms.tsv` and `forms-labels.tsv` from a run's answers.
 - `out/run1` is the first run, made by hand with the same case files; `out/run2` and `out/run3` are two runs of
   `run-all.sh` on fresh data roots. `table.tsv` of a run holds every case: id, name, the answer with its request id
