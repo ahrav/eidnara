@@ -2018,10 +2018,8 @@ mod tests {
         assert_eq!(word(Some(&[sent(2302)]), Some(2186), None), complete(stale));
         assert_eq!(word(Some(&[sent(2186)]), Some(2302), None), complete(stale));
         assert_eq!(word(Some(&[sent(2302)]), None, None), complete(stale));
-        assert_eq!(
-            word(Some(&[other.clone()]), Some(2302), None),
-            complete(stale)
-        );
+        let alone = std::slice::from_ref(&other);
+        assert_eq!(word(Some(alone), Some(2302), None), complete(stale));
         assert_eq!(word(None, Some(2302), None), complete(stale));
         let gap = Gap::ScanBound;
         assert_eq!(
