@@ -270,4 +270,10 @@ it("a_name_not_in_force_is_told_once_in_a_process_and_again_behind_a_reload", as
     write({ principal: "mirel" });
     const named = await runtimeIn(checkout, evaluatedAgain, "reload");
     expect(onName(await named.start())).toEqual([]);
+    write({});
+    expect(onName(await named.start({ cwd: later }))).toEqual([]);
+    write({ principal: "$USER" });
+    const literal = await runtimeIn(checkout, evaluatedAgain, "reload");
+    const inForce = [expect.stringContaining('The name in force is "$USER", as it'), "warning"];
+    expect(await literal.start()).toContainEqual(inForce);
 });

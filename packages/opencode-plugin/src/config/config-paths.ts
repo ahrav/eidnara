@@ -31,9 +31,9 @@ export function eidnaraUserConfigBasePath(): string | undefined {
     return home && join(followParents(home.path), below(home.variable));
 }
 
-/** The file that would be the user's if `XDG_CONFIG_HOME` were not set, also where it is the one that is read; `undefined` where none is there. */
+/** The file that would be the user's if `XDG_CONFIG_HOME` were not set, also where it is the one that is read; `undefined` where none is there or that home has a fault. */
 export function fileUnderOwnHome(): string | undefined {
-    const home = givenHome(true);
+    const home = homeFault(true) ? undefined : givenHome(true);
     return home && findTierFile(join(followParents(home.path), below(home.variable)));
 }
 
@@ -45,8 +45,8 @@ export function fileUnderOwnHome(): string | undefined {
  * {@link followParents} folds it. The daemon reads no file there either (`home_fault` in `crates/daemon/src/config.rs`,
  * or the open that fails). `file` names the user's file by the variable, since the path would name another.
  */
-export function homeFault(): { file: string; sentence: string } | undefined {
-    const home = givenHome();
+export function homeFault(withoutXdg = false): { file: string; sentence: string } | undefined {
+    const home = givenHome(withoutXdg);
     if (home === undefined) return undefined;
     const { variable, path } = home;
     const upwards = /^.*\/\.\.(?=\/|$)/s.exec(path)?.[0];

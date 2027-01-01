@@ -629,6 +629,7 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
+    // The load can warn of a name in that last file, of which it takes no setting.
     if (loads || fileUnderOwnHome()) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;

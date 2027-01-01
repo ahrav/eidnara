@@ -25,8 +25,9 @@ function writesName(path: string): boolean {
 
 /**
  * Puts what a person has to know of a name that stands where Eidnara reads none, or that is in force as a token which
- * nothing replaced, first in `warnings`, a loader's whole list, and gives the same sentences without their prefix. Where a
- * sentence says more than a line that stands in the list, it takes that line's place. No sentence holds a name out of a
+ * nothing replaced, first in `warnings`, a loader's whole list, and gives the same sentences without their prefix. The one on
+ * a project's file and the one on the user's pair take the place of the loader's own line, which is found by its whole text.
+ * With no name in force at most two more files are read, each up to the bound of a tier. No sentence holds a name out of a
  * file that is not read: the file can be another person's. `user` is the user's file as the loader read it. Where that
  * file is no JSON object as it is written, memory is off, and another line says so: no sentence then, since hers would name
  * a wrong cause.
@@ -44,16 +45,16 @@ export function takeNameWarnings(
         warnings.splice(told.length, 0, `[${tier} config] ${sentence}`);
         told.push(sentence);
     };
-    const written = user && parseWrittenConfig(user.writtenText);
-    if (user && !written) return told;
+    const written = () => user && parseWrittenConfig(user.writtenText);
     if (person !== undefined) {
-        if (TOKEN_FORM.test(person.name) && written?.principal === person.name)
+        if (TOKEN_FORM.test(person.name) && written()?.principal === person.name)
             tell(
                 "user",
                 `The name in force is "${shownPersonName(person)}", as it is written in ${shownFilePath(person.file)}: nothing in it was replaced. Everyone who writes the same is one person to Eidnara, and each is given what the other states. To read a name from the environment, write {env:NAME}.`,
             );
         return told;
     }
+    if (user && !written()) return told;
     const place = user?.path ?? resolveEidnaraUserConfigPath();
     const shownPlace = place ? shownFilePath(place) : "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc";
     const unread = (file: string): string =>

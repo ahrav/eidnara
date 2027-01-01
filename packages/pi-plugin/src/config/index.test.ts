@@ -1864,8 +1864,8 @@ describe("project-docs parity fixture", () => {
 describe("what a file turns off stays off in both loaders", () => {
     const loaders = {
         opencode: (cwd: string) => {
-            const { config } = loadPluginConfigDetailed(cwd);
-            return { config, warnings: config.configWarnings ?? [] };
+            const { config, person } = loadPluginConfigDetailed(cwd);
+            return { config, person, warnings: config.configWarnings ?? [] };
         },
         pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
     };
@@ -2588,17 +2588,21 @@ describe("what a file turns off stays off in both loaders", () => {
             for (const [files, told] of rows) {
                 for (const path of [user, beside, own, project]) rmSync(path, { force: true });
                 for (const [path, text] of Object.entries(files)) writeConfig(path, text);
-                const { warnings } = load(cwd);
+                const { warnings, person, config } = load(cwd);
                 const others = warnings.filter((line) => !line.includes("transient_tools"));
                 expect({ loader, files, told: others }).toEqual({ loader, files, told });
+                expect(others.length < warnings.length).toBe(!!files[user]?.includes(list));
+                const name = /"principal": "([^"]+)"/.exec(files[user] ?? "")?.[1];
+                expect([person?.name, config.principal]).toEqual([name, name]);
                 if (/writes a|as it is written/.test(told.join()))
-                    expect(warnings[0]).toBe(told[0]);
+                    expect(warnings.slice(0, told.length)).toEqual(told);
                 expect(warnings.join()).not.toContain("tovik");
             }
             symlinkSync(join(home, ".config"), join(home, "linked"));
             process.env.XDG_CONFIG_HOME = join(home, "linked");
-            writeConfig(own, "{}");
-            expect({ loader, warnings: load(cwd).warnings }).toEqual({ loader, warnings: [] });
+            writeConfig(own, '{ "principal": "mirel" }');
+            const { person, warnings } = load(cwd);
+            expect([loader, person?.name, warnings]).toEqual([loader, "mirel", []]);
             rmSync(join(home, "linked"));
             writeConfig(own, tovik);
             writeConfig(project, tovik);
@@ -2613,6 +2617,10 @@ describe("what a file turns off stays off in both loaders", () => {
                 expect(warnings).toContain(ignored);
                 expect(warnings.join()).not.toMatch(/writes a|tovik/);
             }
+            process.env.XDG_CONFIG_HOME = join(home, "xdg");
+            process.env.HOME = `${home}/gone/..`;
+            writeConfig(user, "{}");
+            expect(load(cwd).warnings.join()).not.toContain(own);
             withHome("");
             const nowhere = unread("project", project, "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
             expect(load(cwd).warnings).toEqual([nowhere]);

@@ -1597,13 +1597,14 @@ describe("loadPluginConfig — user-only settings", () => {
     it("takes the principal of the user tier alone", () => {
         const named = JSON.stringify({ principal: "alice" });
         for (const principal of ["mallory", 7]) {
-            for (const [user, expected, said] of [
-                [named, "alice", "Ignoring principal from project"],
-                ["{}", undefined, 'writes a "principal", and Eidnara does not read a name there.'],
+            for (const [user, expected] of [
+                [named, "alice"],
+                ["{}", undefined],
             ] as const) {
                 const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
                 expect(loaded.principal).toBe(expected);
                 expect(loaded.enabled).toBe(true);
+                const said = expected ? "Ignoring principal from project" : 'writes a "principal"';
                 expect(loaded.configWarnings?.join("\n")).toContain(said);
             }
         }

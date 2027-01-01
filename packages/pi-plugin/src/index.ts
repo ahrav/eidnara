@@ -862,6 +862,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
         const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
+        // The routes keep the name of the start, so a load that reads another one says nothing of the name in force.
+        if (switchedLoad.person?.name !== loaded.person?.name)
+            switchedLoad.warnings.splice(0, switchedLoad.nameWarnings.splice(0).length);
         logPiConfigLoad({
             dir,
             loadedFromPaths: switchedLoad.loadedFromPaths,

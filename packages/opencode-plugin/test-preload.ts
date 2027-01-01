@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, mock } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import * as shmNative from "@eidnara/shm-native";
 import { addonStandIn } from "../test-addon-stand-in";
 
@@ -26,12 +26,12 @@ delete process.env.OPENCODE_DB;
 // writes out of the developer's real ~/.config/opencode, including from a test that clears
 // OPENCODE_CONFIG_DIR to exercise the XDG fallback.
 process.env.XDG_CONFIG_HOME = isolatedConfigHome;
-// The loaders look at a user's file below HOME as well. The end-to-end tests of `packages/e2e-tests` go by this HOME too, and
-// find the toolchain and npm's cache of the real one behind these links.
-for (const tool of [".cargo", ".npm", ".rustup"]) {
-    const own = join(process.env.HOME ?? "", tool);
-    if (existsSync(own)) symlinkSync(own, join(isolatedRoot, tool));
-}
+// The loaders look below HOME as well. The end-to-end tests share this file and need the real toolchain and npm's cache. Cargo's
+// home keeps one path in every process, since cargo builds the dependencies anew for another.
+process.env.CARGO_HOME ||= resolve(homedir(), ".cargo");
+process.env.RUSTUP_HOME ||= resolve(homedir(), ".rustup");
+const npmCache = resolve(homedir(), ".npm");
+if (existsSync(npmCache)) symlinkSync(npmCache, join(isolatedRoot, ".npm"));
 process.env.HOME = isolatedRoot;
 process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 // The conflict check reads what these name as further layers of OpenCode's configuration.

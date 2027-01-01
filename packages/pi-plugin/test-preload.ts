@@ -15,7 +15,6 @@ const isolatedDataHome = mkdtempSync(join(tmpdir(), "eidnara-pi-test-xdg-"));
 // `getEidnaraStorageDir` falls back to EIDNARA_TEST_DATA_DIR once a test unsets XDG_DATA_HOME.
 process.env.EIDNARA_TEST_DATA_DIR = isolatedDataHome;
 process.env.XDG_DATA_HOME = isolatedDataHome;
-// The loaders look for a user's file below both.
 process.env.HOME = isolatedDataHome;
 process.env.XDG_CONFIG_HOME = join(isolatedDataHome, "config");
 delete process.env.AWS_PROFILE;
