@@ -2272,3 +2272,58 @@ fn the_filter_waits_longer_than_10_s_for_a_bind_s_answer() {
     assert_eq!(answers, [Some(refused)]);
     assert_eq!((code, words), (Some(0), vec!["client".to_owned()]));
 }
+
+/// A program that hands each line to its gateway and each answer back, and ends behind an `end` that its gateway
+/// answered with another word than `ended`, as a host does that ends its gateway there.
+const ENDS_BEHIND_A_DENIED_END: &str = r#"
+dir=$(mktemp -d) || exit 1
+mkfifo "$dir/to" "$dir/from" || exit 1
+"$@" < "$dir/to" > "$dir/from" &
+exec 3> "$dir/to" 4< "$dir/from"
+rm -r "$dir"
+while IFS= read -r line; do
+  printf '%s\n' "$line" >&3
+  IFS= read -r answer <&4 || exit 1
+  printf '%s\n' "$answer"
+  case $line in
+    '{"end":'*) case $answer in *'"outcome":"ended"'*) ;; *) exit 0 ;; esac ;;
+  esac
+done
+"#;
+
+/// The contract's row for `denied` has a host end its gateway behind an `end` that ended nothing, where the binding it
+/// was to end still stands. A program that does so, and ends with its gateway, passes the three files of version 2 that go
+/// on with a gateway behind such an `end`, as the run at the interface does: the form starts the program anew at that
+/// gateway's next step, over the wrapped provider's gateway, which stands.
+///
+/// Rejects a form that fails such a program at the next step of its gateway, with "the client's program wrote no answer
+/// line", and one that fails it at the end of its case for having ended on its own.
+#[test]
+fn a_program_that_ends_behind_an_end_that_ended_nothing_passes_the_files_that_go_on_behind_it() {
+    let files = ["end-denied", "end-of-an-alias", "end-of-a-binding"];
+    let dir = fixtures_version_2_dir();
+    let cases: Vec<Case> = (files.iter())
+        .map(|file| {
+            let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case");
+            serde_json::from_str(&text).expect("a case file")
+        })
+        .collect();
+    let serving = || ScriptedProvider::optional_operations().with_write();
+    let at_interface = run(&mut serving(), &cases, HOST_REVISION);
+    assert!(at_interface.passed, "{:#?}", at_interface.cases);
+    let scratch = scratch("through-program-ends-behind-an-end");
+    let program = ["sh", "-c", ENDS_BEHIND_A_DENIED_END, "sh"].map(OsString::from);
+    let mut provider =
+        ThroughProgram::new(serving(), program.to_vec(), Vec::new(), scratch.clone());
+    let through = run(&mut provider, &cases, HOST_REVISION);
+    let left = provider.into_inner().map(drop);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!(
+        comparison(&at_interface, &through),
+        Vec::<String>::new(),
+        "{:#?}",
+        through.cases
+    );
+    assert!(through.passed);
+    left.expect("each program ends");
+}
