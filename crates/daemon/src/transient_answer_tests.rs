@@ -2644,7 +2644,7 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
         tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
     };
     let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
-    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1, "order": 4 });
     let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
     assert_eq!(commit("first", &refer(4)).await["reference"], stands);
     let shown = [
