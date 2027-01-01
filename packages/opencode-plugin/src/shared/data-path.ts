@@ -84,18 +84,28 @@ function loginDataDir(): string | null {
 }
 
 /**
+ * The data home that a launch names, as its store takes it: `XDG_DATA_HOME`, and with none that is absolute
+ * `EIDNARA_TEST_DATA_DIR`, verbatim unless it is blank, which moves the store outside a test too. `null` with neither.
+ */
+function namedDataHome(): string | null {
+    const testDataDir = process.env.EIDNARA_TEST_DATA_DIR;
+    return configuredDataHome() ?? (testDataDir?.trim() ? testDataDir : null);
+}
+
+/**
  * Where this launch's log stands. A launch whose data home is the login's own keeps the harness's directory, where the
- * log stood before a data home had one of its own. Any other data home, named by `XDG_DATA_HOME` or taken from another
- * `HOME`, has a daemon and a store of its own, and its lines stand in a directory for it, so two data homes of one
- * login hold no line of each other. The directory is named by the first 16 hexadecimal digits of the SHA-256 of the
- * path as written, with a last slash and each `.` folded out. A spelling of the variable that goes up with `..`, from
- * which no data root is taken, has a directory of its own. A link is not followed: a data home spelled once through a
- * link and once without has two logs, and a link that is turned to another directory keeps its log. A launch with no
- * data home at all keeps the harness's directory. The variables are read at each flush, as `EIDNARA_LOG_PATH` is.
+ * log stood before a data home had one of its own. Any other data home, named as the store takes it
+ * ({@link namedDataHome}) or taken from another `HOME`, has a daemon and a store of its own, and its lines stand in a
+ * directory for it, so two data homes of one login hold no line of each other. The directory is named by the first 16
+ * hexadecimal digits of the SHA-256 of the path as written, with a last slash and each `.` folded out. A spelling of
+ * a variable that goes up with `..`, from which no data root is taken, has a directory of its own. A link is not
+ * followed: a data home spelled once through a link and once without has two logs, and a link that is turned to another
+ * directory keeps its log. A launch with no data home at all keeps the harness's directory. The variables are read at
+ * each flush, as `EIDNARA_LOG_PATH` is.
  */
 function getEidnaraLogDir(harness: HarnessId): string {
     const shared = getEidnaraTempDir(harness);
-    const named = configuredDataHome();
+    const named = namedDataHome();
     const dataHome = named ?? homeDataDir();
     if (dataHome === null) return shared;
     const spelled =
@@ -224,16 +234,9 @@ export function getProjectEidnaraHistorySummarizerDir(directory: string): string
  * An absolute `XDG_DATA_HOME` takes precedence over both test overrides.
  */
 export function getEidnaraStorageDir(): string {
-    if (configuredDataHome() === null) {
-        // The path is used verbatim; only an all-whitespace value counts as unset.
-        const testDataDir = process.env.EIDNARA_TEST_DATA_DIR;
-        if (testDataDir?.trim()) {
-            return storageSubtreePath(testDataDir);
-        }
-        if (needsTestBackstop()) {
-            return getTestBackstopStorageDir();
-        }
-    }
+    const named = namedDataHome();
+    if (named !== null) return storageSubtreePath(named);
+    if (needsTestBackstop()) return getTestBackstopStorageDir();
     return storageSubtreePath(getDataDir());
 }
 

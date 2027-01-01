@@ -294,6 +294,7 @@ describe("data-path", () => {
         const userRoot = `eidnara-${process.getuid?.() ?? os.userInfo().username}`;
         // The harness's directory is the log of the login's own home, which the `HOME` of a test run is not.
         process.env.HOME = loginHome();
+        delete process.env.EIDNARA_TEST_DATA_DIR;
         for (const override of [undefined, "   "]) {
             if (override === undefined) delete process.env.EIDNARA_LOG_PATH;
             else process.env.EIDNARA_LOG_PATH = override;
@@ -340,10 +341,18 @@ describe("data-path", () => {
             else process.env.XDG_DATA_HOME = dataHome;
             return getEidnaraLogPath("pi");
         };
+        delete process.env.EIDNARA_TEST_DATA_DIR;
         for (const [home, dataHome, directory] of rows)
             expect(logOf(home, dataHome), `HOME=${home} XDG_DATA_HOME=${dataHome}`).toBe(
                 path.join(shared, directory, "eidnara.log"),
             );
+        // The test override moves the store where no data home is named, outside a test too, and the log with it.
+        process.env.EIDNARA_TEST_DATA_DIR = "/srv/acme/data";
+        expect(logOf(login, undefined)).toBe(path.join(shared, acme, "eidnara.log"));
+        expect(logOf(login, "/srv/globex/data")).toBe(path.join(shared, globex, "eidnara.log"));
+        process.env.EIDNARA_TEST_DATA_DIR = " ";
+        expect(logOf(login, undefined)).toBe(path.join(shared, "eidnara.log"));
+        delete process.env.EIDNARA_TEST_DATA_DIR;
         // Where the system has no record of the login, no home is the login's own, and no data home keeps the harness's.
         const noEntry = spyOn(process, "getuid").mockReturnValue(4_294_967_294);
         const noRecord = spyOn(os, "userInfo").mockImplementation(() => {

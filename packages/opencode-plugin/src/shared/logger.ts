@@ -112,7 +112,8 @@ const GROUP_OTHER_BITS = 0o077;
 function managedDirChain(dir: string): string[] | null {
     const root = path.resolve(getEidnaraTempRoot());
     const relative = path.relative(root, path.resolve(dir));
-    if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+        return null;
     const chain = [root];
     let current = root;
     for (const segment of relative.split(path.sep)) {

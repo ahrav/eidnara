@@ -271,7 +271,7 @@ import * as path from "node:path";
 import { spyOn } from "bun:test";
 
 const logger = await import(process.env.LOGGER_MODULE_URL);
-const { getEidnaraLogPath } = await import(new URL("./data-path.ts", process.env.LOGGER_MODULE_URL).href);
+const { getEidnaraLogPath, getEidnaraTempRoot } = await import(new URL("./data-path.ts", process.env.LOGGER_MODULE_URL).href);
 const seen = {};
 const write = (text) => { logger.log(text); logger.flushLogger(); };
 const words = (file) => existsSync(file) ? readFileSync(file, "utf8").replaceAll("\\0", "").replace(/\\[[^\\]]+\\] /g, "").trim() : null;
@@ -312,6 +312,14 @@ write("a");
 truncateSync(chosen, logger.MAX_LOG_BYTES);
 write("b");
 seen.chosen = [size(chosen + ".1"), words(chosen)];
+
+// A path that the caller chose below the per-user root is set aside, also in a directory whose name begins with two dots.
+const dotted = path.join(getEidnaraTempRoot(), "..kept", "own.log");
+process.env.EIDNARA_LOG_PATH = dotted;
+write("c");
+truncateSync(dotted, logger.MAX_LOG_BYTES);
+write("d");
+seen.dotted = [words(dotted + ".1"), words(dotted)];
 console.log(JSON.stringify(seen));
 `;
 
@@ -829,6 +837,7 @@ describe.each([undefined, "info"])("logger hardening (minimum=%s)", (minimum) =>
             raced: [16 * 1024 * 1024, "third"],
             stuck: [true, "third\nfourth", 0, true],
             chosen: [null, "a\nb"],
+            dotted: ["c", "d"],
         });
     });
 

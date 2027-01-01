@@ -406,7 +406,12 @@ describe("import-safe CLI dispatch", () => {
         }).stdout.split(":")[5] ?? "";
 
     /** A launch of one login: the `HOME` that it has, and the data home where it names one. */
-    type Launch = { who: string; HOME: string; XDG_DATA_HOME?: string };
+    type Launch = {
+        who: string;
+        HOME: string;
+        XDG_DATA_HOME?: string;
+        EIDNARA_TEST_DATA_DIR?: string;
+    };
 
     /** The standard output of `cmd` in a process of its own: a launch of one login, whose temporary directory, harness and settings lie below `root`. */
     async function launched(root: string, { who: _who, ...named }: Launch, cmd: string[]) {
@@ -463,7 +468,10 @@ describe("import-safe CLI dispatch", () => {
         const harnessDir = join(root, "tmp", `eidnara-${process.getuid?.()}`, harness);
         const ofLogin = join(loginHome(), ".local", "share");
         for (const launch of launches(root)) {
-            const dataHome = launch.XDG_DATA_HOME ?? join(launch.HOME, ".local", "share");
+            const dataHome =
+                launch.XDG_DATA_HOME ??
+                launch.EIDNARA_TEST_DATA_DIR ??
+                join(launch.HOME, ".local", "share");
             const digits = createHash("sha256").update(dataHome).digest("hex").slice(0, 16);
             const logDir =
                 dataHome === ofLogin ? harnessDir : join(harnessDir, `data-home-${digits}`);
@@ -510,13 +518,15 @@ describe("import-safe CLI dispatch", () => {
         ]);
     }, 60_000);
 
-    // Two launches name no data home and differ in `HOME` alone, and one has the login's own home.
+    // Two launches name no data home and differ in `HOME` alone, a third moves its store by the test override under the
+    // `HOME` of the first, and one has the login's own home.
     test.each([
         "pi",
         "opencode",
     ] as const)("launches that differ in HOME alone keep a %s log each, and the login's own home keeps the harness's", async (harness) => {
         await expectALogEach(harness, (root) => [
             ...["carol", "dave"].map((who) => ({ who, HOME: join(root, who) })),
+            { who: "erin", HOME: join(root, "carol"), EIDNARA_TEST_DATA_DIR: join(root, "erin") },
             { who: "the login", HOME: loginHome() },
         ]);
     }, 60_000);
