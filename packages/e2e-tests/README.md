@@ -348,8 +348,9 @@ Environment:
   an executable file; a stale path fails the prerequisite check and the build
   step rather than falling back to a build. A runner built before
   a change of the isolation record's form refuses the record at the report's
-  step: build it anew. `scripts/check-rust-prerequisites.ts
-  --build` builds whichever examples are not yet resolved.
+  step: build it anew with
+  `cargo build -p daemon --example eval_runner --features eval-runner --locked`.
+  `scripts/check-rust-prerequisites.ts --build` builds whichever examples are not yet resolved.
 - `EIDNARA_RUST_E2E_FOLD=1` and `EIDNARA_RUST_E2E_DUPLICATE_IDS=1` enable the
   two tests that drive the daemon past its pressure thresholds.
 - `EIDNARA_E2E_PAYLOAD_DIR` names a built payload package, such as

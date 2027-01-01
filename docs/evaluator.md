@@ -5035,12 +5035,12 @@ denominator, each percentile of a latency whose `bound` is `lower` as "at least"
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
 verdicts and the three counts. Where a case is short, the three counts are printed
-as not counted, and where no case left a record the section says `not stated`.
-Behind the counts it says for how many probes of the records a sentence of the
-contract settles the answer, and names those that serve or tell a party outside
-the case; those of a text that stays have a sentence of their own. It takes no answer,
-no stage text, no label and no value of a bound from its inputs; the names, keys,
-reasons and open values that it prints are unscreened.
+as not counted, and where no case left a record the section says `not stated`. Where
+the records hold a ruled probe, it says behind the counts for how many probes of the
+records a sentence of the contract settles the answer, and names those that serve or
+tell a party outside the case; those of a text that stays have a sentence of their
+own. It takes no answer, no stage text, no label and no value of a bound from its
+inputs; the names, keys, reasons and open values that it prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
