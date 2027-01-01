@@ -154,7 +154,7 @@ interface DaemonAnswers {
     queue?: CaptureQueue | undefined;
     /** The person whose name the session's route was opened with, for a user who asks. */
     person: NamedPerson | undefined;
-    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the session's own directory, and the agent's memory tools under the root of its checkout. */
+    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the root that the session is held to, which is its folder where that is in use, and the agent's memory tools under the root of its checkout. */
     memoryClient: KernelClient | undefined;
 }
 

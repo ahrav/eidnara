@@ -572,7 +572,8 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toHaveLength(1);
     });
 
-    // A session has a note for each root that it was deleted under, so the older one is asked too, behind the newest.
+    // A session has a note for each root that it was deleted under, so both are asked. A round asks the note that was
+    // untouched for longest first: here the newest deletion's, which `deleteWhileOff` dates a minute back.
     it("goes to the project of its newest event, and to the root that an older one named and that is not confirmed", async () => {
         const older = deleteDaemonSession(off(), "twice", join(project, "launch"));
         await expect(older).rejects.toThrow("off");
