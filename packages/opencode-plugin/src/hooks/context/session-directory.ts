@@ -20,7 +20,9 @@ const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
 /** How long the two questions of {@link folderUse} are asked of a daemon whose store opens, and the time between two tries. */
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
-/** Behind how long a failed question is asked again by any later request or tool call of the session, and for how long. */
+/** Behind how long a failed question is asked again by any later request or tool call of the session, and for how long.
+ * A request's transform step and its guidance call ask sooner where the question ran out of its time: see
+ * {@link askRootOnceMore}. */
 const FOLDER_STALE_MS = 3_000;
 export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
@@ -121,10 +123,13 @@ export function askRootAgain(
 
 /**
  * For a step of a request that waits for the daemon in its own time, `began` by `Date.now()`, by which the question counts
- * its own time. Where the question of
- * the session's folder ran out of its time with no answer, as one that the typed message's offer opened does ahead of the
- * step's own {@link FOLDER_ASK_MS}, it is asked once more for what is left of them, and for no longer where another
- * caller's question is out. A daemon that answered at once that it is away is not asked a second time.
+ * its own time. Where the question of the session's folder ran out of its time with no answer, as one that the typed
+ * message's offer opened does ahead of the step's own {@link FOLDER_ASK_MS}, it is asked once more for what is left of
+ * them, and for no longer where another caller's question is out. The step asks so for a failure that it finds as well,
+ * of an earlier request or try: while a daemon's first start under its data root still copies its files, each request of a
+ * turn can so end some five seconds later than one at a checkout's root. A question that ended otherwise is not asked once
+ * more: one that a daemon answered at once that it is away, and one that ran out behind `lifecycle_busy` or behind the
+ * transport's pause.
  */
 export async function askRootOnceMore(
     deps: SessionDirectoryDeps,
