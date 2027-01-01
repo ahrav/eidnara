@@ -486,8 +486,9 @@ What `main` serves beyond that since f140f2182, at which cycle 93 closed, each w
     #2717, #2718, #2719, #2724, #2725, #2730, #2733 and #2738. #2713 also names the licence of `@eidnara/shm-native`.
 
 What is in work: the last roads by which two projects or two people of one data root can
-meet, #2582 among them; and the report of the first comparison of record, with a support matrix behind it, before which
-no further feature is turned on by default. The first run of that comparison took place on 2026-12-31, in Pi 1.10.0, and
-its report follows.
+meet, #2582 among them; and a support matrix behind the report of the comparison of record, before which no further
+feature is turned on by default. That comparison ran on 2026-12-31 in Pi 1.10.0 and on 2027-01-01 in Pi 1.10.0 and
+OpenCode 1.19.6, and its report is published:
+[`evaluation-2027.01.02`](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02).
 
 What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).

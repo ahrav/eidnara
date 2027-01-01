@@ -1,4 +1,4 @@
-import type { ConfigAdmission, EidnaraPluginConfig } from "@eidnara/opencode/config";
+import type { ConfigAdmission, EidnaraPluginConfig, UserTierLoad } from "@eidnara/opencode/config";
 import {
     emptyChainCause,
     namesModel,
@@ -138,13 +138,16 @@ export function unlistedModelNotice(
 
 /**
  * Ends setup with `line`, behind what {@link keylessModelNotice}, {@link uncallableModelWarning} and {@link unlistedModelNotice} say. Where `document`, the user's file as setup leaves
- * it, has no model that Eidnara asks, that is what is still missing, and it is the last line.
+ * it, has no model that Eidnara asks, that is what is still missing, and it is the last line. What is said waits where
+ * `loaded`, the load of that file, has capture on. A file that no harness starts with has no `principal` there, and an
+ * `enabled` that is no boolean is on in the load and off to the daemon.
  */
 export function endSetup(
     prompts: PromptIO,
     document: Record<string, unknown>,
     line: string,
     listed: ListedModels,
+    loaded: Pick<UserTierLoad, "config" | "principal">,
 ): void {
     const cause =
         document.enabled === false ? undefined : emptyChainCause(document.history_summarizer);
@@ -171,7 +174,14 @@ export function endSetup(
         cause === SUMMARIZER_DISABLED
             ? [cause, `To have them, ${orAlone}${again}.`]
             : ["No summarizer model is named", `To name one, ${again}.`];
-    prompts.outro(`${why}: Eidnara makes no summaries and no memories. ${way}`);
+    const isOn = document.enabled === undefined || document.enabled === true;
+    const waits =
+        isOn && loaded.principal !== undefined && memoryAutoCaptureEnabled(loaded.config)
+            ? " What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits."
+            : "";
+    prompts.outro(
+        `${why}: Eidnara makes no summaries, and memory capture makes no memories.${waits} ${way}`,
+    );
 }
 
 /** What setup warns of where the file that it is about to write leaves new messages without a model that reads them. */

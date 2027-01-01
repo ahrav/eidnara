@@ -104,7 +104,7 @@ import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
-import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
+import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
 import {
     type ContextUsageEntry,
     createEventHandler,
@@ -498,6 +498,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // Compaction-off mode is resolved once here and threaded to every phase as a boolean.
     const compactionOff = !isCompactionEnabled(deps.config);
     const reduceOff = !isReduceOffered(deps.config);
+    const isReduceTakenAway = () => deps.liveSessionState?.isReduceTakenAway?.() === true;
     const context_researcherConfig = isContextResearcherRunnable(deps.config)
         ? deps.config.context_researcher
         : undefined;
@@ -1550,6 +1551,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const rustToolBackends: RustToolBackends = {
         reduce: async ({ sessionId, drop, commandId }) => {
+            // Eidnara shows no tag while it takes the tool as absent in a session of the user's own, so it queues no number
+            // that comes then. A subagent goes by the rules of its agent, which OpenCode offers the tool by.
+            if (!subagentSessions.has(sessionId) && reduceAbsent(sessionId, isReduceTakenAway())) {
+                throw new Error(`eidnara_reduce drop request has no valid tags: ${drop} not found`);
+            }
             const projectRoot = await projectRootForLiveSession(sessionId);
             return moduleClient.call({
                 sessionId,
@@ -1634,6 +1640,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const systemPromptHash = createSystemPromptHashHandler({
         promptSurface: deps.config.prompt_surface,
         compactionOff: reduceOff,
+        isReduceTakenAway,
         resolveModel: resolveLiveModel,
         fetchGuidance,
         isSubagentSession: (sessionId) => subagentSessions.has(sessionId),
@@ -2005,6 +2012,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             cacheTtl: deps.config.cache_ttl,
             compactionOff,
             reduceOff,
+            isReduceTakenAway,
             modelLimits,
             ...sessionDirectoryDeps,
             isSubagentSession: (sessionId) => subagentSessions.has(sessionId),

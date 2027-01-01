@@ -8,7 +8,8 @@ use super::*;
 /// The steps of a request at which a hook of its handler runs, once: behind the answer of the lineage question about `ses`,
 /// behind the whole of a method's question and of a facade tool's, behind the look for the authority of the project that a
 /// note names, behind the look for a step that answers a listed tool, behind the reads that an answer or a write is made of,
-/// behind the answer that a status has built, between what a wrap-up answers early and its work, behind its plan, where a
+/// behind the answer that a status has built, between what a wrap-up answers early and its work, behind its look for the
+/// window, once that is settled, and behind the rows that it reads by it, behind its plan, where a
 /// delete has let go of its gate and has its purge ahead of it, and ahead of each run of the transform for `fork`, which
 /// holds the copy. The
 /// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
@@ -26,6 +27,8 @@ const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
 const WRAPUP_PLANNED: &str = "wrapup_planned:ses";
+const WRAPUP_WINDOW: &str = "wrapup_window:ses";
+const WRAPUP_ASSEMBLED: &str = "wrapup_assembled:ses";
 const TRANSIENT_LOOKED: &str = "transient_looked:ses";
 const MARKS_DELETED: &str = "marks_deleted:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
@@ -825,6 +828,47 @@ fn count_and_mark(
             });
         }
     });
+}
+
+/// The status of a Pi session loads the configuration for the models that Pi does not have, and that load writes its
+/// warnings to the log. It reads the configuration's files as often with three first marks behind its question as with none.
+/// It rejects a status that loads the configuration in a turn that a first mark overtakes.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_loads_the_configuration_once_whatever_the_number_of_its_turns() {
+    let mut read = Vec::new();
+    for marked in [0, 3] {
+        let producer = Arc::new(ProducerState::default());
+        let (_, store, _dir, root) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let reads = Arc::new(AtomicUsize::new(0));
+        let mut handler = Handler::with_producer_factory_and_config(
+            Arc::new(TestProducerFactory { state: producer }),
+            default_test_config(),
+        );
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        core.fixed_config = None;
+        let counted = Arc::clone(&reads);
+        core.tier_reader = Arc::new(move |project_root, held| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            project_root.and_then(|root| config::read_tier(Some(root), held))
+        });
+        handler.install_store_for_test(Arc::clone(&store));
+        let refused = host_runtime::model_execution::pi::RefusedModels::default();
+        refused.record("made-up/absent", "made-up/present");
+        let handler = handler.with_refused_models(refused);
+        let mut his = binding_with_harness(root.to_str().unwrap(), PI_HARNESS, "ses");
+        his.principal = Some("bob".to_owned());
+        handler.bind_route(test_route(HIS), his);
+        let asked = Arc::new(AtomicUsize::new(0));
+        let core = Arc::clone(&handler.core);
+        count_and_mark(core, ASKED, &store, &root, &asked, marked);
+        let answer = answer_on(&handler, HIS, status_with_segments()).await;
+        assert!(answer.contains("\"ok\":true"), "{answer}");
+        assert_eq!(asked.load(Ordering::SeqCst), marked + 1, "its turns");
+        read.push(reads.load(Ordering::SeqCst));
+    }
+    assert!(read[0] > 0, "the status read the configuration");
+    assert_eq!(read[0], read[1]);
 }
 
 /// The bind of the route's authority is the first write of a note that names the project, so her first pass behind it
@@ -1817,7 +1861,8 @@ async fn a_status_runs_anew_also_where_his_own_session_stands_by_then() {
 
 /// Her first pass stands behind bob's question, and what it wrote cannot be read, or is of another window than the cached
 /// one. He is refused and told no error. The control: nobody's route is told it, for a row her words in it. It rejects an
-/// error that is answered ahead of the compare.
+/// error that is answered ahead of the compare, also behind the wrap-up's settled look for its window and behind the rows
+/// that it reads by it, where the compare of each such step is the first one behind her pass.
 #[tokio::test(flavor = "current_thread")]
 async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
     let stored = |epoch: &str| {
@@ -1831,8 +1876,11 @@ async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
         (status_with_segments(), BOUND, unreadable.clone()),
         (recomp_ses(), BOUND, unreadable.clone()),
         (wrapup_ses(), BOUND, unreadable.clone()),
-        (wrapup_ses(), WRAPUP_ADMITTED, unreadable),
+        (wrapup_ses(), WRAPUP_ADMITTED, unreadable.clone()),
         (wrapup_ses(), WRAPUP_ADMITTED, stored("7")),
+        (wrapup_ses(), WRAPUP_WINDOW, unreadable),
+        (wrapup_ses(), WRAPUP_WINDOW, stored("7")),
+        (wrapup_ses(), WRAPUP_ASSEMBLED, gone("history_segments")),
         (wrapup_ses(), BOUND, gone(folds)),
         (wrapup_ses(), BOUND, gone("wrapup_commands")),
         (status_with_segments(), BOUND, gone("history_segments")),
@@ -1864,6 +1912,43 @@ async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
         assert!(is_told.contains(&true), "{act} {fault}: {told}");
     }
     assert!(told_him.is_empty(), "{told_him:#?}");
+}
+
+/// A run begins behind the status's first read, so it reads once more, and the row cannot be read by then. Behind her first
+/// pass bob is refused and told no error. The control: with no pass, nobody's route is told the error of that second read. It
+/// rejects a second read whose error is answered ahead of the compare.
+#[tokio::test(flavor = "current_thread")]
+async fn an_error_of_a_statuss_second_read_behind_her_first_pass_is_not_told() {
+    let unreadable = format!(
+        "UPDATE cache_state SET meta = json_set(meta, '$.revert_epoch', '{HER_WORDS}')
+         WHERE session_id = 'ses'"
+    );
+    for (is_hers, channel) in [(true, HIS), (false, NOBODYS)] {
+        let (handler, store, _dir, _root) = session_of_nobody().await;
+        passes_settled(&handler).await;
+        let marks = store.first_marks();
+        let (pass, runs) = (her_first_pass(&handler), Arc::clone(&handler));
+        let (broken, fault) = (Arc::clone(&store), unreadable.clone());
+        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+            if is_hers {
+                pass();
+            }
+            begin_both_runs(&runs);
+            broken.execute_tag_sql_for_test(&fault).unwrap();
+        }));
+        let answer = answer_on(&handler, channel, status_with_segments()).await;
+        if is_hers {
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        } else {
+            assert!(answer.contains("store_load_failed"), "{answer}");
+            assert!(answer.contains(HER_WORDS), "{answer}");
+        }
+        assert_eq!(
+            store.first_marks(),
+            marks + u64::from(is_hers),
+            "the hook ran"
+        );
+    }
 }
 
 /// Alice leaves the stored outcome of a command, a run under way or a window behind bob's question, and holds the pool, so
@@ -2092,6 +2177,31 @@ async fn an_update_that_bound_its_routes_authority_reads_again_behind_her_delete
     let answer = answer_on(&handler, HIS, act).await;
     assert!(answer.contains("Note #1 not found"), "{answer}");
     assert!(handler.step_hooks.lock().unwrap().is_empty(), "she deleted");
+}
+
+/// Another session's first mark stands behind the bind, so the update asks anew, and her first pass and her note stand
+/// behind the answer of that question: its next read finds her note. It rejects a read that is compared with the count as it
+/// stood behind the new question, and not ahead of it.
+#[tokio::test(flavor = "current_thread")]
+async fn an_update_that_bound_its_routes_authority_counts_from_ahead_of_its_new_question() {
+    let (handler, store, _dir, root) = persons_over_an_empty_store();
+    raise_a_project_of_no_root(&store);
+    let (hers, pass) = (Arc::clone(&handler), her_first_pass(&handler));
+    let marked = Arc::clone(&store);
+    leave_at(&handler, AUTHORITY_LOOKED, move || {
+        mark_another_session(&marked, &root, 0);
+        let asks = Arc::clone(&hers);
+        leave_at(&asks, ASKED, move || {
+            pass();
+            her_request(&hers, note_act("write", 1, HER_WORDS, "c1"));
+        });
+    });
+    let mut act = update_of_note(1);
+    act["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
+    let answer = answer_on(&handler, HIS, act).await;
+    assert!(answer.contains("Note #1 not found"), "{answer}");
+    assert_eq!(notes_of(&store), format!("{HER_WORDS} active m5#0"));
+    assert!(handler.step_hooks.lock().unwrap().is_empty(), "she passed");
 }
 
 /// Her pass and her note stand behind a bind that changed a row, so bob's request is refused no more. It changes nothing of

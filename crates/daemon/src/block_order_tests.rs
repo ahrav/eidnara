@@ -632,6 +632,107 @@ async fn a_run_continues_with_the_next_batch_while_its_calls_record_marks() {
     assert_eq!(marks[&convention_id(44)], Mark::Episode);
 }
 
+/// Closes the two routes that [`project`] opens, while the route of another project stays open: as the next call of a run
+/// waits for its reply, or with `behind` as the call behind that one starts.
+fn leave_the_project_in_a_call(
+    handler: &Handler,
+    producer: &Arc<ProducerState>,
+    project: &Path,
+    behind: bool,
+) {
+    let elsewhere = project.with_file_name("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    bind(handler, 65, &elsewhere, "elsewhere", capture_config());
+    let core = Arc::clone(&handler.core);
+    let closes = move || {
+        for channel in [7, WRITER] {
+            core.unbind_route(test_route(channel));
+        }
+    };
+    let state = Arc::clone(producer);
+    let hook: Box<dyn FnOnce() + Send> = match behind {
+        true => Box::new(move || *state.on_start.lock().unwrap() = Some(Box::new(closes))),
+        false => Box::new(closes),
+    };
+    *producer.on_await_output.lock().unwrap() = Some(hook);
+}
+
+/// The last session of the project closes while the first call of a run is at work. A route that only looks on stays
+/// open, and so does the route of another project. That call's marks are recorded and the run begins no second call.
+/// The run of the next session's drain asks about the rows that were left.
+#[tokio::test]
+async fn a_run_begins_no_call_without_a_route_of_its_project_and_a_later_run_asks_what_was_left() {
+    let (handler, producer, _dir, project) = project().await;
+    let looks_on = (OBSERVATIONAL_HARNESS, "looks-on");
+    bind_as(
+        &handler,
+        OTHER_HARNESS,
+        &project,
+        looks_on,
+        capture_config(),
+    );
+    seed(&handler, &project, 0..45);
+    let all_standing: String = (1..=40).map(|n| format!("{n} standing\n")).collect();
+    script(&producer, &all_standing);
+    script(&producer, "1 episode\n2 episode\n3 episode\n");
+    leave_the_project_in_a_call(&handler, &producer, &project, false);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 1, "nobody is there");
+    assert_eq!(stored_marks(&handler, &project).len(), 40);
+    assert!(handler.block_order.failed().is_empty());
+
+    bind(&handler, WRITER, &project, "writer", capture_config());
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let calls = attempts(&producer);
+    let left: Vec<String> = (40..45).map(convention).collect();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].prompt, numbered(&left));
+    assert_eq!(stored_marks(&handler, &project).len(), 43);
+}
+
+/// The same inside the halves of a refused batch, where the sessions close during the refused call or during the call
+/// of its first half, which marks one of its two rows. The run asks about no further half, that half's mark is
+/// recorded, and the run of the next session's drain asks about the halves that were not asked about and no other row.
+#[tokio::test]
+async fn a_refused_batch_is_asked_about_in_no_further_half_without_a_route_of_its_project() {
+    let rows = |range: std::ops::Range<usize>| numbered(&range.map(convention).collect::<Vec<_>>());
+    for in_the_first_half in [false, true] {
+        let (handler, producer, _dir, project) = project().await;
+        seed(&handler, &project, 0..4);
+        refuse_run(&producer);
+        let mut expected = vec![rows(0..4)];
+        if in_the_first_half {
+            script(&producer, "1 standing\n");
+            expected.push(rows(0..2));
+        }
+        leave_the_project_in_a_call(&handler, &producer, &project, in_the_first_half);
+        drained_next(&handler).await;
+        settle(&handler).await;
+        let asked = || -> Vec<String> {
+            let calls = attempts(&producer).into_iter();
+            calls.map(|call| call.prompt).collect()
+        };
+        let marked = usize::from(in_the_first_half);
+        assert_eq!(asked(), expected, "nobody is there");
+        assert_eq!(stored_marks(&handler, &project).len(), marked);
+        assert!(handler.block_order.failed().is_empty());
+
+        bind(&handler, WRITER, &project, "writer", capture_config());
+        script(
+            &producer,
+            "1 standing\n2 standing\n3 standing\n4 standing\n",
+        );
+        drained_next(&handler).await;
+        settle(&handler).await;
+        let left = if in_the_first_half { 2..4 } else { 0..4 };
+        expected.push(rows(left.clone()));
+        assert_eq!(asked(), expected);
+        assert_eq!(stored_marks(&handler, &project).len(), marked + left.len());
+    }
+}
+
 #[tokio::test]
 async fn a_run_ends_after_four_batches_or_at_a_call_that_records_no_mark() {
     let (handler, producer, _dir, project) = project().await;
