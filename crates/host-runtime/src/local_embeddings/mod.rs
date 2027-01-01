@@ -1798,8 +1798,9 @@ impl CompositeComponent for LocalEmbeddingsComponent {
     /// The lane ends `Disabled` so a late `bind`, `health`, or `embed_blocking` observes the shutdown instead of a ready lane whose admission is closed.
     /// `embed_blocking` calls are not tracked, so shutdown joins them through the CPU permit: an in-flight blocking call holds that permit until it returns, and the terminal state is written while shutdown holds it, so a call that read `Ready` earlier observes `Disabled` when it rechecks after acquiring the permit, and a joined call that failed cannot overwrite the shutdown state.
     async fn shutdown(&self) -> Result<(), crate::composite::ShutdownError> {
-        self.inner.closing.cancel();
+        // Queued jobs leave the table ahead of the signal, so a worker that is dropped behind the signal without a poll finds no queued job to fail.
         self.inner.jobs.close_admission();
+        self.inner.closing.cancel();
         // Closing `query_admission` before the tracker makes late queries observe cancellation instead of spawning workers into a draining tracker.
         self.inner.query_admission.close();
         // Closing the scheduler removes every queued waiter and refuses new ones, so only a held grant remains.
@@ -2608,6 +2609,63 @@ mod tests {
 
         component.shutdown().await.unwrap();
         assert_eq!(component.job_status(&job_id), None);
+    }
+
+    /// The shutdown takes the queued jobs out of the table ahead of its signal to the workers. It rejects the other order, under which a worker that a runtime drops behind the signal, without a poll, fails a job that the shutdown owns, and a dispatcher records a retry for it. The waker stands where such a worker's drop would: it runs inside the signal.
+    #[tokio::test]
+    async fn the_shutdown_removes_a_queued_job_ahead_of_its_signal() {
+        struct AtTheSignal {
+            component: Arc<LocalEmbeddingsComponent>,
+            job_id: String,
+            seen: Mutex<Option<Option<&'static str>>>,
+        }
+        impl std::task::Wake for AtTheSignal {
+            fn wake(self: Arc<Self>) {
+                let status = self.component.job_status(&self.job_id);
+                self.seen.lock().unwrap().get_or_insert(status);
+            }
+        }
+        let component = Arc::new(
+            LocalEmbeddingsComponent::ready_with_engine(
+                lane(),
+                Arc::new(NoopEngine(1.0)),
+                LocalEmbeddingsLimits {
+                    max_queued_request_bytes: 8 * 1024 * 1024,
+                    ..LocalEmbeddingsLimits::default()
+                },
+            )
+            .unwrap(),
+        );
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("the open component must queue the job")
+        };
+        yield_until(|| component.inner.scheduler.waiting() == (0, 1)).await;
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        let at_the_signal = Arc::new(AtTheSignal {
+            component: Arc::clone(&component),
+            job_id,
+            seen: Mutex::new(None),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&at_the_signal));
+        let mut signal = std::pin::pin!(component.inner.closing.cancelled());
+        let mut context = std::task::Context::from_waker(&waker);
+        assert!(signal.as_mut().poll(&mut context).is_pending());
+
+        drop(slot);
+        component.shutdown().await.unwrap();
+        assert_eq!(*at_the_signal.seen.lock().unwrap(), Some(None));
     }
 
     #[test]
