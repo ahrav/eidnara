@@ -26,11 +26,11 @@ details do not authorize a weaker acceptance threshold.
   measures that wrapped history slice. Above `requested_budget * 1.05`, it
   increases pressure by 1.15 and retries at most three times. It returns the
   last render even if the trigger remains true. The trigger is not a cap.
-- [transform.rs:109-114,8190-8237](../../../../../crates/daemon/src/transform.rs#L109-L114)
+- [transform.rs:109-114,8192-8239](../../../../../crates/daemon/src/transform.rs#L109-L114)
   defines the hint limits; its
-  [eligibility/query gate](../../../../../crates/daemon/src/transform.rs#L8190-L8237)
+  [eligibility/query gate](../../../../../crates/daemon/src/transform.rs#L8192-L8239)
   avoids queries for already decided, ineligible, short, or augmented input.
-- [transform.rs:8339-8392](../../../../../crates/daemon/src/transform.rs#L8339-L8392)
+- [transform.rs:8341-8394](../../../../../crates/daemon/src/transform.rs#L8341-L8394)
   enforces matched-term/rareness admission, the top-score threshold, and the
   result limit. Fidelity wording changes do not authorize broader searches.
 - [lib.rs:9257-9271](../../../../../crates/daemon/src/lib.rs#L9282-L9296)
@@ -38,9 +38,9 @@ details do not authorize a weaker acceptance threshold.
   [reader](../../../../../crates/daemon/src/canonical_memory.rs#L203-L428)
   applies scope, category, and budget selection before rendering, at any
   consumer lag.
-- [transform.rs:22965-22984,21111-21216](../../../../../crates/daemon/src/transform.rs#L22965-L22984)
+- [transform.rs:22968-22987,21114-21219](../../../../../crates/daemon/src/transform.rs#L22968-L22987)
   checks empty-hint query reuse; the
-  [SOFT/replay test](../../../../../crates/daemon/src/transform.rs#L21111-L21216)
+  [SOFT/replay test](../../../../../crates/daemon/src/transform.rs#L21114-L21219)
   checks frozen m0/m1 bytes. Both are unaudited component checks.
 - [transform-session-client.ts](../../../../../packages/opencode-plugin/src/hooks/context/transform-session-client.ts#INVOCATION_HEADROOM_PERMILLE) with the [adapter profile](../../../../../packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts#L816)
   sets headroom to 250 permille; the
