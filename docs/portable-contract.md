@@ -2185,7 +2185,7 @@ says so.
   was written from: an unmapped workspace of the same id, or a project whose root has the same real path, whatever id
   stands beside it. Under any other, each record carried has a new key, the same at every import of that file there, and
   a captured memory that names another by its key names the new one. A key that a host kept from before does not lead to
-  the record there; a Find there gives the new one. A file that is written from there and comes back gives new keys once
+  the record there; a Find that returns the record gives the new one. A file that is written from there and comes back gives new keys once
   more. The operator names the workspace or the existing project that takes the
   memory under the receiving data root, and it can have another id, or stand at another path, than the one that the
   memory came from. A record that one principal alone reads is carried only where the operator names its principal under

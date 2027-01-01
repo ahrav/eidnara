@@ -119,7 +119,7 @@ fn whole_of(id: &str, lines: &[String]) -> String {
     headed(&head(&term_of(&unmapped_root(id))), lines)
 }
 
-fn headed(head: &str, lines: &[String]) -> String {
+pub fn headed(head: &str, lines: &[String]) -> String {
     let ahead = [&[head.to_owned()], lines].concat().join("\n") + "\n";
     let digest = sha256_hex(ahead.as_bytes());
     let count = lines.len();
@@ -422,7 +422,8 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let own_term = term_of(&unmapped_root(SUBJECT));
     let upper = own_term.to_uppercase().replacen("PROJECT", "project", 1);
     let longer = format!("{own_term}0");
-    let terms = [&own_term[..own_term.len() - 1], &longer, &upper, ALICE].map(head);
+    let short = &own_term[..own_term.len() - 1];
+    let terms = [short, &format!("{short}g"), &longer, &upper, ALICE].map(head);
     let none = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}".to_owned();
     for first in terms.into_iter().chain([none]) {
         std::fs::write(&roots.file, headed(&first, lines)).unwrap();
@@ -774,8 +775,11 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     assert_eq!(exported(&roots.from, &NAMED, &unmoved), file);
     // A file of that workspace's own stops at an id of the subject's, also at one that is kept for her.
     let hers = [line("hers0", 1, "", "live", ALICE)];
-    std::fs::write(&roots.file, whole_of(beside[1], &hers)).unwrap();
-    assert_eq!(import(), held(2, 0));
+    std::fs::write(&roots.file, whole_of("workspace-d", &hers)).unwrap();
+    let before = stored(&roots.from);
+    let beside = ["--workspace", "workspace-d"];
+    let ended = import_of(&roots.from, &beside, &roots.file, &BOTH);
+    assert_eq!((ended, stored(&roots.from)), (held(2, 0), before));
     std::fs::write(&roots.file, file).unwrap();
 
     let elsewhere = unmapped_root("workspace-b");
@@ -1241,6 +1245,9 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     std::fs::write(&roots.file, whole(&[long(513, 9, "")])).unwrap();
     let elsewhere = import_of(&roots.to, &INTO, &roots.file, &[]);
     assert_eq!(elsewhere, done([1, 1, 0], 0));
+    let here = term_of(&unmapped_root(RECEIVER));
+    let key = new_id("mem", &here, &"i".repeat(513));
+    assert_eq!(payload(&roots.to, &key)["summary"], prose("id", 12));
     assert_eq!(run(long(512, 8192, "")), done([2, 2, 0], 0));
     let filled = |bytes: usize| {
         let row = line("left", 1, "", "live", ALICE);
@@ -1430,6 +1437,8 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
     );
     assert_eq!(import(&below), refused(&inside));
     assert_eq!(import(&there), done([2, 2, 1], 0));
+    let beside = import_of(&roots.from, &there, &roots.file, &["alice=ada"]);
+    assert_eq!(beside, done([2, 2, 1], 0));
     let shown = |named: &[&str]| printed(&ended(show_command(&roots.to, named)).1);
     let counted = shown(&there);
     assert_eq!(
@@ -1439,14 +1448,10 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
     assert_eq!(shown(&there[..2])["memories"], 0);
     let old = ["note", "hers"].map(|key| (key.to_owned(), 1));
     let new = ["note", "hers"].map(|key| (new_id("mem", &term_of(&clone), key), 1));
+    let keys = [&old[..], &new].concat();
     let read = |directory: &Path| {
         let mapped = json!({"directory": directory, "existing_project": true});
-        served(&read_as(
-            &roots.to,
-            &mapped,
-            "ada",
-            &[&old[..], &new].concat(),
-        ))
+        served(&read_as(&roots.to, &mapped, "ada", &keys))
     };
     assert_eq!(read(&clone), [2, 3]);
     let same = ["--workspace", "another-desk", "--directory", project[3]];
@@ -1658,12 +1663,7 @@ async fn an_import_under_another_id_takes_no_name_from_the_files_own_workspace()
         (seeds, writes)
     };
     let first = written(&roots.from);
-    let (seeds, writes) = &first;
-    assert!(
-        seeds.iter().all(|(_, (status, ..))| *status == 0)
-            && (parsed(writes).iter()).all(|answer| answer["outcome"] == "written"),
-        "{first:?}"
-    );
+    assert_eq!(live(&roots.from, &NAMED), 8, "{first:?}");
     exported(&roots.from, &NAMED, &roots.file);
     let imported = import_of(&roots.to, &INTO, &roots.file, &["ada=ada"]);
     assert_eq!(imported, done([8, 8, 0], 0));
@@ -1756,14 +1756,9 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
     assert_eq!(moved.lines().next(), Some(&*head(&here)));
     let moved = revisions(&moved);
     assert_eq!(moved, anew(revisions(&file), &unmapped_root(RECEIVER)));
-    let shared0 = json!([
-        "mem_4dfd2ffa0a3821c2b2029b751fc57c8f",
-        "dec_ca35145ca6e2b079552ffcab89958bba",
-    ]);
-    assert_eq!(
-        json!([moved[0]["object_id"], moved[0]["decision_id"]]),
-        shared0
-    );
+    let [object, decision] = ["object_id", "decision_id"].map(|id| &moved[0][id]);
+    assert_eq!(object, "mem_4dfd2ffa0a3821c2b2029b751fc57c8f");
+    assert_eq!(decision, "dec_ca35145ca6e2b079552ffcab89958bba");
 
     let key = new_id("mem", &here, "shared2");
     let members = json!({"workspace": RECEIVER});
@@ -1771,13 +1766,9 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
         vec![find("f-1", handle, "shared20003")]
     });
     let results = parsed(&found)[0]["results"].clone();
-    assert_eq!(
-        (&results[0]["key"], &results[1]),
-        (&json!(key), &Value::Null)
-    );
-    let args = [&INTO[..], &["--key", &key, "--operator", OPERATOR]].concat();
-    let (status, _, stderr) = ended(workspace_command(&roots.to, "erase-record", &args));
-    assert_eq!(status, 0, "{stderr}");
+    assert_eq!(json!([results[0]["key"], results[1]]), json!([key, null]));
+    let shared2 = [&INTO[..], &["--key", &key]].concat();
+    set(&roots.to, "erase-record", &shared2);
     assert_eq!(import(), held(4, 16));
     assert_eq!(payload(&roots.to, &key), marker());
     drop(daemons.map(FixtureProcess::shutdown));
@@ -1853,11 +1844,12 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
         let ended = import_of(&roots.to, &INTO, &roots.file, &[]);
         assert_eq!(ended, done([3, lines.len(), 0], 0));
         let moved = exported(&roots.to, &INTO, &roots.state.path().join(name));
-        assert_eq!(
-            revisions(&moved),
-            anew(revisions(&file), &unmapped_root(RECEIVER))
-        );
+        let expected = anew(revisions(&file), &unmapped_root(RECEIVER));
+        assert_eq!(revisions(&moved), expected);
     }
+    std::fs::write(&roots.file, whole_of(RECEIVER, &first[1..2])).unwrap();
+    let own = import_of(&roots.to, &INTO, &roots.file, &[]);
+    assert_eq!(own, done([1, 1, 0], 0));
     let key = new_id("mem", &here, "first");
     let members = json!({"workspace": RECEIVER});
     let read = &parsed(&read_as(&roots.to, &members, "ada", &[(key, 4)]))[0];
@@ -1877,19 +1869,27 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     let roots = roots();
     let daemon = opened(FixtureProcess::start_folding_at(roots.to.clone())).await;
-    let ids = ["said", "report", "ended", "revised", "note"];
+    let ids = [
+        "said", "report", "ended", "plain", "revised", "note", "found", "quoted",
+    ];
     let records = |key: &dyn Fn(&str) -> String| {
         let (source, session) = ("memory_capture", "note");
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
         let records = [
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report")), "replaces_observation": {"recorded_seq": 3}}),
-            json!({"source": source, "session": session, "contests": [key("said"), key("absent")], "citation_evidence": ["note"]}),
+            json!({"source": source, "session": session, "contests": [key("said"), " ", key("absent")], "citation_evidence": ["note"]}),
             json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
+            json!({"source": source, "session": session, "changed_by": {"effect": "moot"}}),
             json!({"session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
+            json!({"source": source, "session": session, "restates": "said"}),
+            json!({"source": source, "session": session, "restates": "said"}),
         ];
-        let wide = "{\"big\":1e400,\"changed_by\"";
-        records.map(|record| record.to_string().replacen("{\"changed_by\"", wide, 1))
+        let wide = "{ \"wide\":1e400, \"wide\" :2,\"changed_by\"";
+        records.map(|record| {
+            let record = record.to_string().replace(",\"", " , \"");
+            record.replacen("{\"changed_by\"", wide, 1)
+        })
     };
     let rows = ids.into_iter().zip(records(&str::to_owned));
     let lines = rows.map(|(id, record)| {
@@ -1899,16 +1899,19 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         if id != "note" {
             (row.lineage, row.category) = ("memory_capture".into(), "CONFIG_VALUES".into());
         }
-        if ["said", "note"].contains(&id) {
-            row.summary = CAPTURED.to_owned();
+        match id {
+            "said" | "note" => row.summary = CAPTURED.to_owned(),
+            "found" => row.category = "FINDING".to_owned(),
+            "quoted" => row.source_kind = "user".to_owned(),
+            _ => {}
         }
         serde_json::to_string(&row).unwrap()
     });
     std::fs::write(&roots.file, whole(&lines.collect::<Vec<_>>())).unwrap();
     let import = || import_of(&roots.to, &INTO, &roots.file, &["alice=ada"]);
-    assert_eq!(import(), done([5, 5, 5], 0));
+    assert_eq!(import(), done([8, 8, 8], 0));
     let behind = stored(&roots.to);
-    assert_eq!(import(), done([5, 5, 5], 0));
+    assert_eq!(import(), done([8, 8, 8], 0));
     assert_eq!(stored(&roots.to), behind);
     let project = unmapped_root(RECEIVER);
     let key = |id: &str| new_id("mem", &term_of(&project), id);
@@ -2001,6 +2004,7 @@ async fn an_erase_reaches_no_copy_and_no_file() {
     assert!(missing(&read(&roots.from, SUBJECT, "one")));
     assert_eq!(std::fs::read_to_string(&roots.file).unwrap(), file);
     assert_eq!(import_in(&roots.from, &roots.file, &[]), held(2, 1));
+    assert_eq!(payload(&roots.from, "one"), marker());
     drop(daemons.map(FixtureProcess::shutdown));
 }
 

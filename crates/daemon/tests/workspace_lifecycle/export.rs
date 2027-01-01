@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
-use super::import::{because, import_in};
+use super::import::{because, headed, import_in};
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
@@ -280,7 +280,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let told = r#"{"records":15,"revisions":17,"retired":1,"kept_for_one_person":8,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!(stdout, format!("{told}\n"));
 
-    let mut lines = vec![head(SUBJECT_TERM)];
+    let mut lines = Vec::new();
     for (at, id) in ids("shared", 7).iter().enumerate() {
         let state = if at < 2 { "corrected" } else { "live" };
         lines.push(line(id, 1, "", state, ""));
@@ -290,11 +290,8 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     }
     lines.push(line("corrected", 2, "shared0", "live", ""));
     lines.push(line("retired", 2, "shared1", "retired", ""));
-    let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
-    let digest = sha256_hex(body.as_bytes());
-    let whole = format!("{body}{{\"lines\":17,\"sha256\":\"{digest}\"}}\n");
     let file = std::fs::read_to_string(&to).unwrap();
-    assert_eq!(file, whole);
+    assert_eq!(file, headed(&head(SUBJECT_TERM), &lines));
     assert!(!file.contains("zebrine"), "{file}");
     let mode = std::fs::metadata(&to).unwrap().permissions().mode();
     assert_eq!(mode & 0o7777, 0o600);
@@ -342,9 +339,7 @@ async fn an_export_of_an_open_workspace_is_refused() {
     let (status, stdout, _) = export_of(&root, &nothing, &empty);
     let told = r#"{"records":0,"revisions":0,"retired":0,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}"#;
     assert_eq!((status, stdout), (0, format!("{told}\n")));
-    let head = head(&term_of(&unmapped_root(nothing[1]))) + "\n";
-    let digest = sha256_hex(head.as_bytes());
-    let whole = format!("{head}{{\"lines\":0,\"sha256\":\"{digest}\"}}\n");
+    let whole = headed(&head(&term_of(&unmapped_root(nothing[1]))), &[]);
     assert_eq!(std::fs::read_to_string(&empty).unwrap(), whole);
     std::fs::remove_file(&empty).unwrap();
     set(&root, "restore", &["--workspace", SUBJECT]);

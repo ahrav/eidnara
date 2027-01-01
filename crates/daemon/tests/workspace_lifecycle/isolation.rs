@@ -587,27 +587,32 @@ const ACTS: [Act; 9] = [
             // The namesake holds the subject's first key, and its person reads none of what is stored here: an alice keeps
             // memories in each file, so a build that serves an imported memory by its person's name alone is rejected.
             assert_eq!(export(scene, SECOND.workspace), [5, 5]);
-            let mut expected = Served::new();
+            let here = term_of(&unmapped_root(RECEIVER.workspace));
+            let anew = |(key, revision): &Key| (new_id("mem", &here, key), *revision);
+            let mut keys = scene.keys();
             for (from, records) in [(OURS, 15), (SECOND, 5)] {
                 let (status, stdout, stderr) = import(scene, from.workspace);
                 let told = printed(&stdout);
                 assert_eq!((status, &told["records"]), (0, &json!(records)), "{stderr}");
-                let here = term_of(&unmapped_root(RECEIVER.workspace));
-                let anew = |((key, revision), record): (Key, _)| {
-                    ((new_id("mem", &here, &key), revision), record)
-                };
-                expected.extend(scene.expected((from, ALICE)).into_iter().map(anew));
+                let moved = scene.records.iter();
+                let moved = moved.filter(|record| record.memory == from.memory());
+                keys.extend(moved.map(|record| anew(&record.key)));
             }
-            let mut reader = scene.bound((RECEIVER, ALICE));
-            let keys: Vec<Key> = expected.keys().cloned().chain(scene.keys()).collect();
-            let look = reader.look(&keys);
-            assert_eq!(reader.served(&keys, &look), expected);
-            let neighbour = (NAMESAKE, ALICE);
-            let mut beside = scene.bound(neighbour);
-            let look = beside.look(&keys);
-            assert_eq!(beside.served(&keys, &look), scene.expected(neighbour));
-            beside.end();
-            Some(reader)
+            // Each is asked for every key, also for those of the other person.
+            let look = |who: Who, expected: Served| {
+                let mut reader = scene.bound(who);
+                let look = reader.look(&keys);
+                assert_eq!(reader.served(&keys, &look), expected);
+                reader
+            };
+            let moved = |person| {
+                let served = [OURS, SECOND].map(|from| scene.expected((from, person)));
+                let served = served.into_iter().flatten();
+                served.map(|(key, record)| (anew(&key), record)).collect()
+            };
+            look((NAMESAKE, ALICE), scene.expected((NAMESAKE, ALICE))).end();
+            look((RECEIVER, BOB), moved(BOB)).end();
+            Some(look((RECEIVER, ALICE), moved(ALICE)))
         },
         subject: Behind::TheFirstLook,
     },

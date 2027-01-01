@@ -451,7 +451,7 @@ name on a new machine, begins without its statements; they stay in the store, an
 [an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
 directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
-them back.
+them back. Give the folder its old name again and they are there again, with no command.
 
 To take the memory to another machine:
 
@@ -1704,7 +1704,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-No command brings it back but an import, under another workspace than the file's, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back but an import of a file that holds it, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1741,9 +1741,9 @@ wrote with the memory tool and that a correction replaced. No list shows such a 
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
 erase can still hold the value; delete it yourself. Where that file was imported, under another data root or into
 another workspace of this one, erase the memory there too: by the same key where it was read in under the workspace that
-it came from, and else by the key that it has there. A search for its text in that workspace shows the key of a live
-memory; a file that `workspace export` writes of that workspace shows the key of each that it carries, a retired one and an earlier text
-among them. Then set `memory.auto_capture` to `true` again
+it came from, and else by the key that it has there. A search for its text in that workspace shows the key of a
+memory that it finds; a file that `workspace export` writes of that workspace shows the key of each that it carries, a retired one and an earlier text
+among them. Delete that file as well. Where neither shows the memory, as one that was rejected there, [delete that workspace's memory](#deleting-one-projects-memory), all of it. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
@@ -1825,7 +1825,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import, under another workspace than the file's, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
@@ -1896,8 +1896,8 @@ workspace that it was written from: the same id with no `--directory` on either 
 whose root has the same real path, whatever id stands beside it. Under any other
 workspace, a clone of the project at another path among them, each memory gets a key of the workspace that receives it,
 the same at every run, and a key that a host saved for it ends there. A file that is written under the new id and read in
-under the old one brings each memory as a new record: read it into a workspace whose memory was deleted, or it holds each
-memory twice. A memory kept for one person follows only
+under the old one brings each memory as a new record: a memory that still stands there is then held twice, so read it into
+a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
 keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
