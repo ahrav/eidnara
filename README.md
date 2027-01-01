@@ -203,7 +203,8 @@ sessions, and a long session keeps working inside its context window where the h
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. A memory that
   capture recorded and keeps for search alone the tool does not rewrite either: its refusal tells the agent what it can do
   instead. To change a rule of yours, state the new rule in a plain sentence, which normally replaces it while memory
-  capture is on; while it is off, mark the old rule stale.
+  capture is on (in a session that names you, only a rule that is kept for you: see
+  [Configuration](#configuration)); while it is off, mark the old rule stale.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   marks spent tool output with `eidnara_reduce`. A marked output leaves the request when Eidnara next rewrites it, as
   behind a pause longer than the provider's cache of it lasts, or with a summary; one among the session's newest 20
@@ -1854,28 +1855,42 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
-stands that may have been built before the erase, and that no copy made for search stands, unless something else in
-the store holds the same words. With `"state":"pending"` it exits 1:
+says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
+back behind this run and were empty then, that no search file stands that may have been built before the erase, and
+that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
+it exits 1:
 
-- The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
-  it. Run the same command again.
+- The memory's text is replaced in the store, and with the cause `write_ahead_log` a log of one of the two stores may
+  still hold it. Run the same command again.
 - The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
-  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
-  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
-  it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
-  `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
-  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
-  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
-  work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
-  still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
-  `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
-  `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
-  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
-  Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
-  the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
-  proposal; run the same command again then.
+  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until it
+  reads `admitted` under `admission` and `current` under `record`, with the `attempt_id` that the rebuild printed, and
+  run the same command again. Behind a start of the daemon run no rebuild, also where one was `refused`: the daemon
+  builds the search files again by itself. Wait until the status reads `admitted` under `admission` and `current` under
+  `record`, and run the same command again; where it still names this cause, run the rebuild. Where the status keeps
+  saying `did not advance`, it says why; where it keeps saying so behind a rebuild that you asked for, whatever reason
+  it names, this release may have no command that ends the `pending`. The memory's text is replaced in the store all the
+  same. The search files in use are one set for every project on this data root, so the rebuild makes them again for all
+  of these. Where the rebuild answers `not_current` or `unavailable`, see [Disable and
+  recovery](docs/search-projection.md#disable-and-recovery). Where the status shows the `record` as `disabled`, search
+  is turned off. Run the same command once more; where it still names this cause,
+  `eidnara-host search recover --authorization <word>` alone ends the `pending`: it turns search on again and stores the
+  word, so put no text of the memory in it. Then wait for the status as behind a start, and run the erase again. Behind
+  `done` the search file that the rebuild made can still hold the SHA-256 of the erased text, in its record of what the
+  rebuild took out; one more `eidnara-host search rebuild` takes it away.
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its work
+  behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may still
+  stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
+  `eidnara-host search status` shows whether search is blocked or was disabled. Where `eidnara daemon status` reads
+  `kernel_ingestion_fail_closed`, the daemon takes no new stored file until it is started again, as behind one that it
+  could not write or remove. First put right what stopped it, where something did, such as the rights of the directories
+  under `eidnara/context/kernel/artifacts` in the data home or a volume that is read-only; then run
+  `eidnara daemon restart` and the same command again. Where the `record` of the search status has the state `disabled`
+  and `deregistered` is `false` and `through` is a number, run
+  `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put no text of the memory
+  in them; where it answers `abandoned`, run the same erase command again. Where memory review is turned on, a review
+  can hold such a copy, also a review of another project whose memory had the same words. The erase then stays `pending`
+  until that review lets go, at the latest seven days behind its proposal; run the same command again then.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1892,8 +1907,8 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
 that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. The log of the store that holds your sessions can keep the words until the daemon has ended by a
-stop or Eidnara has deleted a session.
+those of a project. Until the erase prints `done`, the log of the store that
+holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
@@ -1953,9 +1968,9 @@ A memory that is put back so is found by a search as it was before. It stands in
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not reach what an erase does not reach, but for five things that it takes: every statement of the
-workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in; the
-text of each message that waited; and the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
+and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
@@ -2056,10 +2071,12 @@ space behind it, is another person. A name read with `{file:}` loses the white s
 file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
-project. What the agent creates with `eidnara_memory` in a session that names you is kept for you alone, unless its call
-says that it is for the project; one that it revises or merges stays with whom it was kept for; the tool's answer says
-which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking
-the name out of the file changes nothing by itself. A session goes by the name read last once its route is opened anew:
+project. A message that still waits when you set, change or take out the name is read only by a session under the name,
+or none, that it was typed under: look at the count in `/eidnara-status` first. What the agent creates with
+`eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project; one
+that it revises or merges stays with whom it was kept for; the tool's answer says which. A project's
+`.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking the name out of the
+file changes nothing by itself. A session goes by the name that the harness read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
@@ -2072,9 +2089,14 @@ A memory that belongs to the project is open to every session of the project, wh
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
 mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
 memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
-state it in a new session with the name taken out, or have the agent write it with `eidnara_memory` for the project,
-which keeps it for search alone; a correction of another person's rule, of what you said before you set the name, or of a
-note that the agent wrote for the project, is kept for you alone and leaves the old memory as it is:
+take the name out of your file, run `/reload` in Pi or restart OpenCode's server, and state the rule in a new session
+whose `/eidnara-status` says `Name: none`. Keep that session open until `/eidnara-memory-mark list` shows the rule: every
+line that you type there is the project's, and no name is kept with it. Your own copy stands beside it in a session under
+your name, where the list says `yours`: `/eidnara-memory-mark mark_stale <object_id>` with its id takes it out of the
+memory block, and the list goes on showing it. Or have the agent write it with
+`eidnara_memory` for the project, which keeps your name with it and keeps it for search alone; a note that it had kept
+for you stays beside it until the agent archives it; a correction of another person's rule, of a rule that is the
+project's, or of a note that the agent wrote for the project, is kept for you alone and leaves the old memory as it is:
 `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of everybody's block. `explicit_reject`
 hides a note of the agent's from everybody's list and search. A receipt number and `knownAsOf` count the commits of the
 whole store, everybody's among them.
@@ -2082,9 +2104,12 @@ whole store, everybody's among them.
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
 name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
-open session keeps the name it has, for what it is given and for what it captures. Statements captured before keep the
-name, or none, that they were captured under. A name that cannot be read turns Eidnara off in that harness until you
-correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
+open session keeps the name it has, for what it is given and for what it captures. Where you change the name while a
+harness runs, the open session goes on under the name it was opened with, and `/eidnara-status` and one notice say so.
+Where you take the whole file away, neither says so. Statements captured before keep the name, or none, that they were
+captured under. A name that cannot be read turns
+Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
+that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;
 `/eidnara-status` says so. What you type in it under the other
 name is captured under neither name for at least 30 days, also once the earlier one is set again. Each message that you
