@@ -564,7 +564,7 @@ export function captureStatusText(
     if (!offers) return undefined;
     const capture = record(status)?.capture;
     if (capture === "on")
-        return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is set, so it is kept for the project, and any session of the project can be given it." : ""}`;
+        return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return captureRefusalText(status, offers);

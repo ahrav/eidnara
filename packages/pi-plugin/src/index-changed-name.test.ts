@@ -155,7 +155,7 @@ describe("the user's file names another person while Pi runs", () => {
 
     /** The sentences for a client of RPC, which has no `/reload`. */
     const goesOn = (now: string, opened: string, kept: string, step = "Start Pi again") =>
-        `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. ${step} and start a new session for the new name.`;
+        `Your file now names ${now}. This session was opened ${opened} and goes on so: what Eidnara keeps by itself of what you type is kept ${kept}. ${step} and start a new session for the new name.`;
     const SAYS = goesOn('"alice"', "under no name", "for the project");
     const OFF = { memory: { auto_capture: false } };
     const ALICE = { principal: "alice" };
@@ -189,7 +189,7 @@ describe("the user's file names another person while Pi runs", () => {
             new RegExp(`\n\n${line}\nYour file now names .*\n\n### Memory Project\n`),
         );
         expect(text).toContain(`\n${says}\n`);
-        expect(text).not.toContain("No name is set");
+        expect(text).not.toContain("No name is in force");
         expect(daemon.kept.map((kept) => kept.name)).toEqual(Array(3).fill(name));
         await session.end();
         // A second change of the process is the status's alone, also behind `/reload`.
@@ -303,7 +303,7 @@ describe("the user's file names another person while Pi runs", () => {
         await session.type("Always run the linter.");
         const before = await session.status();
         expect(before).not.toContain("Your file now names");
-        expect(before.includes("No name is set")).toBe(!("principal" in config));
+        expect(before.includes("No name is in force")).toBe(!("principal" in config));
         for (const next of [config, { ...config, toast_duration_ms: 4_000 }]) {
             save(next);
             expect(await session.type(`Rule ${daemon.kept.length}.`)).toEqual([]);

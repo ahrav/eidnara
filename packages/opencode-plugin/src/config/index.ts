@@ -251,7 +251,7 @@ function loadConfigTextDetailed(
             readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
-        return failed;
+        return { ...failed, writtenText: rawText };
     }
 }
 
@@ -811,7 +811,7 @@ export interface UserTierLoad {
      * object, and where no harness would start with it: for a key that it does not know, or a name that no route takes.
      */
     principal?: string | null | undefined;
-    /** Whether the name can become another one while the file stands as it is: a token gives it, or the file could not be read. */
+    /** Whether the name can become another one while the file stands as it is: it holds a token, or it could not be read. */
     isFleeting?: boolean;
 }
 
@@ -885,6 +885,6 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
     const isFleeting =
         loaded?.outcome === "project-file-io-error" ||
-        /"principal"\s*:[^"]*"[^"\n]*\{(?:env|file):/.test(loaded?.writtenText ?? "");
+        /\{(?:env|file):/.test(loaded?.writtenText ?? "");
     return { config, admission, principal, isFleeting };
 }

@@ -71,6 +71,7 @@ import {
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits, getSdkWindowUnderFloor } from "../../shared/models-dev-cache";
+import { personLine, sessionNameLines } from "../../shared/named-person";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
@@ -1699,17 +1700,23 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
-    /** Tells the user, once in the process, that the user's file names another person than the session goes by: in the session's
-     * own terminals, and by OpenCode's toast, which reaches each of its terminals, where none has Eidnara's part. It comes with what was typed at `typedAt`, and not ahead of it. A fork copies what was typed
-     * before it began, and nobody types in a subagent's session. At its turn the notice is dropped where its words no longer
-     * hold, and then, as where nobody could see it, the next typed message tries again. */
+    /** Tells the user, once in the process, that the user's file names another person than the session goes by, and as the status
+     * does, under whose name its memory commands read where that is another one: in the session's own terminals, and by OpenCode's
+     * toast, which reaches each of its terminals, where none has Eidnara's part. It comes with what was typed at `typedAt`, and not
+     * ahead of it. A fork copies what was typed before it began, and nobody types in a subagent's session. At its turn the notice
+     * is dropped where its words no longer hold, and then, as where nobody could see it, the next typed message tries again. */
     const tellNewName = async (sessionId: string, typedAt = Date.now()): Promise<void> => {
         const text = () => {
-            const root = knownSessionDirectory(sessionDirectoryDeps, sessionId);
-            return newNameText(moduleClient.personOf?.(sessionId, root));
+            const projectRoot = knownSessionDirectory(sessionDirectoryDeps, sessionId);
+            const isNamed = namedDirectoryBySession.get(sessionId) === projectRoot;
+            const person = moduleClient.personOf?.(sessionId, projectRoot);
+            const memory = isNamed ? kernelClient({ sessionId, projectRoot }) : undefined;
+            const changed = newNameText(person);
+            // Of the status's lines on names, the one of the session's own says nothing new.
+            const beside = sessionNameLines(person, memory).replace(personLine(person), "");
+            return changed && changed + beside;
         };
-        const message = text();
-        if (newNameNoticed.size > 0 || message === undefined) return;
+        if (newNameNoticed.size > 0 || text() === undefined) return;
         // OpenCode says whose the session is, by a read that pins no root for its route, also where it fails.
         const {
             sessionDirectoryBySession: _,
@@ -1717,6 +1724,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ...own
         } = sessionDirectoryDeps;
         if (!sessionOrigins.has(sessionId)) await resolveSessionDirectory(own, sessionId);
+        const message = text();
+        if (message === undefined) return;
         const isOwn = () => (ownSessionCreatedAt(sessionId) ?? Number.POSITIVE_INFINITY) <= typedAt;
         const holds = () => isOwn() && text() === message && !isUnattended();
         // Two sessions can wait for that read at once, and the process has one notice.
@@ -2022,9 +2031,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isOfThisProject = (sessionId: string) =>
         isOfLoadedProject(namedDirectoryBySession.get(sessionId), deps.directory);
 
+    const kernelClient = kernelClientResolver(deps.config, deps.lifetime);
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
-        kernelClient: kernelClientResolver(deps.config, deps.lifetime),
+        kernelClient,
         memoryOffSources: deps.config.memoryOffSources,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,

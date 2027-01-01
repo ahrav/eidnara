@@ -512,7 +512,7 @@ describe("Pi /eidnara-status", () => {
             const settingsFile = join(root, "eidnara", "eidnara.jsonc");
             writeFileSync(settingsFile, '{ "principal": "caroline" }');
             const says =
-                'Your file now names "caroline". This session was opened as "alice" and goes on so: what is kept of what you state is kept under "alice". Run /reload and start a new session for the new name.';
+                'Your file now names "caroline". This session was opened as "alice" and goes on so: what Eidnara keeps by itself of what you type is kept under "alice". Run /reload and start a new session for the new name.';
             const { pi, run } = harness();
             const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
             const settings = (offersCapture: boolean) => () => ({
@@ -530,7 +530,7 @@ describe("Pi /eidnara-status", () => {
             // Each change of the name, in the row behind that of the name. None says that no name is set beside it, nor in a
             // session with a name.
             const goesOn = (now: string, opened: string, kept: string) =>
-                `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. Run /reload and start a new session for the new name.`;
+                `Your file now names ${now}. This session was opened ${opened} and goes on so: what Eidnara keeps by itself of what you type is kept ${kept}. Run /reload and start a new session for the new name.`;
             for (const [person, inFile, sentence] of [
                 [undefined, undefined, undefined],
                 [ALICE, "alice", undefined],
@@ -553,7 +553,7 @@ describe("Pi /eidnara-status", () => {
                 if (sentence === undefined) expect(text).not.toContain("Your file now names");
                 else expect(drawn[named + 1]).toContain(sentence);
                 expect(text).toContain("Capture is on: ");
-                expect(text.includes("No name is set")).toBe(!person && !sentence);
+                expect(text.includes("No name is in force")).toBe(!person && !sentence);
             }
             const [entry] = await run("eidnara-status", "", { mode: "tui" });
             expect(evenBlanks(shownEntryText(entry as CtxStatusEntryData))).toContain(
@@ -898,7 +898,7 @@ describe("Pi /eidnara-status", () => {
         });
         const [entry] = await run("eidnara-status");
         expect(entry?.text).toContain(
-            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is set, so it is kept for the project, and any session of the project can be given it. 2 messages wait",
+            "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 2 messages wait",
         );
     });
 

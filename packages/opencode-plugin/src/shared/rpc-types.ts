@@ -234,7 +234,7 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
     memoryNotice?: string;
-    /** That capture is on or refused for the session, or that nobody could tell; {@link memoryNotice} says where it is off. Where it is on, no name is set and {@link personLine} tells of no other name, it says too whom the captures are kept for. */
+    /** That capture is on or refused for the session, or that nobody could tell; {@link memoryNotice} says where it is off. Where it is on, the route names nobody and {@link personLine} tells of no other name, it says too whom the captures are kept for. */
     captureStatus?: string;
     /** What `sessionNameLines` says of the persons whose names the session's routes were opened with; one that does not stand yet counts with the name that it would be opened with now. Behind it `newNameLine`, where the user's file tells another name than the route's, or none, and not where the file cannot tell. That name is for display alone: nothing logs or stores it. */
     personLine?: string;

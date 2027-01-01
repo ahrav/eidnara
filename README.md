@@ -1916,7 +1916,8 @@ from then on goes by the name that was read last: restart the server after you a
 name when it starts, and again whenever it opens another session (`/new`, `/resume`) and at `/reload`: until then an
 open session keeps the name it has, for what it is given and for what it captures. Where you change the name while a
 harness runs, the open session goes on under the name it was opened with, and `/eidnara-status` and one notice say so.
-Statements captured before keep the name, or none, that they were captured under. A name that cannot be read turns
+Where you take the whole file away, neither says so. Statements captured before keep the name, or none, that they were
+captured under. A name that cannot be read turns
 Eidnara off in that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session
 that was captured under one name, or
 under none, is not captured under another while the record of its messages is kept, a dropped message's too;

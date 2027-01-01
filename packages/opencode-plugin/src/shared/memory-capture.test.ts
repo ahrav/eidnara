@@ -1014,7 +1014,7 @@ describe("what a status says of memory", () => {
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
         const on = "Capture is on: Eidnara takes in what you say in this session for memory.";
         const unnamed =
-            " No name is set, so it is kept for the project, and any session of the project can be given it.";
+            " No name is in force, so it is kept for the project, and any session of the project can be given it.";
         expect(captureStatusText({ capture: "on" }, true, false)).toBe(on);
         expect(captureStatusText({ capture: "on" }, true, true)).toBe(on + unnamed);
         for (const isUnnamed of [true, false]) {

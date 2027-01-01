@@ -192,7 +192,7 @@ describe("the user's file names another person while OpenCode runs", () => {
     };
 
     const goesOn = (now: string, opened: string, kept: string) =>
-        `Your file now names ${now}. This session was opened ${opened} and goes on so: what is kept of what you state is kept ${kept}. Restart OpenCode and start a new session for the new name.`;
+        `Your file now names ${now}. This session was opened ${opened} and goes on so: what Eidnara keeps by itself of what you type is kept ${kept}. Restart OpenCode and start a new session for the new name.`;
     const OFF = { memory: { auto_capture: false } };
     const ALICE = { principal: "alice" };
     const BOB = { principal: "bob" };
@@ -280,7 +280,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         const before = await opened.status("ses_open");
         expect(before.dialog.split("\n")).toHaveLength(1);
         const says =
-            "No name is set, so it is kept for the project, and any session of the project";
+            "No name is in force, so it is kept for the project, and any session of the project";
         expect([before.text.includes(says), before.capture?.includes(says)]).toEqual(
             Array(2).fill(!("principal" in config)),
         );
@@ -301,8 +301,9 @@ describe("the user's file names another person while OpenCode runs", () => {
             () => writeFileSync(file, '{ "memory": {'),
             () => save({ principal: 7 }),
             () => rmSync(file),
-            // One that cannot be read, beside an older one that no harness starts with.
+            // One that cannot be read, beside an older one that no harness starts with. Root reads each file.
             () => {
+                if (process.getuid?.() === 0) return;
                 writeFileSync(file.slice(0, -1), JSON.stringify({ ...ALICE, no_such_key: 1 }));
                 writeFileSync(file, "{}");
                 chmodSync(file, 0);
@@ -336,7 +337,9 @@ describe("the user's file names another person while OpenCode runs", () => {
         expect(toasts).toEqual([]);
         const says = goesOn('"alice"', "under no name", "for the project");
         await first.type("ses_open", "Never push on a Friday.");
-        expect(toasts).toEqual([says]);
+        // The agent's memory tool keeps by the name that was read last, and the notice says so as the status does.
+        const notice = `${says}\n${memoryReadsAs("alice")}`;
+        expect(toasts).toEqual([notice]);
         // The memory commands of the process go by the name that was read last.
         expect((await first.status("ses_open")).dialog).toBe(
             `Name: none\n${memoryReadsAs("alice")}\n${says}`,
@@ -345,7 +348,7 @@ describe("the user's file names another person while OpenCode runs", () => {
         // The other folder's instance is one more of the same process.
         save(BOB);
         await later.type("ses_other", "Keep the changelog short.");
-        expect(toasts).toEqual([says]);
+        expect(toasts).toEqual([notice]);
         await later.end();
         await first.end();
     });
@@ -355,9 +358,12 @@ describe("the user's file names another person while OpenCode runs", () => {
     test("a name that a {file:} gives is told as it stands now, and a name that goes beside a token is told as gone", async () => {
         const name = join(root, "name.txt");
         writeFileSync(name, "bob");
-        // The name as it was written here before is no name that the file gives.
+        // The name as a comment has it is no name that the file gives.
         const file = join(root, "config/eidnara/eidnara.jsonc");
-        writeFileSync(file, `{\n// "principal": "bob",\n"principal": "{file:${name}}" }`);
+        writeFileSync(
+            file,
+            `{\n// "principal": "bob",\n"principal": /* "bob" */ "{file:${name}}" }`,
+        );
         connectTerminal();
         const opened = await open();
         await opened.type("ses_open", "Always run the linter.");
@@ -372,8 +378,13 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.type("ses_open", "Always use tabs.");
         expect((await opened.status("ses_open")).dialog).toBe(dialog);
         expect(toasts).toEqual([]);
-        writeFileSync(name, "4000");
+        writeFileSync(name, "4 000");
         writeFileSync(file, `{ "toast_duration_ms": {file:${name}} }`);
+        await opened.type("ses_open", "Keep the changelog short.");
+        expect((await opened.status("ses_open")).dialog).toBe(dialog);
+        expect(toasts).toEqual([]);
+        // The file parses now, and stands as it was.
+        writeFileSync(name, "4000");
         await opened.type("ses_open", "Never push on a Friday.");
         expect(toasts).toEqual([goesOn("nobody", 'as "bob"', 'under "bob"')]);
         await opened.end();

@@ -2091,7 +2091,7 @@ describe("eidnara hook", () => {
         const SESSION = "capture-switch";
         const LINE = { memory: { auto_capture: false } };
         const ON =
-            "Capture is on: Eidnara takes in what you say in this session for memory. No name is set, so it is kept for the project, and any session of the project can be given it.";
+            "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
         const configHome = process.env.XDG_CONFIG_HOME;
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         afterEach(() => {
