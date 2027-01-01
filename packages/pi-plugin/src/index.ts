@@ -2193,8 +2193,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // While no daemon serves the session, or one that gave a turn no answer still has its checkpoint, each offer can
             // wait out its time, and a switch and the close wait for them all. The turn's checkpoint reads the entries still
             // on the branch.
-            if (previous && (out?.isOut || moduleClient.hasSessionRoute?.(sessionId) === false))
+            if (previous && (out?.isOut || moduleClient.hasSessionRoute?.(sessionId) === false)) {
+                if (!heldBack.has(sessionId)) heldBack.set(sessionId, scope);
                 return;
+            }
             const offer = (async () => {
                 await previous;
                 try {
@@ -2515,7 +2517,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
             // A host can append a user entry while this checkpoint awaits the early offer.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            scope = captureScope(ctx);
+            const now = captureScope(ctx);
+            scope = heldBack.get(sessionId ?? "") ?? now;
+            heldBack.delete(sessionId ?? "");
             if (!scope) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const { entries, leaf } = entriesAfter(
@@ -2585,6 +2589,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(scope.sessionId, "memory capture drain not scheduled:", error);
         }
     }
+    /** Where a prompt's offer was held back, the project that its turn began in, for the next hand-in: the folder can become
+     * another one by then. */
+    const heldBack = new Map<string, MemoryCaptureScope>();
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
      * later turn of the same project takes the place of one that waits; `isKept` says that the turn behind it was of
@@ -2608,7 +2615,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
         const before = turnCheckpoints.get(sessionId);
-        const root = resolveProjectRootDirectory(ctx.cwd);
+        const root = heldBack.get(sessionId)?.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
         if (before && before.root !== root) before.isKept = true;
         const isOut = before?.isOut === true;
         const own = {

@@ -582,6 +582,45 @@ it("a_prompt_behind_a_silent_turn_is_offered_ahead_of_its_answer_and_holds_a_swi
     expect(checkpoints).toHaveLength(3);
 });
 
+// Rejects a hand-in that works out the project as the turn ends, for a prompt that was held back as it was typed.
+it("a_prompt_that_waits_behind_an_offer_with_no_answer_goes_to_the_project_that_its_turn_began_in", async () => {
+    for (const isServing of [true, false]) {
+        const pi = await openPi();
+        const checkpoints = heldCheckpoints(isServing);
+        const outer = pi.ctx.cwd;
+        pi.ctx.cwd = join(outer, "nested");
+        mkdirSync(join(outer, ".git"));
+        mkdirSync(pi.ctx.cwd);
+        pi.branch.splice(0);
+        const ask = async (id: string) => {
+            await type(pi, id, !isServing);
+            if (isServing) await passes(pi, [noAnswer()]);
+        };
+        await ask("one");
+        await pi.emit("agent_end");
+        await ask("two");
+        mkdirSync(join(pi.ctx.cwd, ".git"));
+        await pi.emit("agent_end");
+        expect(checkpoints).toHaveLength(1);
+        await ask("three");
+        await pi.emit("agent_end");
+        for (let n = 0; n < 3; n += 1) {
+            await eventually(() => checkpoints.length > n);
+            checkpoints[n]?.end.resolve({ state: "accepted" });
+        }
+        expect([isServing, checkpoints.map(({ root, ids }) => [root, ids])]).toEqual([
+            isServing,
+            [
+                [outer, ["one"]],
+                [outer, ["two"]],
+                [pi.ctx.cwd, ["three"]],
+            ],
+        ]);
+        for (const close of closing.splice(0).reverse()) await close();
+        for (const step of undo.splice(0).reverse()) step();
+    }
+});
+
 // Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.
 it("a_prompt_is_offered_ahead_of_its_answer_again_once_the_checkpoint_of_a_silent_turn_has_ended", async () => {
     const pi = await openPi();
