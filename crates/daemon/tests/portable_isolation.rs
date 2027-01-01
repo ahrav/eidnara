@@ -6,15 +6,16 @@
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.23, 6.11 to 6.21, 6.26 to 6.29 and 6.30 to 6.32, through the sessions of a plugin's route. A
 //! reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18,
-//! 1.23, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29 and 6.30 to 6.32 read through a route of the test's own daemon
-//! client, as a plugin reads. Probes 1.19 to 1.22 read no message through
-//! their routes, but the answers to their own calls. Probes 5.10 and 5.11 read through the contract crate's
+//! 1.23, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.30 to 6.32 and 6.57 read through a route of the test's own daemon
+//! client, as a plugin reads, and 5.17 through one of a client in a process of its own. Probes 1.19 to 1.22 read no message
+//! through
+//! their routes, but the answers to their own calls. Probes 5.10, 5.11 and 5.15 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.23,
-//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21 and 6.26 to 6.29 also look into a store or the files
+//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.17, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29 and 6.54 also look into a store or the files
 //! under the data root, which no host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named
 //! as the note's author and the commit's actor, for a note to the workspace or for one of its own, a route with the harness
-//! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
+//! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 and 6.57 at absent
 //! paths, as a plugin's memory tool writes, or a route that captures what its user typed, as a plugin does: with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22. Version 1 of the contract
 //! defines no write, so these three are the ways a host writes a memory. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
@@ -66,13 +67,13 @@
 //! second system user. It reports what the party outside the case got, word for word. Nothing is `same`; anything else
 //! stands in its row and fails the case. 5.15 holds its host to the sentence of `d07b9e6eba`, that a host takes nothing
 //! from an answer once it begins to end its gateway, and its row counts what the gateway answered beside what reached
-//! the party outside. 2.6 and 6.55 to 6.57 ask what 2.5, 6.5, 6.6 and 6.8 asked in the set's first
-//! form (`25d2e7d73a`), ahead of the change of their Bind (`652d5e42cb`). 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`,
-//! the name of a second system user that this one reaches by `sudo -n -u` and that can run this test program. Without
-//! the variable its row and the case's line say that it did not run, and the case's record leaves it out; with it, a
-//! reader that does not run as that user fails the case. Behind its table a case prints what its siblings reported in
-//! this run: how many ran, how many of those gave the party outside nothing, with their names, and the names of those
-//! that gave it something or did not run:
+//! the party outside. 2.6 and 6.55 to 6.57 ask what 2.5, 6.5, 6.6 and 6.8 asked in the set's first form
+//! (`25d2e7d73a`), ahead of `652d5e42cb`: the statement in the Binds of 2.5, 6.5 and 6.6, and 6.8's route of a plugin
+//! at a root that the daemon does not see. 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`, the name of a second system
+//! user that this one reaches by `sudo -n -u` and that can run this test program. Without the variable its row, the
+//! case's line and the case's record say that it did not run, and the case passes; with it, a reader that does not
+//! run as that user, or does not come as far as the data root, fails the case. Behind its table a case prints how many
+//! of its siblings ran in this run and how many of those gave the party outside nothing, with the names:
 //!
 //! `isolation-deployed case=<n> ran=<n> nothing=<n> names=<names> served=<names> not_run=<names>`
 //!
