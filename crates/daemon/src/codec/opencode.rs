@@ -389,9 +389,7 @@ fn decode_rows<'a, E>(
                 HarnessMeta {
                     harness_id: Some(mid.clone()),
                     ordinal: recorded_ordinal,
-                    // One of the daemon's own stays so where a plugin has emptied it and put it back.
-                    synthetic: is_synthetic_message(parts)
-                        || parts.is_empty() && mid.starts_with(RESERVED_ID_PREFIX),
+                    synthetic: is_synthetic_message(parts),
                     summary,
                     errored: info.get("error").is_some_and(|error| !error.is_null()),
                     finish: string_field(info, "finish"),

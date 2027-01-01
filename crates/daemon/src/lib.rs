@@ -35724,12 +35724,7 @@ mod tests {
                 "parts": [{"type": "tool", "callID": "call-a1", "tool": "bash", "state": {
                     "status": "completed", "input": {"command": "git fetch"}, "output": "done"}}]
             }),
-            // The person's own, whatever it says: the id alone tells whose a message is.
-            user(
-                "u2",
-                "eidnara_1: <session-history></session-history>",
-                false,
-            ),
+            user("u2", "next", false),
         ];
         for (mode, compaction, host_folds) in [
             ("eidnara folds", true, false),
@@ -35752,7 +35747,7 @@ mod tests {
             let mut body = request(Vec::new());
             body["serializer_profile"] = json!("opencode-aisdk");
             body["native_messages"] = json!(window);
-            let response = call_transform_request(&handler, body.clone()).await;
+            let response = call_transform_request(&handler, body).await;
             assert_eq!(response["status"], "ok", "{mode}: {response}");
             let output = response["native_messages"].as_array().unwrap();
             let ids: Vec<&str> = output
@@ -35762,13 +35757,6 @@ mod tests {
                 .collect();
             assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
             assert!(output.contains(&window[1]), "{mode}: {response}");
-
-            // A plugin can put the daemon's messages back into a later array, also emptied. Each stands in the
-            // answer once.
-            body["native_messages"] = json!(output);
-            body["native_messages"][0]["parts"] = json!([]);
-            let again = call_transform_request(&handler, body).await;
-            assert_eq!(again["native_messages"], json!(output), "{mode}: {again}");
         }
     }
 

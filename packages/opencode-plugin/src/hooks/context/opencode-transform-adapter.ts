@@ -67,6 +67,7 @@ import type { MessageLike } from "./tag-content-primitives";
 import {
     CaptureBudgetExceeded,
     type CaptureLease,
+    copyWindow,
     defaultTransformCaptureAdmission,
     fnv1a32,
     hidesNone,
@@ -619,6 +620,26 @@ function newestPromptId(messages: readonly unknown[]): string | undefined {
     return undefined;
 }
 
+/**
+ * Takes each message of the daemon's own that another plugin has put back out of OpenCode's array, since the daemon writes
+ * those anew. What reads the array behind this, the daemon included, takes each message in it for the host's. The look is at
+ * the id alone. An array with a slot that cannot be read or written as plain data stays as it is, and the pass declines it.
+ */
+function takeOutOwn(target: unknown[]): void {
+    if (publicationRejection(target, Number.POSITIVE_INFINITY)) return;
+    const isOwn = (value: unknown) => messageId(value)?.startsWith(RESERVED_ID_PREFIX) === true;
+    let at = 0;
+    while (at < target.length && !isOwn(readOwnDataProperty(target, at))) at += 1;
+    const given = at < target.length ? copyWindow(target, 0, target.length) : undefined;
+    if (given)
+        publishInPlace(
+            target,
+            given.filter((value) => !isOwn(value)),
+            given,
+            0,
+        );
+}
+
 /** How many refusals of a session are remembered as answered with room, the oldest going first. */
 const REFUSALS_KEPT = 16;
 
@@ -885,8 +906,9 @@ export function createRustModeTransform(
                 const message = value as MessageLike;
                 const [part, ...others] = message.parts as { text?: unknown }[];
                 if (others.length > 0) return undefined;
+                const info = structuredClone(message.info);
                 const id = part?.text === text ? undefined : messageId(value);
-                const info = id === undefined ? message.info : { ...message.info, id: `${id}:cut` };
+                if (info && id !== undefined) info.id = `${id}:cut`;
                 return { ...message, info, parts: [{ ...part, text }] };
             },
             isRefused: () => refusal !== undefined,
@@ -1120,6 +1142,7 @@ export function createRustModeTransform(
         // answer of the daemon's that leaves the folding to OpenCode makes the call a pass.
         if (summarizes && client.state(sessionId).nativeAuthority !== true) return undefined;
         const target = readOwnDataProperty(output, "messages") as unknown[];
+        takeOutOwn(target);
         const turn = new AbortController();
         const onDispose = (): void => turn.abort();
         if (deps.lifetime?.aborted) turn.abort();

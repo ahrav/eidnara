@@ -511,10 +511,6 @@ pub fn opencode_units_within(
         .filter(|info| info.is_object())
         .ok_or(AdapterRefusal::NotAnObject)?;
     let message_id = field(info, "id")?;
-    // A message of the daemon's own is no record of the session, and no tool ran for its to-do row.
-    if message_id.starts_with(crate::transform::RESERVED_ID_PREFIX) {
-        return Ok(Some(Vec::new()));
-    }
     if field(info, "sessionID")? != session.session_id {
         return Err(AdapterRefusal::SessionMismatch);
     }

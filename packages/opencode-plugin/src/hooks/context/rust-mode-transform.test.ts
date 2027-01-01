@@ -5315,7 +5315,43 @@ describe("fail-open after an applied pass", () => {
         expect(read).not.toHaveBeenCalled();
     });
 
-    it("serves the history again behind a plugin that adds to what it served the time before", async () => {
+    it("takes the daemon's messages that a plugin has put back out of the array, by their ids alone", async () => {
+        const sessionId = `rust-put-back-${Date.now()}`;
+        const MEMORY = "<project-memory>\nmem_1: an old rule\n</project-memory>";
+        const ahead = (id: string, text: string): MessageLike => ({
+            info: { id, role: "user", sessionID: sessionId, time: { created: 0 } },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        const front = ahead("eidnara_m0", "<session-history></session-history>");
+        const old = ahead("eidnara_old", `<session-history></session-history>\n\n${MEMORY}`);
+        const todo: MessageLike = {
+            info: { id: "eidnara_todo", role: "assistant", sessionID: sessionId },
+            parts: [{ type: "tool", callID: "synthetic_todo_1", tool: "todowrite", state: {} }],
+        };
+        const added = { ...front, parts: [...front.parts, { type: "text", text: "a reminder" }] };
+        const { client, bodies } = recordingClient((request, index) => {
+            if (index > 0)
+                throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+            return recipeResponse(request, [front, ...(request.native_messages as unknown[])]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        // A person's own message stays, whatever it says.
+        const own = rowMessages(sessionId, rawRows(5), (row) => `eidnara_${row.id}: ${MEMORY}`);
+        const send = async (messages: unknown[]) => {
+            const output = { messages: [...messages] };
+            await transform.run(sessionId, output);
+            return output.messages;
+        };
+        const first = [front, own[0], { ...front, parts: [] }, old, own[1], added, own[2], todo];
+        expect(await send(first)).toEqual([front, ...own.slice(0, 3)]);
+        expect(bodies[0]?.native_messages).toEqual(own.slice(0, 3));
+        // A failed pass, which serves what went out last and the messages behind it.
+        const second = [front, ...own.slice(0, 3), old, own[3], todo, own[4], front];
+        expect(await send(second)).toEqual([front, ...own]);
+        expect(bodies[1]?.native_messages).toEqual(own);
+    });
+
+    it("serves the history again behind a plugin that adds to what a failed pass served", async () => {
         const sessionId = `rust-fail-open-edited-${Date.now()}`;
         const rows = rawRows(5);
         const text = "<session-history></session-history>";
@@ -5335,7 +5371,9 @@ describe("fail-open after an applied pass", () => {
             const output = { messages: [...own] as unknown[] };
             await transform.run(sessionId, output);
             expect(output.messages).toEqual([front(), ...own.slice(3)]);
-            (output.messages[0] as MessageLike).parts.push({ type: "text", text: "a reminder" });
+            const [served] = output.messages as MessageLike[];
+            served?.parts.push({ type: "text", text: "a reminder" });
+            (served?.info.time as { created: number }).created = 1;
         }
     });
 
