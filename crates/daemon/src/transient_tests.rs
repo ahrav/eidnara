@@ -1727,16 +1727,26 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
 }
 
 /// A session that descends from another counts its messages on from that one's, so the pass takes its window anew. The
-/// new window has the list too. A pass that took it without one left the digest of the result.
+/// new window has the list too. A pass that took it without one left the digest of the result. The descendant asks what other
+/// sessions have withheld until it has shown its own end, though its source has shown the end of another array.
 #[tokio::test]
 async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
     let (target, source) = ("made-target", "made-source");
-    for tools in [listed(&[VAULT]), listed(&[])] {
-        let is_listed = tools.matches(VAULT);
+    for (tools, is_anothers) in [
+        (listed(&[VAULT]), false),
+        (listed(&[]), false),
+        (listed(&[]), true),
+    ] {
+        let is_withheld = is_anothers || tools.matches(VAULT);
         let (handler, store, _dir, project) =
             handler_with_store(Arc::default(), default_test_config());
-        for (channel, session) in [(7, target), (8, source)] {
+        let vault = listed(&[VAULT]);
+        for (channel, session, tools) in [
+            (7, target, &tools),
+            (8, source, &tools),
+            (9, "made-other", &vault),
+        ] {
             let mut bound = binding(project.to_str().unwrap(), session);
             bound.config = keeping(tools.clone());
             handler.bind_route(test_route(channel), bound);
@@ -1758,6 +1768,11 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
             lineage_summary_user(),
             serde_json::from_value(turn).unwrap(),
         ];
+        if is_anothers {
+            let request = native_cache_request("made-other", window[1..].to_vec(), Vec::new());
+            let request = serde_json::to_value(request).unwrap();
+            call_transform_request_on_channel(&handler, 9, request).await;
+        }
         let mut request = native_cache_request(target, window, Vec::new());
         request.tool_present = true;
         request.lineage_switched = true;
@@ -1766,16 +1781,24 @@ async fn a_pass_that_descends_from_another_session_keeps_nothing_of_a_listed_too
         (request.prior_epoch, request.new_epoch) = (epoch, epoch + 1);
         request.constituents = vec![(source.to_owned(), target.to_owned(), epoch + 1)];
         request.compaction_observed = true;
-        let request = serde_json::to_value(request).unwrap();
+        let mut request = serde_json::to_value(request).unwrap();
+        let whole = request.clone();
+        if is_anothers {
+            request["native_messages"].as_array_mut().unwrap().pop();
+            request["suffix_follows"] = json!(true);
+        }
         let served = call_transform_request(&handler, request).await;
         assert_eq!(
             served["lineage_descent_disposition"], "descended",
             "{served}"
         );
+        if is_anothers {
+            call_transform_request(&handler, whole).await;
+        }
 
         let identities = store.all_block_identities_for_test(target);
         let word = &identities["a1"][1].byte_fingerprint;
-        assert_eq!(word == TRANSIENT_DIGEST, is_listed, "{word}");
+        assert_eq!(word == TRANSIENT_DIGEST, is_withheld, "{word}");
     }
 }
 
@@ -5423,11 +5446,16 @@ async fn a_pass_whose_question_fails_is_refused() {
 }
 
 /// A row of Pi's that holds `parts` beside its message is a result all the same, so a fork makes no source of one that the first
-/// session withheld. What the person said beside it is one. A cut that tells the harness by the parts leaves the result in.
+/// session withheld, and none of the model's answer, which an old row holds as one text. What the person said beside it is one.
+/// A cut or a walk that tells the harness by the parts leaves one of the two in.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fork_makes_no_source_of_a_pi_result_with_parts_beside_it() {
+    const ANSWER: &str = "tin sparrows mend the evening clock";
     for parts in [json!([]), json!([{ "type": "text", "text": "made" }])] {
         let mut turn = pi_turn();
+        let answer = json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 9, "content": ANSWER });
+        let last = turn.rows.len();
+        turn.rows.push(pi_row("a9", answer));
         let (handler, _store, dir, project) = handler_for(&turn, &[], true).await;
         let to = (listed(&[VAULT, LEDGER]), true);
         pass_of(
@@ -5438,7 +5466,7 @@ async fn a_fork_makes_no_source_of_a_pi_result_with_parts_beside_it() {
             (&turn.rows, false),
         )
         .await;
-        for at in [2, 4, 6] {
+        for at in [2, 4, 6, last] {
             turn.rows[at]["parts"] = parts.clone();
         }
         turn.rows[0]["message"]["content"] = json!("count the spoons");
@@ -5447,7 +5475,9 @@ async fn a_fork_makes_no_source_of_a_pi_result_with_parts_beside_it() {
         let said = [("what she said".to_owned(), b"count the spoons".to_vec())];
         let sources = found_below(&dir.path().join("kernel/artifacts"), &said);
         assert!(!sources.is_empty(), "{parts}");
-        let found = found_below(dir.path(), &turn.needles());
+        let mut needles = turn.needles();
+        needles.push(("what the model said".to_owned(), ANSWER.as_bytes().to_vec()));
+        let found = found_below(dir.path(), &needles);
         assert_eq!(found, BTreeSet::new(), "{parts}");
     }
 }

@@ -11269,13 +11269,14 @@ impl HandlerCore {
         let withholds = !parsed.transient_tools.is_empty()
             || !ahead.is_empty()
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
+        let native = transient::native_rows(&parsed, serializer_profile == SerializerProfile::Pi);
         // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
         let is_unknown = parsed.transient_tools.is_empty()
             && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta, &ahead)
+                TransientAnswers::in_window(&store, &parsed, meta, &ahead, &native)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
@@ -11337,7 +11338,7 @@ impl HandlerCore {
             profile: serializer_profile,
             session_id: parsed.session_id.clone(),
             project: binding.kernel_project.clone(),
-            window: parsed.native_messages.clone().unwrap_or_default(),
+            window: native,
             epoch: self.source_capture.epoch(),
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,

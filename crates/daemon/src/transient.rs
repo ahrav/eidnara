@@ -578,6 +578,7 @@ impl TransientAnswers {
         request: &TransformRequest,
         meta: &ModuleMeta,
         ahead: &BTreeSet<String>,
+        native: &[Arc<Value>],
     ) -> Result<Self, MemoryStoreError> {
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let mids: Vec<_> = mids.collect();
@@ -604,7 +605,6 @@ impl TransientAnswers {
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
         last.withheld_ahead = Some(ahead).filter(|ahead| !ahead.is_empty());
-        let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
         // A state that cannot be read counts as one that waits.
         // A call that another session withheld turns the rule on a subagent's report on for no other result of this window.
@@ -894,6 +894,17 @@ pub(crate) fn withheld_ahead(
         return Ok(calls);
     }
     store.withheld_among(project, &calls)
+}
+
+/// The native rows of `request`, for the walk and for source capture. Both tell a row of OpenCode by its parts, and one of Pi's has none, so what stands there in a row of Pi is left out.
+pub(crate) fn native_rows(request: &TransformRequest, is_pis: bool) -> Vec<Arc<Value>> {
+    let mut rows = request.native_messages.clone().unwrap_or_default();
+    for row in (rows.iter_mut()).filter(|row| is_pis && row.get("parts").is_some()) {
+        if let Value::Object(row) = Arc::make_mut(row) {
+            row.remove("parts");
+        }
+    }
+    rows
 }
 
 /// Whether the blocks of `content` are those that a pass has `stored`, and what came behind them.

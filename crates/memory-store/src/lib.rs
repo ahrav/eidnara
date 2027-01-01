@@ -15084,6 +15084,8 @@ impl MemoryStore {
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
             target_meta = source_meta;
+            // No window of the descendant has reached the end yet, whatever its source has seen.
+            target_meta.end_unseen = true;
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
