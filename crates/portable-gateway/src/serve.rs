@@ -568,7 +568,9 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let (answer, named) = gateway
+                .find_named(&request, start(request.deadline_ms))
+                .await;
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
@@ -576,7 +578,17 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
-            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            let mut answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            // Seat h495's prototype: the terms beside the results, and each result's count of them.
+            if let Some(named) = named {
+                let mut line: serde_json::Value = serde_json::from_slice(&answered.line)?;
+                line["terms"] = serde_json::json!(named.terms);
+                let results = line["results"].as_array_mut().into_iter().flatten();
+                for (result, count) in results.zip(named.counts) {
+                    result["matched"] = serde_json::json!(count);
+                }
+                answered.line = serde_json::to_vec(&line)?;
+            }
             Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {

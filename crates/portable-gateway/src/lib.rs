@@ -602,6 +602,20 @@ fn takes_candidates(version: u32, request: &FindRequest) -> bool {
     request.sources.iter().any(takes) && entries.iter().all(|entry| takes(&entry.source))
 }
 
+/// Seat h495's prototype: what a found answer of version 2 names beside its results where [`names_terms`].
+pub(crate) struct Named {
+    /// The terms the Find counted, as [`find::searched_terms`] gives them.
+    pub(crate) terms: Vec<String>,
+    /// How many of them each result holds, in the results' order.
+    pub(crate) counts: Vec<usize>,
+}
+
+/// Seat h495's prototype: whether the gateway's process holds the variable `EIDNARA_PROTOTYPE_TERMS`, read once.
+fn names_terms() -> bool {
+    static NAMES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NAMES.get_or_init(|| std::env::var_os("EIDNARA_PROTOTYPE_TERMS").is_some())
+}
+
 /// A gateway: one daemon, reached through the seam `D`, and at most one binding.
 pub struct Gateway<D: Daemon = Wire> {
     config: GatewayConfig,
@@ -1164,16 +1178,27 @@ impl<D: Daemon> Gateway<D> {
     /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        self.find_named(request, received).await.0
+    }
+
+    /// Seat h495's prototype: [`Gateway::find`], and beside a found answer on a version 2 binding, where the gateway's
+    /// process holds the variable `EIDNARA_PROTOTYPE_TERMS`, the terms the Find counted and each result's count of them.
+    pub(crate) async fn find_named(
+        &self,
+        request: &FindRequest,
+        received: Received,
+    ) -> (FindAnswer, Option<Named>) {
         let request_id = Some(request.request_id.clone());
         // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
         let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
         if !takes_candidates(version, request) {
-            return FindAnswer {
+            let answer = FindAnswer {
                 request_id,
                 body: FindBody::Refused {
                     refusal: Refusal::MalformedRequest,
                 },
             };
+            return (answer, None);
         }
         let binding = self.binding(&request.handle).ok();
         let memories: Vec<_> = (request.sources.iter())
@@ -1207,11 +1232,16 @@ impl<D: Daemon> Gateway<D> {
             let source = source.clone();
             SourceReport { source, coverage }
         });
+        let named = (orders_by_key && names_terms()).then(|| Named {
+            terms: find::searched_terms(&request.query),
+            counts: searched.counts,
+        });
         let (results, sources) = (searched.results, reports.collect());
-        FindAnswer {
+        let answer = FindAnswer {
             request_id,
             body: FindBody::Found { results, sources },
-        }
+        };
+        (answer, named)
     }
 
     /// Answers a Read received at `received`, an instant of the gateway's clock. An unknown handle, a Read before

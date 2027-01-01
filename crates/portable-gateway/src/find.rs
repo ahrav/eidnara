@@ -774,8 +774,16 @@ fn coverage(gap: Option<Gap>, spent: bool) -> Coverage {
 /// of the candidates, `unavailable` where the Find did not search them.
 pub(crate) struct Searched {
     pub(crate) results: Vec<FindResult>,
+    /// Seat h495's prototype: how many of the Find's terms each result holds, in the results' order.
+    pub(crate) counts: Vec<usize>,
     pub(crate) coverages: Vec<Coverage>,
     pub(crate) of_candidates: Coverage,
+}
+
+/// Seat h495's prototype: the terms that a Find of `query` counts in a memory and in a candidate, those of
+/// [`scan_query`], in the order the query holds them.
+pub(crate) fn searched_terms(query: &str) -> Vec<String> {
+    query_terms(&scan_query(query))
 }
 
 /// Searches `sources`, each a source of memory the binding reaches, for `query`, and the candidates that the request
@@ -822,6 +830,7 @@ pub(crate) async fn search<D: Daemon>(
 ) -> Searched {
     let unavailable = || Searched {
         results: Vec::new(),
+        counts: Vec::new(),
         coverages: vec![Coverage::Unavailable; sources.len()],
         of_candidates: Coverage::Unavailable,
     };
@@ -841,6 +850,12 @@ pub(crate) async fn search<D: Daemon>(
     // A deadline that ended a scan leaves no memory a candidate's place, and the candidates are within the limit.
     let (is_late, limit) = (budget.left().is_zero(), query.limit());
     let list = ranking(memories, candidates.unwrap_or_default());
+    let counts: Vec<usize> = (list.iter())
+        .map(|record| match record {
+            Ranked::Memory(_, memory) => memory.matched,
+            Ranked::Candidate(matched, _) => *matched,
+        })
+        .collect();
     // The source and the standing of the equal memories that the cut parts, where their keys decide which it takes.
     let parted = match list.get(limit.saturating_sub(1)..=limit) {
         Some([Ranked::Memory(of, last), Ranked::Memory(of_next, next)])
@@ -933,9 +948,13 @@ pub(crate) async fn search<D: Daemon>(
         Report::Decided(coverage) => coverage,
         Report::Open(gap) => coverage(gap, false),
     });
+    let counts = (places.iter().zip(counts))
+        .filter_map(|(place, count)| place.as_ref().map(|_| count))
+        .collect();
     Searched {
         coverages: coverages.collect(),
         results: places.into_iter().flatten().collect(),
+        counts,
         of_candidates,
     }
 }
