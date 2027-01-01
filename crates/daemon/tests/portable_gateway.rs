@@ -40,6 +40,10 @@ mod held;
 mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/leases.rs"]
+mod leases;
+#[path = "portable_gateway/live_question.rs"]
+mod live_question;
 #[path = "portable_gateway/masked.rs"]
 mod masked;
 #[path = "portable_gateway/matching.rs"]
@@ -48,6 +52,8 @@ mod matching;
 mod memory_off;
 #[path = "portable_gateway/own.rs"]
 mod own;
+#[path = "portable_gateway/pinned.rs"]
+mod pinned;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
@@ -80,12 +86,20 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_gateway/tool_writes.rs"]
+mod tool_writes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 #[path = "portable_gateway/words.rs"]
 mod words;
+#[path = "portable_gateway/write_calls.rs"]
+mod write_calls;
+#[path = "portable_gateway/write_effects.rs"]
+mod write_effects;
+#[path = "portable_gateway/write_receipts.rs"]
+mod write_receipts;
 #[path = "portable_gateway/writes.rs"]
 mod writes;
 
@@ -108,12 +122,14 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, Arrival, BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH,
-    Received, Rows, SeedError, SeedMemory, SeedStatement, Served, ToolLaunch, Written,
-    internal_session, seed, serve, serve_tools, unmapped_root,
+    ANOTHER_BUILD, Arrival, BUSY_WINDOW, CallFailed, Commit, Daemon as Seam, Denied, Gateway,
+    GatewayConfig, HARNESS, RESERVED_PATH, Received, Route, Rows, SeedError, SeedMemory,
+    SeedStatement, Served, ToolLaunch, Unreachable, Wire, Written, internal_session, seed, serve,
+    serve_tools, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
+use support::gateway_process::WAIT;
 
 /// `unmapped_root("ws-alpha")`: `printf 'eidnara.portable.workspace.v1\0ws-alpha' | sha256sum`.
 const ALPHA_ROOT: &str =
@@ -150,6 +166,53 @@ fn after_last(rows: &[Value]) -> Value {
 fn start() -> std::time::Instant {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     *START.get_or_init(std::time::Instant::now)
+}
+
+/// The fixture daemon's seam where no deadline is under test: each call has [`WAIT`] and not the time that the operation
+/// has left, so no answer rests on how fast the daemon is.
+struct Unhurried(Wire);
+
+impl Seam for Unhurried {
+    type Route = Route;
+
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.0.open(root, session, principal).await
+    }
+
+    async fn open_beside(
+        &self,
+        first: &Route,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.0.open_beside(first, root, session, principal).await
+    }
+
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        self.0.held(route).await
+    }
+
+    async fn close_beside(&self, route: &Route) -> bool {
+        self.0.close_beside(route).await
+    }
+
+    async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.read(on, rows, WAIT).await
+    }
+
+    async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.chain(on, ids, WAIT).await
+    }
+
+    async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.0.commit(on, it, WAIT).await
+    }
 }
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
@@ -228,9 +291,15 @@ impl Daemon {
         Gateway::new(self.config())
     }
 
+    /// [`Daemon::gateway`] over [`Unhurried`].
+    fn unhurried(&self) -> Gateway<Unhurried> {
+        let seam = Unhurried(Wire::at(self.fixture.connection_file().as_ref()));
+        Gateway::with_daemon(self.config(), seam)
+    }
+
     /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.
     async fn route(&self, root: &Path, harness: &str, session: &str) -> ClientRoute {
-        route_on(&self.client, root, harness, session).await
+        route_on(&self.client, root, [harness, session], None).await
     }
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
@@ -439,14 +508,21 @@ async fn open_stores(state: &Path, config_home: &Path) -> (FixtureProcess, Clien
     (fixture, client)
 }
 
-/// [`Daemon::route`] on `client`.
-async fn route_on(client: &Client, root: &Path, harness: &str, session: &str) -> ClientRoute {
+/// [`Daemon::route`] on `client`, for `principal` where there is one.
+async fn route_on(
+    client: &Client,
+    root: &Path,
+    [harness, session]: [&str; 2],
+    principal: Option<&str>,
+) -> ClientRoute {
+    let mut identity = route_identity(root, harness, session);
+    identity.principal = principal.map(str::to_owned);
     let target = RouteTarget {
         module_id: "context".to_owned(),
         kind: TargetKind::ToolProvider,
     };
     client
-        .open_route(target, route_identity(root, harness, session))
+        .open_route(target, identity)
         .await
         .expect("route opens")
 }
@@ -618,20 +694,27 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
     other.close().await;
 }
 
-/// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, so a
-/// host of that version reads the line it read before version 2 named one.
-const SERVED: &str = r#"[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
-
-fn served() -> Value {
-    serde_json::from_str(SERVED).expect("a list")
-}
+/// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, which that
+/// version does not define, `capture`, which no binding of version 1 has, and `write`, which a client of the release leaves
+/// out as a word it does not know and a binding of version 1 is denied.
+const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
-        {"source": "memory", "operations": ["find", "read"], "retention": "durable"},
+        {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
+}
+
+/// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
+fn served_to_tools(version: u32) -> Value {
+    let mut memory =
+        json!({"source": "memory", "operations": ["find", "read", "capture", "write"]});
+    if version == 2 {
+        memory["retention"] = json!("durable");
+    }
+    json!([memory])
 }
 
 /// PC1: the binding serves what both the host allowed and the build serves, each operation on its own source, so an
@@ -2074,6 +2157,11 @@ struct Script {
     /// The body of each request, and the answer every request gets, as the bytes the host sends.
     requests: Mutex<Vec<Value>>,
     answer: Mutex<String>,
+    /// The answer to the read that the gateway sends behind a route's open, `kernel.project.show`, where it is not the
+    /// daemon's for a root that it resolved as its caller did.
+    shown: Mutex<Option<String>>,
+    /// While it is set, the host holds that read and answers it once it is unset.
+    holds_shown: AtomicBool,
     /// The requests the host answers with `invalid_params`.
     refuses: Mutex<Option<Refuses>>,
     /// Whether the host takes requests yet.
@@ -2134,11 +2222,19 @@ impl HostHandler for Scripted {
         let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
         let refuses = *self.0.refuses.lock().unwrap();
         let refused = refuses.is_some_and(|refuses| refuses(&request));
+        let is_shown = request["method"] == "kernel.project.show";
         self.0.requests.lock().unwrap().push(request);
         if refused {
             return RequestOutcome::error("invalid_params", "invalid kernel.read");
         }
-        let answer = self.0.answer.lock().unwrap().clone();
+        while is_shown && self.0.holds_shown.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let compared = || json!({"state": {"kind": "available"}}).to_string();
+        let answer = match is_shown {
+            true => (self.0.shown.lock().unwrap().clone()).unwrap_or_else(compared),
+            false => self.0.answer.lock().unwrap().clone(),
+        };
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
             return RequestOutcome::error("internal_error", "no output buffer");
         };
@@ -2421,7 +2517,8 @@ async fn a_tool_servers_log_names_a_daemon_of_another_build_once() {
         (host_runtime::wire_digest(), Some(Served::Ended), at_a_call),
     ] {
         let host = ScriptedHost::of_wire(Some(word));
-        *host.script.refuses.lock().unwrap() = Some(|_| true);
+        *host.script.refuses.lock().unwrap() =
+            Some(|request| request["method"] != "kernel.project.show");
         let mut gateway = Gateway::new(host.config());
         let arrivals = [1, 2].map(|_| {
             let (line, at) = (Some(call.to_string().into_bytes()), Instant::now());
@@ -2538,13 +2635,18 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
         "a seed's route carries what Bind's does"
     );
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent.len(), 1);
-    let object_id = sent[0]["operations"][0]["spec"]["object_id"]
+    // Behind each of the two opens, Bind's and the seed's, goes the read that asks where the daemon resolved the root.
+    let shown = |sent: &Value| {
+        (sent["method"] == "kernel.project.show") && sent["project_root"] == ALPHA_ROOT
+    };
+    assert!(shown(&sent[0]) && shown(&sent[1]), "{sent:?}");
+    assert_eq!(sent.len(), 3);
+    let object_id = sent[2]["operations"][0]["spec"]["object_id"]
         .as_str()
         .expect("the commit names its memory")
         .to_owned();
     // The ids and the key are digests of the root and the statement; every other member is fixed.
-    let mut commit = sent[0].clone();
+    let mut commit = sent[2].clone();
     for derived in ["operation_key", "request_digest"] {
         assert!(commit["intent"][derived].is_string(), "{derived}");
         commit["intent"][derived] = Value::Null;

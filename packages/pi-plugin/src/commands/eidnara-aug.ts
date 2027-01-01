@@ -15,6 +15,7 @@
  */
 
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { isKeyRelease, isKeyRepeat, matchesKey } from "@earendil-works/pi-tui";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -45,6 +46,9 @@ export interface PiContextResearcherConfig {
     allowHomeProject?: boolean;
 }
 
+const NEEDS_INTERFACE =
+    "/eidnara-aug needs a session with an interface. Your prompt was not sent.\n";
+
 type ResolveContextResearcherConfig = (ctx: {
     cwd: string;
 }) => PiContextResearcherConfig | undefined;
@@ -56,6 +60,8 @@ type ResolveContextResearcherConfig = (ctx: {
  * before Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
  * typed, where its session has an interface. Pi names no source to a command's handler, so this
  * includes a prompt another extension dispatched with `expandPromptTemplates: true`.
+ *
+ * `ended` aborts as the session ends. Pi's `ctx` throws once that end is over, so the command reads it no more.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
@@ -66,12 +72,22 @@ export function registerCtxAugCommand(
         typed: { prompt: string; at: number },
         ctx: ExtensionCommandContext,
     ) => void,
+    ended?: AbortSignal,
 ): void {
     const runner = new PiSubagentRunner();
+    /** Of all the prompts that wait, since the notice of each names the key. */
+    let cancel = new AbortController();
 
     pi.registerCommand("eidnara-aug", {
         description: "Augment your prompt with relevant project context (context_researcher)",
         handler: async (args, ctx) => {
+            if (ended?.aborted) return;
+            // Pi ends such a session as soon as the command returns, so the turn of a prompt it sent never runs.
+            if (!ctx.hasUI) {
+                process.stderr.write(NEEDS_INTERFACE);
+                process.exitCode = 1;
+                return;
+            }
             const prompt = args.trim();
             const typed = { prompt, at: Date.now() };
             const send = (text: string): void => {
@@ -100,13 +116,14 @@ export function registerCtxAugCommand(
                 return;
             }
 
-            // `ctx.hasUI` gates the progress notification; augmentation still runs without a UI.
-            if (ctx.hasUI) {
-                ctx.ui.notify(
-                    "🔍 Preparing augmentation… 2-10s depending on your context_researcher provider.",
-                    "info",
-                );
-            }
+            // Pi hands an extension the keys of its own terminal alone, and `hasUI` holds in RPC mode too.
+            const hearsKeys = ctx.mode === "tui";
+            ctx.ui.notify(
+                hearsKeys
+                    ? "🔍 Preparing augmentation… Press Escape to cancel. Your prompt is then not sent."
+                    : "🔍 Preparing augmentation…",
+                "info",
+            );
 
             sessionLog(sessionLabel, "/eidnara-aug: spawning context_researcher", {
                 model: currentConfig.model,
@@ -121,32 +138,28 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "Error: Could not resolve project identity for context_researcher.",
                 );
-                if (ctx.hasUI) {
-                    ctx.ui.notify(
-                        "/eidnara-aug: this directory has no project identity (sessions started in the home directory are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
-                        "warning",
-                    );
-                    return;
-                }
-                // Without a UI, `notify` is a no-op, so send the original prompt unless the user
-                // aborted; `sendUserMessage` after an abort would start a new turn.
-                if (ctx.signal?.aborted) {
-                    sessionLog(
-                        sessionLabel,
-                        "/eidnara-aug: aborted before context_researcher spawn; prompt not sent",
-                    );
-                    return;
-                }
-                sessionLog(
-                    sessionLabel,
-                    "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
+                ctx.ui.notify(
+                    "/eidnara-aug: this directory has no project identity (sessions started in the home directory are excluded unless user-level config sets `allow_home_project`). Run from a project directory, or send the prompt without /eidnara-aug.",
+                    "warning",
                 );
-                send(prompt);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
 
-            const result = await runner.run({
+            const stops = [cancel.signal, ended, ctx.signal].filter((stop) => stop !== undefined);
+            const signal = AbortSignal.any(stops);
+            const unlisten = hearsKeys
+                ? ctx.ui.onTerminalInput((data) => {
+                      // Some terminals report these too. The press came ahead of this prompt, or has done its work.
+                      if (isKeyRelease(data) || isKeyRepeat(data)) return undefined;
+                      if (!matchesKey(data, "escape")) return undefined;
+                      cancel.abort();
+                      cancel = new AbortController();
+                      // Where the agent is at work, the same press stops its turn as well.
+                      return { consume: ctx.isIdle() };
+                  })
+                : undefined;
+            const run = runner.run({
                 agent: "context-researcher",
                 systemPrompt: withContentLanguageDirective(
                     currentConfig.systemPrompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -157,35 +170,35 @@ export function registerCtxAugCommand(
                 fallbackModels: currentConfig.fallbackModels,
                 timeoutMs: currentConfig.timeoutMs ?? 30_000,
                 cwd: ctx.cwd,
-                signal: ctx.signal,
+                signal,
                 thinkingLevel: currentConfig.thinking_level,
                 accountingSessionId: sessionLabel,
                 accountingSubagent: "context-researcher",
             });
+            const result = await run.finally(() => unlisten?.());
+
+            // Asked ahead of the result: a stop that meets the answer keeps the prompt back too.
+            if (signal.aborted) {
+                sessionLog(
+                    sessionLabel,
+                    "/eidnara-aug: context_researcher aborted; prompt not sent",
+                );
+                if (!ended?.aborted) {
+                    ctx.ui.notify("/eidnara-aug: cancelled. Prompt not sent.", "info");
+                }
+                return;
+            }
 
             if (!result.ok) {
-                if (result.reason === "abort") {
-                    // `ctx.signal` aborts when the user stops the agent; `sendUserMessage` here would start a new turn.
-                    sessionLog(
-                        sessionLabel,
-                        "/eidnara-aug: context_researcher aborted; prompt not sent",
-                    );
-                    if (ctx.hasUI) {
-                        ctx.ui.notify("/eidnara-aug: cancelled. Prompt not sent.", "info");
-                    }
-                    return;
-                }
                 // If the context_researcher subprocess fails, Pi sends the original prompt unaugmented.
                 // only).
                 log(
                     `[eidnara][pi] /eidnara-aug: context_researcher failed (${result.reason}): ${result.error}`,
                 );
-                if (ctx.hasUI) {
-                    ctx.ui.notify(
-                        `/eidnara-aug: context_researcher failed (${result.reason}). Sending prompt without augmentation.`,
-                        "warning",
-                    );
-                }
+                ctx.ui.notify(
+                    `/eidnara-aug: context_researcher failed (${result.reason}). Sending prompt without augmentation.`,
+                    "warning",
+                );
                 send(prompt);
                 return;
             }

@@ -165,6 +165,10 @@ pub enum MemoryMeans {
     EidnaraOff,
 }
 
+impl MemoryMeans {
+    pub(crate) const ALL: [Self; 4] = [Self::None, Self::Keyed, Self::Eidnara, Self::EidnaraOff];
+}
+
 /// A cell the run was asked for, with the means to compare in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -587,7 +591,7 @@ fn member_at<'a>(text: &'a str, error: &serde_json::Error) -> Option<&'a str> {
     names.into_iter().rev().flatten().next()
 }
 
-fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
+pub(crate) fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
     let rows = record.rows.iter();
     rows.map(|row| (&*row.task, &*row.prompt_digest)).collect()
 }
@@ -600,6 +604,17 @@ pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreeme
     records_agree(records.iter())
 }
 
+/// Each fixed input by its name, with whether `a` and `b` hold it equal.
+pub(crate) fn equal_inputs(a: &FixedInputs, b: &FixedInputs) -> [(&'static str, bool); 5] {
+    [
+        ("time", a.time.digest == b.time.digest),
+        ("permissions", a.permissions.digest == b.permissions.digest),
+        ("evidence", a.evidence.digest == b.evidence.digest),
+        ("model", a.model.digest == b.model.digest),
+        ("budget", a.budget == b.budget),
+    ]
+}
+
 /// [`cell_agreement`] of records that do not stand in one slice.
 pub(crate) fn records_agree<'a>(
     mut records: impl Iterator<Item = &'a ComparisonRecord>,
@@ -608,18 +623,14 @@ pub(crate) fn records_agree<'a>(
         return Ok(());
     };
     for other in records {
-        let (a, b) = (&first.head.fixed, &other.head.fixed);
-        let members = [
+        let cell = [
             ("harness", first.head.harness == other.head.harness),
             ("workflow", first.head.workflow == other.head.workflow),
             ("age", first.head.age == other.head.age),
-            ("time", a.time.digest == b.time.digest),
-            ("permissions", a.permissions.digest == b.permissions.digest),
-            ("evidence", a.evidence.digest == b.evidence.digest),
-            ("model", a.model.digest == b.model.digest),
-            ("budget", a.budget == b.budget),
         ];
-        if let Some((member, _)) = members.into_iter().find(|(_, same)| !same) {
+        let inputs = equal_inputs(&first.head.fixed, &other.head.fixed);
+        let mut members = cell.into_iter().chain(inputs);
+        if let Some((member, _)) = members.find(|(_, same)| !same) {
             return Err(CellDisagreement::Head { member });
         }
         if let Some((task, _)) = prompts(first).symmetric_difference(&prompts(other)).next() {
@@ -920,7 +931,9 @@ impl StageCounts {
     }
 }
 
-/// The four scores of quality over a record's tasks, and the trace of its misses.
+/// The four scores of quality over a record's tasks, and the trace of its misses. The report's
+/// `WHAT_THE_SCORES_COUNT`, `WHAT_NO_SCORE_COUNTS` and `A_STOPPED_TASK` restate these rules for its
+/// reader.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QualityScores {
     /// The tasks answered with the current value, over all tasks.

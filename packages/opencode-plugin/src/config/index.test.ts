@@ -4,6 +4,7 @@ import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 
 import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
@@ -630,6 +631,20 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
         expect(result.sources.userConfig).toBe("schema-recovery");
         expect(result.recoveredTopLevelKeys).toEqual(["smart_drops"]);
         expect(result.config.configWarnings).toHaveLength(1);
+    });
+
+    it("tells a stock issue in English where the process's shared Zod locale is another", () => {
+        const english = z.config().localeError;
+        z.config(z.locales.fr());
+        try {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ protected_tags: 0 }));
+            expect(config.configWarnings).toEqual([
+                expect.stringMatching(/ invalid value \(number, 1 char\), using default 20\.$/),
+            ]);
+            expect(z.config().localeError).not.toBe(english);
+        } finally {
+            z.config({ localeError: english });
+        }
     });
 
     it("attributes a merged recovery caused by a project value to the project source", () => {
@@ -2822,6 +2837,7 @@ describe("transient-tools fixture", () => {
     interface TransientToolsRow {
         name: string;
         user: string;
+        transient?: string[];
         cause?: string;
         plugins_refuse?: true;
     }
@@ -2844,7 +2860,10 @@ describe("transient-tools fixture", () => {
                 expect(load, row.name).toThrow(/transient_tool/);
                 continue;
             }
-            const { config } = load();
+            const { config, withholdsResults } = load();
+            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
+            expect(withholdsResults, row.name).toBe(isWithheld);
             const warnings = config.configWarnings ?? [];
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
@@ -2874,13 +2893,19 @@ describe("transient-tools fixture", () => {
     it("a project's list draws the project's warning alone, also where it cannot be read", () => {
         for (const list of ['["vault"]', '"vault"']) {
             const project = `{ "retention": { "transient_tools": ${list} } }`;
-            const { config } = loadDetailedWithTierFiles(
+            const { config, withholdsResults } = loadDetailedWithTierFiles(
                 { "eidnara.jsonc": "{}" },
                 { "eidnara.jsonc": project },
             );
+            expect(withholdsResults, list).toBe(false);
             expect(config.configWarnings, list).toEqual([
                 "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
             ]);
         }
+        const list = (names: string) => ({
+            "eidnara.jsonc": `{ "retention": { "transient_tools": ${names} } }`,
+        });
+        const both = loadDetailedWithTierFiles(list('["vault"]'), list("[]"));
+        expect(both.withholdsResults).toBe(true);
     });
 });
