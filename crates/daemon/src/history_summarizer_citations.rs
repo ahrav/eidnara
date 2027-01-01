@@ -282,32 +282,39 @@ fn cited<'a>(
     })
 }
 
-/// The keys of each segment's `Constraint` lines that a claim proves the user set, aligned with
-/// `segments`. A claim proves a line when it passes the rules of [`check_claim_set`] ahead of the
-/// anchor, its anchor is that whole line of the segment's trimmed `p1` under the claim's own key,
-/// with or without its bullet and within the anchor bound, and its value is the user's words in
-/// the span it cites ([`FrozenAlias::user_text`]): the evidence that keeps a `Lifted` line's
-/// anchor. The validator reads these claims as evidence and stores none of them, so no stored
-/// claim uses a constraint's key but its lift's.
-pub fn proved_constraints(
+/// The keys of each segment's `Constraint` and `Decided` lines that a claim proves the user said,
+/// aligned with `segments`. A claim proves a line when it passes the rules of [`check_claim_set`]
+/// ahead of the anchor, its anchor is that whole line of the segment's trimmed `p1` under the
+/// claim's own key, with or without its bullet and within the anchor bound, and its value is the
+/// user's words in the span it cites ([`FrozenAlias::user_text`]): the evidence that keeps a
+/// `Lifted` line's anchor. The lifts are left empty here: a `Lifted` line takes effect through
+/// the claim a segment stores, so the validator reads them from the stored claims.
+pub(crate) fn proved_lines(
     candidates: &[ClaimCandidate],
     table: &FrozenAliasTable,
     segments: &[(RangeInclusive<u64>, &str)],
-) -> Vec<std::collections::BTreeSet<String>> {
-    let mut proved = vec![std::collections::BTreeSet::new(); segments.len()];
+) -> Vec<crate::history_open_items::Proved> {
+    use crate::history_open_items::{Proved, Status, line_of};
+    let mut proved = vec![Proved::default(); segments.len()];
     for candidate in candidates {
         let Some(cited) = cited(candidate, table, segments) else {
             continue;
         };
         let p1 = segments[cited.index].1.trim();
-        let sets = candidate.anchor.as_deref().is_some_and(|anchor| {
-            anchor.len() <= CLAIM_ANCHOR_MAX_BYTES
-                && crate::history_open_items::constraint_key_of(p1, anchor)
-                    == Some(candidate.key.as_str())
-        });
-        if sets && !cited.value.is_empty() && cited.is_the_users_words() {
-            proved[cited.index].insert(candidate.key.clone());
+        let anchor =
+            (candidate.anchor.as_deref()).filter(|anchor| anchor.len() <= CLAIM_ANCHOR_MAX_BYTES);
+        let Some((status, key)) = anchor.and_then(|anchor| line_of(p1, anchor)) else {
+            continue;
+        };
+        if key != candidate.key || cited.value.is_empty() || !cited.is_the_users_words() {
+            continue;
         }
+        let proved = &mut proved[cited.index];
+        match status {
+            Status::Constraint => proved.constraints.insert(candidate.key.clone()),
+            Status::Decided => proved.decisions.insert(candidate.key.clone()),
+            Status::Waiting | Status::Lifted => false,
+        };
     }
     proved
 }

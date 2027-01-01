@@ -22,17 +22,21 @@
 //! claim with the constraint's key, and a stored claim's key is in that grammar. Only a row of an
 //! earlier build holds such a line, by the next paragraph.
 //!
-//! A constraint line is stored on evidence, as a lift takes effect on evidence. Validation keeps
-//! the form of a `Constraint` line where a claim of the same answer proves that the user set it:
-//! the claim has the line's key, its anchor is the whole line of the segment's `p1`, and its value
-//! is the user's words in the span it cites, by the reading of
-//! [`crate::history_summarizer_citations::FrozenAlias::user_text`] given below for a lift. That
-//! claim is read and not stored. Every other `Constraint` line of the answer is stored as
-//! `Unconfirmed constraint (key): …` in each tier (`unconfirm_constraints`). Such a line has
-//! none of the four forms, so it renders as narrative: it tells what the summarizer wrote and
-//! names no standing limit of the user's, whether its words stood in a tool's output, a file, a
-//! pasted block or the assistant's own text. The evidence shows who wrote the cited words and not
-//! what they mean. A row stored by an earlier build keeps its lines as they were written.
+//! A line that speaks for the user is stored on evidence, as a lift takes effect on evidence.
+//! Validation keeps the form of a `Constraint` or a `Decided` line where a claim of the same
+//! answer proves that the user said it: the claim has the line's key, its anchor is the whole
+//! line of the segment's `p1`, and its value is the user's words in the span it cites, by the
+//! reading of [`crate::history_summarizer_citations::FrozenAlias::user_text`] given below for a
+//! lift. The claim of a `Constraint` line is read and not stored; that of a `Decided` line is
+//! stored as any claim. Validation keeps the form of a `Lifted` line where the segment stores the
+//! claim that is the lift's evidence. Every other line of the three forms is stored as
+//! `Unconfirmed constraint (key): …`, `Unconfirmed decision (key): …` or
+//! `Unconfirmed lift (key): …` in each tier (`unconfirm`). Such a line has none of the four
+//! forms, so it renders as narrative: it tells what the summarizer wrote, names no limit, answer
+//! or lift of the user's, and settles no waiting line, whether its words stood in a tool's
+//! output, a file, a pasted block or the assistant's own text. The evidence shows who wrote the
+//! cited words and not what they mean. A row stored by an earlier build keeps its lines as they
+//! were written.
 //!
 //! Waiting and constraint lines are open; decided and lifted lines settle. The state of every key
 //! is derived from the stored segments, newest to oldest, each time the renderer builds its rows,
@@ -189,29 +193,60 @@ pub(crate) fn is_constraint_line(text: &str) -> bool {
     matches!(status_line(text), Some((Status::Constraint, _)))
 }
 
-/// The key of `anchor` where it is a whole `Constraint` line of `p1`, with or without the line's
-/// bullet.
-pub(crate) fn constraint_key_of<'a>(p1: &str, anchor: &'a str) -> Option<&'a str> {
-    let (_, key) = status_line(anchor).filter(|_| is_line_of(p1, anchor, Status::Constraint))?;
-    Some(key)
+/// The form and the key of `anchor` where it is a whole status line of `p1`, with or without the
+/// line's bullet.
+pub(crate) fn line_of<'a>(p1: &str, anchor: &'a str) -> Option<(Status, &'a str)> {
+    status_line(anchor).filter(|(status, _)| is_line_of(p1, anchor, *status))
 }
 
-/// The words a `Constraint` line opens with once no claim proves that the user set it. The line
-/// then has none of the four forms, so the history serves it as narrative: it says what the
-/// summarizer wrote and names no standing limit of the user's.
-const UNCONFIRMED: &str = "Unconfirmed constraint (";
+/// The keys of one segment's lines that speak for the user and that a claim proves, by form.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Proved {
+    /// A claim of the answer cites the user's words for the whole `Constraint` line.
+    pub(crate) constraints: BTreeSet<String>,
+    /// A claim of the answer cites the user's words for the whole `Decided` line.
+    pub(crate) decisions: BTreeSet<String>,
+    /// The segment stores the claim that is the evidence of the `Lifted` line.
+    pub(crate) lifts: BTreeSet<String>,
+}
 
-/// `text` with each `Constraint` line whose key `proved` lacks worded as an unconfirmed one. A
-/// line keeps its bullet, its key and its words.
-pub(crate) fn unconfirm_constraints(text: &str, proved: &BTreeSet<String>) -> String {
+impl Proved {
+    /// The keys proved for the form `status`, with the words a line of that form opens with once
+    /// no claim proves it; `None` for a waiting line, which speaks for the assistant.
+    fn of(&self, status: Status) -> Option<(&BTreeSet<String>, &'static str)> {
+        match status {
+            Status::Waiting => None,
+            Status::Constraint => Some((&self.constraints, "Unconfirmed constraint (")),
+            Status::Decided => Some((&self.decisions, "Unconfirmed decision (")),
+            Status::Lifted => Some((&self.lifts, "Unconfirmed lift (")),
+        }
+    }
+
+    /// The keys of the `Lifted` lines that `claims`, the claims a segment stores, are the evidence
+    /// of.
+    pub(crate) fn lifted_by(claims: &[Claim]) -> BTreeSet<String> {
+        let lifting = claims.iter().filter(|claim| lifts(claim));
+        lifting.map(|claim| claim.key.clone()).collect()
+    }
+}
+
+/// `text` with each line that speaks for the user, a `Constraint`, a `Decided` or a `Lifted`
+/// line, whose key `proved` lacks for its form worded as an unconfirmed one. Such a line has none
+/// of the four forms, so the history serves it as narrative: it says what the summarizer wrote
+/// and names no limit, decision or lift of the user's. A line keeps its bullet, its key and its
+/// words.
+pub(crate) fn unconfirm(text: &str, proved: &Proved) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
-        match status_line(line) {
-            Some((Status::Constraint, key)) if !proved.contains(key) => {
-                let (ahead, behind) = line.split_once("Constraint (").unwrap_or(("", line));
-                out.extend([ahead, UNCONFIRMED, behind]);
-            }
-            _ => out.push_str(line),
+        let lowered = status_line(line).and_then(|(status, key)| {
+            let (keys, words) = proved.of(status)?;
+            let (prefix, _) = PREFIXES.iter().find(|(_, form)| *form == status)?;
+            let (ahead, behind) = line.split_once(prefix)?;
+            (!keys.contains(key)).then_some([ahead, words, behind])
+        });
+        match lowered {
+            Some(parts) => out.extend(parts),
+            None => out.push_str(line),
         }
     }
     out

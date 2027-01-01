@@ -451,14 +451,25 @@ fn a_question_raised_again_after_its_key_was_settled_stays_open_until_its_next_a
     for (at, status) in status_of_each_exchange.into_iter().enumerate() {
         let start = 2 * at as u64 + 1;
         let p1 = format!("I worked on the poller.\n{status}");
+        let chunk = chunk_of(&messages, start, start + 2);
+        // A decision stands on a claim that cites the user's message of its exchange.
+        let BlockKind::Text { text } = messages[2 * at].ck.content()[0].kind() else {
+            panic!("the session holds text alone");
+        };
+        let said = text.trim_end_matches('.');
+        let decided = status.starts_with("Decided");
+        let claims: Vec<String> = decided
+            .then(|| claim(case.key, &cite(&chunk, start, said), said, status))
+            .into_iter()
+            .collect();
         fold(
             &mut stored,
             &output(
                 &[segment_xml(start, start + 1, [&p1, &p1, &p1, ""])],
-                &[],
+                &claims,
                 start + 2,
             ),
-            &chunk_of(&messages, start, start + 2),
+            &chunk,
         );
         // The newest segment determines the key's open status, even after an earlier settlement.
         let history = rendered_tiers(&stored);
@@ -470,11 +481,19 @@ fn a_question_raised_again_after_its_key_was_settled_stays_open_until_its_next_a
                 vec![]
             };
             let stated = status_of_each_exchange[row];
+            // The first decision's claim gives way to the claim of the last one, under the same
+            // key, so its row then tells the key's live value in the line's place.
+            let corrected = "[corrected @9: poller.interval-seconds = keep the poller on 60 then]";
+            let stated = if (at, row) == (4, 1) {
+                corrected
+            } else {
+                stated.as_str()
+            };
             for tier in tiers {
                 assert_eq!(open_lines(tier), open, "fold {at} row {row}");
                 // A settling line stays in its segment while a newer segment has the key open.
                 assert!(
-                    *stated == waiting || tier.contains(stated.as_str()),
+                    stated == waiting || tier.contains(stated),
                     "fold {at} row {row}: {tier}"
                 );
             }
@@ -595,7 +614,8 @@ fn a_lift_whose_claim_fails_validation_leaves_the_constraint_standing() {
 
     let history = rendered_tiers(&stored);
     assert_eq!(open_lines(&history[0][0]), [CONSTRAINT_LINE]);
-    assert!(history[2][0].contains(LIFTED_LINE));
+    // The lift's line is kept, as one that no claim confirms.
+    assert!(history[2][0].contains(&LIFTED_LINE.replacen("Lifted (", "Unconfirmed lift (", 1)));
 }
 
 /// Claim validation keeps a lift's anchor only as a whole `Lifted` line of `p1`, with or without
@@ -1190,12 +1210,26 @@ async fn a_fold_that_settles_open_items_reaches_the_next_request_and_the_next_ba
             segment_xml(6, 7, [&answered, &answered, &answered, ""]),
             segment_xml(8, 9, [checked, checked, checked, ""]),
         ],
-        &[claim(
-            "policy.baseline-fixes",
-            &cite(&second_chunk, 3, LIFT),
-            LIFT,
-            LIFTED_LINE,
-        )],
+        &[
+            claim(
+                "policy.baseline-fixes",
+                &cite(&second_chunk, 3, LIFT),
+                LIFT,
+                LIFTED_LINE,
+            ),
+            claim(
+                case.key,
+                &cite(&second_chunk, 3, case.answer),
+                case.answer,
+                &case.decided_line(),
+            ),
+            claim(
+                follow_up.key,
+                &cite(&second_chunk, 6, follow_up.answer),
+                follow_up.answer,
+                &follow_up.decided_line(),
+            ),
+        ],
         10,
     );
     let producer = Arc::new(ProducerState::default());
@@ -1855,9 +1889,11 @@ async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Valu
     }
     wait_for_count(&producer.starts, 2).await;
     wait_for_idle(&store).await;
-    // The second fold stored the lift's line and its claim on the third message.
+    // The second fold stored the lift's line, in its form where the claim holds and as an
+    // unconfirmed one where it does not, and the claim on the third message.
     let stored = store.load_history_segments("ses").unwrap();
-    assert!(stored[1].p1.as_deref().unwrap().contains(LIFTED_LINE));
+    let (_, words) = LIFTED_LINE.split_once(" (").unwrap();
+    assert!(stored[1].p1.as_deref().unwrap().contains(words));
     assert_eq!(stored[1].claims[0].ordinal, 3, "{stored:?}");
     composed_baseline(&store)
 }
