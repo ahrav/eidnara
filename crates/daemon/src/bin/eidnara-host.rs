@@ -3995,6 +3995,18 @@ fn real_main() -> i32 {
             return 2;
         }
     };
+    // A prototype of the outside seat h520: the daemon and a serving gateway close their memory image to the other
+    // processes of their user, as `ssh-agent` does for its keys: no `/proc/<pid>/mem`, no attach and no core file.
+    // `EIDNARA_KEEP_IMAGE_OPEN` leaves the image as it is, so that the seat's probe can count what a closed image holds.
+    #[cfg(target_os = "linux")]
+    if matches!(
+        command,
+        Command::Serve | Command::Gateway(GatewayMode::Serve { .. })
+    ) && std::env::var_os("EIDNARA_KEEP_IMAGE_OPEN").is_none()
+    {
+        let _ =
+            rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable);
+    }
     match command {
         Command::Version => {
             let (sum, status) = program_sum();
@@ -5832,6 +5844,7 @@ mod tests {
             pid: std::process::id(),
             daemon_ver: release_contract::DAEMON_VERSION.to_owned(),
             wire_digest: Some(host_runtime::wire_digest().to_owned()),
+            scope: Vec::new(),
         };
         std::fs::OpenOptions::new()
             .write(true)

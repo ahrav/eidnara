@@ -911,6 +911,7 @@ mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: 1.into(),
+            scope: None,
         });
         let route = RouteHandle {
             channel: 1,

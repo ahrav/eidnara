@@ -783,6 +783,7 @@ mod tests {
                 pid: 1,
                 daemon_ver: "test".to_owned(),
                 wire_digest: None,
+                scope: Vec::new(),
             },
             Duration::from_secs(1),
         )

@@ -421,6 +421,7 @@ impl HostConfig {
             pid: u32::MAX,
             daemon_ver: self.daemon_ver.clone(),
             wire_digest: self.published_wire_digest(),
+            scope: Vec::new(),
         })
         .expect("fixed publication shape serializes")
         .len();

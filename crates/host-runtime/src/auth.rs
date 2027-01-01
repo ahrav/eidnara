@@ -27,6 +27,10 @@ pub const MAX_AUTH_MESSAGE_LEN: u32 = shm_transport::setup_auth::MAX_AUTH_MESSAG
 pub struct ClientHello {
     pub client_nonce: [u8; NONCE_LEN],
     pub role: String,
+    /// The caveats of a narrowed key (`crate::scope`); a client that proves the host's own key names none and does
+    /// not write the member.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scope: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,16 +86,23 @@ impl fmt::Debug for ClientAuth {
 /// `ClientHello.role` is client-asserted and unverified.
 /// `ClientHello.role` is discarded because any peer holding the key can claim any role.
 /// `ClientHello.role` must not decide admission, capacity, or privilege.
-/// `Authenticated` attests only connection-key possession.
+/// `Authenticated` attests only connection-key possession, or possession of a key narrowed from it by the caveats of
+/// [`Authenticated::scope`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authenticated {
     client_nonce: [u8; NONCE_LEN],
+    scope: Option<crate::scope::Scope>,
 }
 
 impl Authenticated {
     /// Whether the peer is a client of this very process that dials as one ([`OwnHello`]).
     pub(crate) fn is_own(&self) -> bool {
         OwnHello::waiting().contains(&self.client_nonce)
+    }
+
+    /// The caveats that the peer's key was narrowed by; `None` for a peer that proved the host's own key.
+    pub fn scope(&self) -> Option<&crate::scope::Scope> {
+        self.scope.as_ref()
     }
 }
 
@@ -267,6 +278,14 @@ where
     validate_key(key)?;
 
     let hello: ClientHello = read_message(stream, AuthStage::ClientHello, deadline).await?;
+    // A hello that names caveats is held to the key derived for them, which its sender cannot widen: the proofs of
+    // both sides run under that key, and the scope goes with the connection.
+    let narrowed = crate::scope::Scope::of_hello(key, &hello.scope)
+        .map_err(|_| AuthError::InvalidClientAuth)?;
+    let (key, scope) = match &narrowed {
+        Some((derived, scope)) => (derived.as_slice(), Some(scope.clone())),
+        None => (key, None),
+    };
     let server_nonce = random_nonce()?;
     let server_proof = compute_proof(
         key,
@@ -305,6 +324,7 @@ where
 
     Ok(Authenticated {
         client_nonce: hello.client_nonce,
+        scope,
     })
 }
 
@@ -363,6 +383,7 @@ where
         &ClientHello {
             client_nonce,
             role: DEFAULT_CLIENT_ROLE.to_owned(),
+            scope: conn.scope.clone(),
         },
         deadline,
     )
@@ -875,6 +896,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                scope: Vec::new(),
             },
         )
         .await;
@@ -920,6 +942,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                scope: Vec::new(),
             },
         )
         .await;
@@ -966,6 +989,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                scope: Vec::new(),
             },
         )
         .await;
@@ -1024,6 +1048,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                scope: Vec::new(),
             },
         )
         .await;
@@ -1073,6 +1098,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                scope: Vec::new(),
             },
         )
         .await;
@@ -1144,6 +1170,7 @@ mod tests {
             pid: 1,
             daemon_ver: TEST_DAEMON_VER.to_owned(),
             wire_digest: None,
+            scope: Vec::new(),
         };
         let (mut server, mut client) = duplex(4096);
         let task = tokio::spawn(async move {

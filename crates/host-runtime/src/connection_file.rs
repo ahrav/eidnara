@@ -43,6 +43,11 @@ pub struct ConnectionInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub wire_digest: Option<String>,
+    /// The caveats of a narrowed key (`crate::scope`), in the order of their derivation: `key` is then the key derived
+    /// for them, and a client names them in its hello. The host's own publication holds none and does not write the
+    /// member.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scope: Vec<String>,
 }
 
 impl fmt::Debug for ConnectionInfo {
@@ -54,11 +59,29 @@ impl fmt::Debug for ConnectionInfo {
             .field("pid", &self.pid)
             .field("daemon_ver", &self.daemon_ver)
             .field("wire_digest", &self.wire_digest)
+            .field("scope", &self.scope.len())
             .finish()
     }
 }
 
 impl ConnectionInfo {
+    /// This publication narrowed by `caveat`: the same host, the key derived for the caveat, and the caveat behind
+    /// those it held. Its holder reaches what `caveat` admits of what this one reaches, and cannot derive this key.
+    #[must_use]
+    pub fn narrowed(&self, caveat: &str) -> Self {
+        let mut scope = self.scope.clone();
+        scope.push(caveat.to_owned());
+        Self {
+            setup_socket: self.setup_socket.clone(),
+            key: crate::scope::narrowed_key(&self.key, caveat).to_vec(),
+            daemon_id: self.daemon_id,
+            pid: self.pid,
+            daemon_ver: self.daemon_ver.clone(),
+            wire_digest: self.wire_digest.clone(),
+            scope,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ConnectionFileError> {
         if self.setup_socket.is_empty() || !Path::new(&self.setup_socket).is_absolute() {
             return Err(ConnectionFileError::Invalid("invalid setup socket path"));
@@ -189,7 +212,7 @@ pub fn read_for_client(path: impl AsRef<Path>) -> Result<ConnectionInfo, Connect
             max: MAX_CONNECTION_FILE_LEN,
         });
     }
-    let bytes = read_all_fd(&fd, MAX_CONNECTION_FILE_LEN).map_err(|source| {
+    let mut bytes = read_all_fd(&fd, MAX_CONNECTION_FILE_LEN).map_err(|source| {
         if source.kind() == io::ErrorKind::InvalidData {
             ConnectionFileError::TooLarge {
                 path: path.to_path_buf(),
@@ -209,11 +232,12 @@ pub fn read_for_client(path: impl AsRef<Path>) -> Result<ConnectionInfo, Connect
         });
     }
 
-    let info = serde_json::from_slice::<ConnectionInfo>(&bytes).map_err(|source| {
-        ConnectionFileError::Json {
-            path: path.to_path_buf(),
-            source,
-        }
+    let parsed = serde_json::from_slice::<ConnectionInfo>(&bytes);
+    // The text of the key goes with the read: what is kept of it is the publication that the caller holds.
+    zeroize::Zeroize::zeroize(&mut bytes);
+    let info = parsed.map_err(|source| ConnectionFileError::Json {
+        path: path.to_path_buf(),
+        source,
     })?;
     info.validate()?;
     Ok(info)
@@ -351,6 +375,7 @@ mod tests {
             pid: 9,
             daemon_ver: format!("{DAEMON_VER_PREFIX}test"),
             wire_digest: None,
+            scope: Vec::new(),
         }
     }
 

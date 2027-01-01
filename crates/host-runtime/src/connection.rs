@@ -107,6 +107,8 @@ pub struct GenerationCore {
     /// pre-admission rejection.
     pub terminal_credits: Arc<tokio::sync::Semaphore>,
     pub next_ping_corr: std::sync::atomic::AtomicU64,
+    /// The caveats of a peer that proved a narrowed key (`crate::scope`); `None` for one that proved the host's own.
+    pub scope: Option<crate::scope::Scope>,
 }
 
 /// Runs one accepted setup socket to completion: authenticate, transfer the
@@ -241,7 +243,13 @@ pub async fn run_connection<H: HostHandler>(
     shared.ring.record_activation();
 
     let io_task = AbortOnDropHandle::new(shared.tracker.spawn(io));
-    let generation = new_generation(&shared, root.clone(), read_cancel.clone(), sender);
+    let generation = new_generation(
+        &shared,
+        root.clone(),
+        read_cancel.clone(),
+        sender,
+        peer.scope().cloned(),
+    );
     let peer_gen = Arc::clone(&generation);
     let peer_read_cancel = read_cancel.clone();
     let peer_ring = Arc::clone(&shared.ring);
@@ -289,6 +297,7 @@ fn new_generation<H: HostHandler>(
     token: CancellationToken,
     read_cancel: CancellationToken,
     writer: FrameSender,
+    scope: Option<crate::scope::Scope>,
 ) -> Arc<GenerationCore> {
     Arc::new(GenerationCore {
         id: shared.gen_counter.fetch_add(1, Ordering::SeqCst),
@@ -305,6 +314,7 @@ fn new_generation<H: HostHandler>(
             crate::config::TERMINAL_CREDITS_PER_CONNECTION.min(shared.limits.max_pending_requests),
         )),
         next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+        scope,
     })
 }
 
@@ -624,6 +634,28 @@ pub(crate) async fn handle_control<H: HostHandler>(
     corr: u64,
     action: ControlAction,
 ) {
+    // A peer that proved a narrowed key is held to its caveats ahead of every bound: it opens the routes that they
+    // admit, reads the catalog and the host's status, and neither stops the host nor lists its projects.
+    if let Some(scope) = &generation.scope {
+        let refused = match &action {
+            ControlAction::RouteOpen { identity, .. } => !scope.admits_route(identity),
+            ControlAction::HostShutdown | ControlAction::HostProjects => true,
+            ControlAction::CatalogList { .. }
+            | ControlAction::HostStatus
+            | ControlAction::Reject { .. } => false,
+        };
+        if refused {
+            crate::dispatch::emit_rejection(
+                shared,
+                generation,
+                FrameId::control(corr),
+                crate::scope::CODE_SCOPE_DENIED,
+                "the connection's key is narrowed and does not admit this request",
+            )
+            .await;
+            return;
+        }
+    }
     // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
@@ -1123,6 +1155,7 @@ mod tests {
                 crate::config::TERMINAL_CREDITS_PER_CONNECTION,
             )),
             next_ping_corr: std::sync::atomic::AtomicU64::new(1),
+            scope: None,
         };
 
         discard_unregistered_generation(&generation);

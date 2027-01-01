@@ -437,12 +437,16 @@ pub trait Daemon: Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wire {
     connection_file: PathBuf,
+    /// Whether Bind's connection proves a key narrowed to Bind's own root, harness and principal (a prototype of the
+    /// outside seat h520, on where the launch's environment holds `EIDNARA_GATEWAY_SCOPE=bind`).
+    narrow: bool,
 }
 
 impl Wire {
     pub(crate) fn new(connection_file: &Path) -> Self {
         Self {
             connection_file: connection_file.to_path_buf(),
+            narrow: std::env::var_os("EIDNARA_GATEWAY_SCOPE").is_some_and(|mode| mode == "bind"),
         }
     }
 
@@ -465,9 +469,14 @@ impl Daemon for Wire {
         principal: Option<&str>,
     ) -> Result<Route, Unreachable> {
         let own = own_publication(&self.connection_file);
-        let client = Client::connect_accepting(&self.connection_file, own)
-            .await
-            .map_err(|error| connect_failed(error.code()))?;
+        let connected = match root.to_str().filter(|_| self.narrow) {
+            Some(root) => {
+                let caveat = serde_json::json!({"project_root": root, "harness": HARNESS, "principal": principal});
+                Client::connect_narrowed(&self.connection_file, own, &caveat.to_string()).await
+            }
+            None => Client::connect_accepting(&self.connection_file, own).await,
+        };
+        let client = connected.map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session, principal).await
     }
 
@@ -963,6 +972,7 @@ mod tests {
                 pid: 0,
                 daemon_ver: String::new(),
                 wire_digest: None,
+                scope: Vec::new(),
             };
             assert_eq!(
                 own_publication(Path::new(connection_file))(&publication),

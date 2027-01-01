@@ -1993,6 +1993,7 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
             pid: std::process::id(),
             daemon_ver: "eidnara-host/0.0.0".to_owned(),
             wire_digest: Some(host_runtime::wire_digest().to_owned()),
+            scope: Vec::new(),
         };
         publish(file, &serde_json::to_vec(&info).unwrap());
     };

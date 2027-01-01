@@ -3827,6 +3827,7 @@ mod tests {
             pid: std::process::id(),
             daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
             wire_digest: Some(host_runtime::wire_digest().to_owned()),
+            scope: Vec::new(),
         };
         std::fs::OpenOptions::new()
             .write(true)

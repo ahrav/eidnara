@@ -388,7 +388,7 @@ impl Client {
     /// other. At a daemon of another process it is a client as any other.
     pub async fn connect_own(path: impl AsRef<Path>) -> Result<Self, ClientError> {
         let own = OwnHello::new().map_err(authentication_error)?;
-        Self::connect_as(path, |_| true, Some(own)).await
+        Self::connect_as(path, |_| true, Some(own), None).await
     }
 
     /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
@@ -400,13 +400,25 @@ impl Client {
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
     ) -> Result<Self, ClientError> {
-        Self::connect_as(path, accept, None).await
+        Self::connect_as(path, accept, None, None).await
+    }
+
+    /// Connects as [`Client::connect_accepting`] does, under the key that the accepted publication's key gives for
+    /// `caveat` (`crate::scope`). The host holds the connection to the caveat, and this process keeps the narrowed
+    /// key alone: the key it read is overwritten before the dial. A prototype of the outside seat h520.
+    pub async fn connect_narrowed(
+        path: impl AsRef<Path>,
+        accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
+        caveat: &str,
+    ) -> Result<Self, ClientError> {
+        Self::connect_as(path, accept, None, Some(caveat.to_owned())).await
     }
 
     async fn connect_as(
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
         own: Option<OwnHello>,
+        caveat: Option<String>,
     ) -> Result<Self, ClientError> {
         // The deadline starts before discovery, not after it. §11.2 spends one
         // 2-second budget on discovery, setup-socket authentication, and ring attachment
@@ -456,6 +468,15 @@ impl Client {
                 "the discovered publication was not accepted",
             ));
         }
+        let info = match caveat {
+            Some(caveat) => {
+                let mut read = info;
+                let narrowed = read.narrowed(&caveat);
+                zeroize::Zeroize::zeroize(&mut read.key);
+                narrowed
+            }
+            None => info,
+        };
         Self::connect_info(info, deadline, own).await
     }
 
@@ -482,9 +503,13 @@ impl Client {
             deadline,
             authenticate_client_as(&mut stream, &info, remaining, own.as_ref()),
         )
-        .await
-        .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-        .map_err(authentication_error)?;
+        .await;
+        // The proofs are made: the connection stands without the key, and this process keeps none of it.
+        let mut info = info;
+        zeroize::Zeroize::zeroize(&mut info.key);
+        let authenticated = authenticated
+            .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
+            .map_err(authentication_error)?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {

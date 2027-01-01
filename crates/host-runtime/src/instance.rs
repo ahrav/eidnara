@@ -429,6 +429,7 @@ impl InstanceGuard {
             pid: std::process::id(),
             daemon_ver: daemon_ver.to_owned(),
             wire_digest: self.wire_digest.clone(),
+            scope: Vec::new(),
         };
         // The client reader applies `validate` to every publication, so a file it would refuse is never installed.
         if let Err(error) = info.validate() {
@@ -1155,6 +1156,8 @@ pub(crate) fn read_all_fd(fd: &OwnedFd, cap: usize) -> io::Result<Vec<u8>> {
     loop {
         let read = rustix::io::read(fd, &mut buf).map_err(io::Error::from)?;
         if read == 0 {
+            // What was read is the caller's copy alone: a connection file's key stays in no frame of this function.
+            zeroize::Zeroize::zeroize(&mut buf);
             return Ok(out);
         }
         out.extend_from_slice(&buf[..read]);

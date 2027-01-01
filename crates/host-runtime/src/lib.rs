@@ -19,6 +19,7 @@ pub mod model_execution;
 mod open_files;
 #[doc(hidden)]
 pub mod ring_transport;
+pub mod scope;
 
 mod connection;
 mod control;
