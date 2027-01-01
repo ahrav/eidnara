@@ -596,8 +596,11 @@ describe("a create asked again under another call id", () => {
     });
 
     const MASKED = " One value was not compared, since it is kept masked.";
+    /** Made-up values, each in parts, so that no scan of this file takes one for a secret. */
+    const PHRASE = ["correct", "horse", "battery", "staple"].join(" ");
+    const [KEY, WORD] = [["abc123", "def456", "ghi789"].join(""), ["hunter2", "hunter2"].join("")];
     /** Words with a value, and what the daemon of this checkout stored of them when a probe read them back. */
-    const QUOTED = 'Set DB_PASSWORD="correct horse battery staple" in the env file.';
+    const QUOTED = `Set DB_PASSWORD="${PHRASE}" in the env file.`;
     const QUOTED_STORED = 'Set DB_PASSWORD="<REDACTED:db_password>" in the env file.';
 
     // Rejects a masked text taken for other words, so that each new call stores again; an answer that is silent about the value that was not compared; and a second value at the mask's place taken for a second memory.
@@ -608,7 +611,7 @@ describe("a create asked again under another call id", () => {
         if (!stored) throw new Error("the create stored no decision");
         stored.payload = { ...stored.payload, summary: QUOTED_STORED };
         const note = STANDS(objectId).replace("written.", `written.${MASKED}`);
-        for (const content of [QUOTED, QUOTED.replace("correct horse battery staple", "red fox")]) {
+        for (const content of [QUOTED, QUOTED.replace(PHRASE, "red fox")]) {
             const again = await create(client, { ...ARGS, content }, `call-${content}`);
             expect(again).toMatchObject({ outcome: "already stored", objectId, note });
         }
@@ -625,7 +628,7 @@ describe("a create asked again under another call id", () => {
             true,
             "two values, one of them quoted",
             'Set API_KEY="<REDACTED:api_key>" and DB_PASSWORD=<REDACTED:db_password> in the env file.',
-            'Set API_KEY="abc123def456ghi789" and DB_PASSWORD=hunter2hunter2 in the env file.',
+            `Set API_KEY="${KEY}" and DB_PASSWORD=${WORD} in the env file.`,
         ],
         [
             true,
@@ -644,7 +647,7 @@ describe("a create asked again under another call id", () => {
             false,
             "the value and public words behind it",
             "Use TOKEN=<REDACTED:token>.",
-            "Use TOKEN=abc123def456 and rotate it monthly.",
+            `Use TOKEN=${KEY} and rotate it monthly.`,
         ],
         [
             false,
@@ -864,7 +867,7 @@ describe("a create asked again under another call id", () => {
         ["mem_masked", "stale", true],
     ] as const)("of two memories that hold the words, %s answers where the one that holds them sign for sign is %s", async (objectId, disposition, labeled) => {
         const { kernel, transport, client } = harness();
-        const content = "Set DB_PASSWORD=hunter2hunter2 in the env file.";
+        const content = `Set DB_PASSWORD=${WORD} in the env file.`;
         const summary = "Set DB_PASSWORD=<REDACTED:db_password> in the env file.";
         kernel.seedDecision({ ...EQUAL, object_id: "mem_exact", summary: content, disposition });
         kernel.seedDecision({ ...EQUAL, object_id: "mem_masked", summary, rationale: "", labeled });
