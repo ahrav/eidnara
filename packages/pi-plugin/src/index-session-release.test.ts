@@ -1310,7 +1310,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     const goneNotice = (which: string, them: string) =>
-        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message lets a model read them where one is named for it. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
 
     /**
      * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they

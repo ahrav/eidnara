@@ -131,7 +131,7 @@ export function goneNotice(count: number): string {
     const [which, them] = count === 1 ? ["a session", "it"] : [`${count} sessions`, "them"];
     return (
         `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. ` +
-        "This opening reads none that wait, and your next message reads them. " +
+        "This opening reads none that wait, and your next message lets a model read them where one is named for it. " +
         `To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`
     );
 }
