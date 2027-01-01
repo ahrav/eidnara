@@ -1533,7 +1533,8 @@ provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 
 A pass of that run says that the program hands on each answer of this build as the contract's decoding keeps it: a
 program that hands every line on unchanged passes it too. So run the cases a second time with
-`.varied(portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: the far end then writes each answer as
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`, which the crates of the tag
+`contract-release-1` hold too, with seven variations to the default branch's ten: the far end then writes each answer as
 a later build may, and ahead of it lines that the contract has a client discard, and a program that hands one on fails
 its step, most with a reason that opens `the program failed: ` and names the member. Neither run holds a program to the
 version it takes, to the request ids it sends, or to its own `unavailable` at a deadline and the grace, and the end of a
