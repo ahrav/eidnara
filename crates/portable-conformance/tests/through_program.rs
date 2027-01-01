@@ -18,9 +18,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent,
-    SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, Variation,
-    comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    CaptureExpect, Case, CaseReport, CaseResult, Opened, Provider, ProviderError, ScriptedProvider,
+    Sent, SentCapture, Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram,
+    Variation, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CaptureAnswer, Client, EndAnswer, EndRequest, FindAnswer,
@@ -171,6 +171,100 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_the_scripted_prov
         assert_eq!(through.bound_versions, direct.bound_versions);
         assert_eq!(through.passed_over, direct.passed_over);
     }
+}
+
+/// A program that changes one member of a leased piece on its way to its host fails the step that asked for the piece,
+/// in a text that opens "the program failed: " and names the member, and is ended there. `sh` stands in the client's
+/// place with `sed -u` behind the gateway's command, over the scripted provider, in eight of version 2's files that
+/// expect `work`: it cuts `system` to its first 20 characters or replaces it, puts a space ahead of `prompt`, writes 16
+/// for the 4096 of `max_output_tokens`, and 1, 176749 or 180001 for the 180000 of `lease_ms`. With 176750 there, less
+/// by the step's wait, each file passes, and with 1 there under another `work_id` the piece is the case's to judge,
+/// whose `result` is `expired`. Rejects a form that takes the program's `work` as it comes, where each of the seven
+/// passes all eight files; one that leaves one of the four members out; one that holds `lease_ms` to no least, to no
+/// most, to the value that was sent alone or to twice the wait; one that holds a `work` to the kept one of another
+/// `work_id`, alone or as well; and one that leaves the program running behind the step.
+#[test]
+fn a_program_that_changes_a_member_of_a_leased_piece_fails_the_step_that_asked_for_it() {
+    let files = [
+        "capture-answered",
+        "capture-by-tool-and-assistant",
+        "capture-by-user",
+        "capture-offer-twice",
+        "capture-quoting-another-part",
+        "capture-result-twice",
+        "capture-work-behind-a-reach",
+        "capture-work-of-another-binding",
+    ];
+    let case = |file: &&str| -> Case {
+        let text = std::fs::read(fixtures_version_2_dir().join(format!("{file}.json")));
+        serde_json::from_slice(&text.expect("the case file")).expect("a case")
+    };
+    let cases: Vec<Case> = files.iter().map(case).collect();
+    // Each case's result through `sed -u` with `script` behind the gateway's command, and how many programs' pipes
+    // stand in the caller's directory behind the run: the last file leaves its four gateways open.
+    let through = |script: &str| -> (Vec<CaseResult>, usize) {
+        let scratch = scratch("through-program-leased-piece");
+        let program = ["sh", "-c", r#""$@" | sed -u "$0""#, script].map(OsString::from);
+        let inner = ScriptedProvider::optional_operations().with_write();
+        let mut provider =
+            ThroughProgram::new(inner, program.to_vec(), Vec::new(), scratch.clone());
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let left = entries(&scratch).len();
+        drop(provider);
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+        let results = report.cases.into_iter().map(|case| case.result);
+        (results.collect(), left)
+    };
+    // Each script names first the member that it changes. Each step that asks for work waits 3,250 ms: its deadline of
+    // 1,000 ms, the client grace of 250 ms and 2 s.
+    let planted = [
+        r#"s/"system":"\(.\{20\}\)[^"]*"/"system":"\1"/"#,
+        r#"s/"system":"[^"]*"/"system":"You are a helpful assistant."/"#,
+        r#"s/"prompt":"/"prompt":" /"#,
+        r#"s/"max_output_tokens":4096/"max_output_tokens":16/"#,
+        r#"s/"lease_ms":180000/"lease_ms":1/"#,
+        r#"s/"lease_ms":180000/"lease_ms":176749/"#,
+        r#"s/"lease_ms":180000/"lease_ms":180001/"#,
+    ];
+    let asks = |step: &Step| match step {
+        Step::Capture(call) => call.expect == CaptureExpect::Work,
+        _ => false,
+    };
+    let mut untold = Vec::new();
+    for fault in planted {
+        let member = fault.split('"').nth(1).expect("a member's name");
+        let (results, left) = through(fault);
+        for ((file, case), result) in files.iter().zip(&cases).zip(results) {
+            let asked = case.steps.iter().position(asks);
+            let is_told = match &result {
+                CaseResult::Fail { step, reason } => {
+                    *step == asked
+                        && reason.starts_with("the program failed: ")
+                        && reason.contains(&format!("`{member}`"))
+                }
+                _ => false,
+            };
+            if !is_told {
+                untold.push(format!("{fault}: {file}: {result:?}"));
+            }
+        }
+        // The last file's step on its first gateway failed, so the programs of the three others stand.
+        if left != 3 {
+            untold.push(format!("{fault}: the pipes of {left} programs stand"));
+        }
+    }
+    assert!(untold.is_empty(), "{untold:#?}");
+    let within = through(r#"s/"lease_ms":180000/"lease_ms":176750/"#);
+    let passed = (vec![CaseResult::Pass; files.len()], 4);
+    assert_eq!(within, passed, "less by the step's wait");
+    let renamed = through(r#"s/"work_id":"/&0/;s/"lease_ms":180000/"lease_ms":1/"#);
+    let expired = "expected the `capture` to answer Taken, it answers Expired";
+    let is_expired = |result: &CaseResult| match result {
+        CaseResult::Fail { reason, .. } => reason == expired,
+        _ => false,
+    };
+    let is_left = renamed.0.iter().all(is_expired) && renamed.1 == 4;
+    assert!(is_left, "under another `work_id`: {renamed:#?}");
 }
 
 /// The release set gives every case the result of the run at the interface through the example client behind far

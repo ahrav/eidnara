@@ -1514,6 +1514,8 @@ arguments. The program starts that command as its gateway within 10 seconds of i
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
 the contract does not define, and no other line. At the end of its input it ends its gateway and exits with 0 within 10
 seconds. Where its client has no answer for a Bind, a `reach` or an `end`, it writes none and ends, and the step fails.
+Where it hands on a `work` of its gateway's with another `system`, `prompt` or `max_output_tokens`, or with a `lease_ms`
+above the one sent or below it by more than the step's deadline and 2.25 seconds, the step fails and names the member.
 A step that fails ends the program and its process group, and the gateway's next step starts the program anew. The same
 program stands in a gateway's place behind a launcher of your own, which `BuildProvider::new` takes in a `Launch`: the
 launcher runs a call whose first argument is `gateway` and whose second is not `--seed` through the program, with the
