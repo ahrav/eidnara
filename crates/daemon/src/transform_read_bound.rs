@@ -230,6 +230,11 @@ fn totals(phase: &str, h: usize, work: &[StatementWork]) -> Totals {
             "{phase} at H={h} ran a whole-table statement: {}",
             statement.sql
         );
+        assert!(
+            !statement.sql.contains("user_memories"),
+            "{phase} at H={h} names the retired table: {}",
+            statement.sql
+        );
         let row = classify(&statement.sql).unwrap_or_else(|| {
             eprintln!("read-bound unclassified {phase} at H={h}: {statement:?}");
             UNCLASSIFIED
@@ -240,6 +245,22 @@ fn totals(phase: &str, h: usize, work: &[StatementWork]) -> Totals {
         entry.2 += statement.bytes;
     }
     out
+}
+
+/// A statement that an inventory row takes by another table, and that names the retired one as well. The guard reads the
+/// text of what the measured phases run, so a read through a view or a trigger would pass it.
+#[test]
+#[should_panic(expected = "names the retired table")]
+fn a_permitted_statement_that_also_reads_the_retired_table_fails() {
+    let sql = "SELECT id, (SELECT COUNT(*) FROM user_memories) FROM notes WHERE id = ?1";
+    assert_eq!(classify(sql), Some("notes status version"));
+    let work = StatementWork {
+        sql: sql.to_string(),
+        rows: 1,
+        vm_steps: 1,
+        bytes: 8,
+    };
+    totals("SOFT", 1, &[work]);
 }
 
 /// The window from the newest anchor, declared, then `TAIL` messages ending in a tool call
@@ -283,7 +304,7 @@ fn first_request(h: usize, render_config: &str) -> TransformRequest {
 }
 
 /// Lays a profile version that no m1 has rendered, as an earlier build's state sync left it. That build's next SOFT read
-/// `user_memories` for it, and no row of the inventory names such a read.
+/// `user_memories` for it, which [`totals`] refuses whatever row of the inventory takes the statement.
 fn lay_unrendered_profile_version(store: &MemoryStore) {
     let loaded = store.load(SESSION).expect("load");
     let mut meta = loaded.meta.clone();
@@ -715,6 +736,7 @@ fn every_pass_read_is_bounded_independent_of_history_size() {
 fn measure_native(rows: usize) -> Measured {
     let dir = tempfile::tempdir().expect("store dir");
     let store = Arc::new(store(dir.path()));
+    SyntheticHistory::mixed(rows).seed(&store, SESSION);
     seed_overlays(&store, SESSION, rows);
     store
         .execute_tag_sql_for_test(&format!(

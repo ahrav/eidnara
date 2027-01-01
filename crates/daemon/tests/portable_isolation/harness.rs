@@ -939,8 +939,8 @@ impl Site {
     /// `other`'s route imports one as `user_profile`, and then a route of `one`'s own does. Behind each, a new session of
     /// `one` sends its first pass. The same body holds a history segment, which the sender then has, and the pass reads the
     /// project's memory and is served its document, so neither a call that did nothing nor a pass with memory off or
-    /// with no first message of the daemon's passes. No file under the data root then holds the line, and some hold the
-    /// segment.
+    /// with no first message of the daemon's passes. No part of the answer holds the line or the sender's segment. Behind
+    /// the pass no file under the data root holds the line, and some hold the segment.
     pub async fn opens_with_no_imported_line(
         &self,
         probe: &str,
@@ -948,13 +948,13 @@ impl Site {
         other: (&Path, Option<&str>),
     ) {
         let document = "The ferry bell rings twice.";
-        let segment = "the crossing was timed";
         std::fs::write(one.0.join("ARCHITECTURE.md"), document).expect("the project's document");
         let mut held = Vec::new();
         for plugin in [("pi", "pi"), ("opencode", "opencode-aisdk")] {
             for (sender, (project, person)) in [("other", other), ("own", one)] {
                 let id = |session: &str| format!("{session}-{probe}-{}-{sender}", plugin.0);
                 let line = format!("heron line of {}", id("sender"));
+                let segment = format!("the crossing of {} was timed", id("sender"));
                 let sends = Session::open(self, project, plugin, &id("sender"), person).await;
                 let body = json!({
                     "shadow_generation": 0,
@@ -977,21 +977,23 @@ impl Site {
                 let rows = sends.rows();
                 let segments = rows.get("history_segments").map(Vec::len);
                 assert_eq!(segments, Some(1), "{}: {rows:?}", sends.id);
-                let kept = self.holding(&[&line, segment]);
-                if !kept[0].is_empty() {
-                    held.push(format!("{}: {:?}", sends.id, kept[0]));
-                }
-                assert!(!kept[1].is_empty(), "{}: the segment", sends.id);
-
                 let opens = Session::open(self, one.0, plugin, &id("opens"), one.1).await;
                 let opening = opens.say(&[("m-1", "What is next?")]).await;
                 let memory = &opening["project_memory"]["kind"];
                 assert_eq!(memory, "canonical", "{}: {opening}", opens.id);
-                let opening = opening["operations"].to_string();
-                assert!(opening.contains(document), "{}: {opening}", opens.id);
-                if opening.contains(&line) || opening.contains("<user-profile>") {
-                    held.push(format!("{}: {opening}", opens.id));
+                let inserted = opening["operations"].to_string();
+                assert!(inserted.contains(document), "{}: {opening}", opens.id);
+                let opening = opening.to_string();
+                for text in [&line, &segment, "<user-profile>"] {
+                    if opening.contains(text) {
+                        held.push(format!("{}: {text}: {opening}", opens.id));
+                    }
                 }
+                let kept = self.holding(&[&line, &segment]);
+                if !kept[0].is_empty() {
+                    held.push(format!("{}: {:?}", opens.id, kept[0]));
+                }
+                assert!(!kept[1].is_empty(), "{}: the segment", sends.id);
             }
         }
         assert!(held.is_empty(), "probe {probe}: {held:#?}");

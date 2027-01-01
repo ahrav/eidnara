@@ -2562,8 +2562,7 @@ pub struct ModuleMeta {
     #[serde(default)]
     pub user_profile_version: u64,
     /// `user_profile_version` as it stood when m0 was last composed, when a folding session's `SOFT` last stored its
-    /// digest, or when an earlier build rendered a delta of the profile. Where the two differ, the next `SOFT` of a
-    /// folding session stores its digest though its m1 shows nothing new.
+    /// digest, or when an earlier build rendered a delta of the profile. The two can differ, and no pass acts on that.
     #[serde(default)]
     pub m1_user_profile_version: u64,
     /// Best-effort durable start of the currently pending in-session delta. It is populated
@@ -37432,12 +37431,30 @@ mod shadow_tests {
         let members = |store: &MemoryStore| {
             ["workspace-a", "workspace-b"].map(|name| workspace_members_of(store, name).len())
         };
+        let rows = |store: &MemoryStore| {
+            let read = |conn: &GuardedConn<'_>| {
+                conn.prepare(
+                    "SELECT workspace.id, workspace.name, workspace.share_categories, member.project_path,
+                            member.display_name, member.display_path
+                       FROM workspaces workspace
+                       JOIN workspace_members member ON member.workspace_id = workspace.id",
+                )?
+                .query_map([], |row| {
+                    let id: i64 = row.get(0)?;
+                    let texts = (1..6).map(|column| row.get(column));
+                    Ok((id, texts.collect::<Result<Vec<String>, _>>()?))
+                })?
+                .collect::<Result<Vec<_>, _>>()
+            };
+            store.inner.with_conn(read).unwrap()
+        };
         sync_workspace(&mixed, 0, true, Some(&workspace_a));
         assert_eq!(members(&mixed), [1, 0]);
+        let before_absent = rows(&mixed);
         sync_workspace(&mixed, 1, false, None);
         assert_eq!(
-            members(&mixed),
-            [1, 0],
+            rows(&mixed),
+            before_absent,
             "an absent section must be untouched"
         );
         sync_workspace(&mixed, 2, true, Some(&workspace_b));
@@ -37450,6 +37467,7 @@ mod shadow_tests {
         assert_eq!(members(&always), [1, 0]);
         sync_workspace(&always, 2, true, Some(&workspace_b));
         assert_eq!(members(&always), [0, 1]);
+        assert_eq!(rows(&mixed)[0].1, rows(&always)[0].1);
 
         sync_workspace(&mixed, 3, true, None);
         assert_eq!(members(&mixed), [0, 0]);

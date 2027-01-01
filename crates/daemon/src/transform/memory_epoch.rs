@@ -246,32 +246,15 @@ impl Session {
         s.store
             .append_history_segments("epoch", &[segment(3)])
             .unwrap();
-        let note = memory_store::NoteWriteInput {
-            project_path: "git:proj",
-            route_project_root: None,
-            session_id: Some("writer"),
-            content: NOTE,
-            surface_condition: Some("always"),
-            anchor_block_id: None,
-            anchor_ordinal: None,
-            compiled_provider: None,
-            compiled_config: None,
-            compiled_at: None,
-            compile_status: None,
-            now_ms: 1,
-        };
-        s.store.insert_project_note(note).unwrap();
-        s.store
-            .execute_tag_sql_for_test("UPDATE notes SET status = 'ready'")
-            .unwrap();
+        super::deferred_notes::ready_note(&s.store, "git:proj", NOTE);
         // A version other than 0, which the digest of the stored m1 holds, as the earlier build's state-sync left it.
         s.rewrite_meta(|meta| meta.user_profile_version += 1);
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
         assert!(!served(&soft).contains(NOTE), "{profile}");
+        assert_eq!(s.meta().m1_user_profile_version, 1, "{profile}");
         s.lay_profile();
-        s.rewrite_meta(|meta| meta.m1_user_profile_version = meta.user_profile_version);
         let stored = s.stored_units().concat();
         let beside = [SHOWN_NOTE, DOCUMENT];
         for text in MEMORIES.iter().chain(&SUMMARIES).chain(&beside) {
@@ -1626,7 +1609,7 @@ fn a_store_with_rows_of_an_earlier_builds_profile_opens_no_session_with_them() {
 }
 
 /// A session goes on with what an earlier build stored of the profile, byte for byte, until the message that holds it is
-/// composed anew: m1 at its next `SOFT`, whose cause here is a note, and m0 at its next `HARD`.
+/// composed anew: m1 at its next `SOFT`, which a flush asks for here and a note gives a text, and m0 at its next `HARD`.
 #[test]
 fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
     for profile in NATIVE {
@@ -1639,6 +1622,7 @@ fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
             assert!(served(&steady).contains(text), "{profile} {text}");
         }
         assert_eq!(m0_bytes(&steady), units[0], "{profile}");
+        assert_eq!(super::tests::m1_bytes(&steady), units[1], "{profile}");
         assert_eq!(s.stored_units(), units, "{profile}");
 
         // The versions differ, on which an earlier build's `SOFT` rendered a delta of the rows.
@@ -1666,7 +1650,8 @@ fn a_stored_profile_is_served_until_its_message_is_composed_anew() {
 
 /// The digests are those that commit `f33db02f65` stored for these sessions, whose profile version is 1. The versions of the
 /// second differ, as behind a delta that was empty. Rejects a digest that leaves the version out, or that takes another in
-/// its place: each stored session would render its m1 once more.
+/// its place: each stored session would render its m1 once more. The number also pins what std's `DefaultHasher` gives, which
+/// no Rust release promises to the next, so behind a new toolchain a failure can mean another hasher.
 #[test]
 fn a_stored_profile_version_renders_no_m1_anew() {
     const EARLIER: u64 = 11_430_101_765_323_986_957;
@@ -1695,8 +1680,8 @@ fn a_stored_profile_version_renders_no_m1_anew() {
 }
 
 /// Each path that hashes the stored version, and each setting under which it hashes another. The stored digest is of the
-/// value that the third column names, as earlier builds chose it; the test above holds the hash itself. Rejects a path or a
-/// setting that hashes another value.
+/// value that the third column names, as earlier builds chose it; the test above holds the hash itself. A `HARD` stores the
+/// same. Rejects a path or a setting that hashes another value.
 #[test]
 fn a_stored_digest_stands_on_either_path_whatever_the_memory_settings() {
     for (profile, folds) in NATIVE
@@ -1715,7 +1700,7 @@ fn a_stored_digest_stands_on_either_path_whatever_the_memory_settings() {
             ctx.memory_enabled = memory;
             ctx.memory_auto_inject = inject;
             ctx.project_memory = canonical_read(5, &[FIRST]).filter(|_| memory);
-            let s = behind_a_fold(Session::with_context(profile, ctx));
+            let mut s = behind_a_fold(Session::with_context(profile, ctx));
             let digest = s.digest_at(hashed, s.frozen_revision());
             s.rewrite_meta(|meta| {
                 meta.user_profile_version = 1;
@@ -1725,24 +1710,42 @@ fn a_stored_digest_stands_on_either_path_whatever_the_memory_settings() {
             let pass = s.pass_over(&FOLDED_WINDOW, 150_000, false);
             assert_eq!(outcome(&pass), STEADY, "{case}");
             assert_eq!(s.meta().m1_revision, digest, "{case}");
+
+            s.rewrite_meta(|meta| meta.m1_revision = digest ^ 2);
+            s.cfg = "cfg-2";
+            let hard = s.pass_over(&FOLDED_WINDOW, 1_000, false);
+            assert_eq!(hard.action, "HARD", "{case}");
+            assert_eq!(s.meta().m1_revision, digest, "{case}");
+            let behind = s.pass_over(&FOLDED_WINDOW, 150_000, false);
+            assert_eq!(outcome(&behind), STEADY, "{case}");
         }
     }
 }
 
 /// A version that an earlier build's `state_sync` raised behind the session's last pass: its m1 is rendered at the next
 /// bust, as that build did, and once, with rows in its table and with none, where that build rendered it at every bust.
-/// Rejects a digest that stays behind, by which each later bust renders m1 again.
+/// So is that of a digest behind a version that reads as settled. Rejects a digest that stays behind, by which each later
+/// bust renders m1 again.
 #[test]
 fn a_version_raised_behind_the_last_pass_renders_m1_once() {
-    for (profile, folds, rows) in NATIVE.into_iter().flat_map(|profile| {
-        [(false, true), (true, true), (true, false)].map(|(folds, rows)| (profile, folds, rows))
+    for (profile, folds, rows, settled) in NATIVE.into_iter().flat_map(|profile| {
+        [
+            (false, true, 0),
+            (true, true, 0),
+            (true, false, 0),
+            (true, false, 1),
+        ]
+        .map(|(folds, rows, settled)| (profile, folds, rows, settled))
     }) {
-        let case = format!("{profile}, folds {folds}, rows {rows}");
+        let case = format!("{profile}, folds {folds}, rows {rows}, settled {settled}");
         let s = behind_a_fold(Session::new(profile, folds));
         if rows {
             lay_row(&s.store);
         }
-        s.rewrite_meta(|meta| meta.user_profile_version = 1);
+        s.rewrite_meta(|meta| {
+            meta.user_profile_version = 1;
+            meta.m1_user_profile_version = settled;
+        });
         let units = s.stored_units();
         let pass = || s.pass_over(&FOLDED_WINDOW, 150_000, false);
         assert_eq!(outcome(&pass()).0, "SOFT", "{case}");
@@ -1797,7 +1800,7 @@ fn injection_switched_off_leaves_a_stored_profile_until_m0_can_be_rebuilt() {
 }
 
 /// Automatic injection was off before, and an earlier build left a row, a delta in m1 and a version that no m1 rendered. A
-/// `SOFT` that a note causes composes m1 with that note and without the delta.
+/// `SOFT` that a flush asks for, with a new note ready, composes m1 with that note and without the delta.
 #[test]
 fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
     const LATER_NOTE: &str = "Call Grace.";
@@ -1824,12 +1827,60 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
 
         super::deferred_notes::ready_note(&s.store, "git:proj", LATER_NOTE);
         assert!(s.store.arm_soft_refresh("epoch").unwrap(), "{case}");
-        assert_eq!(soft().action, "SOFT", "{case}");
+        let answer = soft();
+        assert_eq!(answer.action, "SOFT", "{case}");
         let m1 = s.stored_units().remove(1);
+        assert_eq!(super::tests::m1_bytes(&answer), m1, "{case}");
         assert!(m1.contains(LATER_NOTE), "{case}: {m1}");
         for text in [NEWER_PROFILE, ROW, "new-user-profile"] {
             assert!(!m1.contains(text), "{case} {text}: {m1}");
         }
+    }
+}
+
+/// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
+/// the note with no flush. Rejects a digest read behind the claim, which counts the note as shown.
+#[test]
+fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
+    const ID: &str = "ready-behind-the-claim";
+    for profile in NATIVE {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::sync::Arc::new(store(dir.path()));
+        store
+            .replace_history_segments(ID, &[comp(1, 1, 1, "u1", SUMMARIES[0])])
+            .unwrap();
+        let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+        ctx.project_memory = canonical_read(5, &[FIRST]);
+        let pass = |input_tokens: u64| {
+            let window = (1..).zip(FOLDED_WINDOW);
+            let window = window.map(|(ordinal, id)| item(id, ordinal, "live prompt"));
+            let request = req(ID, "cfg", window.collect());
+            let mut request = with_usage(request, input_tokens, 200_000);
+            request.serializer_profile = profile.to_string();
+            transform(&store, &request, &ctx).unwrap()
+        };
+        assert_eq!(pass(1_000).action, "HARD", "{profile}");
+        super::deferred_notes::ready_note(&store, "git:proj", NOTE);
+        store
+            .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
+            .unwrap();
+        assert!(store.arm_soft_refresh(ID).unwrap(), "{profile}");
+        let turns_ready = std::sync::Arc::clone(&store);
+        install_transform_attempt_hook(&format!("m1_composed:{ID}"), move || {
+            turns_ready
+                .execute_tag_sql_for_test(
+                    "UPDATE notes SET status = 'ready', status_version = status_version + 1",
+                )
+                .unwrap();
+        });
+        let empty = pass(150_000);
+        assert_eq!(empty.action, "SOFT", "{profile}");
+        assert!(!served(&empty).contains(SHOWN_NOTE), "{profile}");
+        let meta = store.load(ID).unwrap().meta;
+        assert!(!meta.soft_refresh_pending, "{profile}");
+        let next = pass(150_000);
+        assert_eq!(next.action, "SOFT", "{profile}");
+        assert!(served(&next).contains(SHOWN_NOTE), "{profile}");
     }
 }
 

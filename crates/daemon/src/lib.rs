@@ -1156,7 +1156,8 @@ const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 5] = [
     "project_memory_epoch",
     "acked_watermarks",
 ];
-/// Assembly reads these only from the final batch; earlier values are silently dropped.
+/// Assembly reads these from the final batch alone, so an earlier batch that holds the key of one, a `null` among them, is
+/// refused and its seed discarded.
 const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
     "seed_boundary_id",
     "workspace",
@@ -47875,6 +47876,16 @@ mod tests {
         batch
     }
 
+    fn profile_rows(store: &MemoryStore) -> Vec<(String, i64)> {
+        store
+            .with_fenced_conn_for_test(|tx| {
+                let mut rows = tx.prepare("SELECT content, promoted_at FROM user_memories")?;
+                let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                rows.collect::<Result<Vec<(String, i64)>, _>>()
+            })
+            .unwrap()
+    }
+
     /// A body with the user's profile is served as one without it, also where neither member has the type that an earlier
     /// build took: the rest is applied, a row that such a build stored stays as it is, and the stored versions stay. Rejects
     /// a refusal, and a kept write of either member.
@@ -47927,14 +47938,11 @@ mod tests {
             let segments = store.load_history_segments("ses").unwrap();
             let segments: Vec<&str> = segments.iter().map(|segment| &*segment.content).collect();
             assert_eq!(segments, ["Built the walls."], "{case}");
-            let rows = store
-                .with_fenced_conn_for_test(|tx| {
-                    let mut rows = tx.prepare("SELECT content, promoted_at FROM user_memories")?;
-                    let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-                    rows.collect::<Result<Vec<(String, i64)>, _>>()
-                })
-                .unwrap();
-            assert_eq!(rows, [("Prefers tea.".to_owned(), 7)], "{case}");
+            assert_eq!(
+                profile_rows(&store),
+                [("Prefers tea.".to_owned(), 7)],
+                "{case}"
+            );
             let meta = store.load("ses").unwrap().meta;
             assert_eq!(
                 (meta.user_profile_version, meta.m1_user_profile_version),
@@ -47944,26 +47952,48 @@ mod tests {
         }
     }
 
-    /// A seed's last batch needs no `user_profile_version`, and any batch may hold one. `workspace` stays required on the
-    /// last batch and refused ahead of it.
+    /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
+    /// stored. `workspace` stays required on the last batch and refused ahead of it.
     #[tokio::test(flavor = "current_thread")]
     async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
         let versioned = |index: usize, holds: bool| {
             let mut batch = seed_batch(index, 2, 0, 0);
             if holds {
+                batch["user_profile"] = json!(["Speaks Danish."]);
                 batch["user_profile_version"] = json!(4);
             }
             batch
         };
+        let meta = ModuleMeta {
+            user_profile_version: 3,
+            m1_user_profile_version: 2,
+            ..ModuleMeta::default()
+        };
         for (early, late) in [(false, false), (false, true), (true, false), (true, true)] {
             let (handler, store, _dir, _project) =
                 handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            let first = call_dispatch_request(&handler, versioned(0, early)).await;
+            store
+                .commit("ses", None, &CoreState::empty(), &meta)
+                .unwrap();
+            store
+                .execute_tag_sql_for_test(
+                    "INSERT INTO user_memories (content, promoted_at) VALUES ('Prefers tea.', 7)",
+                )
+                .unwrap();
+            let mut first = versioned(0, early);
+            first["pending_agent_drops"] = json!([{ "block_id": "m1#0", "queued_at_ms": 1 }]);
+            let first = call_dispatch_request(&handler, first).await;
             assert_eq!(first["staged"], json!(true), "{early} {late}: {first}");
             let last = call_dispatch_request(&handler, versioned(1, late)).await;
             assert_eq!(last["shadow_seq"], json!(1), "{early} {late}: {last}");
-            let version = store.load("ses").unwrap().meta.user_profile_version;
-            assert_eq!(version, 0, "{early} {late}");
+            assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 1);
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(
+                (meta.user_profile_version, meta.m1_user_profile_version),
+                (3, 2),
+                "{early} {late}"
+            );
+            assert_eq!(profile_rows(&store), [("Prefers tea.".to_owned(), 7)]);
         }
 
         let (handler, _store, _dir, _project) =

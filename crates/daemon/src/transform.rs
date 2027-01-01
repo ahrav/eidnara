@@ -5218,9 +5218,6 @@ fn apply_once(
     let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
-    let memory_gate_digest_transition = !ctx.memory_enabled
-        && !loaded.meta.memory_disabled
-        && current_m1_digest != loaded.meta.m1_revision;
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
@@ -6341,6 +6338,8 @@ fn apply_once(
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
                 )?;
+                #[cfg(test)]
+                run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
                 note_deliveries = m1.note_deliveries.clone();
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
@@ -6594,14 +6593,14 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
-                    // A version that an earlier build's state-sync raised shows nothing in m1, so its first SOFT settles it.
-                    if m1_body != M1_PLACEHOLDER
-                        || memory_gate_digest_transition
-                        || meta.m1_user_profile_version != loaded.meta.user_profile_version
-                    {
-                        meta.m1_revision = m1_digest(&applied_m1_signal);
-                        meta.m1_user_profile_version = loaded.meta.user_profile_version;
-                    }
+                    // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
+                    // moves the next pass's digest.
+                    meta.m1_revision = if m1_body == M1_PLACEHOLDER {
+                        current_m1_digest
+                    } else {
+                        m1_digest(&applied_m1_signal)
+                    };
+                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
                     meta.m1_pending_since_ms = None;
                 }

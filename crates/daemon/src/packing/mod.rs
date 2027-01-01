@@ -901,11 +901,12 @@ mod tests {
             mark: String::new(),
             content: content.to_owned(),
         });
-        let trimmed = |budget| trim_memories_to_budget(&rows, budget, |_| 1).0;
+        let count = |text: &str| usize::from(text.ends_with("kept\n"));
+        let trimmed = |budget| trim_memories_to_budget(&rows, budget, count).0;
         assert_eq!(trimmed(100.0), rows);
+        assert_eq!(trimmed(1.0), rows[..1]);
         for malformed in [f64::NAN, -5.0, f64::NEG_INFINITY] {
-            assert_eq!(trimmed(malformed), trimmed(1.0));
-            assert_ne!(trimmed(malformed), rows);
+            assert_eq!(trimmed(malformed), rows[..1]);
             assert!(ClaudeTokens::from_budget(Some(malformed)).is_err());
         }
     }
