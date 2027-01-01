@@ -118,29 +118,45 @@ pub async fn serve_tools<D: Daemon>(
                         Ok(statement) => {
                             calls += 1;
                             let request_id = format!("{numbered}-{calls}");
-                            let line = statement.line(&request_id, &handle, launch.deadline_ms);
-                            gateway.states_a_persons_own = true;
-                            let answered =
-                                answer(gateway, line.as_bytes(), arrival.at, waited, received)
-                                    .await;
-                            gateway.states_a_persons_own = false;
-                            let answered = worked.insert(answered?);
-                            // The message is made from what the record holds, which the store may have masked.
-                            let held =
-                                match statement.read_back(answered, &handle, launch.deadline_ms) {
+                            let deadline_ms = launch.deadline_ms;
+                            let mut again = 0;
+                            // The words of a statement are its write's name, so the same words are one record. Where
+                            // that record was taken back since, by the person's mark or by an erase, the words are a
+                            // new statement: the write goes under the next name of those words.
+                            let (answered, read, is_taken_back) = loop {
+                                let line = statement.line(&request_id, &handle, deadline_ms, again);
+                                gateway.states_a_persons_own = true;
+                                let sent =
+                                    answer(gateway, line.as_bytes(), arrival.at, waited, received);
+                                let written = sent.await;
+                                gateway.states_a_persons_own = false;
+                                let written = written?;
+                                // The message is made from what the record holds, which the store may have masked.
+                                let read = match statement.read_back(&written, &handle, deadline_ms)
+                                {
                                     Some(line) => {
-                                        let read = answer(
-                                            gateway,
-                                            line.as_bytes(),
-                                            arrival.at,
-                                            waited,
-                                            received,
-                                        );
-                                        summary_of(&read.await?)
+                                        let line = line.as_bytes();
+                                        Some(
+                                            answer(gateway, line, arrival.at, waited, received)
+                                                .await?,
+                                        )
                                     }
                                     None => None,
                                 };
-                            stated(answered, &statement, held.as_deref())
+                                let is_taken_back =
+                                    statement.is_taken_back(&written, read.as_ref());
+                                if !is_taken_back || again == MAX_RESTATEMENTS {
+                                    break (written, read, is_taken_back);
+                                }
+                                again += 1;
+                            };
+                            let answered = worked.insert(answered);
+                            if is_taken_back {
+                                Err(STATEMENT_TAKEN_BACK)
+                            } else {
+                                let held = read.as_ref().and_then(summary_of);
+                                stated(answered, &statement, held.as_deref())
+                            }
                         }
                         Err(error) => Err(error),
                     },
@@ -282,6 +298,12 @@ const STATEMENT_UNAVAILABLE: ProtocolError = (
 const STATEMENT_ERASED: ProtocolError = (
     -32003,
     "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again",
+);
+/// How often the same words are taken as a new statement behind a mark or an erase of the statement before.
+const MAX_RESTATEMENTS: u32 = 8;
+const STATEMENT_TAKEN_BACK: ProtocolError = (
+    -32007,
+    "Not recorded: these words were handed in and taken back too often; word the statement anew",
 );
 /// The answers of a mark that was not set, each a word of the contract's `write` in a sentence.
 const MARK_CHANGED: ProtocolError = (
@@ -516,14 +538,22 @@ impl Stated {
 
     /// What was handed in as a `write` line of the contract: a statement as a `put` under a `write_id` that its words
     /// alone give, and a mark as a `retire` of its pair, which the flag around the line makes the person's mark.
-    fn line(&self, request_id: &str, handle: &str, deadline_ms: u32) -> String {
+    /// `again` counts how often the statement's words were taken back before: each count names another write.
+    fn line(&self, request_id: &str, handle: &str, deadline_ms: u32, again: u32) -> String {
         let digest = |tag, parts: &[&str]| crate::identity::tagged_digest(tag, parts);
         let (write_id, form, body) = match self {
-            Self::Statement(text) => (
-                format!("stated-{}", digest(STATED_TAG, &[text])),
-                "put",
-                json!({"content": {"category": STATED_CATEGORY, "summary": text, "rationale": ""}}),
-            ),
+            Self::Statement(text) => {
+                let count = again.to_string();
+                let mut parts = vec![text.as_str()];
+                if again > 0 {
+                    parts.push(&count);
+                }
+                (
+                    format!("stated-{}", digest(STATED_TAG, &parts)),
+                    "put",
+                    json!({"content": {"category": STATED_CATEGORY, "summary": text, "rationale": ""}}),
+                )
+            }
             Self::Mark { key, revision } => (
                 format!(
                     "marked-{}",
@@ -562,6 +592,17 @@ impl Stated {
             "revision": written["revision"].as_u64()?,
         });
         Some(json!({"read": read}).to_string())
+    }
+
+    /// Whether a statement's write named a record that was taken back since: the write's name is spent on a text that
+    /// an erase took, or the record that it names reads as stale, as behind the person's mark. A mark is never so.
+    fn is_taken_back(&self, written: &Answered, read: Option<&Answered>) -> bool {
+        let is_stale = |read: &Answered| {
+            let read: Value = serde_json::from_slice(&read.line).unwrap_or_default();
+            read["provenance"]["label"] == "outdated"
+        };
+        matches!(self, Self::Statement(_))
+            && (written.outcome == word(&Refusal::WriteIdReused) || read.is_some_and(is_stale))
     }
 }
 

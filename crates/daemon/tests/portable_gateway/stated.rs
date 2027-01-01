@@ -32,7 +32,8 @@ fn line(id: u64, method: &str, params: Value) -> String {
 /// and in no session of nobody's or of another person's. The model's
 /// road, the contract's `write`, can neither correct nor retire it, and a `put` of its own in a category that the
 /// block shows stays out of the session, as the repository's own test of a typed rule holds it. The person's mark
-/// takes the statement out of the session after that. A tool call under either prompt's name reaches nothing, and a
+/// takes the statement out of the session after that, and the same words handed in again are a new statement. A tool
+/// call under either prompt's name reaches nothing, and a
 /// statement of one word stores nothing.
 #[tokio::test]
 async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_block() {
@@ -102,6 +103,19 @@ async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_bl
     assert!(reply["error"].is_null(), "{reply}");
     let later = first_pass_whole(&daemon, "a-later-session", PERSON).await;
     assert!(!later.contains(STATEMENT), "{later}");
+
+    // The same words handed in again behind the mark are a new statement, which the person's next session is given.
+    let again = json!({"name": "remember", "arguments": arguments});
+    server.send(line(7, "prompts/get", again).as_bytes());
+    let reply = server.answer();
+    let said = reply["result"]["messages"][0]["content"]["text"].as_str();
+    let restated = said.and_then(|said| said.split('`').nth(3));
+    assert!(restated.is_some_and(|key| key != stated.0), "{reply}");
+    let (_, block) = first_pass(&daemon, "a-session-behind-the-restatement", PERSON).await;
+    assert!(
+        block.contains(&format!("User stated: {STATEMENT}")),
+        "{block}"
+    );
 
     let (status, _, log) = server.finish();
     assert_eq!(status, 0, "{log}");
