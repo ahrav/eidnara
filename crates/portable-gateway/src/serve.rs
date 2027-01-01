@@ -11,9 +11,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES,
-    Malformed, ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
-    decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
+    HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
+    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -67,7 +67,8 @@ pub const ANOTHER_BUILD: &str =
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
-/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, and the
+/// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
+/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -416,6 +417,8 @@ pub(crate) struct Answered {
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
     cause: Option<Cause>,
+    /// The form of a `write` of `host_references`, where it is one of that source.
+    form: Option<&'static str>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -432,6 +435,7 @@ impl Answered {
             outcome,
             fault: None,
             cause: None,
+            form: None,
             mapped: None,
         })
     }
@@ -533,7 +537,14 @@ pub(crate) async fn answer<D: Daemon>(
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let form = match &request.form {
+                _ if request.source != HOST_REFERENCES_SOURCE => None,
+                WriteForm::Refer(_) => Some("refer"),
+                WriteForm::Retire(_) => Some("retire"),
+                _ => None,
+            };
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { form, ..answered })
         }
         Ok(Request::Capture(request)) => {
             let mut received = start(request.deadline_ms);
@@ -602,6 +613,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    form: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
@@ -621,6 +634,7 @@ impl<'a> Note<'a> {
             message: None,
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
+            form: answered.form,
             fault: answered.fault,
             cause: answered.cause,
             duration_us: Some(micros(took)),
@@ -635,6 +649,7 @@ impl<'a> Note<'a> {
             message: None,
             request_id: None,
             outcome: None,
+            form: None,
             fault: None,
             cause: None,
             duration_us: None,

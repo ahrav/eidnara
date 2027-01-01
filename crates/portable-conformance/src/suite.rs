@@ -327,7 +327,7 @@ struct CaseState {
     /// Each named `write` as it was sent, with its answer.
     writes: HashMap<String, (WriteRequest, WriteBody)>,
     /// Each key of `host_references` that a `write` was `written` under, the newest last, with the names of its gateway's
-    /// binding and the revision that stands behind it, `None` behind a `retire`.
+    /// binding and the revision that stands behind it, `None` behind a `retire` and behind a delete of the workspace.
     references: Vec<([String; 3], String, Option<u64>)>,
     /// The leased work of each `work` step that named its piece.
     pieces: HashMap<String, LeasedWork>,
@@ -636,6 +636,9 @@ impl Run<'_> {
                     .filter(|memory| memory.home == delete.workspace)
                     .for_each(|memory| memory.gone = true);
                 (state.quoted).retain(|(home, _)| *home != delete.workspace);
+                for (names, _, standing) in &mut state.references {
+                    standing.take_if(|_| names[0] == delete.workspace);
+                }
             }
             Step::Caution(caution) => {
                 let memory = state.memories.get_mut(&caution.memory).expect("checked");

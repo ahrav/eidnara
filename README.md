@@ -1160,7 +1160,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
-  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The line of a `refer` or a `retire`
+  of `host_references` also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
@@ -1370,8 +1371,8 @@ The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
 of your own implements `Provider`. The contract leaves
-it to a provider which records a bounded scan reads; the cases with a scan bound hold a provider to the latest write first, a
-correction counting as a write.
+it to a provider which records a bounded scan reads; the cases with a scan bound on `memory` hold a provider to the latest
+write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
@@ -1385,10 +1386,9 @@ result: a report's `program`, and in the crates of a tag whose report has no suc
 `BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
 scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
-runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, but lists no source
-`host_references`, so its report names each case that needs that source as not served, and which leaves the cases that
-need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build of
-release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
+runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
+cases that need `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
+of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
 hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
@@ -1398,6 +1398,17 @@ correction across two harnesses and a replay beside fresh work, to what a provid
 states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
 `crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
 `shared-case-3-`.
+
+`cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
+with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
+runs them on a build of the checkout; on other targets `portable_build` holds no test. Each holds the report in
+its own checks and prints none. The cases of `host_references` have a
+further test, `--test references` of the first crate, which runs each on a provider with one planted fault.
+
+A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
+word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
+Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
+answer says so: the host hands each record in again and retires again what it retired since.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
@@ -1478,6 +1489,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - **What the binding reads.** Bind's values are those of `<bind>`: none comes from the working directory, from the environment or from the protocol's handshake. The environment gives what it gives every gateway: the data root, in `XDG_DATA_HOME`, and the home directory that a mapped Bind refuses.
 - **Start.** The gateway starts no daemon, so the server starts once a daemon runs. A launch that cannot bind serves no call and ends with status 3, also where `<bind>` breaks the rules of Bind's request, and its log on standard error names the refusal's word. The launch's line in that log holds `mapped` wherever `<bind>` is a Bind request: `true` where the Bind names an existing project, `false` where the workspace stands alone. It repeats what the Bind states and does not say that the directory is the one you meant.
 - **The memory switch** is read when the binding is made and holds for the server's life: a server bound while memory is off finds nothing, reads `missing` and answers a `write` `denied`, and only a new server follows a switch turned meanwhile. An archive of the workspace and its restore reach a running server at once. Where a search finds nothing in a project that has memory, look in this order. First, whether `"enabled": false` or `memory.enabled` set to false stands in your [user file](#configuration) or in the project's `.eidnara/eidnara.jsonc`, or `.eidnara/eidnara.json` where there is no `.jsonc`. Then, whether the launch maps the project: its line on standard error holds `"mapped":true`, and its `directory` is the project's root or, in a Git checkout, lies below it with no other checkout between. Where you use Pi, its `/eidnara-status` names that root behind "Memory of", or under "Memory Project" in its text form. Then, whether a word of the question stands in the record. Last, whether your configuration names a `principal`: a launch of version 1, or one under another name, then finds no rule that was captured under that name, as this section says.
+- The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
 - **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
@@ -1592,7 +1604,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 claude mcp add eidnara --scope local --env XDG_DATA_HOME="<data root>" -- "<eidnara-host>" gateway --tools '<bind>'
 ```
 
-`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode, an operator's `workspace import` and the contract's `write`, which `memory_write` sends, and `capture` add a memory to it, and where none of them put one a search in it answers that nothing matched. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
+`<data root>` is the absolute path of the data root that your daemon runs under, `<eidnara-host>` is the absolute path of the program from the same build as that daemon, `payload/bin/eidnara-host` in the installed package `@eidnara/host-linux-x64-gnu`, both with a backslash ahead of each `$`, backtick, `"` and `\`, since they stand in double quotes, and `<bind>` is the object of the second launch above, which reads the project's memory. Its `"directory":"<project root>","existing_project":true` reads the memory that Pi and OpenCode keep for this checkout. It does not reach what OpenCode captured in a session started below the checkout's root. Without these two members, the workspace is a memory of its own: in this release only the seeding mode adds a memory to it, and where that mode put none a search in it answers that nothing matched. A build from this checkout's source adds three ways more: an operator's `workspace import`; the contract's `write`, which a host that binds version 2 sends and `memory_write` sends for the model; and `capture`. In a build from this checkout's source, a statement kept under a name that you set as `principal` is read only by a launch that writes the same name as its `principal` and offers version 2, as in `"versions":[1,2]`; under version 1 alone or another name the answer leaves it out and does not say so, since its report can still read `complete`. Under version 2 such a build also says of each result its `scope` and, where the record has them, its `author` and whom it `applies_to`. Give each project a `workspace` of its own: two registrations that name one workspace and map no project share its memory. The command writes the launch into the file `.claude.json` in your home directory, or in `CLAUDE_CONFIG_DIR` where that is set, for this project alone. Do not take `--scope user`: it offers this one workspace's memory in every project you open, and a server named `eidnara` in a repository's `.mcp.json` takes its place. Do not take `--scope project`, and put no such launch into a `.mcp.json`: that file travels with the repository, and `claude -p` connects the servers in it "even in a folder you've never trusted", with no prompt.
 
 Have the daemon run under the `XDG_DATA_HOME` that the registration's `--env` names, started as "Before the first launch" says, check the registration with `claude mcp get eidnara`, and run Claude Code from the same directory:
 
@@ -1626,7 +1638,10 @@ session file holds the summaries.
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
    switch too. Every route opened behind it, a gateway's as a plugin's, gives a session no memory. The operator's `workspace`
-   commands still reach it. A gateway bound before it keeps the project's memory until its host ends the binding with an `end`
+   commands still reach it. A host's `write` does not: a correction or a retirement that a host sends on a route opened
+   behind the switch is answered `denied` and changes nothing, so the memory is served again once Eidnara is on, until the
+   host sends it again or you erase it. A gateway bound before it keeps the project's memory until its host
+   ends the binding with an `end`
    or the gateway ends, so end it as well. The pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
    `XDG_CONFIG_HOME` and an `XDG_DATA_HOME` of its own, each an absolute path. It holds none of the memory that the
@@ -1996,7 +2011,8 @@ the request may have been applied, and for a create, a revision or a merge names
 
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
-in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
+in the store and retires the memory. It does the same for the list of files that your messages named. It takes the
+references that a host handed in for the workspace too, and keeps of each its order and a digest of its key. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
@@ -2026,9 +2042,9 @@ A memory that is put back so is found by a search as it was before. It stands in
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not reach what an erase does not reach, but for three things that it takes: every statement of the
-workspace, whoever it is kept for; the list of files that your messages named; and the text of each message that
-waited. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; the references that a host handed in;
+and the text of each message that waited. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a
@@ -2059,12 +2075,16 @@ version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
 
-Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
-<file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
+Under the other data root, read the id first with `eidnara-host workspace show`: an id that holds memory takes the
+file's memories beside its own, and the import does not say so. Then store the file: `eidnara-host workspace import
+--workspace <id> --operator <id> --from <file> [--principal <old>=<new>]...`. For a project that a
+harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
+keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
+and a later import does not give it back, so name each person in the first import. A live memory that
+the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
@@ -2076,8 +2096,13 @@ correction does not help, since the file holds every revision. An earlier text o
 the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
 came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
 
+The file holds no reference that a host handed in, and no command's line counts them: the host hands in what it still
+needs under the other data root, for the workspace and the person that take the memory there, and the delete here takes
+those that stand.
+
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
-then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
+then `workspace restore`; until the restore a seeding statement under the id is refused with `admission_policy`, and
+a host's `write` is answered `denied`.
 
 ## Configuration
 
