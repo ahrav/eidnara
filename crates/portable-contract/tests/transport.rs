@@ -1394,6 +1394,16 @@ fn write_request(form: WriteForm, deadline_ms: u32) -> WriteRequest {
     }
 }
 
+/// The `retire` of the pair `k-1` at revision 4, of `memory` with no order.
+fn retirement(order: Option<u64>) -> WriteForm {
+    let (key, revision) = ("k-1".to_owned(), 4);
+    WriteForm::Retire(RetireForm {
+        key,
+        revision,
+        order,
+    })
+}
+
 /// The `put`, and the `correct`, the `retire` and the `refer` of the pair `k-1` at revision 4.
 fn write_forms() -> [WriteForm; 4] {
     let content = MemoryContent {
@@ -1411,10 +1421,7 @@ fn write_forms() -> [WriteForm; 4] {
             revision,
             content,
         }),
-        WriteForm::Retire(RetireForm {
-            key: key.clone(),
-            revision,
-        }),
+        retirement(None),
         WriteForm::Refer(ReferForm {
             key,
             revision,
@@ -1437,6 +1444,7 @@ const REFERENCES: &str = "host_references";
 #[test]
 fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
     let [put, correct, retire, refer] = &write_forms();
+    let ordered = &retirement(Some(1));
     let missing = r#""outcome":"missing""#.to_owned();
     let protected = r#""refusal":"record_protected""#.to_owned();
     let rows = [
@@ -1461,8 +1469,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
         ("memory", retire, changed_line("k-1", 4)),
         ("memory", refer, changed_line("k-1", 5)),
         (REFERENCES, correct, changed_line("k-1", 5)),
-        (REFERENCES, retire, changed_line("k-9", 5)),
-        (REFERENCES, retire, changed_line("k-1", 4)),
+        (REFERENCES, ordered, changed_line("k-9", 5)),
         (REFERENCES, refer, changed_line("k-9", 4)),
         (REFERENCES, refer, written_line("k-1", 5)),
         (REFERENCES, refer, written_line("k-9", 4)),
@@ -1497,6 +1504,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
 fn every_other_answer_of_a_write_fits_its_request() {
     let forms = write_forms();
     let [put, correct, retire, refer] = &forms;
+    let ordered = &retirement(Some(1));
     let word = |member: &str, word: &str| format!(r#""{member}":"{word}""#);
     let mut rows = vec![
         ("memory", put, written_line("k-9", 1)),
@@ -1511,8 +1519,9 @@ fn every_other_answer_of_a_write_fits_its_request() {
         ("memory", retire, changed_line("k-1", 5)),
         ("memory", retire, changed_line("k-1", 3)),
         ("memory", retire, changed_line("k-9", 4)),
-        (REFERENCES, retire, changed_line("k-1", 5)),
-        (REFERENCES, retire, changed_line("k-1", 3)),
+        (REFERENCES, ordered, changed_line("k-1", 5)),
+        (REFERENCES, ordered, changed_line("k-1", 4)),
+        (REFERENCES, ordered, changed_line("k-1", 3)),
         (REFERENCES, refer, changed_line("k-1", 5)),
         (REFERENCES, refer, changed_line("k-1", 4)),
         (REFERENCES, refer, changed_line("k-1", 3)),

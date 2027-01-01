@@ -117,7 +117,8 @@ repository.
 
 - State: in force.
 - Choice: the packages are not published to the npm registry in this MVP. `bun run smoke:tarballs` is the install
-  check, and the README on branch `docs/readme` documents the build and the tarballs.
+  check, and the README documents the build and the tarballs under "Install". From `eidnara-2026.12.29` on, each
+  release's page holds the five packages.
 - Reason: no npm account or organisation for the `@eidnara` scope exists on the maintainer's host, and creating one
   needs the owner. The long-horizon comparison installs from a pinned commit.
 

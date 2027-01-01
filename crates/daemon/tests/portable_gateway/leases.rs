@@ -16,7 +16,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::captures::{capture_of, offer_of, result_of, work};
+use super::captures::{capture_of, offer_of, outcome_of, result_of, work};
 use super::find::find_request;
 use super::label::read_request;
 use super::memory_off::{end, user_tier};
@@ -181,6 +181,7 @@ fn quoting(work: &LeasedWork, quotes: &[(&str, &str)]) -> String {
         id: text.to_owned(),
         by,
         text: text.to_owned(),
+        source: None,
     };
     let by_either =
         |(text, _): &(&str, &str)| [Author::User, Author::Assistant].map(|by| part(text, by));
@@ -617,11 +618,13 @@ async fn order(daemon: &Daemon, act: MemoryAct) {
 }
 
 /// An operator archives the workspace while a lease stands. Each form of a `capture` is then `denied`, to the binding made
-/// ahead of the archive and to one made under it, and none moves the queue or the store: an `offer` queues no part, a `work`
+/// ahead of the archive, to one made under it and to one that has reached another workspace, which is not archived, and none
+/// moves the queue or the store: an `offer` queues no part, a `work`
 /// leases none and the `result` of the lease stores nothing. The tip is read through another workspace's route. Behind the
 /// restore the same `result` is `taken`, since such a `denied` left its lease standing, its statement is found once, and
 /// the binding made under the archive hands a part in: these are the control. Rejects a build whose capture goes by the
-/// memory switch as the route read it at its open: its first `offer` under an archive is `accepted`.
+/// memory switch as the route read it at its open: its first `offer` under an archive is `accepted`. Rejects too a gateway
+/// that sends a `capture` to the workspace that a `reach` mapped.
 #[tokio::test]
 async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let daemon = Daemon::start().await;
@@ -632,13 +635,21 @@ async fn a_capture_of_an_archived_workspace_is_denied_and_moves_nothing() {
     let leased = host.work().await;
     order(&daemon, MemoryAct::Archive).await;
     let under_the_archive = Host::bind(&daemon, names).await;
+    let mut bind = bind_of(names);
+    bind.sources.push("notes".to_owned());
+    bind.operations.push("reach".to_owned());
+    let mut reaching = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&reaching.handle, &[("notes", "ws-beta")]);
+    let reached = json!(reaching.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
     let moved = async || {
         let read = daemon.read(Path::new(BETA_ROOT), Some(&["no-such-object"]));
         (rows(&root), read.await["tip"].clone())
     };
     let lamp = offer_of(&[("a-lamp", "user", LAMP)]);
     let result = result_of(&leased.work_id, &extraction_of(&leased, &[KITE]));
-    for (case, host) in [&host, &under_the_archive].into_iter().enumerate() {
+    let hosts = [&host, &under_the_archive, &reaching];
+    for (case, host) in hosts.into_iter().enumerate() {
         for form in [&lamp, &work(), &result] {
             let before = moved().await;
             assert_eq!(host.word(form.clone()).await, "denied", "{case}, {form}");
@@ -968,6 +979,205 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
         json!({"method": "memory.capture.next", "session_id": SESSION, "model": "test/model"});
     let next = daemon.call(next).await;
     assert_eq!(next["given_up"], 1, "{next}");
+    host.gateway.close().await;
+    in_process.stop().await;
+}
+
+/// An outcome ends its lease and stores nothing: it is `taken`, the same one again is `expired`, the text of each part still
+/// waits and the store's tip stands. The parts are leased again once a wait has passed that the clock is stepped over:
+/// behind `cancelled` the same piece whole, in the same words, and behind `failed` and `refused` each part in a piece of its
+/// own, whose `system` is the first one's. The output that comes back under that second lease is stored once, and then no
+/// result under the first one is taken.
+#[tokio::test]
+async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
+    if ran_in_a_child("an_outcome_stores_nothing_and_its_parts_are_leased_again") {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (daemon, in_process, config) = in_process().await;
+    for (outcome, again) in [
+        ("cancelled", &[KITE, LAMP][..]),
+        ("failed", &[KITE]),
+        ("refused", &[KITE]),
+    ] {
+        let bind = bind_of(["ws-alpha", outcome, "s-1"]);
+        let host = Host::on(Gateway::new(config.clone()), &bind).await;
+        let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
+        assert_eq!(host.offer(&parts).await, "accepted");
+        let first = host.work().await;
+        assert_eq!(sources(&first), [KITE, LAMP]);
+        let tip = daemon.tip();
+        let result = outcome_of(&first.work_id, outcome);
+        assert_eq!(host.word(result.clone()).await, "taken", "{outcome}");
+        assert_eq!(host.word(result).await, "expired", "{outcome}");
+        assert_eq!(host.word(work()).await, "idle", "{outcome}");
+        let waiting = queued(daemon.data_home())
+            .into_iter()
+            .map(|(_, text, _)| text);
+        let waiting: Vec<String> = waiting.collect();
+        assert_eq!(waiting[waiting.len() - 2..], [KITE, LAMP], "{outcome}");
+        assert_eq!(host.found("delta gamma").await, [], "{outcome}");
+        assert_eq!(daemon.tip(), tip, "{outcome}");
+        assert_eq!(host.offer(&parts).await, "accepted");
+        assert_eq!(queued(daemon.data_home()).len(), waiting.len());
+
+        clock.step(2_000);
+        let second = host.work().await;
+        assert_eq!(sources(&second), again, "{outcome}");
+        assert_eq!(second.system, first.system);
+        assert_eq!(second.prompt == first.prompt, outcome == "cancelled");
+        // The late output quotes the other part, so that what is found behind the second one tells whose it is.
+        assert_eq!(host.hands_back(&first, &[LAMP]).await, "expired");
+        assert_eq!(host.found("delta gamma").await, [], "{outcome}");
+        assert_eq!(host.hands_back(&second, &[KITE]).await, "taken");
+        assert_eq!(host.hands_back(&first, &[LAMP]).await, "expired");
+        let stands = host.summaries("delta gamma").await;
+        assert_eq!(stands, [stated(KITE)], "{outcome}");
+        if outcome == "cancelled" {
+            assert_eq!(host.word(work()).await, "idle");
+        } else {
+            let third = host.work().await;
+            assert_eq!(sources(&third), [LAMP], "{outcome}");
+            assert_eq!(third.system, first.system);
+        }
+        host.gateway.close().await;
+    }
+    in_process.stop().await;
+}
+
+/// How long a piece of one part waits behind each outcome, in seconds of the stepped clock: twice as long behind each, from
+/// one second to 128; and behind each third end in place of that, behind `refused` six hours, and behind `failed` half an
+/// hour and twice as long each time up to six hours while no other piece of the host session was answered, and six hours at
+/// once where one was. A `refused` counts among the three that a `failed` makes. Four seconds ahead of the end of each wait
+/// of eight or more the piece is still given to nobody.
+#[tokio::test]
+async fn a_piece_waits_behind_each_outcome_as_the_wire_document_states() {
+    if ran_in_a_child("a_piece_waits_behind_each_outcome_as_the_wire_document_states") {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (_daemon, in_process, config) = in_process().await;
+    let failed = [
+        1, 2, 1_800, 8, 16, 3_600, 64, 128, 7_200, 128, 128, 14_400, 128, 128, 21_600,
+    ];
+    for (principal, outcomes, is_answered, waits) in [
+        (
+            "p-1",
+            &["cancelled"][..],
+            false,
+            &[1, 2, 4, 8, 16, 32, 64, 128, 128][..],
+        ),
+        ("p-2", &["failed"], false, &failed),
+        ("p-3", &["failed"], true, &[1, 2, 21_600]),
+        (
+            "p-4",
+            &["refused"],
+            false,
+            &[1, 2, 21_600, 8, 16, 21_600, 64, 128],
+        ),
+        (
+            "p-5",
+            &["refused", "failed", "failed"],
+            false,
+            &[1, 2, 1_800],
+        ),
+    ] {
+        let bind = bind_of(["ws-alpha", principal, "s-1"]);
+        let host = Host::on(Gateway::new(config.clone()), &bind).await;
+        assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+        let mut leased = host.work().await;
+        for (count, wait) in waits.iter().enumerate() {
+            let result = outcome_of(&leased.work_id, outcomes[count % outcomes.len()]);
+            assert_eq!(host.word(result).await, "taken", "{principal}, {count}");
+            if is_answered && count == 0 {
+                assert_eq!(host.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+                let other = host.work().await;
+                assert_eq!(host.hands_back(&other, &[LAMP]).await, "taken");
+            }
+            let left = (*wait).min(4) * 1_000;
+            clock.step(wait * 1_000 - left);
+            if *wait >= 8 {
+                assert_eq!(host.word(work()).await, "idle", "{principal}, {count}");
+            }
+            clock.step(left);
+            leased = host.work().await;
+            assert_eq!(sources(&leased), [KITE], "{principal}, {count}");
+        }
+        host.gateway.close().await;
+    }
+    in_process.stop().await;
+}
+
+/// Two parts of one piece each end with `failed`, `failed` and `refused`. No rest follows the third end, though the three
+/// are as many as bring one: a `refused` rests a part by the count of its own kind alone. Past the longest wait that is no
+/// rest, 128 seconds, one piece holds both again. The same three ends in the order `refused`, `failed`, `failed` bring a
+/// rest, which the test of the waits holds.
+#[tokio::test]
+async fn a_refusal_behind_two_failed_ends_rests_no_part_and_the_parts_come_back_together() {
+    if ran_in_a_child(
+        "a_refusal_behind_two_failed_ends_rests_no_part_and_the_parts_come_back_together",
+    ) {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (_daemon, in_process, config) = in_process().await;
+    let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    let host = Host::on(Gateway::new(config), &bind).await;
+    let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
+    assert_eq!(host.offer(&parts).await, "accepted");
+    for (outcome, pieces) in [
+        ("failed", &[&[KITE, LAMP][..]][..]),
+        ("failed", &[&[KITE], &[LAMP]]),
+        ("refused", &[&[KITE], &[LAMP]]),
+    ] {
+        for piece in pieces {
+            let leased = host.work().await;
+            assert_eq!(sources(&leased), *piece, "{outcome}");
+            let result = outcome_of(&leased.work_id, outcome);
+            assert_eq!(host.word(result).await, "taken", "{outcome}");
+        }
+        clock.step(128_000);
+    }
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+    host.gateway.close().await;
+    in_process.stop().await;
+}
+
+/// The ninth `refused` gives a part up, as the ninth output that cannot be used does, and a `cancelled` and a `failed` ahead
+/// of each of the last four count for none of the nine. The clock steps seven hours behind each: past every wait of the
+/// queue, and in all short of the seven days at which a part can expire.
+#[tokio::test]
+async fn a_part_is_given_up_at_the_ninth_refusal_and_no_other_outcome_counts() {
+    if ran_in_a_child("a_part_is_given_up_at_the_ninth_refusal_and_no_other_outcome_counts") {
+        return;
+    }
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (daemon, in_process, config) = in_process().await;
+    let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    let host = Host::on(Gateway::new(config), &bind).await;
+    let kite = [("a-kite", "user", KITE)];
+    assert_eq!(host.offer(&kite).await, "accepted");
+    let others = ["cancelled", "failed"].repeat(4);
+    let ahead = ["refused"; 5].into_iter();
+    let behind = others.chunks(2).flat_map(|two| [two[0], two[1], "refused"]);
+    for (count, outcome) in ahead.chain(behind).enumerate() {
+        let (_, text, _) = &queued(daemon.data_home())[0];
+        assert_eq!(text, KITE, "ahead of outcome {count}");
+        let leased = host.work().await;
+        let result = outcome_of(&leased.work_id, outcome);
+        assert_eq!(host.word(result).await, "taken", "{count}");
+        clock.step(7 * HOUR_MS);
+    }
+    let given_up = [gone("model_failed")];
+    assert_eq!(queued(daemon.data_home()), given_up);
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.offer(&kite).await, "accepted");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(queued(daemon.data_home()), given_up);
     host.gateway.close().await;
     in_process.stop().await;
 }

@@ -20,7 +20,7 @@ import {
     callerOf,
     type ScriptedCapture,
 } from "./answers";
-import { encodeEvent } from "./eventstream";
+import { encodeEvent, textEvents, toolUseEvents } from "./eventstream";
 import { type BedrockCredentials, parseAuthorization, verifySigned } from "./sigv4";
 
 export type { BedrockCredentials } from "./sigv4";
@@ -42,9 +42,23 @@ export interface CapturedBedrockRequest {
     systemBlocks: readonly unknown[];
     /** The names of the tools that the request itself defines, so none of the provider's own (`systemTool`). */
     toolNames: readonly string[];
+    /** The tool results in the last message by the calls that they answer. `request` holds none of their texts. */
+    toolResults: readonly ToolResult[];
     /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
     request: ConverseRequest | undefined;
+}
+
+export interface ToolResult {
+    readonly id: string | undefined;
+    readonly text: string;
+}
+
+/** An answer of the model that calls a tool and says nothing. */
+export interface ToolCall {
+    readonly id: string;
+    readonly tool: string;
+    readonly input: Record<string, unknown>;
 }
 
 interface Received {
@@ -93,6 +107,18 @@ function converseText(body: unknown): ConverseRequest {
     };
 }
 
+function toolResultTexts(body: {
+    messages?: {
+        content?: { toolResult?: { toolUseId?: string; content?: { text?: string }[] } }[];
+    }[];
+}): ToolResult[] {
+    const blocks = body.messages?.at(-1)?.content ?? [];
+    return blocks.flatMap(({ toolResult }) => {
+        const text = (toolResult?.content ?? []).map(({ text }) => text ?? "").join("\n");
+        return toolResult ? [{ id: toolResult.toolUseId, text }] : [];
+    });
+}
+
 const errorReply = (status: number, type: string, message: string): Reply => ({
     status,
     headers: { "content-type": "application/json", "x-amzn-errortype": type },
@@ -106,7 +132,7 @@ export class BedrockPeer {
     /** What a memory capture answers with, in place of `CAPTURED_FACT`. */
     captures: readonly ScriptedCapture[] | undefined;
     /** What a test answers in place of the script, or `undefined` where the script holds. */
-    says: ((caller: Caller, request: ConverseRequest) => string | undefined) | undefined;
+    says: ((caller: Caller, request: ConverseRequest) => string | ToolCall | undefined) | undefined;
     /** Keeps back the answer to a request until what it returns has settled. */
     holds: ((captured: CapturedBedrockRequest) => Promise<void> | undefined) | undefined;
     private http1: Server | undefined;
@@ -231,6 +257,7 @@ export class BedrockPeer {
             system: "",
             systemBlocks: [],
             toolNames: [],
+            toolResults: [],
             lastUser: "",
             request: undefined,
         };
@@ -257,6 +284,7 @@ export class BedrockPeer {
                 capture.toolNames = (body?.toolConfig?.tools ?? []).flatMap(
                     (tool: { toolSpec?: { name: string } }) => tool.toolSpec?.name ?? [],
                 );
+                capture.toolResults = toolResultTexts(body);
             } catch {
                 return errorReply(400, "ValidationException", "malformed body");
             }
@@ -286,15 +314,14 @@ interface Usage {
     totalTokens: number;
 }
 
-function streamReply(text: string, usage: Usage): Reply {
+function streamReply(said: string | ToolCall, usage: Usage): Reply {
+    const events =
+        typeof said === "string" ? textEvents(said) : toolUseEvents(said.id, said.tool, said.input);
     return {
         status: 200,
         headers: { "content-type": "application/vnd.amazon.eventstream" },
         body: Buffer.concat([
-            encodeEvent("messageStart", { role: "assistant" }),
-            encodeEvent("contentBlockDelta", { contentBlockIndex: 0, delta: { text } }),
-            encodeEvent("contentBlockStop", { contentBlockIndex: 0 }),
-            encodeEvent("messageStop", { stopReason: "end_turn" }),
+            ...events.map(([type, member]) => encodeEvent(type, member)),
             encodeEvent("metadata", { usage, metrics: { latencyMs: 1 } }),
         ]),
     };

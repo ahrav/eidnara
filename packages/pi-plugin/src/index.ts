@@ -130,6 +130,7 @@ import {
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
 import { beginsWithMemories } from "@eidnara/opencode/shared/memory-list";
+import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
@@ -354,6 +355,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
 
 /** As the ones above, for the notice of a list of transient tools that cannot be read. */
 const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
+
+/** The process's set of the warnings on a name that Pi has shown. `/reload` empties it, since a file can have been corrected ahead of it. */
+const PI_NAME_WARNINGS_SHOWN = Symbol.for("eidnara.pi.name-warnings-shown");
 
 /** As the ones above, for the notice that the user's file names another person than the session goes by. */
 const PI_NEW_NAME_NOTICE_SHOWN = Symbol.for("eidnara.pi.new-name-notice-shown");
@@ -814,6 +818,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         config: LoadPiConfigResult["config"];
         admission: ConfigAdmission;
         unreadTransientTools: LoadPiConfigResult["unreadTransientTools"];
+        nameWarnings: string[];
         withholdsResults: boolean;
         context_researcherConfig: PiContextResearcherConfig | undefined;
     };
@@ -836,7 +841,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function buildProjectDeps(
         dir: string,
         identity: string,
-        { config: cfg, admission, unreadTransientTools, withholdsResults }: LoadPiConfigResult,
+        {
+            config: cfg,
+            admission,
+            unreadTransientTools,
+            nameWarnings,
+            withholdsResults,
+        }: LoadPiConfigResult,
     ): ResolvedPiProjectDeps {
         return {
             projectDir: dir,
@@ -844,6 +855,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             config: cfg,
             admission,
             unreadTransientTools,
+            nameWarnings,
             withholdsResults,
             context_researcherConfig: resolveContextResearcherFromConfig(cfg),
         };
@@ -855,6 +867,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const cached = projectDepsByDir.get(dir);
         if (cached) return cached;
         const switchedLoad = loadPiConfig({ cwd: dir, unreadAtStart: loaded.unreadUserFile });
+        // The routes keep the name of the start, so a load that reads another one says nothing of the name in force.
+        if (switchedLoad.person?.name !== loaded.person?.name)
+            switchedLoad.warnings.splice(0, switchedLoad.nameWarnings.splice(0).length);
         logPiConfigLoad({
             dir,
             loadedFromPaths: switchedLoad.loadedFromPaths,
@@ -1274,6 +1289,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }
     });
+    /** Says at each start of a session in a folder of a checkout, but for `/reload`, that it has the checkout's memory. */
+    pi.on("session_start", (event, ctx) => {
+        if (!ctx.hasUI || event.reason === "reload") return;
+        try {
+            const { projectIdentity, projectDir: root } = resolveCurrentProjectDeps(ctx);
+            const notice = projectIdentity && sharedFolderNotice(ctx.cwd, root);
+            if (notice) ctx.ui.notify(notice, "info");
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "folder notice not shown:", error);
+        }
+    });
     pi.on("session_start", (_event, ctx) => {
         const shown = globalThis as Record<symbol, unknown>;
         if (!ctx.hasUI || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true) return;
@@ -1284,6 +1310,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
         } catch (error) {
             warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
+        }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI) return;
+        try {
+            const globals = globalThis as { [PI_NAME_WARNINGS_SHOWN]?: Set<string> };
+            const shown = (globals[PI_NAME_WARNINGS_SHOWN] ??= new Set());
+            for (const warning of resolveCurrentProjectDeps(ctx).nameWarnings) {
+                if (shown.has(warning)) continue;
+                ctx.ui.notify(
+                    `Eidnara config warning: ${shownPlainText(warning, MAX_SHOWN_REFUSAL_CHARS)}`,
+                    "warning",
+                );
+                shown.add(warning);
+            }
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "name notice not shown:", error);
         }
     });
 
@@ -2926,6 +2969,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         clearTimeout(deadline);
         // `session_shutdown` with reason `reload` fires before `/reload` re-imports the extension.
         clearPiEidnaraActive();
+        if (event.reason === "reload")
+            delete (globalThis as Record<symbol, unknown>)[PI_NAME_WARNINGS_SHOWN];
     });
 
     // Each session swap releases the outgoing session's prompt state and daemon routes, or the process retains them for its lifetime.
