@@ -257,7 +257,7 @@ The runs on a real gateway up to 11:00 UTC (sections 3, 5 and 6 but for the chat
 below were on the build of `6236becc43`, which differs in the line of the gateway's log alone. No file of the core was changed
 for any client.
 
-Over every trace of this seat, 17,352 lines that clients wrote and 17,351 that gateways wrote, in 57 directories
+Over every trace of this seat, 17,358 lines that clients wrote and 17,357 that gateways wrote, in 58 directories
 (`awk` over `traces/*/*.trace` of the research archive): the only client lines that hold a member `harness` are the
 suite's own refused lines of `authority.json`, 4 in a run, 16 in the four runs of programs that hand them on (`env`, the
 filters of h414 and h501), and each was refused. No answer holds a member `harness`; the word stands once in each of
