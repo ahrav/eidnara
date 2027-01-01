@@ -169,7 +169,8 @@ sessions, and a long session keeps working inside its context window where the h
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. Within one data root no command brings the statements of another one into the `<project-memory>` block; [an export and an import](#handing-one-workspaces-memory-to-another-data-root) copy them for a search alone. To take one along, open the
   old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the
-  new folder. A
+  new folder. Where the old folder is gone, make an empty directory at its old path first, with an empty `.git` in it
+  where a folder above holds one. A
   folder inside a checkout that has no `.git` of its own goes by the memory of that checkout, a repository put there
   without its `.git` among them, and both harnesses say so in such a folder. In OpenCode a folder for which Eidnara
   already holds a memory or a message of yours, a conditional note, or a note of your session, as an earlier release
@@ -178,7 +179,9 @@ sessions, and a long session keeps working inside its context window where the h
   it holds neither a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
-  itself goes with the new project. A new project at the path of an earlier one is given the earlier one's statements.
+  itself goes with the new project. `git init` in a folder above a plain folder makes that folder a part of the new
+  checkout: what you stated there stays in the store, and Pi and a host with tool access reach it again once the folder
+  holds an empty `.git` of its own. A new project at the path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
   queued for new memory. Eidnara says so. So can a
@@ -952,7 +955,9 @@ What a fresh install does:
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
-  named by its digest alone. `eidnara-host workspace show` prints its count, with the workspace's id, or with any id and
+  named by its digest alone. That printed name is no id, and a `workspace` command refuses it: give the project's folder
+  with `--directory`, whose `show` prints the name. `printf %s "<root>" | sha256sum` prints the digest of a path that
+  you remember. `eidnara-host workspace show` prints such a project's count, with the workspace's id, or with any id and
   the project's root as `--directory`. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
   that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
@@ -1500,7 +1505,9 @@ further test, `--test references` of the first crate, which runs each on a provi
 A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
-answer says so: the host hands each record in again and retires again what it retired since.
+answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
+takes out no reference of a record that is gone. A host that kept no list of those retires each one that a Find names
+and its own fetch refuses; until then it stands.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
@@ -2170,7 +2177,8 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It takes the
-references that a host handed in for the workspace too, and keeps of each its order and a digest of its key. It also deletes
+references that a host handed in for the workspace too, and keeps of each its order and a digest of its key. The store's
+file does not shrink by it. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
@@ -2269,7 +2277,8 @@ data root, the import stores what the file holds, a text among it that was erase
 
 The file holds no reference that a host handed in, and no command's line counts them: the host hands in what it still
 needs under the other data root, for the workspace and the person that take the memory there, and the delete here takes
-those that stand.
+those that stand. The delete also takes what still waits here to be read for memory, and the file holds none of it;
+`eidnara projects` counts it.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a seeding statement under the id is refused with `admission_policy`, and

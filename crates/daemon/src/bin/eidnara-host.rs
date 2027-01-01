@@ -609,14 +609,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         operator: required(operator, "--operator")?,
         principal,
     };
-    if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
-        return Err("--workspace requires 1 to 256 bytes".to_owned());
-    }
-    if (erase.directory.as_deref()).is_some_and(|directory| {
-        !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
-    }) {
-        return Err("--directory requires an absolute path of at most 4096 bytes".to_owned());
-    }
+    check_workspace(&erase.workspace, erase.directory.as_deref())?;
     check_operator(&erase.operator)?;
     if (erase.principal.as_deref())
         .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
@@ -650,10 +643,17 @@ fn workspace_values<const N: usize>(
     Ok(values)
 }
 
-/// Holds a workspace and a directory to a Bind's bounds.
+/// Holds a workspace and a directory to a Bind's bounds, and refuses a workspace with no directory that is spelled as
+/// `eidnara projects` names a project whose path the store does not keep, `project:` and 64 lower-case hexadecimal
+/// digits: alone it is the id of a host's workspace, which holds nothing, and an act would answer for that one.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
+    }
+    let digest = (workspace.strip_prefix("project:")).filter(|_| directory.is_none());
+    let is_digit = |digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f');
+    if digest.is_some_and(|digest| digest.len() == 64 && digest.bytes().all(is_digit)) {
+        return Err("--workspace holds the name that `eidnara projects` prints for a project, which is no workspace's id: add --directory with that project's folder".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES
