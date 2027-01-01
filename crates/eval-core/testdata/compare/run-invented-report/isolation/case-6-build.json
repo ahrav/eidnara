@@ -1,1 +1,1 @@
-{"case":6,"daemon":"build","probes":{"6.1":{"registered":"prohibited_retention"}}}
+{"case":6,"daemon":"build","probes":{"6.1":{"registered":"prohibited_retention"}},"retention_looks":{"6.1":["rows"]}}

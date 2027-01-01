@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import {
     appendFileSync,
     copyFileSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -34,6 +35,7 @@ import {
 import * as kernelTransport from "@eidnara/opencode/hooks/context/kernel-transport";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import * as atomicFile from "@eidnara/opencode/shared/atomic-file";
 import { HostClient } from "@eidnara/opencode/shared/host-client";
 import * as owner from "@eidnara/opencode/shared/host-client/owner";
 import { leaseProcessHostClient } from "@eidnara/opencode/shared/host-client/owner";
@@ -65,6 +67,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
+import { noteGoneTold, noteOpened, toldFile } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -139,8 +142,8 @@ function contextFor(sessionId: string) {
 }
 
 /** Loads the extension under an isolated user tier, which holds `userConfig` when one is given. */
-async function registeredHandlers(userConfig?: unknown) {
-    isolateXdgEnv();
+async function registeredHandlers(userConfig?: unknown, isolated = true) {
+    if (isolated) isolateXdgEnv();
     if (userConfig !== undefined) {
         const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
         mkdirSync(configDir, { recursive: true });
@@ -774,6 +777,31 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ].filter(asks),
             };
         };
+        const isForgettingHeld = async (registrations: ReturnType<typeof createCountingPi>) => {
+            const texts: string[] = [];
+            const appendEntry = (_type: string, data: { text: string }) => texts.push(data.text);
+            Object.assign(registrations.pi, { appendEntry });
+            const ctx = { ...captureContext({}), cwd: projectDirectory() };
+            await registrations.commandHandlers.get("eidnara-forget")?.("", ctx);
+            return texts.map((text) => text.includes("could not be read when Pi started"));
+        };
+        /** Whether the first prompt at a new root tells of the session that is gone there. */
+        const isToldOfGone = async (registrations: ReturnType<typeof createCountingPi>) => {
+            write(undefined);
+            const cwd = projectDirectory();
+            const sessionFile = join(cwd, "2027-01-01_gone.jsonl");
+            writeFileSync(sessionFile, "{}\n");
+            noteOpened({ sessionId: cwd, projectRoot: cwd, sessionFile, name: undefined });
+            rmSync(sessionFile);
+            const own = captureContext({});
+            // What a session was told of is kept by its id, and the visits are of another one.
+            const sessionManager = { ...own.sessionManager, getSessionId: () => "opened-behind" };
+            const ctx = { ...own, cwd, modelRegistry, sessionManager };
+            const prompt = registrations.handlers.get("before_agent_start") as SessionHandler;
+            await prompt({ systemPromptOptions: {} } as never, ctx);
+            await __test.settleMemoryCapture();
+            return `${ctx.ui.notify.mock.calls}`.includes("Pi has no file any more");
+        };
         const end = async (registrations: ReturnType<typeof createCountingPi>) => {
             const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
             await shutdown({ reason: "reload" }, captureContext({}));
@@ -807,9 +835,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(await visit(unread, cwd, "bob")).toEqual(held);
             const atStart = resolveProjectRootDirectory(process.cwd());
             expect(await visit(unread, atStart, undefined)).toEqual(held);
+            expect(await isForgettingHeld(unread)).toEqual([true]);
+            // Nor does an opening send the user to the command that deletes nothing there.
+            expect(await isToldOfGone(unread)).toBe(false);
             expect(await end(unread)).toEqual([undefined]);
             const reading = await start();
             expect(await visit(reading, cwd, "bob")).toEqual(on);
+            expect(await isForgettingHeld(reading)).toEqual([false]);
+            expect(await isToldOfGone(reading)).toBe(true);
             const off = projectDirectory();
             // The daemon says for itself whether memory is on where a file that was read says no.
             writeFileSync(
@@ -1230,7 +1263,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             return registered as (event: unknown, ctx: unknown) => unknown;
         };
         const drains = () => methods.filter((method) => method === "memory.capture.next").length;
-        return { call, drains, handler, methods, shutdown };
+        const commands = registrations.commandHandlers;
+        return { call, commands, drains, handler, methods, shutdown };
     }
 
     it.each([
@@ -1303,6 +1337,377 @@ describe("Pi daemon transport across runtime teardown", () => {
                 call.mockRestore();
             }
         }
+    });
+
+    const goneNotice = (which: string, them: string) =>
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message lets a model read them where one is named for it. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
+
+    /** With `notedBy`, that name noted the sessions, and each that is opened goes by `mira`, where `ada` is configured. */
+    type Behind = { named?: boolean; stay?: boolean; modelLater?: boolean; notedBy?: string };
+
+    /**
+     * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
+     * `stay`. `open` starts a session there and lets both of its opening times pass, or none where it is `early`. `quit`
+     * ends the runtime as where Pi is quit, and loads the extension anew over the same files. Where `modelLater`, the
+     * configuration names a summarizer model from the first `quit` on.
+     */
+    type Opened = ReturnType<typeof captureContext>;
+    async function behindDeletion(
+        ids: string[],
+        walk: (
+            runtime: Awaited<ReturnType<typeof openingRuntime>> & {
+                fileOf: (id: string) => string;
+                open: (id: string, hasUI?: boolean, early?: boolean) => Promise<Opened>;
+                projectRoot: string;
+                quit: () => Promise<void>;
+            },
+        ) => Promise<void>,
+        { named = false, stay = false, modelLater = false, notedBy }: Behind = {},
+    ): Promise<void> {
+        const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
+        tempRoots.push(folder);
+        const host = { connection_file: join(folder, "host.json") };
+        if (named) writeFileSync(host.connection_file, "{}");
+        const config = {
+            ...SUMMARIZER,
+            ...(named ? { host } : {}),
+            ...(notedBy ? { principal: "ada" } : {}),
+        };
+        const runtime = await openingRuntime(modelLater ? undefined : config, ({ method }) =>
+            method === "session.delete"
+                ? { ok: true }
+                : { state: method === "memory.capture" ? "accepted" : "ready" },
+        );
+        const fileOf = (sessionId: string) => join(folder, `2027-01-01_${sessionId}.jsonl`);
+        // The root that the runtime takes: the folder can lie inside a checkout.
+        const projectRoot = resolveProjectRootDirectory(folder);
+        for (const sessionId of ids) {
+            const sessionFile = fileOf(sessionId);
+            writeFileSync(sessionFile, "{}\n");
+            noteOpened({ sessionId, projectRoot, sessionFile, name: notedBy });
+            if (!stay) rmSync(sessionFile);
+        }
+        const person = spyOn(moduleTransport.HostModuleTransport.prototype, "personOf");
+        person.mockImplementation((id, root) => {
+            const name = id !== "" && root === projectRoot ? "mira" : "ada";
+            return notedBy === undefined ? undefined : { name, file: "", readAtMs: 0 };
+        });
+        let last: unknown;
+        const open = async (sessionId: string, hasUI = true, early = false) => {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            const own = { getSessionId: () => sessionId, getSessionFile: () => fileOf(sessionId) };
+            const sessionManager = { ...ctx.sessionManager, ...own };
+            const opened = { ...ctx, cwd: folder, mode: "tui", hasUI, sessionManager };
+            last = opened;
+            await runtime.handler("session_start")({ reason: "startup" }, opened);
+            if (early) return opened;
+            await advanceCapture(250);
+            await advanceCapture(2_250);
+            return opened;
+        };
+        const quit = async () => {
+            jest.useRealTimers();
+            await runtime.shutdown({ reason: "quit" }, last);
+            const { registrations, shutdown } = await registeredHandlers(config, false);
+            const handler = (name: string) => registrations.handlers.get(name) as SessionHandler;
+            Object.assign(runtime, { handler, shutdown });
+            jest.useFakeTimers();
+        };
+        jest.useFakeTimers();
+        try {
+            const handler = (on: string) => runtime.handler(on);
+            await walk({ ...runtime, fileOf, handler, open, projectRoot, quit });
+        } finally {
+            jest.useRealTimers();
+            try {
+                await runtime.shutdown({ reason: "quit" }, last);
+            } finally {
+                runtime.call.mockRestore();
+                person.mockRestore();
+            }
+        }
+    }
+
+    // Rejects a build that reads the queue at this opening, as each build before did: the deleted session's messages are
+    // at a model before the user can type /eidnara-forget.
+    it("leaves the queue alone at an opening behind a session that was deleted in Pi, and says so", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, open }) => {
+            const first = await open("first-behind-it");
+            expect(drains()).toBe(0);
+            expect(first.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a mark that is written with the notice, or where Pi is quit: the opening behind one that ended with no
+    // message would read what waits, though nobody has answered the notice with a message or with the command.
+    it("holds and tells again behind an opening that told and ended with no message", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, open, quit }) => {
+            await open("first-behind-it");
+            await quit();
+            const second = await open("first-behind-it");
+            expect(drains()).toBe(0);
+            expect(second.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a hold that never ends, in the session that sent the message or behind it: what waits of any session of
+    // the project would be read at prompts alone.
+    it("reads the queue at the message behind the notice and at each later opening, and tells no more", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open, quit }) => {
+            const first = await open("first-behind-it");
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(1);
+            expect(first.ui.notify).toHaveBeenCalledTimes(1);
+            await handler("session_before_compact")({ reason: "manual" }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(2);
+            const later = await open("later");
+            expect(drains()).toBe(4);
+            await quit();
+            const behindQuit = await open("first-behind-it");
+            expect(drains()).toBe(6);
+            expect(later.ui.notify).not.toHaveBeenCalled();
+            expect(behindQuit.ui.notify).not.toHaveBeenCalled();
+        });
+    });
+
+    // Rejects a hold that a run of an extension's own ends: nobody sent a message, and its mark would end the telling.
+    it("leaves the queue and the hold alone at a run that an extension started behind the notice", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const first = await open("first-behind-it");
+            const start = async (messageType: string) => {
+                await handler("before_agent_start")(
+                    { messageType, systemPromptOptions: {} },
+                    first,
+                );
+                await __test.settleMemoryCapture();
+            };
+            await start("custom");
+            expect(drains()).toBe(0);
+            const second = await open("second-behind-it");
+            expect(second.ui.notify).toHaveBeenCalledTimes(1);
+            await start("user");
+            expect(drains()).toBe(1);
+            // With no hold, such a run claims as before.
+            await start("custom");
+            expect(drains()).toBe(2);
+        });
+    });
+
+    // Rejects a mark whose write comes ahead of the prompt's claim or shares its catch: a full disk would cost the
+    // prompt its claim, or be logged as a claim that was not scheduled.
+    it("keeps the prompt's claim where the mark cannot be written, and tells again", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const first = await open("first-behind-it");
+            const write = atomicFile.writeFileAtomicSync;
+            const full = spyOn(atomicFile, "writeFileAtomicSync");
+            full.mockImplementation((file, text) => {
+                if (file.endsWith(".told")) throw new Error("ENOSPC: no space left on device");
+                write(file, text);
+            });
+            const logged = spyOn(loggerModule.sessionLog, "info");
+            try {
+                await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+                await __test.settleMemoryCapture();
+                const MARK = "WARN sessions whose files are gone not marked as told of:";
+                expect(logged.mock.calls.map(([, message]) => message)).toEqual([MARK]);
+            } finally {
+                full.mockRestore();
+                logged.mockRestore();
+            }
+            expect(drains()).toBe(1);
+            // An opening looks once: the compaction behind that prompt claims, where a second look would tell and hold.
+            await handler("session_before_compact")({ reason: "manual" }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(2);
+            const second = await open("second-behind-it");
+            expect(drains()).toBe(2);
+            expect(second.ui.notify).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    // Rejects a hold that a typed /compact ends: its claim would read what waits before the command can be typed.
+    it("leaves the queue alone at a compaction ahead of the first message behind the notice", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, methods, open }) => {
+            const first = await open("first-behind-it");
+            await handler("session_before_compact")({ reason: "manual" }, first);
+            await __test.settleMemoryCapture();
+            // The session's own messages are still handed in.
+            expect(methods).toEqual(["memory.capture"]);
+            expect(drains()).toBe(0);
+        });
+    });
+
+    // Each row rejects a look that the first timer of an opening alone makes: what claims ahead of it, a message on the
+    // command line, an extension's run or a typed /compact, would read what waits of the deleted session with no word.
+    const EARLY = [
+        ["a prompt", "before_agent_start", "user"],
+        ["an extension's run", "before_agent_start", "custom"],
+        ["a compaction", "session_before_compact", undefined],
+    ] as const;
+    it.each(EARLY)("looks first at %s inside 250 ms, and tells", async (_name, on, messageType) => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const first = await open("first-behind-it", true, true);
+            const told = () => `${first.ui.notify.mock.calls}`.split("Pi has no file").length - 1;
+            const state = () => [
+                drains(),
+                existsSync(toldFile("deleted-in-pi", undefined)),
+                told(),
+            ];
+            await handler(on)({ messageType, reason: "manual", systemPromptOptions: {} }, first);
+            await advanceCapture(2_500);
+            // It claimed nothing and left no mark, and no timer behind it claims or tells again.
+            expect(state()).toEqual([0, false, 1]);
+            // The next message of the person claims and marks, as the notice says.
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(state()).toEqual([1, true, 1]);
+        });
+    });
+
+    // Rejects a mark written with no summarizer model named: the prompt behind the notice read no text there, and the
+    // opening behind the model's naming would read what waits of the deleted session with no word.
+    it("tells with no summarizer model, marks nothing, and holds and tells once one is named", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open, quit }) => {
+                const first = await open("first-behind-it");
+                for (const sent of [0, 1]) {
+                    await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+                    await __test.settleMemoryCapture();
+                    expect(drains()).toBe(sent);
+                }
+                expect(existsSync(toldFile("deleted-in-pi", undefined))).toBe(false);
+                expect(first.ui.notify).toHaveBeenCalledTimes(1);
+                await quit();
+                const second = await open("second-behind-it");
+                expect(drains()).toBe(1);
+                expect(second.ui.notify).toHaveBeenCalledTimes(1);
+            },
+            { modelLater: true },
+        );
+    });
+
+    // Rejects a look that asks for a summarizer model: Pi holds the configuration of its start and the daemon reads the
+    // file as it stands, so a prompt behind the model's naming would claim with no word.
+    it("tells ahead of any claim where a summarizer model is named while Pi is open", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open }) => {
+                const opened = await open("first-behind-it");
+                const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+                mkdirSync(configDir, { recursive: true });
+                writeFileSync(join(configDir, "eidnara.jsonc"), JSON.stringify(SUMMARIZER));
+                await handler("before_agent_start")({ systemPromptOptions: {} }, opened);
+                await __test.settleMemoryCapture();
+                expect(opened.ui.notify).toHaveBeenCalledTimes(1);
+                expect(drains()).toBe(0);
+            },
+            { modelLater: true },
+        );
+    });
+
+    // Rejects a mark that a turn's end alone takes: a session that is back, closed with no turn and deleted again handed
+    // in messages at its closing, and the opening behind that would read them with no word.
+    it("tells anew of a session that was back, opened with no turn and deleted again", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, fileOf, handler, open, quit }) => {
+            const first = await open("first-behind-it");
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            writeFileSync(fileOf("deleted-in-pi"), "{}\n");
+            await quit();
+            await open("deleted-in-pi");
+            await quit();
+            rmSync(fileOf("deleted-in-pi"));
+            const claimed = drains();
+            const later = await open("later");
+            expect(drains()).toBe(claimed);
+            expect(later.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a hold that ends with the first yes: the other session's messages would be read before its own yes.
+    it("holds on for the session that is left where /eidnara-forget took one of two", async () => {
+        await behindDeletion(["gone-a", "gone-b"], async ({ commands, drains, methods, open }) => {
+            const first = await open("first-behind-them");
+            expect(first.ui.notify.mock.calls).toEqual([
+                [goneNotice("2 sessions", "them"), "warning"],
+            ]);
+            const select = async (_title: string, lines: string[]) => lines[0];
+            const ui = { ...first.ui, select, input: async () => "yes" };
+            await commands.get("eidnara-forget")?.("", { ...first, ui });
+            expect(methods.filter((method) => method === "session.delete")).toHaveLength(1);
+            const second = await open("second-behind-them");
+            expect(drains()).toBe(0);
+            expect(second.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
+        });
+    });
+
+    // Rejects a count with another name's session in it, and a mark that is one for every name: once he was told of a
+    // session with a note under none, or of his own of an equal id, she would hear nothing, and hers would be read.
+    it("tells a named person of what the command shows her, whatever another name was told of", async () => {
+        await behindDeletion(
+            ["his"],
+            async ({ drains, fileOf, handler, open, projectRoot, quit }) => {
+                for (const name of ["mira", "otto"]) {
+                    const sessionFile = fileOf(name === "mira" ? "standup" : "standup-otto");
+                    writeFileSync(sessionFile, "{}\n");
+                    noteOpened({ sessionId: "standup", projectRoot, sessionFile, name });
+                    rmSync(sessionFile);
+                }
+                noteGoneTold(projectRoot, "his-open", "otto", ["standup"]);
+                expect(existsSync(toldFile("standup", "otto"))).toBe(true);
+                const first = await open("first-behind-it");
+                expect(first.ui.notify.mock.calls).toEqual([
+                    [goneNotice("a session", "it"), "warning"],
+                ]);
+                expect(drains()).toBe(0);
+                // His file of the id is back, and holds neither her mark nor her hold.
+                writeFileSync(fileOf("standup-otto"), "{}\n");
+                await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+                await __test.settleMemoryCapture();
+                expect(drains()).toBe(1);
+                expect((await open("later")).ui.notify).not.toHaveBeenCalled();
+                // Her own is back, opened with no turn and deleted again: that opening took her mark.
+                writeFileSync(fileOf("standup"), "{}\n");
+                await open("standup");
+                rmSync(fileOf("standup"));
+                await quit();
+                const claimed = drains();
+                expect((await open("last")).ui.notify).toHaveBeenCalledTimes(1);
+                expect(drains()).toBe(claimed);
+            },
+            { notedBy: "otto" },
+        );
+    });
+
+    // Each row rejects a hold that helps nobody: one that nobody is told of, one behind which the command deletes
+    // nothing, and one for a session whose file is there.
+    const AS_BEFORE: [string, { hasUI?: boolean } & Behind][] = [
+        ["without a screen", { hasUI: false }],
+        ["with a daemon that the configuration names", { named: true }],
+        ["with no session gone", { stay: true }],
+        ["with a gone session that another name noted", { notedBy: "otto" }],
+    ];
+    it.each(AS_BEFORE)("reads the queue at both opening times %s", async (_name, row) => {
+        await behindDeletion(
+            ["noted"],
+            async ({ drains, open }) => {
+                const opened = await open("behind-it", row.hasUI);
+                expect(drains()).toBe(2);
+                expect(opened.ui.notify).not.toHaveBeenCalled();
+            },
+            row,
+        );
     });
 
     it("tells of an extraction that failed behind a session's opening, with its cause", async () => {
@@ -7274,8 +7679,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
         // Another extension's event comes ahead of each send's own and begins with the prompt, and
         // a second send waits behind the first, so only the sent text tells the first send's event.
-        // The prompt and the answer each quote a block, so no tag line in the sent text tells the
-        // prompt.
+        // The prompt quotes a block too, so the first tag line in the sent text does not end it.
         const given =
             "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
         const { registrations, branch, ctx, aug, records, runner, world } = await augExtension(

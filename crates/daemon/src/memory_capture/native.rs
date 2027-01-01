@@ -2297,7 +2297,11 @@ impl CaptureWork {
             let unanswered = &state.unanswered;
             // One that goes behind the others joins none of them either.
             let turn = |job: &CaptureJob| (unanswered.goes_behind(job), unanswered.stage(job));
-            unprepared.sort_by_key(|job| turn(job).0);
+            // Among those the one tried longest ago leads: one that gets no answer ever would else lead each time. A wait
+            // that ends ahead of the clock was stored by a later clock, and tells nothing.
+            let tried =
+                |job: &CaptureJob| Some(job.retry_at_ms).filter(|at| turn(job).0 && *at <= now);
+            unprepared.sort_by_key(|job| (turn(job).0, tried(job)));
             let first = turn(&unprepared[0]);
             unprepared.retain(|job| turn(job) == first);
             first.1

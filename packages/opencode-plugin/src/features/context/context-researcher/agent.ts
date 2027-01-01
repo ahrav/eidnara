@@ -5,10 +5,14 @@ import {
     childSessionMessagesFetcher,
     createChildSession,
     deleteChildSession,
+    isRecordedAbort,
 } from "../../../hooks/context/child-session-spawn";
 import type { PluginContext } from "../../../plugin/types";
 import * as shared from "../../../shared";
-import { extractLatestAssistantText } from "../../../shared/assistant-message-extractor";
+import {
+    extractLatestAssistantText,
+    latestAssistant,
+} from "../../../shared/assistant-message-extractor";
 import { shouldKeepSubagents } from "../../../shared/keep-subagents";
 import { log, sessionLog } from "../../../shared/logger";
 import { resolveFallbackChain } from "../../../shared/resolve-fallbacks";
@@ -34,18 +38,21 @@ export async function runContextResearcher(deps: {
     projectPath: string;
     userMessage: string;
     config: ContextResearcherConfig;
-    sessionDirectory?: string;
+    /** `null` where it is not known: then there is no answer, and no child starts. */
+    sessionDirectory?: string | null;
     language?: string;
     signal?: AbortSignal;
 }): Promise<ResearcherAnswer> {
     const fallbackModels = resolveFallbackChain(deps.config.fallback_models);
     let agentSessionId: string | null = null;
     let failure: unknown;
+    // Aborted where OpenCode recorded an abort and no text came: the list of models then ends as by a cancel of our own.
+    const ended = new AbortController();
     const logFailure = (message: string, error: unknown): void => {
         if (deps.sessionId) sessionLog(deps.sessionId, message, error);
         else log(`[eidnara] ${message}`, error);
     };
-    if (deps.signal?.aborted) return { kind: "failed" };
+    if (deps.signal?.aborted || deps.sessionDirectory === null) return { kind: "failed" };
     try {
         const createResponse = await createChildSession({
             client: deps.client,
@@ -76,6 +83,7 @@ export async function runContextResearcher(deps: {
             {
                 path: { id: childSessionId },
                 query: { directory: deps.sessionDirectory ?? deps.projectPath },
+                signal: ended.signal,
                 body: {
                     agent: CONTEXT_RESEARCHER_AGENT,
                     system: systemPrompt,
@@ -98,11 +106,10 @@ export async function runContextResearcher(deps: {
                 ),
                 validateOutput: (messages) => {
                     const taskResult = extractLatestAssistantText(messages);
-                    if (!taskResult) {
-                        throw new Error("ContextResearcher returned no assistant output.");
-                    }
-                    const finalText = stripThinkingBlocks(taskResult);
+                    const finalText = taskResult ? stripThinkingBlocks(taskResult) : "";
                     if (finalText.length === 0) {
+                        // An abort is no model's fault, so it ends the list.
+                        if (isRecordedAbort(latestAssistant(messages)?.info?.error)) ended.abort();
                         throw new Error("ContextResearcher returned no assistant output.");
                     }
                     return finalText;
@@ -117,7 +124,7 @@ export async function runContextResearcher(deps: {
         }
         return { kind: "found", text: context_researcherRun.validated };
     } catch (error) {
-        failure = error;
+        failure = ended.signal.aborted ? new Error("OpenCode aborted its session.") : error;
         return { kind: "failed" };
     } finally {
         if (agentSessionId && !shouldKeepSubagents()) {
