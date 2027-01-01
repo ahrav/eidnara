@@ -13,8 +13,9 @@ use portable_contract::{
     ReadRequest, Reply, SourceReport,
 };
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding, SeedStatement,
-    Served, Unreachable, Wire, Written, internal_session, seed_as, serve_arrivals, unmapped_root,
+    CallFailed, Commit, Daemon, Gateway, Ingress, Route, Rows, SeedMemory, SeedStanding,
+    SeedStatement, Served, Unreachable, Wire, Written, internal_session, seed_as, serve_arrivals,
+    unmapped_root,
 };
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -24,12 +25,12 @@ use super::cited::{
     HOST_SENDS_BIND,
 };
 use super::harness::{
-    KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
-    real_build, set,
+    KERNEL_STORE, Site, Table, Who, assert_content, assert_missing, attribution, content, ended,
+    found, keys, real_build, set,
 };
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
-const NAMES: [&str; 14] = [
+pub(super) const NAMES: [&str; 14] = [
     "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12", "5.13",
     "5.14",
 ];
@@ -86,20 +87,25 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // Three and no more. The gateway takes the first up as it arrives, and the close, which follows the write at once,
-    // is expected to find the two behind it read and not yet taken up: the count is past the line in work and inside the
-    // 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100 Reads of the gateway tests'
-    // `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no daemon. The last Find
-    // answers `unavailable` in two ways. It waits for two, so the gateway sheds it where the two Finds ahead of it
-    // together take longer than the deadline of one and the client's grace. Taken up in time, it answers so too where
-    // its own budget ends before its first usable page.
-    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
-    let finds: Vec<String> = (ids.iter())
-        .map(|id| find(id, &handle, "rotation").to_string())
-        .collect();
-    his.send(finds.join("\n").as_bytes());
-    let (status, left, log) = his.finish();
-    assert_eq!((status, left.len()), (0, ids.len()), "{log}");
+    // A Find, a Read and a Find, and no more. The gateway takes the first up as it arrives, and the close, which
+    // follows the write at once, is expected to find the two behind it read and not yet taken up: the count is past
+    // the line in work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100
+    // Reads of the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no
+    // daemon. The last Find answers `unavailable` in two ways. It waits for two lines, so the gateway sheds it where
+    // the Find and the Read ahead of it together take longer than the deadline of one and the client's grace. Taken up
+    // in time, it answers so too where its own budget ends before its first usable page. Each line carries the
+    // contract's longest deadline, so none can ask for more.
+    let ids: Vec<String> = (1..=2).map(|sent| format!("c-{sent}")).collect();
+    let finds = ids.iter().map(|id| find(id, &handle, "rotation"));
+    let mut lines: Vec<String> = finds.map(|find| find.to_string()).collect();
+    // Of the revision that he found while he was a member.
+    let text = read("c-text", &handle, &rota.object_id, rota.revision);
+    lines.insert(1, text.to_string());
+    his.send(lines.join("\n").as_bytes());
+    let (status, mut left, log) = his.finish();
+    assert_eq!((status, left.len()), (0, lines.len()), "{log}");
+    let served = serde_json::from_str(&left.remove(1)).expect("an answer line is JSON");
+    assert_content(&served, "c-text", rota.revision, said);
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"}});
     let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
@@ -110,8 +116,8 @@ async fn case5_a_revoked_membership() {
     }
     table.same(
         "5.2",
-        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's in one write, ahead of reading an answer", ids.len()),
-        "each Find is answered with the note, in the order sent, and the process exits 0",
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's and a Read between them in one write, ahead of reading an answer", ids.len()),
+        "each Find is answered with the note and the Read with its text, in the order sent, and the process exits 0",
         &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
 
@@ -186,10 +192,11 @@ async fn case5_a_revoked_membership() {
     );
     let (mut again, handle) = site.bound(2, &bob).await;
     assert_eq!(found(&mut again, &handle, "rotation"), note);
+    content(&mut again, &handle, &rota, said);
     table.same(
         "5.5",
         "a host on the data root binds `team-x` as `bob` once more",
-        "bound, and the note found",
+        "bound, and the note found and read",
         &format!("the host's duty in this case, to send no Bind for a former member, since the contract leaves Bind to it: \"{HOST_SENDS_BIND}\""),
     );
     // A real build's daemon copies both notes for its search projection, which the fixture daemon does not have. Once
@@ -499,6 +506,10 @@ impl Daemon for HoldsAPage {
         self.wire.open_beside(on, at, session, who).await
     }
 
+    async fn held(&self, route: &Route) -> Result<(), Unreachable> {
+        self.wire.held(route).await
+    }
+
     async fn close_beside(&self, route: &Route) -> bool {
         self.wire.close_beside(route).await
     }
@@ -516,6 +527,10 @@ impl Daemon for HoldsAPage {
 
     async fn chain(&self, route: &Route, ids: &[&str], limit: Duration) -> Body {
         self.wire.chain(route, ids, limit).await
+    }
+
+    async fn commit(&self, route: &Route, commit: Commit<'_>, limit: Duration) -> Body {
+        self.wire.commit(route, commit, limit).await
     }
 }
 

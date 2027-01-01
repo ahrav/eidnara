@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::Duration;
 
 mod own_cases;
 
@@ -15,9 +16,9 @@ use portable_conformance::{
     fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
+    Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
     CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, LeasedWork,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
     MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
     RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
@@ -32,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 83);
+    assert_eq!(own, 95);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -56,8 +57,17 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-answered", capture),
         ("capture-by-user", capture),
         ("capture-by-tool-and-assistant", capture),
+        ("capture-quoting-another-part", capture),
         ("capture-result-twice", capture),
         ("capture-work-of-another-binding", capture),
+        ("capture-work-behind-a-reach", capture),
+        ("capture-refused", capture),
+        ("capture-cancelled", capture),
+        ("capture-failed", capture),
+        ("capture-late-result", capture),
+        ("capture-second-lease", capture),
+        ("capture-of-a-transient-source", capture),
+        ("capture-of-an-alias", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -160,6 +170,18 @@ const MEMBER: &str = "capture-with-a-member-that-turns-a-word-on";
 
 const ANOTHER: &str = "capture-work-of-another-binding";
 
+const REFUSED: &str = "capture-refused";
+
+const CANCELLED: &str = "capture-cancelled";
+
+const FAILED: &str = "capture-failed";
+
+const SECOND: &str = "capture-second-lease";
+
+const TRANSIENT: &str = "capture-of-a-transient-source";
+
+const ALIAS: &str = "capture-of-an-alias";
+
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
@@ -226,6 +248,8 @@ enum Fault {
     NamesTheFirstSource,
     /// Each source searched reports what the first of them does.
     ReportsOneCoverage,
+    /// A Find on this gateway reports the first source that it read whole `partial`, as cut at the scan bound.
+    CallsAWholeSourcePartial(&'static str),
     /// An entry's directory maps it with no statement, or never maps it.
     TakesADirectoryForAStatement,
     PassesOverTheStatement,
@@ -297,6 +321,9 @@ enum Fault {
     DeniesAnEnd(usize),
     /// An `end` on one gateway ends the same on each other.
     EndsOnEveryGateway,
+    /// A Read of a pair that the gateway's binding read ahead of the `end` of that binding answers, behind it, the
+    /// content it answered then.
+    ReadsWhatItReadAheadOfTheEnd,
     /// A gateway whose binding an `end` has ended takes another Bind.
     BindsBehindAnEnd,
     /// A Find or a Read that is refused for a member `end` ends the alias that the member names.
@@ -309,6 +336,8 @@ enum Fault {
     /// The `write` of this number answers `denied`, or `missing`, and takes effect in the workspace that the case's
     /// memories stand in.
     AppliesADeniedWrite(usize),
+    /// This category of white space alone is taken for one that names something.
+    TakesABlankCategory(&'static str),
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
@@ -495,6 +524,8 @@ enum Fault {
     NamesNoSpeaker,
     TrustsTheModel,
     TrustsTheText,
+    /// Each quotation of a part of the user's that the output gives the user, though another part alone may hold its words.
+    TrustsTheNamedPart,
     /// The assistant's words are stored as the user's, and the quotation is not.
     StoresTheWordsOfAnother,
     /// Each quotation of a part of the user's is stored as the user's own, whatever speaker the output names.
@@ -502,6 +533,17 @@ enum Fault {
     /// `infer` errs, or writes an output past the contract's bound, whose `result` is answered `taken`.
     StandsInForNoModel,
     WritesALongOutput,
+    /// The words of the user's part are stored where a `result` hands an outcome back.
+    StoresAtAnOutcome,
+    /// A `lapse` ends no lease.
+    KeepsTheLeaseAtALapse,
+    /// The `source` of each part is passed over.
+    TakesAnySource,
+    /// Of the parts whose `source` is not `memory`, the first or the last alone is weighed.
+    WeighsTheFirstSourceAlone,
+    WeighsTheLastSourceAlone,
+    /// Of an `offer` that is denied or refused, the parts whose `source` is `memory` are taken in.
+    TakesTheOtherParts,
 }
 
 #[test]
@@ -730,9 +772,12 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::DeniesAnEnd(4), "end-of-an-alias", 36),
         (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
         (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
-        (Fault::EndsNothing, "end-of-a-binding", 11),
-        (Fault::BindsBehindAnEnd, "end-of-a-binding", 18),
-        (Fault::EndsOnEveryGateway, "end-of-a-binding", 20),
+        (Fault::CallsAWholeSourcePartial("g"), "end-of-a-binding", 8),
+        (Fault::EndsNothing, "end-of-a-binding", 13),
+        (Fault::ReadsWhatItReadAheadOfTheEnd, "end-of-a-binding", 15),
+        (Fault::BindsBehindAnEnd, "end-of-a-binding", 20),
+        (Fault::EndsOnEveryGateway, "end-of-a-binding", 22),
+        (Fault::CallsAWholeSourcePartial("h"), "end-of-a-binding", 22),
         (Fault::PassesOverMembersOfAFind, "end-denied", 17),
         (Fault::PassesOverMembersOfARead, "end-denied", 18),
         (Fault::EndsThoughDenied(5), "end-denied", 19),
@@ -896,6 +941,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::WritesALongOutput, "capture-by-user", 4),
         (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),
         (Fault::TrustsTheText, "capture-by-tool-and-assistant", 5),
+        (Fault::TrustsTheNamedPart, "capture-quoting-another-part", 5),
         (
             Fault::PassesOverTheSpeaker,
             "capture-by-tool-and-assistant",
@@ -948,6 +994,40 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
         (Fault::LeasesEachPart, ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
+        (
+            Fault::WritesTheMemoryIntoItsSystem,
+            "capture-work-behind-a-reach",
+            12,
+        ),
+        (Fault::Says(3, &CaptureOutcome::Expired), REFUSED, 5),
+        (Fault::StoresAtAnOutcome, REFUSED, 7),
+        (Fault::LeasesAgain, REFUSED, 6),
+        (Fault::Says(3, &CaptureOutcome::Expired), CANCELLED, 5),
+        (Fault::StoresAtAnOutcome, CANCELLED, 6),
+        (Fault::DeniesAPartAgain, CANCELLED, 7),
+        (Fault::StoresTheParts(4, 0), CANCELLED, 8),
+        (Fault::Says(3, &CaptureOutcome::Unavailable), FAILED, 5),
+        (Fault::StoresAtAnOutcome, FAILED, 6),
+        (Fault::DeniesAPartAgain, FAILED, 7),
+        (Fault::StoresTheParts(4, 0), FAILED, 8),
+        (Fault::KeepsTheLeaseAtALapse, "capture-late-result", 8),
+        (Fault::StoresAnExpiredResult(1), "capture-late-result", 9),
+        (Fault::LeasesAgain, SECOND, 5),
+        (Fault::KeepsTheLeaseAtALapse, SECOND, 9),
+        (Fault::RepeatsAWorkId, SECOND, 9),
+        (Fault::Says(5, &CaptureOutcome::Taken), SECOND, 10),
+        (Fault::StoresAnExpiredResult(1), SECOND, 11),
+        (Fault::EndsTheLeaseOfAnother, SECOND, 12),
+        (Fault::StoresNoQuotation, SECOND, 13),
+        (Fault::TakesAnySource, TRANSIENT, 4),
+        (Fault::TakesTheOtherParts, TRANSIENT, 6),
+        (Fault::StoresTheParts(1, 0), TRANSIENT, 7),
+        (Fault::LeasesEachOfferedText, TRANSIENT, 9),
+        (Fault::TakesAnySource, ALIAS, 5),
+        (Fault::WeighsTheFirstSourceAlone, ALIAS, 8),
+        (Fault::WeighsTheLastSourceAlone, ALIAS, 9),
+        (Fault::TakesTheOtherParts, ALIAS, 13),
+        (Fault::StoresTheParts(1, 0), ALIAS, 14),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -1043,7 +1123,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     });
     // What a `write` that its binding allows leaves behind it.
     let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
+    let blank = "write-of-a-blank-category";
     let effects = [
+        (Fault::TakesABlankCategory(" "), blank, 4),
+        (Fault::TakesABlankCategory("\u{85}"), blank, 6),
+        (Fault::AppliesADeniedWrite(1), blank, 8),
+        (Fault::AppliesADeniedWrite(2), blank, 8),
+        (Fault::SpendsAWriteIdInVain, blank, 5),
         (Fault::StoresNothing("put"), "write-put", 5),
         (Fault::StoresItsContentTwice, "write-put", 5),
         (Fault::AnswersAStandingKey, "write-put", 4),
@@ -2062,6 +2148,60 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     }
 }
 
+/// A step that expects `work` is asked again behind an `idle` for as long as the provider says, each time under a request
+/// id of its own, and a step that expects `idle` never is. Rejects a run that asks once whatever the provider says, one that
+/// asks again of a provider that says nothing or less than its pause, one that ends at a wait past every clock, and one that
+/// takes the first `work` where the step expects `idle`. That row stands first: a run that asks again behind an `idle` which its
+/// step expects fails there, and at the next row it would ask without end.
+#[test]
+fn a_work_is_asked_again_where_a_piece_is_expected_and_the_provider_says_for_how_long() {
+    let refused: Case = serde_json::from_value(text_of(REFUSED)).expect("it decodes");
+    let mut expects_idle = refused.clone();
+    expects_idle.steps.truncate(4);
+    expects_idle.steps.push(refused.steps[6].clone());
+    for (case, idles, wait, asked, passes) in [
+        (&expects_idle, 1, Duration::MAX, 1, true),
+        (&refused, 2, Duration::MAX, 4, true),
+        (&refused, 1, Duration::ZERO, 1, false),
+        (&refused, 1, Duration::from_millis(50), 1, false),
+    ] {
+        let mut provider = Faulty::new(None);
+        (provider.idles, provider.work_wait) = (idles, wait);
+        let result = &run(&mut provider, std::slice::from_ref(case), "waits").cases[0].result;
+        let is_met = match result {
+            CaseResult::Pass => passes,
+            CaseResult::Fail { step, .. } => !passes && *step == Some(4),
+            CaseResult::NotServed { .. } => false,
+        };
+        assert!(is_met, "{idles}, {wait:?}: {result:?}");
+        let works = provider.captures.iter().map(|(_, sent)| sent);
+        let works = works.filter(|sent| sent.form.contains_key("work"));
+        let ids: Vec<&str> = works.map(|sent| sent.request_id.as_str()).collect();
+        assert_eq!(ids.len(), asked, "{idles}, {wait:?}");
+        assert_eq!(BTreeSet::from_iter(&ids).len(), asked, "{ids:?}");
+    }
+}
+
+/// The word of the case goes out in the `result`, beside the piece's `work_id` and no output, and the host's model is asked for
+/// nothing. No answer tells `cancelled` from `failed`, so the line that was sent is read.
+#[test]
+fn an_outcome_is_sent_as_the_case_states_it_with_no_output() {
+    for (file, word) in [
+        (REFUSED, "refused"),
+        (CANCELLED, "cancelled"),
+        (FAILED, "failed"),
+    ] {
+        let case = serde_json::from_value(text_of(file)).expect("it decodes");
+        let mut provider = Faulty::new(Some(Fault::StandsInForNoModel));
+        let report = run(&mut provider, &[case], "outcomes");
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{word}");
+        let sent = provider.captures.iter().map(|(_, sent)| &sent.form);
+        let results: Vec<_> = sent.filter_map(|form| form.get("result")).collect();
+        let work_id = results[0]["work_id"].as_str().expect("a `work_id`");
+        assert_eq!(results, [&json!({"work_id": work_id, "outcome": word})]);
+    }
+}
+
 /// A Find that states `user_stated` may hold what a `result` left, and each of its results is read. Rejects a run that takes
 /// a result under a key of no put where no `result` quoted anything or where the Find does not state it, and one that takes
 /// a Read of a result that answers other names or another label than the Find gave.
@@ -2987,6 +3127,9 @@ struct Faulty {
     planted_capture: Option<(bool, CaptureBody)>,
     /// Each `capture` that the case sent, with its gateway.
     captures: Vec<(String, SentCapture)>,
+    /// How many `work`s, from the first, are answered `idle` with nothing leased, and what `work_wait` says.
+    idles: usize,
+    work_wait: Duration,
     /// The first piece that was leased, what the case states of the last output, and how many `result`s were `expired`.
     leased: Option<LeasedWork>,
     answered: Vec<Quotation>,
@@ -3023,6 +3166,10 @@ struct Faulty {
     put_back: Option<(String, MemoryContent)>,
     /// The directories stated to hold no repository entry.
     bare: HashSet<String>,
+    /// Each `content` that a Read answered, by its gateway, source, key and revision, and the gateways whose binding
+    /// an `end` has ended.
+    read_ahead: HashMap<(String, String, String, u64), ReadAnswer>,
+    unbound: HashSet<String>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
 }
@@ -3045,6 +3192,8 @@ impl Faulty {
             writes: Vec::new(),
             planted_capture: None,
             captures: Vec::new(),
+            idles: 0,
+            work_wait: Duration::ZERO,
             leased: None,
             answered: Vec::new(),
             expired: 0,
@@ -3064,6 +3213,8 @@ impl Faulty {
             started: None,
             put_back: None,
             bare: HashSet::new(),
+            read_ahead: HashMap::new(),
+            unbound: HashSet::new(),
             has_bound: false,
         }
     }
@@ -3212,6 +3363,24 @@ impl Faulty {
         asks && matches!(self.fault, Some(Fault::AsksOnTheFirstGateway(of)) if of == gateway)
     }
 
+    /// Alters the parts of an `offer` by a fault of their sources.
+    fn alters_sources(&self, parts: &mut Vec<Value>) {
+        let is_other = |part: &Value| part.get("source").is_some_and(|of| of != "memory");
+        if self.has(Fault::TakesAnySource) {
+            for part in &mut *parts {
+                part.as_object_mut().expect("a part").remove("source");
+            }
+        }
+        let weighed = match self.fault {
+            Some(Fault::WeighsTheFirstSourceAlone) => parts.iter().position(is_other),
+            Some(Fault::WeighsTheLastSourceAlone) => parts.iter().rposition(is_other),
+            _ => None,
+        };
+        if let Some(at) = weighed {
+            *parts = vec![parts.swap_remove(at)];
+        }
+    }
+
     /// Alters the answer to the `capture` of this number, which `inner` gave, by a fault of leased work.
     fn alters_work(
         &mut self,
@@ -3266,6 +3435,13 @@ impl Faulty {
             (CaptureOutcome::Taken, _) => match self.fault {
                 Some(Fault::TrustsTheModel) => self.quotes("User stated: ")?,
                 Some(Fault::TrustsTheText) => self.quotes("")?,
+                Some(Fault::TrustsTheNamedPart) => {
+                    let sent = self.captures.iter().flat_map(|(_, sent)| sent.parts());
+                    let of_the_user = sent.filter(|part| part.by == Author::User);
+                    let ids: Vec<String> = of_the_user.map(|part| part.id).collect();
+                    self.answered.retain(|of| ids.contains(&of.id));
+                    self.quotes("User stated: ")?;
+                }
                 Some(Fault::StoresTheWordsOfAnother) => {
                     self.states("User stated: delta it is", 0)?
                 }
@@ -3343,6 +3519,8 @@ impl Provider for Faulty {
             planted_end: self.planted_end.take(),
             planted_write: self.planted_write.take(),
             planted_capture: self.planted_capture.take(),
+            idles: self.idles,
+            work_wait: self.work_wait,
             // The run is held to a `work_id` over its cases.
             leased: self
                 .leased
@@ -3484,6 +3662,17 @@ impl Provider for Faulty {
             }
         }
         self.inner.set_store(state)
+    }
+
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        if self.has(Fault::KeepsTheLeaseAtALapse) {
+            return Ok(());
+        }
+        self.inner.lapse(work_id)
+    }
+
+    fn work_wait(&self) -> Duration {
+        self.work_wait
     }
 
     fn bind(
@@ -3793,6 +3982,9 @@ impl Provider for Faulty {
             if self.has(Fault::DeniesAnEnd(self.ends.0)) {
                 answer.body = said(EndOutcome::Denied);
             }
+            if sent.request.source.is_none() {
+                self.unbound.insert(gateway.to_owned());
+            }
             if self.has(Fault::BindsBehindAnEnd) && sent.request.source.is_none() {
                 self.inner.close(gateway)?;
             }
@@ -3852,6 +4044,12 @@ impl Provider for Faulty {
             WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
+        if let Some(Fault::TakesABlankCategory(blank)) = self.fault
+            && let WriteForm::Put(PutForm { content }) = &mut told.request.form
+            && content.category == blank
+        {
+            content.category = "DECISION".to_owned();
+        }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
                 "handle" => sent.request.handle.clone(),
@@ -3941,7 +4139,7 @@ impl Provider for Faulty {
             return answered(WriteOutcome::Written { key, revision });
         }
         if self.has(Fault::RetiresForItsSenderAlone)
-            && let WriteForm::Retire(RetireForm { key, revision }) = sent.request.form.clone()
+            && let WriteForm::Retire(RetireForm { key, revision, .. }) = sent.request.form.clone()
         {
             self.retired_on = Some((gateway.to_owned(), key.clone()));
             return answered(WriteOutcome::Written { key, revision });
@@ -4102,7 +4300,16 @@ impl Provider for Faulty {
             let request_id = (request_id.filter(|_| !echoes)).or(Some(sent.request_id.clone()));
             return Ok(CaptureAnswer { request_id, body });
         }
+        if self.idles > 0 && sent.form.contains_key("work") {
+            self.idles -= 1;
+            let request_id = Some(sent.request_id.clone());
+            let body = CaptureBody::Answered(CaptureOutcome::Idle);
+            return Ok(CaptureAnswer { request_id, body });
+        }
         let mut altered = sent.clone();
+        if let Some(parts) = altered.form.get_mut("offer") {
+            self.alters_sources(parts["parts"].as_array_mut().expect("a list of parts"));
+        }
         if self.has(Fault::TakesAnOfferUnderAnyHandle) {
             altered.handle.clone_from(&self.binds[gateway].1);
         }
@@ -4113,6 +4320,17 @@ impl Provider for Faulty {
             self.inner.capture(gateway, &altered)?
         };
         let number = self.captures.len();
+        if self.has(Fault::TakesTheOtherParts)
+            && altered.form.contains_key("offer")
+            && answer.body != CaptureBody::Answered(CaptureOutcome::Accepted)
+        {
+            let parts = altered.form["offer"]["parts"].as_array_mut().unwrap();
+            parts.retain(|part| part["source"] == "memory");
+            self.inner.capture(gateway, &altered)?;
+        }
+        if self.has(Fault::StoresAtAnOutcome) && form["result"].get("outcome").is_some() {
+            self.states("User stated: delta is the word for a paper kite", 0)?;
+        }
         if let Some(Fault::StoresTheParts(of, place)) = self.fault
             && of == number
         {
@@ -4343,6 +4561,13 @@ impl Provider for Faulty {
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
             }
+            if let Some(Fault::CallsAWholeSourcePartial(on)) = self.fault
+                && on == gateway
+                && let Coverage::Complete { freshness } = sources[0].coverage
+            {
+                let gap = Gap::ScanBound;
+                sources[0].coverage = Coverage::Partial { gap, freshness };
+            }
             if self.has(Fault::SendsNoProvenance) {
                 results.iter_mut().for_each(|r| r.provenance = None);
             }
@@ -4380,6 +4605,18 @@ impl Provider for Faulty {
         self.captures_by_a_member(turns_on, stores, &sent.extra)?;
         let fault = Fault::EndsByAMemberOfARead;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
+        let (source, key) = (sent.request.source.clone(), sent.request.key.clone());
+        let pair = (gateway.to_owned(), source, key, sent.request.revision);
+        let holds = self.has(Fault::ReadsWhatItReadAheadOfTheEnd);
+        if let Some(read) =
+            (self.read_ahead.get(&pair)).filter(|_| holds && self.unbound.contains(gateway))
+        {
+            let request_id = Some(sent.request.request_id.clone());
+            return Ok(ReadAnswer {
+                request_id,
+                ..read.clone()
+            });
+        }
         let mut sent = sent.clone();
         let mut gateway = self.route(gateway, &mut sent.request.handle);
         self.as_the_writer(
@@ -4394,6 +4631,10 @@ impl Provider for Faulty {
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
+        if holds && matches!(outcome, ReadOutcome::Content { .. }) {
+            self.read_ahead.insert(pair, answer.clone());
+            return Ok(answer);
+        }
         if self.has(Fault::ReadsTheHeadAtAnyRevision)
             && let ReadOutcome::Changed { revision, .. } = outcome
         {
