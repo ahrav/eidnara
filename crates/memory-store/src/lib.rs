@@ -1583,6 +1583,9 @@ pub struct PassRecord {
     pub applied_reductions: bool,
     /// The `entity` term of the principal that the pass's route names. The commit marks the session's root for it.
     pub person: Option<String>,
+    /// [`MemoryStore::first_marks`] as it stood ahead of the pass's last lineage question. Where it has moved, the commit asks
+    /// the lineage rule in its own transaction, also of a session with stored state.
+    pub first_marks: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10988,6 +10991,7 @@ impl MemoryStore {
                     supersession: SupersessionCounts::default(),
                     applied_reductions: false,
                     person: None,
+                    first_marks: None,
                 })
             })
             .transpose()?
@@ -13096,9 +13100,8 @@ impl MemoryStore {
 
         let person = pass.as_ref().and_then(|pass| pass.person.as_deref());
         let person = person.or(made_by.and_then(|route| route.person));
-        let own = canonical_project_root
-            .as_deref()
-            .filter(|_| expected.is_none());
+        let asked = pass.as_ref().and_then(|pass| pass.first_marks);
+        let own = canonical_project_root.as_deref();
         let own = own.map(|root| self.names_of(session_id, [Path::new(root), &lineage_root(root)]));
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx();
@@ -13109,10 +13112,10 @@ impl MemoryStore {
                 )?
                 .query_row(params![session_id, NO_ROW], |r| r.get(0))?;
 
-            let cas_ok = match expected {
-                None => current == NO_ROW && !refuses_first_state(tx, session_id, own, person)?,
-                Some(v) => current == v as i64,
-            };
+            let is_overtaken = asked.is_some_and(|asked| asked != self.first_marks());
+            let cas_ok = current == expected.map_or(NO_ROW, |v| v as i64)
+                && !((expected.is_none() || is_overtaken)
+                    && refuses_first_state(tx, session_id, own, person)?);
             if !cas_ok {
                 // Empty txn (commits nothing); the caller re-loads and re-steps.
                 return Ok(WriteDisposition::Replay(CommitOutcome::CasConflict(
@@ -23939,6 +23942,7 @@ mod tests {
             supersession: SupersessionCounts::default(),
             applied_reductions: false,
             person: None,
+            first_marks: None,
         }
     }
 

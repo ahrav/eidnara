@@ -2560,6 +2560,7 @@ fn pass_record(
         supersession: Default::default(),
         applied_reductions: false,
         person: ctx.memory_reader.clone(),
+        first_marks: ctx.first_marks,
     }
 }
 

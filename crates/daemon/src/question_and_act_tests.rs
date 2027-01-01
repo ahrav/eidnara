@@ -1112,6 +1112,60 @@ async fn a_note_gives_the_session_its_routes_bound_root_and_person() {
     }
 }
 
+/// A session of an earlier build has stored state and no owner. The first project's message lands between the other project's
+/// read of it and its commit, and gives it the first project: the message and no pass of the other is stored, and the first
+/// project's status alone is served. Fails for a commit that goes by the version of the stored state alone: the session then
+/// has the rows of both, and each is served the other's summaries.
+#[tokio::test(flavor = "current_thread")]
+async fn a_message_behind_a_passs_read_gives_an_earlier_builds_session_its_one_owner() {
+    const OLD: &str = "stored-by-an-earlier-build";
+    let (handler, store, _dir, root) = two_projects_of_one_id();
+    let other = handler
+        .facade_binding(test_route(OTHER))
+        .unwrap()
+        .project_root;
+    for (channel, root) in [(21, &root), (22, &other)] {
+        let binding = binding_with_harness(root.to_str().unwrap(), PI_HARNESS, OLD);
+        handler.bind_route(test_route(channel), binding);
+    }
+    let (core, meta) = (cache_stability::CoreState::empty(), ModuleMeta::default());
+    store.commit(OLD, None, &core, &meta).unwrap();
+    let (stored, reader) = (
+        Arc::clone(&store),
+        handler.facade_binding(test_route(21)).unwrap().reader(),
+    );
+    transform::install_transform_attempt_hook(OLD, move || {
+        let source = memory_store::memory_capture::CaptureSource {
+            project: &reader.reader_key(),
+            harness: PI_HARNESS,
+            session_id: OLD,
+            message_id: "u1",
+            role: "user",
+            text: "Use port 4321 for staging.",
+        };
+        let route = stored.capture_route(OLD, route_lineage(&reader).unwrap());
+        let typed = stored.enqueue_memory_capture_fragment(
+            source,
+            Default::default(),
+            None,
+            Some(&route),
+            1,
+        );
+        typed.unwrap();
+    });
+    let mut window = request(vec![ck("x1", 1, "another conversation")]);
+    window["session_id"] = json!(OLD);
+    assert_eq!(answer_on(&handler, 22, window).await, ANOTHER_ROOTS_SESSION);
+    assert_eq!(rows_of(&store, OLD).2, root_values(&root, &[]));
+    let status = json!({"method": "session.status", "session_id": OLD});
+    assert!(
+        answer_on(&handler, 21, status.clone())
+            .await
+            .contains("\"ok\":true")
+    );
+    assert_eq!(answer_on(&handler, 22, status).await, ANOTHER_ROOTS_SESSION);
+}
+
 /// A pass with no descent asks again where first rows of other sessions overtake it, and is served once they stop. Else it
 /// ends in `store_unavailable`, with nothing of the session stored. It rejects a loop with no end, and one attempt alone.
 #[tokio::test(flavor = "current_thread")]
