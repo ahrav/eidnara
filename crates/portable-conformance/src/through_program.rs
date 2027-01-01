@@ -212,8 +212,9 @@ impl Drop for Running {
 ///   provider's rule of owner and mode, for the running user, whom the form reads from `/proc/self`.
 /// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
 ///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
-///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
-///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
+///   nothing reads the lines it writes to its gateway: a program that forwards a request the contract
+///   refuses, or writes a line more than its step asks, passes here, and [`ThroughProgram::left`] lists the steps
+///   at which it did. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
 /// - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each request's deadline from
 ///   its hand-off to the relay, so the time of the wrapped provider's call counts. The call itself can run on behind
@@ -258,6 +259,10 @@ pub struct ThroughProgram<P> {
     scratch: PathBuf,
     start_wait: Duration,
     vary: Vec<Variation>,
+    /// How many steps the form has handed to a program.
+    steps: u64,
+    /// Each step at which a program left the lines that the step's own line allows it, in run order.
+    left: Vec<String>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -281,7 +286,20 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
             vary: Vec::new(),
+            steps: 0,
+            left: Vec::new(),
         }
+    }
+
+    /// The steps at which a program wrote lines to its gateway that the step's own line does not allow, in run order:
+    /// a line for a step whose line the contract's decoding refuses, which a client answers itself and never writes, and
+    /// more than one line for one step. It is a list and fails no step, as [`ThroughClient::routes`](crate::ThroughClient::routes)
+    /// lists the same of a client it holds. The count is taken when the step's answer arrives, so a line that a program
+    /// writes behind its answer is listed at the gateway's next step, and one behind its last step is not listed. It
+    /// holds nothing of a request that decodes and that the step's binding does not allow: the form keeps no binding.
+    #[must_use]
+    pub fn left(&self) -> &[String] {
+        &self.left
     }
 
     /// As [`ThroughClient::varied`](crate::ThroughClient::varied). The form's rule on the program's own answer line
@@ -443,6 +461,11 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         wait: Duration,
         asked: Option<&str>,
     ) -> Result<A, ProviderError> {
+        let wrote = |form: &Self| {
+            (form.running.get(gateway))
+                .map_or(0, |running| running.seen.read.load(Ordering::SeqCst))
+        };
+        let wrote_before = wrote(self);
         let read = (self.answer_line(gateway, line, wait)).and_then(|line| {
             // The derived read holds no bound, so it takes a value outside its own that the program hands on.
             let read = || {
@@ -463,6 +486,22 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let failure =
             (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
         let answer = failure.map_or(read, Err);
+        // A program that the step started has a count of its own, from nothing.
+        self.steps += 1;
+        let left = match (
+            decode_request(line).is_ok(),
+            wrote(self).saturating_sub(wrote_before),
+        ) {
+            (false, 1..) => Some("the program wrote a line for a request the contract refuses"),
+            (true, 2..) => Some("the program wrote more than one line for one request"),
+            _ => None,
+        };
+        if let Some(left) = left {
+            let step = self.steps;
+            (self.left).push(format!(
+                "step {step} of the run, at the gateway `{gateway}`: {left}"
+            ));
+        }
         if answer.is_err() {
             self.running.remove(gateway);
         }

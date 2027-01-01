@@ -144,6 +144,42 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 
+/// The form lists each step at which a program handed its gateway a line that a client never writes. Of the 496 steps
+/// of the release set, 20 hold a line that the contract's decoding refuses, by the count of the test above: `env` in
+/// the client's place hands each of them on and is listed 20 times, and the example filter, which answers them itself,
+/// is listed at none. Each run passes as before, since the list fails no step. Rejects a form that lists nothing of a
+/// program that hands every line on, and one that lists a program for the lines it may write.
+#[test]
+fn the_form_lists_each_refused_line_that_a_program_hands_to_its_gateway() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let listed = |program: OsString| {
+        let scratch = scratch("through-program-left");
+        let mut provider = ThroughProgram::new(
+            ScriptedProvider::new(),
+            vec![program],
+            Vec::new(),
+            scratch.clone(),
+        );
+        let through = run(&mut provider, &cases, HOST_REVISION);
+        let left = provider.left().to_vec();
+        drop(provider.into_inner().expect("each program ends"));
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+        assert!(through.passed, "the run through the program passes");
+        left
+    };
+    let handed_on = listed("env".into());
+    assert_eq!(handed_on.len(), 20, "{handed_on:#?}");
+    let refused = "the program wrote a line for a request the contract refuses";
+    assert!(
+        handed_on.iter().all(|step| step.ends_with(refused)),
+        "{handed_on:#?}"
+    );
+    assert_eq!(
+        listed(client_filter().into_os_string()),
+        Vec::<String>::new()
+    );
+}
+
 /// Version 2's cases through a program on the scripted provider: `env` in the client's place hands every line on
 /// unchanged, and each case has the result of the run at the interface, on the provider that serves every operation and
 /// a `write`, where each passes, and on the one of both versions that lists no further operation, where those that need

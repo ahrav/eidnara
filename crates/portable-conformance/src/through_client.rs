@@ -73,7 +73,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -266,6 +266,9 @@ pub(crate) struct Seen {
     pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
+    /// How many lines the far end has read from its client, whoever wrote them: a client that the suite holds, whose
+    /// writer counts in `written` too, or a program.
+    pub(crate) read: AtomicU64,
 }
 
 impl Seen {
@@ -678,6 +681,7 @@ pub(crate) fn serve<P: Provider>(
         {
             return;
         }
+        seen.read.fetch_add(1, Ordering::SeqCst);
         let request = decode_request(&line);
         let ahead_of = |request| self::decoys(request, vary);
         let mut decoys = request.as_ref().map(ahead_of).unwrap_or_default();
