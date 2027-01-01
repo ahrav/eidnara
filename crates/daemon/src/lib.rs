@@ -14646,6 +14646,8 @@ impl HandlerCore {
             if state != "MODULE" {
                 return Err(authority_draining_error(authority_domain));
             }
+            #[cfg(test)]
+            self.at_step(&format!("ahead_of_bind:{}", binding.session));
             wrote = store
                 .bind_authority_route_unless_held(
                     &context_store_uuid,
@@ -46556,17 +46558,24 @@ mod tests {
             tool_text(call_facade_on_channel(&handler, channel, "eidnara_note", note).await)
         };
         let write = |content: &str| json!({"action": "write", "content": content});
-        let other = hold_store_writer(dir.path());
         let binds =
             "INSERT INTO authority_route_bindings(route_project_root, context_store_uuid, project)
                      VALUES ('/clone', 'ctx', 'git:identity')";
-        assert_eq!(other.execute(binds, []).unwrap(), 1);
-        let other = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(500));
-            other.execute_batch("COMMIT").unwrap();
-        });
+        // The other root's writer takes the lock behind the note write's own reads and lets go once the bind waits for it.
+        let data = dir.path().to_path_buf();
+        question_and_act_tests::leave_at(
+            &handler,
+            question_and_act_tests::AHEAD_OF_THE_BIND,
+            move || {
+                let other = hold_store_writer(&data);
+                assert_eq!(other.execute(binds, []).unwrap(), 1);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    other.execute_batch("COMMIT").unwrap();
+                });
+            },
+        );
         let first = send(7, write("Weigh the crates.")).await;
-        other.join().unwrap();
         let second = send(8, write("Pack the scales.")).await;
         for answer in [&first, &second] {
             assert!(answer.starts_with("Saved session note"), "{answer}");
