@@ -7,7 +7,7 @@ printf 'run\tfile\tstep\treason\n' > $out/failed.tsv
 for r in $D/runs/*.json; do
   label=$(basename "$r" .json)
   fired=not_counted
-  case $label in t-*|t1-*|proto-leak-build2) fired=0 ;; esac
+  case $label in t-*|t1-*|n24-*|f2-*|proto-leak-build2) fired=0 ;; esac
   [ -f "$D/cache/$label/fired.jsonl" ] && fired=$(wc -l < "$D/cache/$label/fired.jsonl")
   jq -r --arg l "$label" --arg f "$fired" '[$l, (.case_set.digest|.[0:12]), (.cases|length), ([.cases[]|select(.result=="pass")]|length), ([.cases[]|select(.result=="fail")]|length), ([.cases[]|select(.result=="not_served")]|length), .passed, $f, .answered_in_place] | @tsv' "$r" >> $out/runs.tsv
   jq -r '.cases[] | select(.result=="fail") | [.name, (.step|tostring), .reason] | @tsv' "$r" | while IFS="$(printf '\t')" read -r name step reason; do

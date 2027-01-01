@@ -12,9 +12,9 @@ case $plant in
   -) unset H492_PROGRAM ;;
   env) export H492_PROGRAM='["env"]' ;;
   *) export H492_PROGRAM='["/usr/bin/bun","run","/home/tsw/research/outside/h492-filter.ts"]'
-     export H492_ENV="{\"H492_PLANT\":\"$plant\",\"H492_KEEPS\":\"$keeps\",\"H492_CACHE_DIR\":\"$D/cache/$label\"}" ;;
+     export H492_ENV="{\"H492_PLANT\":\"$plant\",\"H492_KEEPS\":\"$keeps\",\"H492_LEAVES\":\"${H492_LEAVES:-0}\",\"H492_CACHE_DIR\":\"$D/cache/$label\"}" ;;
 esac
 cd $D/tree/crates/daemon || exit 9
-$D/tree/target/debug/deps/outside_h492-950d4329fa2e1c45 --nocapture > $D/runs/$label.log 2>&1
+${H492_RIG:-$D/tree/target/debug/deps/outside_h492-950d4329fa2e1c45} --nocapture > $D/runs/$label.log 2>&1
 echo "exit $?" >> $D/runs/$label.log
 grep -E '^h492-(counts|fail)' $D/runs/$label.log | cut -c1-400

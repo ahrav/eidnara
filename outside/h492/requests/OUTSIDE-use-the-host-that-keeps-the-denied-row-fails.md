@@ -41,3 +41,29 @@ The repository's own runs do not meet it: `version_2s_cases_give_the_same_result
 No prototype is on the branch for this request; the measurement files are there under `outside/h492/`.
 
 **Limits.** One run for each row on this host. The three readings are mine; I did not run the contract crate's `Client` itself through the files, since the repository's only program over it, the example `client_filter`, serves version 1 alone and refuses an `end` itself. The first run of reading 1 ended the gateway also ahead of Bind and failed `end-denied` at step 5; the table holds the corrected filter, which ends nothing ahead of Bind.
+
+**Added 02:15 UTC: a prototype after all, and its runs.** The third change above needed a design; a smaller one does the work and stands on the branch `eid-outside/eid-1/outside-h492-ergonomics`, as two commits behind the seat's first three.
+
+- `b04f80371e`, the failing test (`crates/portable-conformance/tests/through_program.rs`): a shell program of 13 lines that relays each line and ends behind an `end` whose answer is not `ended` is held to the results of the run at the interface over `end-denied.json`, `end-of-an-alias.json` and `end-of-a-binding.json`, on the scripted provider. At this commit all three fail with "the program failed: the client's program wrote no answer line" (steps 5, 15 and 18; the shell program ends also ahead of Bind, and the branch's `end-of-a-binding.json` holds two steps more).
+- `4ec7775bb5`, the change (`crates/portable-conformance/src/through_program.rs`, its page, and one sentence of the README's paragraph on a client's program). The form marks a program whose last answer was an `end` with another word than `ended`. Where such a program has ended, with whatever status, by the time it is to answer the next line of its gateway, the form starts it anew and writes the line once more: the wrapped provider's gateway stands, so the three files still hold a provider to "none of these ends anything". Such an end fails no `close` and no end of its case; a failure of the far end stays the step's; a `close` still closes the provider's gateway that the first program bound, which a second test holds (without the form's record of the first program's line, its second Bind answers "expected Bound { version: None, retention: {}, unsupported: [] }, it is AlreadyBound"). A program that ends its gateway and runs on still fails the first step that its own `unavailable` answers, and the page and the README say so. So the rule for a program on this road becomes: where your host ends its gateway behind such an `end`, end the program with it.
+
+What the filter reads with the changed form (the rig built again at that commit; `H492_LEAVES=1` makes the host end with its gateway), one run each:
+
+| host | provider | set | passed/failed/not served |
+| --- | --- | --- | --- |
+| reading 1, ends with its gateway | scripted | the tip's 84 | 84/0/0, passed (was 81/3/0) |
+| reading 2, ends with its gateway | scripted | the tip's 84 | 84/0/0, passed (was 83/1/0) |
+| reading 1, ends with its gateway | real build | the tip's 84 | 59/0/25, passed (was 56/3/25) |
+| reading 2, ends with its gateway | real build | the tip's 84 | 59/0/25, passed (was 58/1/25) |
+| reading 1, ends its gateway and runs on | scripted | the tip's 84 | 82/2/0: `end-denied` 22 and `end-of-an-alias` 15, each "the Read answers unavailable, not Content" |
+| reading 0, and `env` | scripted | the tip's 84 | 84/0/0 each, as before |
+| reading 0 | real build | the tip's 84 | 59/0/25, as before |
+| reading 1, ends with its gateway, each of the twelve plants | scripted | the tip's 84 | eleven fail (70/14, 77/7, 65/19, 68/16, 81/3, 82/2, 80/4, 82/2, 82/2, 83/1, 83/1); `read-cache-behind-binding-end` 84/0 |
+| reading 1, ends with its gateway, `read-cache-behind-binding-end` | real build and scripted | the branch's 84, with the other prototype's file | 58/1/25 and 83/1/0: `end-of-a-binding` 15 "a Read answers denied exactly where its binding does not allow it" |
+| reading 1, ends with its gateway, nothing planted | real build and scripted | the branch's 84 | 59/0/25 and 84/0/0, passed |
+
+So with both prototypes the report of a host that keeps the row is clean, and the report of each of the twelve planted hosts is not.
+
+Checks on `4ec7775bb5`, each with exit 0: `cargo +1.98 fmt --all --check`; `scripts/forbid-comment-markers.sh`; `scripts/forbid-tool-literals.sh`; `bun scripts/check-doc-anchors.ts HEAD^1`; `cargo +1.98 clippy --workspace --all-targets --all-features --locked -- -D warnings`; `RUSTDOCFLAGS="-D warnings" cargo +1.98 doc -p portable-conformance --no-deps --all-features --locked`; `cargo +1.98 nextest run --profile ci -p portable-conformance --all-features --locked` (358 tests run: 358 passed); `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_build --test portable_gateway` (489 tests run: 489 passed, 4 slow), which holds the runs of `ThroughProgram` on a real build. Not run: the rest of the workspace's tests and the TypeScript checks. A mutant of the change (the `close` asks the closed program alone) fails the second test, as quoted above.
+
+**Limits of the prototype.** The restart drops what the program held, its store and its knowledge of its own Bind among it, so a store filled ahead of a denied `end` is empty behind it: `end-of-an-alias.json` then catches the Find stores at step 37 and no longer at 18, and `read-cache-behind-alias-end` is caught by `shared-case-3-fresh-run-behind-an-end.json` alone. A program that crashes exactly behind such an `end` is started anew with no word. I did not run the contract crate's `Client` in a program of version 2, since the repository has none: its example `client_filter` passes version 1's 51 files and 3 of version 2's 84 on the scripted provider (75 of the 81 failures read "the program failed: the client's program wrote no answer line").

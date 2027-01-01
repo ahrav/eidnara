@@ -1,4 +1,161 @@
 run	file	step	reason
+example-scripted-v2	author-of-a-note	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	candidates-under-both-versions	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-alone	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-answered	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-before-bind	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-by-no-author	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-by-tool-and-assistant	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-by-user	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-not-listed	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-of-an-alias-binding	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-offer-twice	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-on-version-1	4	expected the `capture` to answer Denied, it answers Refused(MalformedRequest)
+example-scripted-v2	capture-result-twice	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-with-a-member-that-turns-a-word-on	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-without-infer	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	capture-work-of-another-binding	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	class-of-each-source	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	coverage-of-each-source	6	the program failed: the client's program wrote no answer line
+example-scripted-v2	edit-alone	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	end-ahead-of-a-reach	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	end-denied	4	expected the `end` to answer Answered { outcome: Denied }, it answers Refused { refusal: MalformedRequest }
+example-scripted-v2	end-of-a-binding	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	end-of-an-alias	8	the program failed: the client's program wrote no answer line
+example-scripted-v2	existing-project	6	the program failed: the client's program wrote no answer line
+example-scripted-v2	four-workspaces	10	the program failed: the client's program wrote no answer line
+example-scripted-v2	host-records-change-between-finds	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	host-records-key-and-revision	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	members-name-no-workspace	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	own-note	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	principals-that-read-alike	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	reach-denied	4	expected the `reach` to answer Answered { outcome: Denied }, it answers Refused { refusal: MalformedRequest }
+example-scripted-v2	reach-of-a-host-name	7	the program failed: the client's program wrote no answer line
+example-scripted-v2	reach-once	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	reach-refused-sets-nothing	11	the program failed: the client's program wrote no answer line
+example-scripted-v2	records-of-an-alias	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-beside-a-memory	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-capability	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-fields-bound	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-forms-of-each-source	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-handed-in-again	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-of-its-principal	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-order	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-read	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-stale	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	reference-under-a-scan-bound	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	select-alone	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	select-and-edit-without-infer	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	shared-case-2-in-a-repository-under-a-scan-bound	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	shared-case-2-in-a-repository	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	shared-case-2-second-harness-write	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	shared-case-3-fresh-run-behind-an-end	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	shared-case-3-transient-input	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	sources-not-reached	7	the program failed: the client's program wrote no answer line
+example-scripted-v2	summarize-alone	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	summarize-without-infer	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	version-1-binding	5	expected the `reach` to answer Answered { outcome: Denied }, it answers Refused { refusal: MalformedRequest }
+example-scripted-v2	write-acceptance-in-a-repository	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-acceptance-of-an-unmapped-workspace	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-acceptance-reversed	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-acceptance-without-a-repository	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-behind-a-later-correct	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-by-two-principals	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-correct	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-put	1	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-retire	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-again-with-other-members	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-at-a-later-revision	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-at-an-older-revision	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-before-bind	4	expected the `write` to answer Denied, it answers the refusal MalformedRequest
+example-scripted-v2	write-behind-an-end	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-correct	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-not-listed	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-of-a-blank-category	2	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-of-a-key-out-of-reach	6	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-of-an-alias	5	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-of-host-records	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-of-memory-not-listed	4	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-on-version-1	6	expected the `write` to answer Denied, it answers the refusal MalformedRequest
+example-scripted-v2	write-put	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-retire	3	the program failed: the client's program wrote no answer line
+example-scripted-v2	write-under-another-handle	4	the program failed: the client's program wrote no answer line
+f2-b-head-k1-leaves-rcbbe	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+f2-s-head-k0-rcbbe	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+f2-s-head-k1-leaves-rcbbe	end-of-a-binding	15	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-end-unsent-alias	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
+f2-s-k1-leaves-end-unsent-alias	end-of-an-alias	37	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-end-unsent-alias	reference-forms-of-each-source	14	expected the `write` to answer Denied, it answers written
+f2-s-k1-leaves-end-unsent-alias	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-end-unsent-binding	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-end-unsent-binding	write-behind-an-end	8	expected the `write` to answer Denied, it answers written
+f2-s-k1-leaves-find-cache-behind-alias-end	end-of-an-alias	37	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache-behind-binding-end	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+f2-s-k1-leaves-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+f2-s-k1-leaves-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache	end-of-an-alias	37	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+f2-s-k1-leaves-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+f2-s-k1-leaves-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+f2-s-k1-leaves-find-cache	reference-stale	10	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_references", coverage: Unavailable }]
+f2-s-k1-leaves-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+f2-s-k1-leaves-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+f2-s-k1-leaves-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+f2-s-k1-leaves-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+f2-s-k1-leaves-find-cache	write-retire	14	the answer holds 1 results, not 2
+f2-s-k1-leaves-read-cache-behind-alias-end	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-read-cache	own-note	20	the content's revision is not the memory's latest
+f2-s-k1-leaves-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+f2-s-k1-leaves-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-read-cache	sources-not-reached	21	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-read-cache	write-correct	6	the content's revision is not the memory's latest
+f2-s-k1-leaves-read-cache	write-put	14	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-find-cache	capture-answered	10	the answer holds 0 results, not 1
+f2-s-k1-leaves-shared-find-cache	capture-result-twice	14	the answer holds 0 results, not 1
+f2-s-k1-leaves-shared-find-cache	capture-with-a-member-that-turns-a-word-on	5	a malformed Find is answered
+f2-s-k1-leaves-shared-find-cache	deleted-beside-a-workspace	21	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+f2-s-k1-leaves-shared-find-cache	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-shared-find-cache	end-of-an-alias	17	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-shared-find-cache	erased-behind-a-restart	19	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+f2-s-k1-leaves-shared-find-cache	reference-forms-of-each-source	21	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-shared-find-cache	reference-handed-in-again	6	a result of `host_references` is no pair that stands for its binding's workspace and principal
+f2-s-k1-leaves-shared-find-cache	reference-of-its-principal	15	the references are {}, not {("doc-1", 4)}
+f2-s-k1-leaves-shared-find-cache	reference-order	10	a result of `host_references` is no pair that stands for its binding's workspace and principal
+f2-s-k1-leaves-shared-find-cache	reference-stale	8	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-shared-find-cache	shared-case-2-in-a-repository-under-a-scan-bound	11	"filter" is not found under its current key and revision
+f2-s-k1-leaves-shared-find-cache	shared-case-2-in-a-repository	21	"pump" is not found under its current key and revision
+f2-s-k1-leaves-shared-find-cache	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-shared-find-cache	write-again-put	18	a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach by the result's source
+f2-s-k1-leaves-shared-find-cache	write-again-with-other-members	23	"new" is not found under its current key and revision
+f2-s-k1-leaves-shared-find-cache	write-at-an-older-revision	13	"kept" is not found under its current key and revision
+f2-s-k1-leaves-shared-find-cache	write-retire	14	the answer holds 1 results, not 2
+f2-s-k1-leaves-shared-read-cache	author-of-a-note	9	the provenance's scope, author and applicability are not the memory's, or not those of the binding's version
+f2-s-k1-leaves-shared-read-cache	deleted-beside-a-workspace	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-shared-read-cache	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-shared-read-cache	erased-behind-a-restart	23	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-shared-read-cache	own-note	14	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-shared-read-cache	reach-once	15	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-shared-read-cache	shared-case-2-in-a-repository	10	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-shared-read-cache	shared-case-2-second-harness-write	8	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-shared-read-cache	sources-not-reached	15	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-shared-read-cache	write-acceptance-in-a-repository	14	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	write-acceptance-of-an-unmapped-workspace	14	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	write-acceptance-reversed	14	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	write-acceptance-without-a-repository	15	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	write-correct	6	the content's revision is not the memory's latest
+f2-s-k1-leaves-shared-read-cache	write-put	12	a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed
+f2-s-k1-leaves-stale-on-denied-find	end-of-a-binding	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-stale-on-denied-find	end-of-an-alias	37	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-stale-on-denied-find	shared-case-3-fresh-run-behind-an-end	11	a source is reported denied exactly where the binding does not allow Find on it
+f2-s-k1-leaves-stale-on-denied-read	end-of-an-alias	19	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-leaves-stale-on-denied-read	shared-case-3-fresh-run-behind-an-end	13	a Read answers denied exactly where its binding does not allow it
+f2-s-k1-stays	end-denied	22	the Read answers unavailable, not Content
+f2-s-k1-stays	end-of-an-alias	15	the Read answers unavailable, not Content
 k1-end-unsent-alias-build-v2	end-ahead-of-a-reach	7	expected the `reach` to answer Answered { outcome: Denied }, it answers Answered { outcome: Reached }
 k1-end-unsent-alias-build-v2	end-denied	12	the program failed: the client's program wrote no answer line
 k1-end-unsent-alias-build-v2	end-of-a-binding	16	expected the `end` to answer Answered { outcome: Denied }, it answers Answered { outcome: Ended }

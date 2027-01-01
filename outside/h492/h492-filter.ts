@@ -293,7 +293,14 @@ async function serve(line: Uint8Array): Promise<boolean> {
   // stands. With `H492_KEEPS=2` the host ends its gateway only where the `end` named its own handle and it holds no
   // `ended` for the whole binding, which is the narrowest reading of "the binding it was to end still stands".
   const stands = process.env.H492_KEEPS === "2" ? mine && !endedBinding : bound !== undefined;
-  if (op === "end" && (keeps || process.env.H492_KEEPS === "2") && stands && answer.outcome !== "ended") endGateway();
+  if (op === "end" && (keeps || process.env.H492_KEEPS === "2") && stands && answer.outcome !== "ended") {
+    endGateway();
+    // With `H492_LEAVES=1` the host ends with its gateway, once its answer line is written out.
+    if (process.env.H492_LEAVES === "1") {
+      await new Promise<void>((resolve) => process.stdout.write("", () => resolve()));
+      process.exit(0);
+    }
+  }
   return true;
 }
 
