@@ -1,4 +1,4 @@
 ref-project-lost	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
 ref-project-lost	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
-ref-project-lost	h485-cases	SUM	pass=3 fail=1 not_served=0 run_passed=false	-	-
+ref-project-lost	h485-cases	SUM	pass=4 fail=1 not_served=0 run_passed=false	-	-
 ref-project-lost	h485-cases	reference-of-a-project-behind-a-restart.json	fail	7	the references are {}, not {("doc-3", 7)}

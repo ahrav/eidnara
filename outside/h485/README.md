@@ -10,7 +10,7 @@ request stands behind them.
 - `run.sh`: from the root of a checkout, builds the example `h485_table` of the conformance crate and runs every
   published case file of `crates/portable-conformance/fixtures` and `fixtures-version-2`, and the files of `cases/`,
   against the suite's scripted provider under each trial. One record a trial goes to `records/`.
-- `cases/`: four case files in the suite's grammar that the published provider passes and that fail the five trials
+- `cases/`: five case files in the suite's grammar that the published provider passes and that fail the six trials
   which pass all 135 published cases.
 - `cases-lost-copy/`: one case file with the same expectations for a provider that kept its references behind a restart
   and for one that dropped them.

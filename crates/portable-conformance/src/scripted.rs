@@ -699,7 +699,8 @@ impl ScriptedProvider {
             let freshness = Freshness::Current;
             return (Coverage::Complete { freshness }, Vec::new());
         }
-        if self.is_lost_to(binding) {
+        let found_on_lost = trial() == "ref-found-on-a-lost-binding" && !self.store.unavailable;
+        if self.is_lost_to(binding) && !found_on_lost {
             return (Coverage::Unavailable, Vec::new());
         }
         let any_principal = trial() == "ref-principal-forgotten" && self.store.restarted;

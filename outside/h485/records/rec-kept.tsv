@@ -4,4 +4,4 @@ rec-kept	fixtures	host-records-withheld.json	fail	5	a result of a source that ta
 rec-kept	fixtures-version-2	SUM	pass=82 fail=2 not_served=0 run_passed=false	-	-
 rec-kept	fixtures-version-2	host-records-change-between-finds.json	fail	7	a result of a source that takes candidates is none the request supplied
 rec-kept	fixtures-version-2	shared-case-3-transient-input.json	fail	5	a result of a source that takes candidates is none the request supplied
-rec-kept	h485-cases	SUM	pass=4 fail=0 not_served=0 run_passed=true	-	-
+rec-kept	h485-cases	SUM	pass=5 fail=0 not_served=0 run_passed=true	-	-

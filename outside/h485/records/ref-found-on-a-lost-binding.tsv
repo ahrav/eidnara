@@ -1,0 +1,4 @@
+ref-found-on-a-lost-binding	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+ref-found-on-a-lost-binding	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
+ref-found-on-a-lost-binding	h485-cases	SUM	pass=4 fail=1 not_served=0 run_passed=false	-	-
+ref-found-on-a-lost-binding	h485-cases	reference-on-a-gateway-bound-ahead-of-a-restart.json	fail	7	the answer holds 1 results, not 0
