@@ -3952,7 +3952,16 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let later = async |key: &str| commit(key, "assistant", create(key, "plain words")).await;
     let write = async || note(json!({ "action": "write", "content": "plain words" })).await;
     assert_eq!(later("eleven").await, refusal);
-    assert_eq!(write().await["content"][0]["text"], said);
+    // So is each write of the note tool, ahead of what its answer would tell of the session's notes.
+    let mut told = Vec::new();
+    for arguments in [
+        json!({ "action": "write", "content": "plain words" }),
+        json!({ "action": "update", "note_id": "none" }),
+        json!({ "action": "dismiss", "note_id": 1 }),
+    ] {
+        told.push(note(arguments).await["content"][0]["text"].clone());
+    }
+    assert_eq!(told, [said; 3]);
     pass(&handler, window(&shown)).await;
     assert_eq!(later("eleven").await["state"]["kind"], "available");
     assert_eq!(write().await["isError"], false);

@@ -8660,6 +8660,12 @@ impl HandlerCore {
         }
     }
 
+    /// Whether the store tells that the session waits for the answer to a transient result. A wait that cannot be read is told by nothing.
+    fn wait_is_told(&self, session: &str) -> bool {
+        let waits = self.store().map(|store| store.load_transient_wait(session));
+        matches!(waits, Some(Ok(true)))
+    }
+
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
     /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
     /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
@@ -8670,8 +8676,7 @@ impl HandlerCore {
         };
         let (session, store) = (binding.session.clone(), self.store());
         if binding.config.transient_tools.is_empty() {
-            let waits = (store.as_ref()).map(|store| store.load_transient_wait(&session));
-            let is_told = matches!(waits, Some(Ok(true)));
+            let is_told = self.wait_is_told(&session);
             if !is_told
                 || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
             {
@@ -15904,10 +15909,10 @@ impl HandlerCore {
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
         // Ahead of the look for a waiting step: a first pass behind that can leave one.
         let looked = Some(self.first_marks());
-        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing.
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing. A route that lists no tool asks it where the session's wait is told: what a pass withheld stays withheld behind an emptied list.
         if is_mutation
             && let Ok(binding) = self.facade_binding(channel)
-            && !binding.config.transient_tools.is_empty()
+            && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
             && let lineage = self.ask_lineage(&binding.session, &binding).await
             && self.transient_result_waits(channel).await
         {
@@ -19782,7 +19787,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool, or in a session whose wait for the answer to a transient result is told, asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
