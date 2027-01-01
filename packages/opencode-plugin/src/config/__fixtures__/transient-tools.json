@@ -1,13 +1,17 @@
 {
-    "description": "The user's list of transient tools, retention.transient_tools, as the Rust daemon (crates/daemon/src/transient_tests.rs) and the OpenCode and Pi plugin loaders read it from the same user file through their production loaders. Every name is made up.",
+    "description": "The user's list of transient tools, retention.transient_tools, and its scope, retention.transient_scope, as the Rust daemon (crates/daemon/src/transient_tests.rs) and the OpenCode and Pi plugin loaders read them from the same user file through their production loaders. Every name is made up.",
     "contract": [
         "`user` is the text of eidnara.jsonc under the user config directory. No project file stands beside it.",
         "The daemon takes the results of each tool in `transient` as transient and those of each tool in `kept` as any other.",
         "With a `cause` the list cannot be read, and the results of every tool are transient. The daemon and each loader then give one warning, first, that ends with `line`, with the file's path for {path} and the cause for {cause}, and no other one names the key.",
+        "`scope` is `session` where the route keeps nothing behind the first transient result of a session until that session ends, and absent for the scope of the answer. With a `cause` under the scope `session` the one warning ends with `line_to_the_end`.",
+        "`scope_fault` marks a scope that is neither value. It counts as `session`, the list stays as it reads, and the one warning ends with `line_of_the_scope`, with the file's path for {path}.",
         "`plugins_refuse` marks a file that the plugins refuse for a key that the schema does not hold, so no session of theirs starts over it.",
         "Each loader reads with MADE_UP_TOOL=bash in its environment, since a plugin replaces a token that the daemon does not."
     ],
     "line": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again",
+    "line_to_the_end": "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none, and nothing that the agent says behind the first one in a session, until you repair the file and start your harness again",
+    "line_of_the_scope": "{path}: /retention/transient_scope is neither \"answer\" nor \"session\", so it counts as \"session\": from the first result of a tool in retention.transient_tools on, Eidnara keeps nothing that the agent or a tool says in a session, until you repair the file and start your harness again",
     "rows": [
         {
             "name": "no key",
@@ -196,12 +200,98 @@
             "name": "another key in the block",
             "user": "{\"retention\": {\"transient_tool\": [\"vault\"]}}",
             "cause": "/retention holds a key that the schema does not hold",
+            "scope": "session",
             "plugins_refuse": true
         },
         {
             "name": "a key in the block that no plugin's parser hands on",
             "user": "{\"retention\":{\"__proto__\":1,\"transient_tools\":[\"vault\"]}}",
-            "cause": "/retention holds a key that the schema does not hold"
+            "cause": "/retention holds a key that the schema does not hold",
+            "scope": "session"
+        },
+        {
+            "name": "the scope of the answer, written out",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_scope\":\"answer\"}}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "lathe"
+            ]
+        },
+        {
+            "name": "the scope of the session",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_scope\":\"session\"}}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "lathe"
+            ],
+            "scope": "session"
+        },
+        {
+            "name": "a scope without a list",
+            "user": "{\"retention\":{\"transient_scope\":\"session\"}}",
+            "transient": [],
+            "kept": [
+                "vault"
+            ],
+            "scope": "session"
+        },
+        {
+            "name": "a scope of another value beside a list that reads",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_scope\":\"sesion\"}}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "lathe"
+            ],
+            "scope": "session",
+            "scope_fault": true
+        },
+        {
+            "name": "a scope that is null",
+            "user": "{\"retention\":{\"transient_tools\":[\"vault\"],\"transient_scope\":null}}",
+            "transient": [
+                "vault"
+            ],
+            "kept": [
+                "lathe"
+            ],
+            "scope": "session",
+            "scope_fault": true
+        },
+        {
+            "name": "a list that cannot be read under the scope of the session",
+            "user": "{\"retention\":{\"transient_tools\":\"vault\",\"transient_scope\":\"session\"}}",
+            "cause": "/retention/transient_tools is not an array",
+            "scope": "session"
+        },
+        {
+            "name": "a list that cannot be read beside a scope of another value",
+            "user": "{\"retention\":{\"transient_tools\":\"vault\",\"transient_scope\":\"Session\"}}",
+            "cause": "/retention/transient_tools is not an array",
+            "scope": "session"
+        },
+        {
+            "name": "a file that is cut off and names the scope",
+            "user": "{\"retention\": {\"transient_scope\": \"answer\", \"transient_tools\": [\"vault\"]",
+            "cause": "the file does not read as a JSON object",
+            "scope": "session"
+        },
+        {
+            "name": "a file that is cut off and names the scope in a comment alone",
+            "user": "// transient_scope is not set here\n{\"language\": \"fr\"",
+            "cause": "the file does not read as a JSON object",
+            "scope": "session"
+        },
+        {
+            "name": "a block that is no object in a file that names the scope",
+            "user": "{\"retention\": [\"transient_scope\"]}",
+            "cause": "/retention is not an object",
+            "scope": "session"
         }
     ]
 }

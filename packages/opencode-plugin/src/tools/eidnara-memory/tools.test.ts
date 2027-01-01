@@ -1650,7 +1650,7 @@ describe("eidnara_memory dispute", () => {
         const h = disputeHarness();
         h.kernel.nextCommitState = { kind: "invalid", reason: "unsupported_retention" };
         expect(await h.execute(byId, "call-beside")).toBe(
-            "Error: dispute refused at preview: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you. (invalid:unsupported_retention)",
+            "Error: dispute refused at preview: Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session. (invalid:unsupported_retention)",
         );
         expect(commits(h.transport)).toHaveLength(1);
     });

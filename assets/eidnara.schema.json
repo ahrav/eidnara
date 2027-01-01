@@ -674,6 +674,14 @@
             "minLength": 1,
             "maxLength": 256
           }
+        },
+        "transient_scope": {
+          "description": "User-only: how far a tool of retention.transient_tools reaches in a session: \"answer\" (default) keeps out its result and the model's first answer to it, and \"session\" keeps out, from the first such result on, what the model and its tools say until the session ends, and refuses each memory or note write of the model from then on. What the user types, a summary that the harness makes itself, a message of a Pi extension and a subagent's own session are kept as under \"answer\". Under \"session\" Eidnara's summary of that part holds the user's messages, sizes and the names of the tools alone. A session takes the scope as it stands when it starts. A value that is neither of the two counts as \"session\". Project values are ignored with a warning.",
+          "type": "string",
+          "enum": [
+            "answer",
+            "session"
+          ]
         }
       },
       "additionalProperties": false

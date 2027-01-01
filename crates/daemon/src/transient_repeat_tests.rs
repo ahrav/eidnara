@@ -9,7 +9,7 @@ use super::*;
 use memory_store::TagRow;
 
 /// These runs have a session of their own: a test of the tree arms a failure for the next pass of `ses`.
-const MINE: &str = "repeat";
+pub(super) const MINE: &str = "repeat";
 /// Stands in a kept text in the place of the line.
 const MARK: &str = "[line withheld]";
 
@@ -45,7 +45,7 @@ const KEPT: [&str; 4] = [PLAIN, BESIDE_SAID, BESIDE_READ, BESIDE_FAILED];
 /// The rows of `turn` as `harness` holds them, message `n` under the id `m<n>` and in Pi its result under `r<n>`, and how
 /// many of them stand ahead of each request. A message is what the person `types`, a command that she `runs` with its output,
 /// or a step of the model with what it `thinks` and `says` and its `call`: the tool, the arguments and the output, which can be an `error`.
-fn rows_of(harness: &str, turn: &Value) -> (Vec<Value>, Vec<usize>) {
+pub(super) fn rows_of(harness: &str, turn: &Value) -> (Vec<Value>, Vec<usize>) {
     let (mut rows, mut windows) = (Vec::new(), Vec::new());
     for (number, message) in turn.as_array().unwrap().iter().enumerate() {
         let (id, at) = (format!("m{number}"), AT_MS + 10 * number as u64);
@@ -151,7 +151,7 @@ fn each_road() -> Value {
 }
 
 /// A request over `rows`, behind which `exchanges` later ones stand.
-fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value {
+pub(super) fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value {
     let turn = match harness {
         "pi" => pi_turn(),
         _ => opencode_turn(),
@@ -168,22 +168,27 @@ fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value 
     request
 }
 
-/// A daemon over one data home, with a route that lists [`VAULT`].
-struct Stage {
-    harness: &'static str,
-    handler: Handler,
-    store: Arc<MemoryStore>,
+/// A daemon over one data home, with a route that lists [`VAULT`], or what `tools` holds.
+pub(super) struct Stage {
+    pub(super) harness: &'static str,
+    pub(super) handler: Handler,
+    pub(super) store: Arc<MemoryStore>,
     dir: tempfile::TempDir,
-    project: PathBuf,
-    producer: Arc<ProducerState>,
+    pub(super) project: PathBuf,
+    pub(super) producer: Arc<ProducerState>,
     /// What each pass served.
-    served: Vec<String>,
+    pub(super) served: Vec<String>,
     /// Whether the passes compress each text of the window that is older than the newest.
     compresses: bool,
+    pub(super) tools: TransientTools,
 }
 
 impl Stage {
     async fn open(harness: &'static str) -> Self {
+        Self::under(harness, listed(&[VAULT])).await
+    }
+
+    pub(super) async fn under(harness: &'static str, tools: TransientTools) -> Self {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, dir, _) =
             handler_with_store_and_kernel(Arc::clone(&producer), keeping(listed(&[]))).await;
@@ -210,19 +215,20 @@ impl Stage {
             producer,
             served,
             compresses,
+            tools,
         };
         stage.bind();
         stage
     }
 
-    fn bind(&self) {
+    pub(super) fn bind(&self) {
         let mut bound = binding_with_harness(self.project.to_str().unwrap(), self.harness, MINE);
-        bound.config = keeping(listed(&[VAULT]));
+        bound.config = keeping(self.tools.clone());
         self.handler.bind_route(test_route(7), bound);
     }
 
     /// The same data home under a new process.
-    async fn restarted(self) -> Self {
+    pub(super) async fn restarted(self) -> Self {
         drop((self.handler, self.store));
         let data_home = self.dir.path().join("data");
         let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
@@ -243,7 +249,7 @@ impl Stage {
     }
 
     /// A pass over `rows`, behind which `exchanges` later ones stand.
-    async fn pass(&mut self, rows: &[Value], exchanges: u64) {
+    pub(super) async fn pass(&mut self, rows: &[Value], exchanges: u64) {
         let tokens = match exchanges {
             40.. => 48_000,
             30.. => 40_000,
@@ -300,7 +306,7 @@ impl Stage {
     }
 
     /// Where each of `lines` is kept: the files and cells below the data home, and the requests to the summarizer.
-    fn kept(&self, lines: &[&str]) -> BTreeMap<String, BTreeSet<String>> {
+    pub(super) fn kept(&self, lines: &[&str]) -> BTreeMap<String, BTreeSet<String>> {
         let needles = lines
             .iter()
             .map(|line| ((*line).to_owned(), line.as_bytes().to_vec()));
@@ -335,9 +341,12 @@ impl Stage {
 
 /// Plays `turn`: a pass ahead of each request, the offer for memory, the next request's pass, a fold and one more pass.
 async fn play(harness: &'static str, turn: &Value) -> Stage {
-    let mut stage = Stage::open(harness).await;
+    play_on(Stage::open(harness).await, turn).await
+}
+
+pub(super) async fn play_on(mut stage: Stage, turn: &Value) -> Stage {
     copy_each_retained_publication(&stage.dir.path().join("data"));
-    let (rows, windows) = rows_of(harness, turn);
+    let (rows, windows) = rows_of(stage.harness, turn);
     for window in windows {
         stage.pass(&rows[..window], 0).await;
     }

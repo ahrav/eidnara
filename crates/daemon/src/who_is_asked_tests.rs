@@ -204,8 +204,8 @@ const TABLE: &[Row] = &[
     // A review takes both of these with it, so neither no holds beside one.
     row(File::Own(r#"{"source_capture": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
-    // It keeps the results of a tool from every model, and stops no caller.
-    row(File::Own(r#"{"retention": {"transient_tools": ["bash"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // It keeps the results of a tool from every model, with all that follows one in its session, and stops no caller.
+    row(File::Own(r#"{"retention": {"transient_tools": ["bash"], "transient_scope": "session"}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // A name for the user holds for the sessions that a harness opens with it. The ones that are open have none, so it
     // stops no caller there; `eidnara review status` calls such a file not certain.
     row(File::Own(r#"{"principal": "a colleague"}"#), &[Meanwhile], [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
@@ -271,6 +271,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | SourceCaptureEnabled
         | ContradictionCandidatesEnabled
         | RetentionTransientTools
+        | RetentionTransientScope
         | MemoryReviewerEnabled => true,
         // Which model is asked, and how often or with how much.
         HistorySummarizerModuleModel

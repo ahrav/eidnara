@@ -458,6 +458,12 @@ describe("stripUnsafeProjectConfigFields", () => {
             expect.stringContaining("Ignoring project_docs from project config"),
         ]);
         expect(raw).toEqual({ memory: { enabled: true } });
+        // The scope of the transient tools alone draws the warning that their list draws, and goes with it.
+        const scoped = { retention: { transient_scope: "session" } };
+        expect(stripUnsafeProjectConfigFields(scoped)).toEqual([
+            expect.stringContaining("Ignoring retention from project config"),
+        ]);
+        expect(scoped).toEqual({});
     });
 
     it("strips top-level enabled and history_summarizer_timeout_ms from project config", () => {

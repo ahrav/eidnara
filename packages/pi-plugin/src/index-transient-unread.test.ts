@@ -40,8 +40,9 @@ afterEach(async () => {
 
 const NO_ARRAY = "/retention/transient_tools is not an array";
 const UNREAD = "retention.transient_tools cannot be read";
-const unreadList = (file: string, cause: string) =>
-    `${file}: ${cause}, so ${UNREAD} and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+/** The daemon's line on a list that cannot be read, with its clause on the agent where the scope is the session's. */
+const unreadList = (file: string, cause: string, ofTheAgent = "") =>
+    `${file}: ${cause}, so ${UNREAD} and every tool's result is transient: Eidnara keeps, summarizes and captures none${ofTheAgent} until you repair the file and start your harness again`;
 
 function newCheckout(): string {
     const checkout = mkdtempSync(join(tempRoot, "eidnara-pi-checkout-"));
@@ -218,7 +219,12 @@ describe("a Pi session whose list of transient tools cannot be read", () => {
         rmSync(userFile);
         mkdirSync(userFile);
         writeFileSync(beside, "{}");
-        const unopened = unreadList("eidnara.jsonc", "the file does not read as a JSON object");
+        // Nobody can tell whether a file that cannot be read names the scope, so the line is that of the session's.
+        const unopened = unreadList(
+            "eidnara.jsonc",
+            "the file does not read as a JSON object",
+            ", and nothing that the agent says behind the first one in a session,",
+        );
         expect((await (await runtimeIn(checkout)).status(checkout)).member).toBe(unopened);
         rmSync(userFile, { recursive: true });
         // Of a directory that is not UTF-8 no file is looked for.

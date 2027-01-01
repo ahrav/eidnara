@@ -498,6 +498,265 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     }
 }
 
+/// Each window under either scope, with the blocks that are withheld, worked by hand from the rule: under `"session"` each
+/// step of the model and each tool result behind the first transient result, and under `"answer"` the first answer
+/// alone. What the person types, a command that she ran with its output, and a summary of the harness's own are kept
+/// under either. A walk that ends the wait with the first answer gives the first column for both, and one that takes
+/// the scope for the list's own gives the second for both.
+#[test]
+fn under_the_scope_of_the_session_the_wait_does_not_end() {
+    // The case; its harness; the window; what `"answer"` withholds; what `"session"` withholds.
+    let table = "
+        no listed result; pi; ask | call lathe | result lathe | say; ;
+        each step and each result behind the first listed one; pi; ask | say | call vault | result vault | say | ask | say, call lathe | result lathe | say; m4#0; m4#0 m6#0 m6#1 m7#0 m8#0
+        a second listed result; pi; call vault | result vault | say | call vault | result vault | say; m2#0 m5#0; m2#0 m3#0 m5#0
+        a command that the person ran, with its output; opencode; step, call vault | step, say | line | ran | ask | step, say, call lathe; m1#0 m1#1; m1#0 m1#1 m5#0 m5#1 m5#2 m5#3
+        a summary of the harness's own; opencode; step, call vault | step, say | summary | ask | step, say; m1#0 m1#1; m1#0 m1#1 m4#0 m4#1
+        a tool that the provider ran; opencode; step, run vault, say | step, say; m0#3; m0#3 m1#0 m1#1
+    ";
+    for row in table.trim().lines() {
+        let cells: Vec<&str> = row.split(';').map(str::trim).collect();
+        let [case, harness, shown, of_the_answer, to_the_end] = cells[..] else {
+            panic!("{row}");
+        };
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window(harness, 0, &shown);
+        let newest = place_of(&messages.last().unwrap().mid);
+        let scopes = [
+            (listed(&[VAULT]), of_the_answer, None),
+            (
+                super::transient_tests::to_the_end(&[VAULT]),
+                to_the_end,
+                Some(newest),
+            ),
+        ];
+        for (tools, expected, waits_behind) in scopes {
+            let case = format!("{harness}: {case}: {tools:?}");
+            let walk = |known: &BTreeMap<String, Vec<BlockIdentity>>, last| {
+                TransientAnswers::of(&messages, &native, &tools, known, last)
+            };
+            let answers = walk(&BTreeMap::new(), LastWindow::default());
+            assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
+            let waits_behind = waits_behind.filter(|_| !expected.is_empty());
+            assert_eq!(answers.waits_behind, waits_behind, "{case}");
+            // The rows that the pass stores, and the wait that it leaves, give the same classes to the pass run again.
+            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+            let known = projection.project(&tools).unwrap().identity_by_mid;
+            // Each withheld block is stored by the fixed word.
+            for (mid, blocks) in &known {
+                for (index, block) in blocks.iter().enumerate() {
+                    let is_word = block.byte_fingerprint == TRANSIENT_DIGEST;
+                    assert!(
+                        is_word || !answers.hold(mid, index),
+                        "{case}: {mid}#{index}"
+                    );
+                }
+            }
+            let left = LastWindow {
+                waits_behind: answers.waits_behind.as_deref(),
+                ..LastWindow::default()
+            };
+            for last in [LastWindow::default(), left] {
+                assert_eq!(walk(&known, last), answers, "{case}, again");
+            }
+        }
+    }
+    // A scope without a list does nothing.
+    let (messages, native) = window("pi", 0, &["call vault", "result vault", "say", "say"]);
+    let (none, last) = (
+        super::transient_tests::to_the_end(&[]),
+        LastWindow::default(),
+    );
+    let answers = TransientAnswers::of(&messages, &native, &none, &BTreeMap::new(), last);
+    assert_eq!(answers, TransientAnswers::default());
+    // A bare text of Pi's has no block: each one behind the result is an answer under the scope of the session.
+    let shown = ["call vault", "result vault", "bare", "ask", "bare"];
+    let (messages, native) = window("pi", 0, &shown);
+    for (tools, later) in [
+        (listed(&[VAULT]), false),
+        (super::transient_tests::to_the_end(&[VAULT]), true),
+    ] {
+        let answers = TransientAnswers::of(&messages, &native, &tools, &BTreeMap::new(), last);
+        assert!(answers.include("m2"), "{tools:?}");
+        assert_eq!(answers.include("m4"), later, "{tools:?}");
+    }
+}
+
+/// What the pass ahead left decides under the scope of the session once the first transient result is gone from the
+/// window: the wait that it stored goes on behind the message that ended its window, behind the last message of which a
+/// row is stored where that message is gone, and at the window's beginning where none is. So a fold, a summary of the
+/// harness's own and a turn that the user took back leave it, which end a wait under the scope of the answer. Each
+/// expectation is worked by hand. A walk that resumes a wait as the scope of the answer does gives the first column
+/// for both. In a session that the harness folds the daemon holds rows of withheld messages alone: there what the
+/// message of the wait said ahead of its listed call is withheld once the result has gone from it, and so is what stood
+/// ahead of a turn that was taken back. A session that Eidnara folds keeps the first durable.
+#[test]
+fn a_wait_of_the_sessions_scope_goes_on_at_a_later_pass() {
+    let stored = |rows: &[[&str; 3]]| -> BTreeMap<String, Vec<BlockIdentity>> {
+        let mut stored = BTreeMap::<_, Vec<_>>::new();
+        for [mid, kind_tag, word] in rows {
+            let (kind_tag, byte_fingerprint) = (kind_tag.to_string(), word.to_string());
+            let block = BlockIdentity {
+                kind_tag,
+                byte_fingerprint,
+            };
+            stored.entry(mid.to_string()).or_default().push(block);
+        }
+        stored
+    };
+    let (digest, word) = ("a digest", TRANSIENT_DIGEST);
+    // The window from `m3` on; the stored identities; the message behind which the last pass left the wait; the names on
+    // the list; what `"answer"` withholds and whether it waits at the end; what `"session"` withholds, which always waits.
+    let table = [
+        (
+            "the first listed result lies behind a fold",
+            "pi",
+            "say | ask | say | ask | say",
+            stored(&[["m3", "text", word]]),
+            Some("m3"),
+            VAULT,
+            ("m3#0 m5#0", false),
+            "m3#0 m5#0 m7#0",
+        ),
+        (
+            "a fold took all that the last pass had",
+            "pi",
+            "ask | call lathe | result lathe | say",
+            stored(&[]),
+            Some("m2"),
+            VAULT,
+            ("m4#0", false),
+            "m4#0 m5#0 m6#0",
+        ),
+        (
+            "the user took the turn back",
+            "pi",
+            "ask | say | ask | say",
+            stored(&[["m3", "text", digest], ["m4", "text", word]]),
+            Some("m9"),
+            VAULT,
+            ("m4#0", false),
+            "m4#0 m6#0",
+        ),
+        (
+            "the user took the very first turn back",
+            "pi",
+            "ask",
+            stored(&[]),
+            Some("m2"),
+            VAULT,
+            ("", false),
+            "",
+        ),
+        (
+            "the message of the wait has gained a step",
+            "opencode",
+            "step, say, step, say",
+            stored(&[["m3", "opaque", word], ["m3", "text", word]]),
+            Some("m3"),
+            VAULT,
+            ("m3#0 m3#1", true),
+            "m3#0 m3#1 m3#2 m3#3",
+        ),
+        (
+            "the harness made a summary of its own, which is kept",
+            "opencode",
+            "ask | summary | ask | step, say | ask | step, say",
+            stored(&[]),
+            Some("m2"),
+            VAULT,
+            ("m6#0 m6#1", false),
+            "m6#0 m6#1 m8#0 m8#1",
+        ),
+        (
+            "the scope is new, and the window holds a listed result that was answered under the old one",
+            "pi",
+            "call vault | result vault | say | ask | say",
+            stored(&[
+                ["m4", "tool_result", word],
+                ["m5", "text", word],
+                ["m7", "text", digest],
+            ]),
+            None,
+            VAULT,
+            ("m5#0", false),
+            "m5#0 m7#0",
+        ),
+        (
+            "the list lets go of the tool and names another",
+            "pi",
+            "call vault | result vault | say | ask | say | ask | say | ask | say",
+            stored(&[
+                ["m4", "tool_result", word],
+                ["m5", "text", word],
+                ["m7", "text", word],
+            ]),
+            Some("m7"),
+            "crane",
+            ("m4#0 m5#0 m7#0 m9#0", false),
+            "m4#0 m5#0 m7#0 m9#0 m11#0",
+        ),
+        (
+            "a session that the harness folds, and the result has gone from the message of the wait",
+            "opencode",
+            "step, say",
+            stored(&[]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "m3#0 m3#1",
+        ),
+        (
+            "the same in a session that Eidnara folds, whose rows tell what stood ahead of the result",
+            "opencode",
+            "step, say",
+            stored(&[
+                ["m3", "opaque", digest],
+                ["m3", "text", digest],
+                ["m3", "tool_call", digest],
+                ["m3", "tool_result", word],
+            ]),
+            Some("m3"),
+            VAULT,
+            ("", true),
+            "",
+        ),
+        (
+            "a session that the harness folds, and the turn of the listed result was taken back",
+            "pi",
+            "ask | say | ask | say",
+            stored(&[]),
+            Some("m9"),
+            VAULT,
+            ("m4#0", false),
+            "m4#0 m6#0",
+        ),
+    ];
+    for (case, harness, shown, known, behind, name, of_the_answer, to_the_end) in table {
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window(harness, 3, &shown);
+        let meta = ModuleMeta {
+            transient_behind: behind.map(place_of),
+            first_message_digest: Some(id_digest("m0")),
+            ..ModuleMeta::default()
+        };
+        let scopes = [
+            (listed(&[name]), of_the_answer),
+            (
+                super::transient_tests::to_the_end(&[name]),
+                (to_the_end, true),
+            ),
+        ];
+        for (tools, (expected, waits)) in scopes {
+            let last = LastWindow::of(&meta);
+            let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
+            let case = format!("{case}: {tools:?}");
+            assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
+            assert_eq!(answers.waits_behind.is_some(), waits, "{case}");
+        }
+    }
+}
+
 /// A native row belongs to the message that its codec makes of it: Pi's by the row's own id, and OpenCode's by the id
 /// beside its `info` where that has none.
 #[test]
@@ -1813,13 +2072,27 @@ async fn what_a_pass_shows_holds_for_the_routes_of_its_list() {
     source_capture_tests::pass_on(&handler, test_route(8), shown.clone()).await;
     settled(&handler).await;
     assert_eq!(held(&handler, 7).len(), 2, "by another list");
-    source_capture_tests::pass_on(&handler, test_route(9), shown).await;
+    source_capture_tests::pass_on(&handler, test_route(9), shown.clone()).await;
     settled(&handler).await;
     assert_eq!(queued(&dir), [&*durable]);
     assert_eq!(held(&handler, 7), [""; 0]);
     bind(&handler, 10, &project, "opencode", &[VAULT]);
-    assert_eq!(offer_on(&handler, 10, said).await, 1);
+    assert_eq!(offer_on(&handler, 10, said.clone()).await, 1);
     assert_eq!(held(&handler, 10), [""; 0]);
+    // A route of the same list under the scope of the session is another one: a pass under the scope of the answer
+    // shows it nothing, and its own pass shows it no message behind the result to be durable.
+    let mut wider = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+    wider.config = keeping(super::transient_tests::to_the_end(&[VAULT]));
+    handler.bind_route(test_route(11), wider);
+    let before = queued(&dir);
+    assert_eq!(offer_on(&handler, 11, said).await, 0);
+    source_capture_tests::pass_on(&handler, test_route(9), shown.clone()).await;
+    settled(&handler).await;
+    assert_eq!(held(&handler, 11).len(), 2, "by another scope");
+    source_capture_tests::pass_on(&handler, test_route(11), shown).await;
+    settled(&handler).await;
+    assert_eq!(held(&handler, 11), [""; 0]);
+    assert_eq!(queued(&dir), before);
 }
 
 /// Between a pass that shows a fragment durable and its write, the queue's drain says that something is on its way, and an
@@ -2678,7 +2951,30 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
 /// behind the look-up of the receipt, or behind a check of the content, answers other bytes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it_holds() {
+    refuses_writes(false).await;
+}
+
+/// Under the scope of the session the refusal holds behind the answer too, behind a second one, where later messages
+/// followed the window and where the window holds the result no more, in the same bytes for each write, change,
+/// retirement and dismissal. The user's own mark, an erase and a read pass as under the scope of the answer. A daemon
+/// that ends the refusal with the first answer, or that goes by the mark of later messages, takes the writes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_or_note_write_is_refused_to_the_end_under_the_scope_of_the_session() {
+    refuses_writes(true).await;
+}
+
+async fn refuses_writes(is_to_the_end: bool) {
     let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    if is_to_the_end {
+        let mut wider = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        wider.config = keeping(super::transient_tests::to_the_end(&[VAULT]));
+        handler.bind_route(test_route(7), wider);
+    }
+    let kind = if is_to_the_end {
+        "invalid"
+    } else {
+        "available"
+    };
     let route = test_route(7);
     let commit_of = async |route, session: &str, key: &str, kind: &str, operation: Value| {
         let digest = sha256_hex(operation.to_string().as_bytes());
@@ -2714,6 +3010,8 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         ("m3", "refused"),
         ("m4", "ask"),
         ("m5", "say"),
+        ("m6", "ask"),
+        ("m7", "say"),
     ];
     let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
     let sequence = || {
@@ -2735,9 +3033,15 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
         tool_body(Box::pin(handler.dispatch_value(route, request)).await)
     };
-    let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+    let said = "Error: unsupported_retention (note_write). Nothing was written. The user's configuration keeps the result of a tool that this session called out of Eidnara, and a memory or a note could repeat it. Answer first, then try the write once in a later turn, without anything that the result told you. If that is refused as well, do not try again unless the user asks for it: the refusal can hold for the rest of the session.";
     let read = note(json!({ "action": "read" })).await;
-    for shown in [&shown[..3], &shown[..4], &shown[..5]] {
+    // The windows, each from its first message to its end: under the scope of the session also behind one answer and
+    // two, and the last three messages alone, as behind a fold.
+    let windows: &[(usize, usize)] = match is_to_the_end {
+        true => &[(0, 3), (0, 4), (0, 5), (0, 6), (0, 8), (5, 8)],
+        false => &[(0, 3), (0, 4), (0, 5)],
+    };
+    for shown in windows.iter().map(|(from, to)| &shown[*from..*to]) {
         pass(&handler, window(shown)).await;
         for (key, kind, operation) in [
             ("one", "assistant", create("one", VALUE)),
@@ -2821,9 +3125,9 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let eight = create("eight", REMINDED);
     let digest = sha256_hex(eight.to_string().as_bytes()).into_bytes();
     let taken = commit("eight", "assistant", eight).await;
-    assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    assert_eq!(taken["state"]["kind"], kind, "{taken}");
     let taken = note(json!({ "action": "write", "content": REMINDED })).await;
-    assert_eq!(taken["isError"], false, "{taken}");
+    assert_eq!(taken["isError"], is_to_the_end, "{taken}");
     // Each stores what it wrote, as any such write does.
     let text = ("the text".to_owned(), REMINDED.as_bytes().to_vec());
     let found = found_below(dir.path(), &[text, ("the digest".to_owned(), digest)]);
@@ -2832,10 +3136,8 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         "notes.content: the text",
         "commit_log.request_digest: the digest",
     ] {
-        assert!(
-            found.iter().any(|found| found.contains(place)),
-            "{place}: {found:#?}"
-        );
+        let is_written = found.iter().any(|found| found.contains(place));
+        assert_eq!(is_written, !is_to_the_end, "{place}: {found:#?}");
     }
     // A to-do list can be an argument of the answer there, and a later pass reads it.
     let listed_there = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": "c9",
@@ -2865,9 +3167,9 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
 
     pass(&handler, window(&shown)).await;
     let taken = commit("one", "assistant", create("one", "plain words")).await;
-    assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    assert_eq!(taken["state"]["kind"], kind, "{taken}");
     let taken = note(json!({ "action": "write", "content": "plain words" })).await;
-    assert_eq!(taken["isError"], false, "{taken}");
+    assert_eq!(taken["isError"], is_to_the_end, "{taken}");
 
     // A state that cannot be read may hide a result that waits, where a tool is listed.
     rusqlite::Connection::open(dir.path().join("data/eidnara/context/store.db"))
@@ -3101,13 +3403,20 @@ fn report_needles(tool: &str, session: Option<&str>) -> Vec<(String, Vec<u8>)> {
 const WAITING: &[(&str, &str)] = &[("c0", "ask"), ("c1", "step, call vault")];
 const GONE_ON: &[(&str, &str)] = &[WAITING[0], WAITING[1], ("c2", "step, say, call lathe")];
 
-/// A daemon with the parent's route and one of the subagent's session, both of which list [`VAULT`].
+/// A daemon with the parent's route and one of the subagent's session, both of which list [`VAULT`], or have `tools`.
 async fn with_a_child(is_native: bool) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
+    with_a_child_under(is_native, listed(&[VAULT])).await
+}
+
+async fn with_a_child_under(
+    is_native: bool,
+    tools: transient::TransientTools,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir) {
     let (handler, store, dir, project) =
         handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
     for (route, session) in [(7, SESSION), (8, CHILD)] {
         let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", session);
-        bound.config = keeping(listed(&[VAULT]));
+        bound.config = keeping(tools.clone());
         if is_native {
             bound.config.model_chain.clear();
         }
@@ -3178,6 +3487,29 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
     pass(&handler, request("opencode", &rows, 0, 1_000)).await;
     let found = found_below(dir.path(), &report_needles("task", Some(CHILD)));
     assert_eq!(found, BTreeSet::new());
+}
+
+/// Under the scope of the session a subagent that met a listed result waits to its session's end. So the report by which
+/// `task` brings its answer is withheld in its parent though the subagent took a further step, and so is each step of the
+/// parent behind the report. A scope that the subagent's own next step ends keeps the report, as that of the answer does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn under_the_scope_of_the_session_a_subagents_report_is_withheld_though_it_went_on() {
+    let tools = super::transient_tests::to_the_end(&[VAULT]);
+    let (handler, store, dir) = with_a_child_under(false, tools).await;
+    child_pass(&handler, GONE_ON).await;
+    let said = json!([{ "type": "step-start" }, { "type": "text", "text": REMINDED }]);
+    let later = [
+        row("opencode", "m3", "ask"),
+        opencode_row("m4", "assistant", AT_MS, said),
+    ];
+    let rows = [&reported("task", Some(CHILD))[..], &later].concat();
+    for shown in [2, 3, 5] {
+        pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+    }
+    assert!(store.load_transient_wait(SESSION).unwrap());
+    let mut needles = report_needles("task", Some(CHILD));
+    needles.push((REMINDED.to_owned(), REMINDED.as_bytes().to_vec()));
+    assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
 }
 
 /// Under the id of a message that a pass has stored with other blocks, a report can stand where a text stood. The subagent's

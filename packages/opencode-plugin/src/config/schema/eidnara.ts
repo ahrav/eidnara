@@ -371,10 +371,10 @@ export interface EidnaraConfig {
      */
     contradiction_candidates?: { enabled: boolean };
     /**
-     * User-only list of the tools whose results Eidnara does not keep. The daemon reads and validates this key itself;
+     * User-only list of the tools whose results Eidnara does not keep, and how far each reaches in a session. The daemon reads and validates these keys itself;
      * a project value is ignored.
      */
-    retention?: { transient_tools?: string[] };
+    retention?: { transient_tools?: string[]; transient_scope?: "answer" | "session" };
     /**
      * User-only consent for the daemon to run the attestation verifier's bounded background pass
      * over the project's live memory decisions. The daemon reads this key itself. Defaults to off.
@@ -689,6 +689,12 @@ export const EidnaraConfigSchema = z
                     .optional()
                     .describe(
                         "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result, or of the model's first answer to a request that carried it, is stored, summarized or captured; the harness's own transcript still holds both. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                    ),
+                transient_scope: z
+                    .enum(["answer", "session"])
+                    .optional()
+                    .describe(
+                        'User-only: how far a tool of retention.transient_tools reaches in a session: "answer" (default) keeps out its result and the model\'s first answer to it, and "session" keeps out, from the first such result on, what the model and its tools say until the session ends, and refuses each memory or note write of the model from then on. What the user types, a summary that the harness makes itself, a message of a Pi extension and a subagent\'s own session are kept as under "answer". Under "session" Eidnara\'s summary of that part holds the user\'s messages, sizes and the names of the tools alone. A session takes the scope as it stands when it starts. A value that is neither of the two counts as "session". Project values are ignored with a warning.',
                     ),
             })
             .optional()

@@ -52,7 +52,7 @@ use host_runtime::{
 use serde_json::Value;
 
 use crate::metered_decode::RAW_VALUE_TOKEN;
-use crate::transient::{self, TransientTools};
+use crate::transient::TransientTools;
 
 /// `DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE` must equal the TypeScript config schema's default, because the daemon reads config without the plugin.
 pub const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE: f64 = 65.0;
@@ -681,6 +681,8 @@ pub struct TierConfig {
     /// True when the read file kept that stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`], and `missed` is not set.
     settled: bool,
     value: Option<Value>,
+    /// Whether the text of the file holds the name `transient_scope`; `None` where no text was read. It tells the scope of the transient tools where the file gives no object.
+    names_scope: Option<bool>,
     /// Records an unreadable file, malformed JSONC or a [`home_fault`]. A missing file records nothing.
     warning: Option<String>,
     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
@@ -703,24 +705,22 @@ impl TierConfig {
         (self.value.iter()).any(|tier| tier["memory_reviewer"]["enabled"] == false)
     }
 
-    /// The transient tools of this read as the user's file, or why its list cannot be read. No file lists none.
-    fn transient_tools(&self) -> Result<TransientTools, String> {
+    /// The transient tools of this read as the user's file, with what a warning says where they cannot be read whole. No file lists none.
+    fn transient_tools(&self) -> (TransientTools, Option<String>) {
         if self.is_absent() {
-            return Ok(TransientTools::default());
+            return Default::default();
         }
         // A file that could not be looked up can have a value that a file beside it gave.
-        TransientTools::read(self.value.as_ref().filter(|_| self.warning.is_none()))
+        let read = self.value.as_ref().filter(|_| self.warning.is_none());
+        TransientTools::read(read, self.names_scope.unwrap_or(true))
     }
 
-    /// Adds the tools that this read of the user's file lists to `effective`, or lists every tool, with the warning, where the list cannot be read.
+    /// Adds the tools and the scope that this read of the user's file gives to `effective`, with the warning where they cannot be read whole.
     fn lists_tools_in(&self, effective: &mut DaemonConfig, warnings: &mut Vec<String>) {
-        match self.transient_tools() {
-            Ok(own) => effective.transient_tools.add(&own),
-            Err(cause) => {
-                effective.transient_tools = TransientTools::every();
-                warnings.insert(0, transient::unread_line(&self.shown, &cause));
-            }
-        }
+        let (own, fault) = self.transient_tools();
+        effective.transient_tools.add(&own);
+        let told = fault.map(|fault| format!("{}: {fault}", self.shown));
+        warnings.splice(0..0, told);
     }
 
     /// Whether this read of a tier found no file at `path`, where that is one of the tier's own. Discovery takes the `.json` only where it finds no `.jsonc`.
@@ -1338,9 +1338,7 @@ impl ConfigCache {
                 return None;
             }
         }
-        let tools = read
-            .transient_tools()
-            .unwrap_or_else(|_| TransientTools::every());
+        let tools = read.transient_tools().0;
         self.kept_list = (tools != TransientTools::default()).then(|| KeptList {
             path: read.path.clone(),
             tools,
@@ -2467,7 +2465,9 @@ fn read_tier_cached(
     cache.path = path.to_path_buf();
     cache.shown = shown.to_string();
     cache.repeated_keys.clear();
-    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path, link) {
+    let read = read_bounded_config(path, link);
+    cache.names_scope = (read.as_ref().ok()).map(|(raw, _)| raw.contains("transient_scope"));
+    (cache.value, cache.stamp, cache.warning) = match read {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(TierDocument(value, repeated)) => {
                 let told = |key: String| {
@@ -2650,6 +2650,7 @@ pub enum ConfigKey {
     SourceCaptureEnabled,
     ContradictionCandidatesEnabled,
     RetentionTransientTools,
+    RetentionTransientScope,
     VerifierEnabled,
     MemoryReviewerEnabled,
     MemoryReviewerModel,
@@ -2696,6 +2697,7 @@ impl ConfigKey {
         Self::SourceCaptureEnabled,
         Self::ContradictionCandidatesEnabled,
         Self::RetentionTransientTools,
+        Self::RetentionTransientScope,
         Self::VerifierEnabled,
         Self::MemoryReviewerEnabled,
         Self::MemoryReviewerModel,
@@ -2740,6 +2742,7 @@ impl ConfigKey {
             Self::SourceCaptureEnabled => "/source_capture/enabled",
             Self::ContradictionCandidatesEnabled => "/contradiction_candidates/enabled",
             Self::RetentionTransientTools => "/retention/transient_tools",
+            Self::RetentionTransientScope => "/retention/transient_scope",
             Self::VerifierEnabled => "/verifier/enabled",
             Self::MemoryReviewerEnabled => "/memory_reviewer/enabled",
             Self::MemoryReviewerModel => "/memory_reviewer/model",
@@ -2791,6 +2794,7 @@ impl ConfigKey {
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::RetentionTransientTools
+            | Self::RetentionTransientScope
             | Self::VerifierEnabled
             | Self::MemoryReviewerEnabled
             | Self::MemoryReviewerModel
@@ -2834,6 +2838,7 @@ impl ConfigKey {
             | Self::SourceCaptureEnabled
             | Self::ContradictionCandidatesEnabled
             | Self::RetentionTransientTools
+            | Self::RetentionTransientScope
             | Self::VerifierEnabled
             | Self::MemoryReviewerModel
             | Self::MemoryReviewerStage1Model
@@ -3228,8 +3233,10 @@ fn apply_key(
         }
         // The load reads the user's file once more, and answers there for a list that cannot be read.
         ConfigKey::RetentionTransientTools => {
-            cfg.transient_tools = TransientTools::read(Some(tier)).unwrap_or_default();
+            let (tools, fault) = TransientTools::read(Some(tier), false);
+            cfg.transient_tools = fault.map_or(tools, |_| TransientTools::default());
         }
+        ConfigKey::RetentionTransientScope => {}
         ConfigKey::VerifierEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.verifier_enabled = enabled;
@@ -4922,6 +4929,7 @@ mod tests {
                 ConfigKey::SourceCaptureEnabled,
                 ConfigKey::ContradictionCandidatesEnabled,
                 ConfigKey::RetentionTransientTools,
+                ConfigKey::RetentionTransientScope,
                 ConfigKey::VerifierEnabled,
                 ConfigKey::MemoryReviewerEnabled,
                 ConfigKey::MemoryReviewerModel,
@@ -5347,7 +5355,7 @@ mod tests {
             "terse_text_compression": { "enabled": true, "min_chars": 100 },
             "source_capture": { "enabled": true },
             "contradiction_candidates": { "enabled": true },
-            "retention": { "transient_tools": ["bash"] },
+            "retention": { "transient_tools": ["bash"], "transient_scope": "session" },
             "verifier": { "enabled": true },
             "memory_reviewer": { "enabled": true, "model": "hostile/model", "stage1_model": "hostile/small", "apply": "apply", "classifier": "hostile/classifier", "review": "memory" },
             "user_memories": { "enabled": true },
@@ -5625,7 +5633,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 38);
+        assert_eq!(ConfigKey::ALL.len(), 39);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the

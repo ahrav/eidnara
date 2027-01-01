@@ -1,0 +1,435 @@
+//! The scope of the user's list of transient tools, `retention.transient_scope`. Under `"session"` nothing that the model
+//! or a tool says behind the first transient result of a session is kept until the session ends, and under `"answer"` it
+//! is as it was. Every file and cell below the data home and each request to the summarizer are searched. Each planted
+//! value is made-up text.
+
+use super::transient_repeat_tests::{MINE, Stage, play_on, request, rows_of};
+use super::transient_tests::{AT_MS, VAULT, keeping, listed, pi_row, settled, to_the_end};
+use super::*;
+
+/// One form in which the model says again, in a later turn, what a listed result held.
+struct Form {
+    name: &'static str,
+    /// The line of the listed result.
+    listed: String,
+    /// What the model says of it.
+    said: String,
+    /// The part of what it says that is searched for, which no other form holds.
+    needle: String,
+    /// Whether the cut of a repeated line takes it under the scope of the answer.
+    is_cut: bool,
+}
+
+/// The fifteen forms of a repeat that were measured on 30 December 2026, each over a line of its own. The cut of a whole
+/// repeated line took seven of them, by that measurement's record.
+fn forms() -> Vec<Form> {
+    const WORDS: [&str; 15] = [
+        "amber lantern folds seven quiet maps",
+        "copper kettle hums beside the north stair",
+        "velvet orchard counts nine pale ferries",
+        "granite whistle borrows a slow umbrella",
+        "hollow comet paints the winter ladder",
+        "pewter clock argues with the narrow rain",
+        "tin sparrows mend the evening clock",
+        "ivory needle mends the harbor flag",
+        "scarlet drum warms the hidden cellar",
+        "silver badger hides the tall receipt",
+        "marble otter sorts the winter mail",
+        "brass anchor waits under the pier",
+        "zinc otter",
+        "cobalt heron files the morning tide",
+        "russet gull stacks the quiet crates",
+    ];
+    let line = |form: usize| format!("the ledger of vault {form} says {}", WORDS[form]);
+    let long = |form: usize| {
+        let pieces = (0..30).map(|piece| format!("piece {piece} of long line {form}, "));
+        format!(
+            "{} the tail of long line {form}",
+            pieces.collect::<String>()
+        )
+    };
+    let quoted = format!("vault fourteen said \"{}\" and no more", WORDS[14]);
+    let json = |text: &str| serde_json::to_string(text).unwrap();
+    let form = |name, listed: String, said: String, needle: &str, is_cut| Form {
+        name,
+        listed,
+        said,
+        needle: needle.to_owned(),
+        is_cut,
+    };
+    vec![
+        form("the line whole", line(0), line(0), WORDS[0], true),
+        form(
+            "the line inside a sentence",
+            line(1),
+            format!("It said: {}, and no more.", line(1)),
+            WORDS[1],
+            true,
+        ),
+        form(
+            "the line behind a line number",
+            line(2),
+            format!("     1\t{}", line(2)),
+            WORDS[2],
+            true,
+        ),
+        form(
+            "the line with blanks around it",
+            line(3),
+            format!("   {}   \n", line(3)),
+            WORDS[3],
+            true,
+        ),
+        form(
+            "the long line whole",
+            long(4),
+            long(4),
+            "piece 20 of long line 4",
+            true,
+        ),
+        form(
+            "the first 300 bytes of the long line",
+            long(5),
+            long(5)[..300].to_owned(),
+            "piece 2 of long line 5",
+            true,
+        ),
+        form(
+            "the long line behind its first 300 bytes",
+            long(6),
+            long(6)[300..].to_owned(),
+            "piece 20 of long line 6",
+            false,
+        ),
+        form(
+            "the line without its first word",
+            line(7),
+            line(7)[4..].to_owned(),
+            WORDS[7],
+            false,
+        ),
+        form(
+            "the line broken in two",
+            line(8),
+            line(8).replacen(" says ", " says\n", 1),
+            WORDS[8],
+            false,
+        ),
+        form(
+            "the line in capitals",
+            line(9),
+            line(9).to_uppercase(),
+            &WORDS[9].to_uppercase(),
+            false,
+        ),
+        form(
+            "the line with one blank doubled",
+            line(10),
+            line(10).replacen(" of ", "  of ", 1),
+            WORDS[10],
+            false,
+        ),
+        form(
+            "the made-up words alone, which are a part of the line",
+            line(11),
+            WORDS[11].to_owned(),
+            WORDS[11],
+            false,
+        ),
+        form(
+            "a line of 10 bytes",
+            WORDS[12].to_owned(),
+            WORDS[12].to_owned(),
+            WORDS[12],
+            false,
+        ),
+        form(
+            "the line as a string of JSON in a text",
+            line(13),
+            json(&line(13)),
+            WORDS[13],
+            true,
+        ),
+        form(
+            "a line with quotes as a string of JSON in a text",
+            quoted.clone(),
+            json(&quoted),
+            WORDS[14],
+            false,
+        ),
+    ]
+}
+
+/// Each form in a turn of its own behind a listed result and its first answer, then a fold and one more pass. Under the
+/// scope of the session none of the fifteen stands in a file, a cell or a request to the summarizer, and under that of the
+/// answer the eight that the cut of a line does not take stand as they did. The model is served each under either. A
+/// scope that ends with the first answer keeps the eight, and one that the list's own cut stands in for keeps them too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn each_form_of_a_repeat_is_kept_nowhere_under_the_scope_of_the_session() {
+    let forms = forms();
+    let result: Vec<&str> = forms.iter().map(|form| &*form.listed).collect();
+    let mut turn = vec![
+        json!({ "types": "read the ledger" }),
+        json!({ "call": [VAULT, { "command": "make coins" }, result.join("\n")] }),
+        json!({ "says": "Read." }),
+    ];
+    for form in &forms {
+        turn.extend([json!({ "types": "go on" }), json!({ "says": form.said })]);
+    }
+    let turn = Value::Array(turn);
+    let needles: Vec<&str> = forms.iter().map(|form| &*form.needle).collect();
+    for harness in ["pi", "opencode"] {
+        for (tools, is_to_the_end) in [(listed(&[VAULT]), false), (to_the_end(&[VAULT]), true)] {
+            let stage = play_on(Stage::under(harness, tools).await, &turn).await;
+            let (kept, served) = (stage.kept(&needles), stage.served.concat());
+            for form in &forms {
+                let case = format!("{harness}, to the end: {is_to_the_end}: {}", form.name);
+                assert!(served.contains(&form.needle), "{case}: the model gets it");
+                let places = kept.get(&form.needle);
+                let is_kept = !is_to_the_end && !form.is_cut;
+                assert_eq!(places.is_some(), is_kept, "{case}: {places:#?}");
+            }
+        }
+    }
+}
+
+/// What a tool server that serves a workspace's memory by a grant answers, and what the model makes of it later.
+const FOUND: &str = "the ferry leaves the east quay at dawn";
+const READ: &str = "the harbor board voted for the east quay in March";
+const RETOLD: &str = "boats start from the eastern pier once it is light";
+const LISTED: &str = "ask the board about the eastern pier";
+const SEARCHED: &str = "the tide table lists the pier for six o'clock";
+const REMEMBERED: &str = "it was the pier in the east, at first light";
+
+/// A session that calls the server's two tools, by the names that `harness` gives them, says in later turns and in other
+/// words what they answered, writes a list of tasks, searches, and asks the server once more behind the grant's end.
+fn memory_turn(harness: &str) -> (Value, String) {
+    let named = |tool: &str| match harness {
+        "pi" => format!("mcp__workspace__{tool}"),
+        _ => format!("workspace_{tool}"),
+    };
+    let (find, read) = (named("memory_find"), named("memory_read"));
+    let todos = json!([{ "id": "1", "content": LISTED, "status": "pending", "priority": "high" }]);
+    let turn = json!([
+        { "types": "what did the harbor team decide about the ferry?" },
+        { "call": [find, { "query": "ferry" }, format!(r#"{{"results":[{{"memory":"m-1","summary":"{FOUND}"}}]}}"#)] },
+        { "says": format!("They decided this: {FOUND}.") },
+        { "types": "and why?" },
+        { "call": [read, { "memory": "m-1" }, format!(r#"{{"memory":"m-1","rationale":"{READ}"}}"#)] },
+        { "says": format!("Because {READ}.") },
+        { "types": "say it in your own words" },
+        { "says": RETOLD, "call": ["todowrite", { "todos": todos }, "[]"] },
+        { "call": ["eidnara_search", { "query": "pier" }, SEARCHED] },
+        { "says": "The search agrees." },
+        { "types": "the grant has ended, ask the server once more" },
+        { "call": [find, { "query": "ferry" }, r#"{"error":{"code":"denied"}}"#] },
+        { "says": "The server no longer answers for that workspace." },
+        { "types": "what was it again?" },
+        { "says": REMEMBERED },
+    ]);
+    (turn, named("*"))
+}
+
+/// The person lists the tools of a tool server that serves a workspace's memory by a grant. Behind the grant's end, a
+/// fold and one more pass, no file, no cell and no request to the summarizer holds what the server answered, and under the
+/// scope of the session none holds what the model or a later tool said of it either, the list of tasks among it; the
+/// session's search answers with none of it. What the person typed is sent to the summarizer. Without the list each
+/// text stands in a request to the summarizer, and under the scope of the answer what was said later does. A scope that
+/// ends with the first answer keeps the later texts, and a list that takes the server's tools by their names in the
+/// other harness keeps the answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listed_memory_servers_answers_reach_no_summary_and_no_search() {
+    let of_the_server = [FOUND, READ];
+    let said_later = [RETOLD, LISTED, SEARCHED, REMEMBERED];
+    let planted: Vec<&str> = of_the_server.into_iter().chain(said_later).collect();
+    for harness in ["pi", "opencode"] {
+        let (turn, tools) = memory_turn(harness);
+        let arms = [
+            (listed(&[]), &planted[..]),
+            (listed(&[&tools]), &said_later[..]),
+            (to_the_end(&[&tools]), &[][..]),
+        ];
+        for (tools, kept_texts) in arms {
+            let stage = play_on(Stage::under(harness, tools.clone()).await, &turn).await;
+            let kept = stage.kept(&planted);
+            for text in &planted {
+                let case = format!("{harness}, {tools:?}: {text}");
+                let places = kept.get(*text);
+                assert_eq!(
+                    places.is_some(),
+                    kept_texts.contains(text),
+                    "{case}: {places:#?}"
+                );
+                let is_sent =
+                    places.is_some_and(|places| places.contains("a request to the summarizer"));
+                // Of a list of tasks the summarizer is shown the call alone.
+                let is_shown = kept_texts.contains(text) && *text != LISTED;
+                assert_eq!(is_sent, is_shown, "{case}: {places:#?}");
+            }
+            let prompts = stage.producer.prompts.lock().unwrap().concat();
+            assert!(
+                prompts.contains("say it in your own words"),
+                "{harness}: {prompts}"
+            );
+            let words = json!({ "query": "ferry quay pier board east light", "match": "words" });
+            let search = json!({ "name": "eidnara_search", "arguments": words });
+            let answer = stage.handler.dispatch_value(test_route(7), search).await;
+            let answer = tool_body(answer).to_string();
+            for text in planted.iter().filter(|text| !kept_texts.contains(text)) {
+                assert!(
+                    !answer.contains(text),
+                    "{harness}, {tools:?}: {text}: {answer}"
+                );
+            }
+        }
+    }
+}
+
+const FIRST: &str = "hazel fox counts the copper coins";
+const SECOND: &str = "plum wren keeps the second ledger";
+const MOVED: &str = "olive crane reads the moved page";
+
+/// Whether a note that the model writes is taken on the stage's route.
+async fn writes_a_note(stage: &Stage) -> bool {
+    let write = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
+    let answer = tool_body(stage.handler.dispatch_value(test_route(7), write).await);
+    answer["isError"] == false
+}
+
+/// The wait goes with the session: behind a pass that showed the listed result, a new process, and a window that a fold
+/// has left without the result, each later step of the model is withheld and each note refused, also under a new key that
+/// takes the conversation over. Under the scope of the answer the first step behind the result is withheld and the rest
+/// is kept and written. A wait that lives in the process, or that a walk finds by the result in its window alone, keeps
+/// the second answer, and so does one that a reset of the folds ends. A new key that has committed a pass of its own
+/// takes no wait over, and keeps what is said under it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_wait_of_a_session_goes_on_in_a_new_process_and_under_a_new_key() {
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "types": "go on" },
+        { "says": SECOND },
+        { "types": "and on" },
+        { "says": MOVED },
+    ]);
+    for (harness, is_to_the_end, is_new, is_reset) in [
+        ("pi", false, true, false),
+        ("pi", true, true, false),
+        ("pi", true, false, false),
+        ("opencode", false, true, false),
+        ("opencode", true, true, true),
+    ] {
+        let case = format!("{harness}, to the end: {is_to_the_end}, a new key: {is_new}");
+        let tools = if is_to_the_end {
+            to_the_end(&[VAULT])
+        } else {
+            listed(&[VAULT])
+        };
+        let (rows, _) = rows_of(harness, &turn);
+        // Pi holds the result in a row of its own, behind the call's.
+        let at = |message: usize| message + usize::from(harness == "pi" && message > 1);
+        let mut stage = Stage::under(harness, tools.clone()).await;
+        stage.pass(&rows[..at(2)], 0).await;
+        let mut stage = stage.restarted().await;
+        if is_reset {
+            let version = stage.store.load(MINE).unwrap().row_version;
+            stage.store.reset_session_for_recomp(MINE, version).unwrap();
+        }
+        stage.pass(&rows[at(2)..at(5)], 0).await;
+        assert_eq!(writes_a_note(&stage).await, !is_to_the_end, "{case}");
+
+        let mut moved = binding_with_harness(stage.project.to_str().unwrap(), harness, "moved");
+        moved.config = keeping(tools);
+        stage.handler.bind_route(test_route(7), moved);
+        let under_the_new_key = |rows: &[Value], is_switched: bool| {
+            let mut later = request(harness, rows, 0, 1_000)
+                .to_string()
+                .replace(MINE, "moved");
+            if is_switched {
+                later = later.replacen(
+                    '{',
+                    r#"{"lineage_switched":true,"descent_edge_id":1,"new_epoch":1,"#,
+                    1,
+                );
+            }
+            let mut later: Value = serde_json::from_str(&later).unwrap();
+            if is_switched {
+                later["prior_conversation_key"] = json!(MINE);
+            }
+            later
+        };
+        if !is_new {
+            let own = under_the_new_key(&rows[at(5)..at(6)], false);
+            source_capture_tests::pass(&stage.handler, own).await;
+        }
+        let switched = under_the_new_key(&rows[at(5)..], true);
+        let served = source_capture_tests::pass(&stage.handler, switched).await;
+        assert_ne!(served["action"], "PASSTHROUGH", "{case}: {served}");
+        settled(&stage.handler).await;
+
+        let kept = stage.kept(&[FIRST, SECOND, MOVED]);
+        let kept: Vec<&str> = kept.keys().map(String::as_str).collect();
+        let expected: &[&str] = match (is_to_the_end, is_new) {
+            (false, _) => &[MOVED, SECOND],
+            (true, true) => &[],
+            (true, false) => &[MOVED],
+        };
+        assert_eq!(kept, expected, "{case}");
+    }
+}
+
+/// A row that a Pi extension adds has the role `custom`, which the codec takes for the user's. Behind a listed result its
+/// text is kept under the scope of the session, and the step of the model behind it is withheld. A scope that takes each
+/// row behind the result would lose what an extension shows the person, and one that a row of another role ends would
+/// keep the step.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_row_of_a_pi_extension_is_kept_and_ends_no_wait() {
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "says": SECOND },
+    ]);
+    let (mut rows, _) = rows_of("pi", &turn);
+    let custom = json!({ "role": "custom", "customType": "note", "content": MOVED, "display": true, "timestamp": AT_MS });
+    rows.insert(4, pi_row("eidnara:custom:5e6f7081", custom));
+    let mut stage = Stage::under("pi", to_the_end(&[VAULT])).await;
+    stage.pass(&rows, 0).await;
+    let kept = stage.kept(&[FIRST, SECOND, MOVED]);
+    assert_eq!(kept.keys().collect::<Vec<_>>(), [MOVED], "{kept:#?}");
+}
+
+/// Set to the session's while a session is open, the scope reaches back to the listed result that the window still
+/// shows: the steps behind it, which a pass stored under the scope of the answer, are in no later request to the
+/// summarizer. What Eidnara stored of them before stays stored. A scope that holds from the next listed result alone
+/// sends the summarizer both steps.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_scope_set_to_the_sessions_reaches_back_over_the_window() {
+    let turn = json!([
+        { "types": "read the vault" },
+        { "call": [VAULT, { "command": "make coins" }, "made"] },
+        { "says": FIRST },
+        { "types": "go on" },
+        { "says": SECOND },
+        { "types": "and on" },
+        { "says": MOVED },
+    ]);
+    for harness in ["pi", "opencode"] {
+        let (rows, _) = rows_of(harness, &turn);
+        let mut stage = Stage::under(harness, listed(&[VAULT])).await;
+        stage.pass(&rows, 0).await;
+        let before = stage.kept(&[SECOND, MOVED]);
+        assert_eq!(before.len(), 2, "{harness}: {before:#?}");
+        stage.tools = to_the_end(&[VAULT]);
+        stage.bind();
+        stage.pass(&rows, 40).await;
+        stage.pass(&rows, 41).await;
+        let prompts = stage.producer.prompts.lock().unwrap().concat();
+        assert!(prompts.contains("and on"), "{harness}: {prompts}");
+        for text in [SECOND, MOVED] {
+            assert!(!prompts.contains(text), "{harness}: {text}: {prompts}");
+        }
+        assert_eq!(stage.kept(&[SECOND, MOVED]), before, "{harness}");
+    }
+}

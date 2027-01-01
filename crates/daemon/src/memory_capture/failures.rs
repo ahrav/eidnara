@@ -3754,10 +3754,11 @@ mod tests {
         let answers = TransientAnswers::of(
             &messages,
             &rows,
-            &crate::transient::TransientTools::read(Some(
-                &json!({ "retention": { "transient_tools": ["vault"] } }),
-            ))
-            .unwrap(),
+            &crate::transient::TransientTools::read(
+                Some(&json!({ "retention": { "transient_tools": ["vault"] } })),
+                false,
+            )
+            .0,
             &[("a1".to_owned(), vec![word])].into(),
             crate::transient::LastWindow::default(),
         );

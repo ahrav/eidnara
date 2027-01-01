@@ -5457,7 +5457,7 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
 async fn message_ids_where_question_is_transient(window: &[Value]) -> Vec<String> {
     let mut config = capture_config(true);
     let list = json!({ "retention": { "transient_tools": ["question"] } });
-    config.transient_tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+    config.transient_tools = crate::transient::TransientTools::read(Some(&list), false).0;
     let (handler, _dir, _project) = capture_handler(config, true).await;
     pass(&handler, transform_with(window, "base-1")).await;
     settle(&handler).await;

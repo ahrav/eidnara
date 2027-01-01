@@ -25710,10 +25710,11 @@ pub(crate) mod tests {
             let answer = json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
             vec![serde_json::from_value(answer).unwrap()]
         };
-        let vault = TransientTools::read(Some(
-            &json!({ "retention": { "transient_tools": ["vault"] } }),
-        ))
-        .unwrap();
+        let vault = TransientTools::read(
+            Some(&json!({ "retention": { "transient_tools": ["vault"] } })),
+            false,
+        )
+        .0;
         let none = TransientTools::none();
         let one = "call c, vault c amber, text t";
         let two = "call c, call d, vault c amber, text t, vault d maps";
@@ -25992,7 +25993,7 @@ pub(crate) mod tests {
 
     fn listed(name: &str) -> TransientTools {
         let user = json!({ "retention": { "transient_tools": [name] } });
-        TransientTools::read(Some(&user)).unwrap()
+        TransientTools::read(Some(&user), false).0
     }
 
     /// Pi's row of a shell line that the user runs, as its codec gives it.

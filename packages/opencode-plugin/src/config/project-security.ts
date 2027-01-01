@@ -356,11 +356,15 @@ function ignoredFields(
 }
 
 /** Delete a user-only block regardless of shape; warn only when its protected leaf was set. */
-function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: string): boolean {
+function stripLeafBlock(
+    parent: Record<string, unknown>,
+    key: string,
+    ...leaves: string[]
+): boolean {
     if (!(key in parent)) return false;
     const block = parent[key];
     delete parent[key];
-    return isPlainObject(block) && leaf in block;
+    return isPlainObject(block) && leaves.some((leaf) => leaf in block);
 }
 
 /**
@@ -568,7 +572,7 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
         );
     }
-    if (stripLeafBlock(projectRaw, "retention", "transient_tools")) {
+    if (stripLeafBlock(projectRaw, "retention", "transient_tools", "transient_scope")) {
         warnings.push(
             "Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
         );

@@ -6,32 +6,20 @@ import { MAX_TRANSIENT_TOOL_BYTES, MAX_TRANSIENT_TOOLS } from "./schema/eidnara"
 /** A tool's name, or the beginning of one with a single `*` behind it, without control characters. */
 const ENTRY = /^[^*\p{Cc}]+\*?$/u;
 
-/**
- * Why `retention.transient_tools` cannot be read in the user's file as `writtenText` holds it, ahead of any replacement of
- * tokens. The daemon reads the same file by the same rules and names the same cause (`crates/daemon/src/transient.rs`).
- */
-function faultOf(writtenText: string | undefined): string | undefined {
-    let written: unknown;
-    let hasUnsafeKey = false;
-    try {
-        checkNesting(writtenText ?? "");
-        written = parseConfigJsonc(writtenText ?? "", {
-            // The parser leaves such a key out.
-            onRejectedKey: (path) => {
-                hasUnsafeKey ||= path.length === 2 && path[0] === "retention";
-            },
-        });
-    } catch {
-        // No object, as below.
-    }
-    if (!isRecord(written)) return "the file does not read as a JSON object";
-    if (!Object.hasOwn(written, "retention")) return undefined;
-    const retention = written.retention;
-    if (!isRecord(retention)) return "/retention is not an object";
-    if (hasUnsafeKey || Object.keys(retention).some((key) => key !== "transient_tools"))
-        return "/retention holds a key that the schema does not hold";
-    if (!Object.hasOwn(retention, "transient_tools")) return undefined;
-    const entries = retention.transient_tools;
+const UNTIL = "until you repair the file and start your harness again";
+/** The daemon's words on a scope that is neither value (`NO_SCOPE` in `crates/daemon/src/transient.rs`). */
+const NO_SCOPE = `/retention/transient_scope is neither "answer" nor "session", so it counts as "session": from the first result of a tool in retention.transient_tools on, Eidnara keeps nothing that the agent or a tool says in a session, ${UNTIL}`;
+
+/** The daemon's words on a list that cannot be read for `cause`, under the scope that then holds (`unread_line`). */
+function unreadLine(cause: string, toTheEnd: boolean): string {
+    const ofTheAgent = toTheEnd
+        ? ", and nothing that the agent says behind the first one in a session,"
+        : "";
+    return `${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none${ofTheAgent} ${UNTIL}`;
+}
+
+/** Why `entries`, the value of `retention.transient_tools`, is no list that can be read. */
+function faultOfList(entries: unknown): string | undefined {
     if (!Array.isArray(entries)) return "/retention/transient_tools is not an array";
     if (entries.length > MAX_TRANSIENT_TOOLS)
         return `/retention/transient_tools holds more than ${MAX_TRANSIENT_TOOLS} entries`;
@@ -50,9 +38,50 @@ function faultOf(writtenText: string | undefined): string | undefined {
 }
 
 /**
- * The warning on the user's file at `path` where its list of transient tools cannot be read, in the daemon's own words
- * (`unread_line`); `undefined` where it can, and for a project's file. `writtenText` is `undefined` for a file that the daemon does not read. The
- * key goes out of `config`, the parsed file, since the schema's recovery would say that its default stands.
+ * What the daemon's warning says, behind the file's path, where `retention.transient_tools` or `retention.transient_scope`
+ * cannot be read in the user's file as `writtenText` holds it, ahead of any replacement of tokens. The daemon reads the
+ * same file by the same rules and says the same (`TransientTools::read` in `crates/daemon/src/transient.rs`): a list
+ * that cannot be read is every tool under the scope that its key gives, a scope of another value counts as `"session"`,
+ * and a file that gives no object has that scope where its text holds the key's name or cannot be read.
+ */
+function faultOf(writtenText: string | undefined): string | undefined {
+    let written: unknown;
+    let hasUnsafeKey = false;
+    try {
+        checkNesting(writtenText ?? "");
+        written = parseConfigJsonc(writtenText ?? "", {
+            // The parser leaves such a key out.
+            onRejectedKey: (path) => {
+                hasUnsafeKey ||= path.length === 2 && path[0] === "retention";
+            },
+        });
+    } catch {
+        // No object, as below.
+    }
+    const namesScope = writtenText?.includes("transient_scope") ?? true;
+    if (!isRecord(written))
+        return unreadLine("the file does not read as a JSON object", namesScope);
+    if (!Object.hasOwn(written, "retention")) return undefined;
+    const retention = written.retention;
+    if (!isRecord(retention)) return unreadLine("/retention is not an object", namesScope);
+    const isKnown = (key: string) => key === "transient_tools" || key === "transient_scope";
+    if (hasUnsafeKey || !Object.keys(retention).every(isKnown))
+        return unreadLine("/retention holds a key that the schema does not hold", true);
+    const scope = Object.hasOwn(retention, "transient_scope")
+        ? retention.transient_scope
+        : "answer";
+    const cause = Object.hasOwn(retention, "transient_tools")
+        ? faultOfList(retention.transient_tools)
+        : undefined;
+    if (cause !== undefined) return unreadLine(cause, scope !== "answer");
+    return scope === "answer" || scope === "session" ? undefined : NO_SCOPE;
+}
+
+/**
+ * The warning on the user's file at `path` where its list of transient tools or their scope cannot be read, in the
+ * daemon's own words; `undefined` where both can, and for a project's file. `writtenText` is `undefined` for a file that
+ * the daemon does not read. The two keys go out of `config`, the parsed file, since the schema's recovery would say that
+ * their defaults stand.
  */
 export function takeUnreadTransientTools(
     tier: "user" | "project",
@@ -60,9 +89,11 @@ export function takeUnreadTransientTools(
     writtenText: string | undefined,
     config: Record<string, unknown>,
 ): string | undefined {
-    const cause = tier === "user" ? faultOf(writtenText) : undefined;
-    if (cause === undefined) return undefined;
-    if (isRecord(config.retention)) delete config.retention.transient_tools;
-    else delete config.retention;
-    return `${path}: ${cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`;
+    const fault = tier === "user" ? faultOf(writtenText) : undefined;
+    if (fault === undefined) return undefined;
+    if (isRecord(config.retention)) {
+        delete config.retention.transient_tools;
+        delete config.retention.transient_scope;
+    } else delete config.retention;
+    return `${path}: ${fault}`;
 }

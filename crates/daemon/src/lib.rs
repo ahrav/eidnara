@@ -22437,6 +22437,8 @@ mod tests {
     mod transient_answer_tests;
     #[path = "transient_repeat_tests.rs"]
     mod transient_repeat_tests;
+    #[path = "transient_scope_tests.rs"]
+    mod transient_scope_tests;
     #[path = "transient_tests.rs"]
     pub(crate) mod transient_tests;
     #[path = "unknown_shape_tests.rs"]

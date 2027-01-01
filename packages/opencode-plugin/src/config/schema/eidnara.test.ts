@@ -903,6 +903,13 @@ describe("EidnaraConfigSchema", () => {
             expect(takes("\u20ac".repeat(86))).toBe(false);
         });
 
+        it("takes the two scopes of the transient tools, and no value that the daemon counts as the wider one", () => {
+            const takes = (scope: unknown) =>
+                EidnaraConfigSchema.safeParse({ retention: { transient_scope: scope } }).success;
+            expect(["answer", "session"].map(takes)).toEqual([true, true]);
+            expect(["Session", null, true].map(takes)).toEqual([false, false, false]);
+        });
+
         it("takes a cache TTL that the daemon reads as it is meant", () => {
             const takes = (cache_ttl: unknown) =>
                 EidnaraConfigSchema.safeParse({ cache_ttl }).success;

@@ -3285,6 +3285,8 @@ describe("transient-tools fixture", () => {
         user: string;
         transient?: string[];
         cause?: string;
+        scope?: "session";
+        scope_fault?: true;
         plugins_refuse?: true;
     }
     const fixture = JSON.parse(
@@ -3295,7 +3297,9 @@ describe("transient-tools fixture", () => {
             ),
             "utf-8",
         ),
-    ) as { line: string; rows: TransientToolsRow[] };
+    ) as Record<"line" | "line_to_the_end" | "line_of_the_scope", string> & {
+        rows: TransientToolsRow[];
+    };
 
     beforeEach(() => {
         process.env.MADE_UP_TOOL = "bash";
@@ -3316,18 +3320,23 @@ describe("transient-tools fixture", () => {
                 continue;
             }
             const { config, warnings, withholdsResults } = loadPiConfigDetailed({ cwd });
-            const isWithheld = row.cause !== undefined || (row.transient ?? []).length > 0;
+            const isTold = row.cause !== undefined || row.scope_fault === true;
+            const isWithheld = isTold || (row.transient ?? []).length > 0;
             // A member read from the parsed list says no where the list cannot be read, since its key is taken out.
             expect(withholdsResults, row.name).toBe(isWithheld);
             // No reference in the list is replaced, so none takes another setting with it or has a file read.
             expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
             expect(warnings.join(), row.name).not.toContain("tool.txt");
             const named = warnings.filter((warning) => /retention|transient/.test(warning));
-            const line = fixture.line.replace("{path}", path).replace("{cause}", row.cause ?? "");
-            expect(named, row.name).toEqual(
-                row.cause === undefined ? [] : [`[user config] ${line}`],
-            );
-            if (row.cause !== undefined) expect(warnings[0], row.name).toBe(named[0] as string);
+            const form = row.scope_fault
+                ? fixture.line_of_the_scope
+                : fixture[row.scope === "session" ? "line_to_the_end" : "line"];
+            const line = form.replace("{path}", path).replace("{cause}", row.cause ?? "");
+            expect(named, row.name).toEqual(isTold ? [`[user config] ${line}`] : []);
+            // A file whose two keys read gives the scope as it is written, and the line's form tells it of another one.
+            const written = config.retention?.transient_scope ?? "answer";
+            if (!isTold) expect(written, row.name).toBe(row.scope ?? "answer");
+            if (isTold) expect(warnings[0], row.name).toBe(named[0] as string);
         }
     });
 

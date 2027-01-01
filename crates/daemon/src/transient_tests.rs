@@ -13,7 +13,17 @@ pub(super) const VAULT: &str = "vault";
 const LEDGER: &str = "mcp__made__ledger";
 
 pub(super) fn listed(names: &[&str]) -> TransientTools {
-    TransientTools::read(Some(&json!({ "retention": { "transient_tools": names } }))).unwrap()
+    TransientTools::read(
+        Some(&json!({ "retention": { "transient_tools": names } })),
+        false,
+    )
+    .0
+}
+
+/// The tools `names` under the scope of the session.
+pub(super) fn to_the_end(names: &[&str]) -> TransientTools {
+    let retention = json!({ "transient_tools": names, "transient_scope": "session" });
+    TransientTools::read(Some(&json!({ "retention": retention })), false).0
 }
 
 /// Every consent under which a result is kept is on.
@@ -946,13 +956,19 @@ fn load(home: &Path, user: &str, project: &Path) -> (Arc<DaemonConfig>, Vec<Stri
 }
 
 /// A project's list changes nothing, whatever it names, beside a user's list and without one, and draws one warning. A
-/// key that a project can set would add its tool, or take the user's off.
+/// key that a project can set would add its tool, or take the user's off. Neither does a project's scope, which would
+/// take from the user's own sessions what her file keeps.
 #[test]
 fn a_projects_file_cannot_name_a_transient_tool() {
     let project = tempfile::tempdir().unwrap();
     std::fs::create_dir(project.path().join(".eidnara")).unwrap();
-    for theirs in [json!([LEDGER]), json!([]), json!("vault")] {
-        let text = json!({ "retention": { "transient_tools": theirs } }).to_string();
+    for (key, theirs) in [
+        ("transient_tools", json!([LEDGER])),
+        ("transient_tools", json!([])),
+        ("transient_tools", json!("vault")),
+        ("transient_scope", json!("session")),
+    ] {
+        let text = json!({ "retention": { key: theirs } }).to_string();
         std::fs::write(project.path().join(".eidnara/eidnara.jsonc"), text).unwrap();
         for (user, own) in [
             (
@@ -964,18 +980,17 @@ fn a_projects_file_cannot_name_a_transient_tool() {
             let home = tempfile::tempdir().unwrap();
             let (config, warnings) = load(home.path(), user, project.path());
             assert_eq!(config.transient_tools, own, "{user} under {theirs}");
-            assert_eq!(
-                warnings,
-                [
-                    "ignoring /retention/transient_tools from project tier; setting is user-tier only"
-                ]
-            );
+            let ignored =
+                format!("ignoring /retention/{key} from project tier; setting is user-tier only");
+            assert_eq!(warnings, [ignored]);
         }
     }
 }
 
 /// Each file of the shared table, as the route's load reads it. A list that fell back to durable where it cannot be read
-/// would match no tool there, and a warning in other words would not be the line that the plugins' loaders give.
+/// would match no tool there, and a warning in other words would not be the line that the plugins' loaders give. The
+/// scope is the row's too: one that every unread list widened would cost a person who never named it the agent's part of
+/// each session, and one that a broken file narrowed would keep what she set it to keep out.
 #[test]
 fn a_list_that_cannot_be_read_makes_every_result_transient() {
     let table: Value = serde_json::from_str(FILES).unwrap();
@@ -998,11 +1013,21 @@ fn a_list_that_cannot_be_read_makes_every_result_transient() {
                 assert!(config.transient_tools.matches(tool), "{name}: {tool}");
             }
         }
+        // A list that holds to the session's end is the same with no tool added under that scope.
+        let mut wider = to_the_end(&[]);
+        wider.add(&config.transient_tools);
+        let (is_to_the_end, is_no_scope) = (row["scope"] == "session", row["scope_fault"] == true);
+        assert_eq!(wider == config.transient_tools, is_to_the_end, "{name}");
         let path = home.path().join("eidnara/eidnara.jsonc");
-        let line = row["cause"].as_str().map(|cause| {
-            let line = table["line"].as_str().unwrap();
+        let form = match (is_no_scope, is_to_the_end) {
+            (true, _) => "line_of_the_scope",
+            (false, true) => "line_to_the_end",
+            (false, false) => "line",
+        };
+        let line = (is_no_scope || !row["cause"].is_null()).then(|| {
+            let line = table[form].as_str().unwrap();
             line.replace("{path}", path.to_str().unwrap())
-                .replace("{cause}", cause)
+                .replace("{cause}", row["cause"].as_str().unwrap_or_default())
         });
         let named: Vec<&String> = (warnings.iter())
             .filter(|warning| warning.contains("transient"))
@@ -1053,7 +1078,8 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
     assert!(!is_told, "{warnings:?}");
 }
 
-/// A file that cannot be looked up is none that was read, though the file beside it gives an opt-out that holds.
+/// A file that cannot be looked up is none that was read, though the file beside it gives an opt-out that holds. Nobody
+/// can tell whether it names the scope, so that is the session's.
 #[test]
 fn a_file_that_cannot_be_looked_up_lists_every_tool() {
     let (home, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -1067,7 +1093,7 @@ fn a_file_that_cannot_be_looked_up_lists_every_tool() {
     let (config, warnings) =
         config::ConfigCache::load_for_project(&cache, &*reader, project.path());
     assert!(!config.memory_enabled, "{warnings:?}");
-    assert_eq!(config.transient_tools, TransientTools::every());
+    assert_eq!(config.transient_tools, TransientTools::read(None, true).0);
     assert!(
         warnings[0].contains("every tool's result is transient"),
         "{warnings:?}"
@@ -1086,6 +1112,9 @@ fn a_list_stands_while_its_file_is_moved_aside() {
     let below = file.with_extension("json");
     std::fs::create_dir(file.parent().unwrap()).unwrap();
     let lists = |list: Value| json!({ "retention": { "transient_tools": list } });
+    let scoped = |scope: &str| {
+        json!({ "retention": { "transient_tools": [VAULT], "transient_scope": scope } }).to_string()
+    };
     let beside = |key: &str, value: Value| {
         let mut user = lists(json!([VAULT]));
         user[key] = value;
@@ -1144,6 +1173,14 @@ fn a_list_stands_while_its_file_is_moved_aside() {
             one(),
             listed(&["bash", VAULT]),
             listed(&["bash"]),
+        ),
+        // Of two documents that stand for one file, the scope of the session holds.
+        (
+            scoped("answer"),
+            Some(scoped("session")),
+            one(),
+            to_the_end(&[VAULT]),
+            to_the_end(&[VAULT]),
         ),
     ] {
         let cache = Mutex::default();
