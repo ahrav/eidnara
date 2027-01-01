@@ -160,7 +160,8 @@ at one `requested` snapshot (`read.rs:440-443`, `:463`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
 (`read.rs:549`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
-read at `requested`. An erased one is passed over in its chunk ahead of the
+read at `requested`. An erased one, but for a host's reference
+(`is_left_out_once_erased`), is passed over in its chunk ahead of the
 cap, and where the read by id is the first to tell it, the page is read again
 from its cursor.
 
