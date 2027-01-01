@@ -239,6 +239,11 @@ impl DetectionMemory {
         })
     }
 
+    /// Spends the attempts at `frontier` behind a provider's error that can be about the content of a request: the same request is not sent again.
+    fn note_doubt(&self, frontier: &Frontier, now_ms: i64) {
+        self.update_retry(frontier, now_ms, |retry| retry.counted = MAX_ATTEMPTS);
+    }
+
     /// Records that a pass at `frontier` settled everything but its receipt, observed at `now_ms`.
     fn note_answered(&self, frontier: &Frontier, now_ms: i64) {
         self.update_retry(frontier, now_ms, |retry| retry.answered = true);
@@ -1914,7 +1919,6 @@ pub async fn pass(
     let mut unjudged = read.unjudged > 0;
     let mut complete = !unjudged;
     let mut sent_any = false;
-    let mut doubted = false;
     let readable = read.messages.iter().any(|message| !message.covered);
     let mut findings: Vec<Finding> = Vec::new();
     // A read that holds an unjudged message sends nothing: it is counted through `unjudged` and tried again.
@@ -2054,7 +2058,14 @@ pub async fn pass(
                         break;
                     }
                     sent_any |= failure.sent;
-                    doubted = failure.error == SendError::ContentDoubt;
+                    if failure.error == SendError::ContentDoubt {
+                        // Remembered at once, so that nothing that comes between sends the request again.
+                        memory.note_doubt(&frontier, crate::now_ms());
+                        reportln!(
+                            "daemon: memory_reviewer change detection request is not sent again: session={session} model={} content_doubt",
+                            host.model_ref()
+                        );
+                    }
                     let recheck = *locked(&gated);
                     match recheck {
                         Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
@@ -2172,8 +2183,7 @@ pub async fn pass(
     if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request left the daemon for a run or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
-        // An error that can be about the content gives the session up at once, since the same request is not sent again.
-        gave_up = doubted || counted >= MAX_ATTEMPTS;
+        gave_up = counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
     // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered without completing their review.

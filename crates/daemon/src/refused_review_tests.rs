@@ -259,6 +259,17 @@ async fn a_refusal_that_lasts_spends_one_job_and_the_rest_wait() {
     host.end().await;
 }
 
+/// Puts the clock back by what the waits have moved it.
+struct PutBack(Arc<Waits>);
+
+impl Drop for PutBack {
+    fn drop(&mut self) {
+        for _ in self.0.asked.lock().unwrap().iter() {
+            kernel::test_clock::step(-self.0.steps_ms);
+        }
+    }
+}
+
 /// No wait passes the end of the job's queue time, at which the ledger ends an attempt too. Behind a refusal
 /// that leaves no room, in either stage, the next attempt follows at once. Rejects a wait that is held to the attempt's
 /// thirty seconds alone.
@@ -283,6 +294,7 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
             steps_ms: 20_000,
             ..Waits::default()
         });
+        let _put_back = PutBack(Arc::clone(&waits));
         scripted.ends(&script);
         assert_eq!(WAITS.scope(Arc::clone(&waits), rig.drain()).await, 1);
         assert_eq!(*waits.asked.lock().unwrap(), [Duration::from_secs(5)]);
@@ -297,7 +309,8 @@ async fn no_wait_passes_the_end_of_the_jobs_queue_time() {
 enum Kind {
     /// A stop that the provider named: the request is settled.
     Stop,
-    /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it.
+    /// It can be about the content: the review is given up at once, unread, as its last attempt leaves it, and the chunk
+    /// counts as behind a stop.
     Doubt,
     /// It passes: the waits as for each refusal for load.
     Passing,
@@ -306,50 +319,45 @@ enum Kind {
 }
 
 /// Each kind of a provider's error in both harnesses, in the host's own reading of it. Rejects a further send behind a
-/// stop or a doubt, a doubt that reads as a review that was declined or done or as a chunk that fails again for certain,
-/// one that closes review for its 403, and an ordinary fault that is given up for a word.
+/// stop or a doubt, a doubt that reads as a review that was declined or done or as a content filter's stop, one that
+/// closes review for its 403, and an ordinary fault, the harness's own among them, that is given up for a word.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
     use crate::history_summarizer::{ChunkFault, chunk_fault};
-    use host_runtime::model_execution::{backend::Harness, opencode, pi, subprocess};
+    use host_runtime::model_execution::backend::{Harness, is_content_filter};
+    use host_runtime::model_execution::{opencode, pi, subprocess};
     use memory_store::memory_reviewer_ledger::AbstainReason::{BudgetExhausted, ModelDeclined};
 
+    // Pi has the status in the text alone.
     let read = |is_stop, status: u16, text: &str| {
         [
-            opencode::provider_error_end(is_stop, status, text),
-            pi::provider_error_end(is_stop, text),
+            opencode::provider_error_end(is_stop, Some(status), text),
+            pi::provider_error_end(is_stop, &format!("{status}: {text}")),
+        ]
+    };
+    let own = |text| {
+        [
+            opencode::provider_error_end(false, None, text),
+            pi::provider_error_end(false, text),
         ]
     };
     let crashed =
         |stderr| [Harness::OpenCode, Harness::Pi].map(|of| subprocess::exit_end(of, stderr));
-    let quota =
-        r#"429: Made up: the quota is used up. {"violations": [{"quotaMetric": "made-up"}]}"#;
-    let denied = "AccessDeniedException: 403: Made up: not authorized to perform: a call, as no policy allows it";
+    let policy = "Made up: against our usage policy. Please try again with another prompt.";
+    let quota = r#"Made up: the quota is used up. {"violations": [{"quotaMetric": "made-up"}]}"#;
+    let denied =
+        "AccessDeniedException: Made up: not authorized to perform: a call, as no policy allows it";
     for (kind, ends) in [
         (Kind::Stop, read(true, 400, "Made up: blocked")),
-        (
-            Kind::Doubt,
-            read(
-                false,
-                400,
-                "Made up: against our usage policy. Please try again with another prompt.",
-            ),
-        ),
-        (
-            Kind::Doubt,
-            read(
-                false,
-                403,
-                "403: Made up: against our usage policy. Please try again.",
-            ),
-        ),
+        (Kind::Doubt, read(false, 400, policy)),
+        (Kind::Doubt, read(false, 403, policy)),
         (Kind::Passing, read(false, 429, quota)),
         (
             Kind::Doubt,
             read(
                 false,
                 404,
-                "404: Made up: no endpoint matches the organization's data policy",
+                "Made up: no endpoint matches the organization's data policy",
             ),
         ),
         (
@@ -362,23 +370,38 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
         ),
         (
             Kind::Passing,
-            read(false, 429, "429: Made up: rate limit reached, try again"),
+            read(false, 429, "Made up: rate limit reached, try again"),
         ),
         (Kind::Lasting, read(false, 403, denied)),
+        (
+            Kind::Lasting,
+            own("undefined is not an object (evaluating 'messages.filter')"),
+        ),
     ] {
         for end in ends {
             let BackendTerminal::Failed(error) = end else {
                 panic!("{kind:?}: {end:?}")
             };
             let of = format!("{kind:?} {error:?} {}", error.message);
+            assert_eq!(
+                is_content_filter(&error.message),
+                kind == Kind::Stop,
+                "{of}"
+            );
             let failure = Some((error.class, &*error.message.clone().leak()));
 
             let scripted = Arc::new(Scripted::default());
             let (rig, host) = session_to_review(&scripted).await;
             let before = scripted.sends();
             scripted.ends(&[failure; 3]);
-            let given_up = rig.session_counts()[2];
-            let (covered, _) = drained(&rig).await;
+            let [passes, requests, given_up] = rig.session_counts();
+            let (covered, waits) = drained(&rig).await;
+            assert_eq!(waits.is_empty(), kind != Kind::Passing, "{of}");
+            assert_eq!(
+                rig.session_counts()[..2],
+                [passes + 1, requests + 1],
+                "{of}"
+            );
             let sends = if kind == Kind::Passing { 3 } else { 1 };
             assert_eq!(scripted.sends() - before, sends, "{of}");
             assert_eq!(
@@ -418,6 +441,9 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
                     _ => (sends, BudgetExhausted),
                 };
                 assert_eq!(scripted.sends(), sends, "{of} {flagged}");
+                if let [first, second] = &scripted.sent.lock().unwrap()[..] {
+                    assert_ne!(first.1.prompt, second.1.prompt, "{of}");
+                }
                 assert_eq!(outcomes.outcomes[0].abstained_reason, Some(reason), "{of}");
                 assert_eq!(rig.status.activation_state(), ActivationState::Open);
                 host.end().await;
@@ -436,9 +462,67 @@ async fn each_kind_of_a_providers_error_is_sent_and_settled_as_it_allows() {
                 }),
                 class_field_present: true,
             };
-            let counted = (kind == Kind::Stop).then_some(ChunkFault::Certain);
-            assert_eq!(chunk_fault(&run), counted, "{of}");
+            let ended = matches!(kind, Kind::Stop | Kind::Doubt).then_some(ChunkFault::Certain);
+            assert_eq!(chunk_fault(&run), ended, "{of}");
         }
+    }
+}
+
+/// A doubt gives the session up though its pass can write nothing: the project is archived while the request is with the
+/// model, or the store takes no receipt. Behind that the pass sends nothing and writes the receipt of a session given up.
+/// Rejects a request that goes out again, and a receipt of a session that was read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_doubt_is_remembered_where_its_pass_can_write_nothing() {
+    for archived in [true, false] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, LATER).await;
+        rig.settle_capture().await;
+        let before = detection_attempts(&rig).len();
+        let doubt = host_runtime::model_execution::opencode::provider_error_end(
+            false,
+            Some(400),
+            "Made up: blocked",
+        );
+        let BackendTerminal::Failed(doubt) = doubt else {
+            unreachable!()
+        };
+        let failed = Err(HistorySummarizerProducerError::RunFailed {
+            run_id: "run".to_owned(),
+            detail: doubt.message,
+            classification: None,
+            class_field_present: false,
+        });
+        rig.state.await_results.lock().unwrap().push_back(failed);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let store = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        if archived {
+            rig.state.block_output.store(true, Ordering::SeqCst);
+            let worker = Arc::clone(&rig.worker);
+            let drain = tokio::spawn(async move { worker.drain(&CancellationToken::new()).await });
+            while detection_attempts(&rig).len() == before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            set_archive(&rig.handler, &rig.project, true).await;
+            rig.state.block_output.store(false, Ordering::SeqCst);
+            rig.state.notify.notify_one();
+            assert_eq!(drain.await.unwrap(), 0);
+            set_archive(&rig.handler, &rig.project, false).await;
+        } else {
+            store
+                .execute_batch(
+                    "CREATE TRIGGER no_receipt BEFORE INSERT ON commit_log WHEN NEW.operation_key LIKE '%#pass#%'
+                     BEGIN SELECT RAISE(ABORT, 'no receipt'); END;",
+                )
+                .unwrap();
+            assert_eq!(rig.drain().await, 0);
+            store.execute_batch("DROP TRIGGER no_receipt").unwrap();
+        }
+        assert_eq!(rig.session_counts()[2], 0, "{archived}");
+        rig.worker.end_detection_waits_for_test();
+        assert_eq!(rig.drain().await, 1, "{archived}");
+        assert_eq!(detection_attempts(&rig).len(), before + 1, "{archived}");
+        assert_eq!(rig.session_counts()[2], 1, "{archived}");
+        rig.given_up_receipt();
     }
 }
 

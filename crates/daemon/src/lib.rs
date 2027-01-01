@@ -63143,7 +63143,11 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
         let tries = history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES as usize;
-        let lengths = kept_until_full("opencode provider reported an error (status 400)", tries);
+        let lengths = kept_until_full(
+            "opencode provider reported an error (status 400)",
+            tries,
+            &["test/model"],
+        );
         assert_eq!(lengths.await.len(), tries + 1);
     }
 
@@ -63152,22 +63156,31 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_a_content_filter_stops_is_shortened_at_once_and_goes_on_as_every_other() {
         let filtered = host_runtime::model_execution::backend::PI_CONTENT_FILTER_MESSAGE;
-        let lengths = kept_until_full(filtered, 5).await;
+        let lengths = kept_until_full(filtered, 5, &["test/model"]).await;
         assert_eq!(lengths.len(), 6);
         assert!(
             lengths[..5].is_sorted_by(|one, next| next < one),
             "{lengths:?}"
         );
         assert!(lengths[1] < lengths[0] * 3 / 4, "{lengths:?}");
+
+        // So does one behind an error that can be about the content, and no further model of the chain gets the same chunk.
+        let doubt = "pi provider reported an error that can be about the request's content";
+        assert!(host_runtime::model_execution::backend::is_content_doubt(
+            doubt
+        ));
+        let doubted = kept_until_full(doubt, 5, &["test/model", "other/model"]).await;
+        assert_eq!(doubted, lengths);
     }
 
     /// Fails the first chunk of a session `tries` times with `detail`, once more behind the longer wait, and then fills the
     /// request. It answers how long each prompt was.
-    async fn kept_until_full(detail: &'static str, tries: usize) -> Vec<usize> {
+    async fn kept_until_full(detail: &'static str, tries: usize, chain: &[&str]) -> Vec<usize> {
         let producer = Arc::new(ProducerState::default());
         *producer.refused_chunk.lock().unwrap() = Some((1, detail));
-        let (handler, store, _dir, _project) =
-            handler_with_store(Arc::clone(&producer), default_test_config());
+        let mut config = default_test_config();
+        config.model_chain = chain.iter().map(|model| (*model).to_owned()).collect();
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
         let calls = || producer.prompts.lock().unwrap().len();
         for number in 1..=tries {
             fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;

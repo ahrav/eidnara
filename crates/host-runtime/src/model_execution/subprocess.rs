@@ -2153,27 +2153,26 @@ pub(crate) enum ContentEnd {
     Doubt,
 }
 
-/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A doubt goes ahead of each class, a refused credential's too. A quota's error can list its `violations` and name its `policy`. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
+/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. A rate limit's error can list its `violations` and name its `policy`, so these two are no signs there. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
 pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Option<ContentEnd> {
-    // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them.
+    // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them. The first two are a rate limit's own as well.
     const WORDS: [&str; 15] = [
-        "polic", "filter", "flagged", "violat", "moderat", "safety", "harmful", "prohibit",
+        "polic", "violat", "filter", "flagged", "moderat", "safety", "harmful", "prohibit",
         "guardrai", "sensitiv", "blocklis", "recitat", "jailbrea", "blocked", "inapprop",
     ];
     const DENIED: [&str; 2] = ["accessdenied", "not authorized to perform"];
-    const OF_A_QUOTA: [&str; 4] = ["violations", "\"policy\"", "quota policy", "limit policy"];
     if is_stop {
         return Some(ContentEnd::Stop);
     }
-    let mut lower = text.to_ascii_lowercase();
-    let of_a_quota = ["429", "rate limit", "rate_limit"];
-    if status == Some(429) || of_a_quota.iter().any(|word| lower.contains(word)) {
-        for word in OF_A_QUOTA {
-            lower = lower.replace(word, "");
-        }
-    }
+    let lower = text.to_ascii_lowercase();
     let names = |words: &[&str]| words.iter().any(|word| lower.contains(word));
-    (names(&WORDS) && !names(&DENIED)).then_some(ContentEnd::Doubt)
+    let is_limit = status == Some(429)
+        || contains_status_code(&lower, "429")
+        || names(&["rate limit", "rate_limit"]);
+    (names(&WORDS[if is_limit { 2 } else { 0 }..])
+        && !names(&DENIED)
+        && classify_failure_text(text) != ErrorClass::ContextOverflow)
+        .then_some(ContentEnd::Doubt)
 }
 
 /// How a run of `harness` ends that exits with `stderr` and no transcript, for a caller's test of what it makes of it.
@@ -2570,7 +2569,7 @@ pub(crate) fn parse_clean_transcript(
     Ok(terminal)
 }
 
-/// Abnormal ends take precedence over parsed terminals and parse failures. One where the run had already ended for its content does not, unless its teardown is not proven.
+/// Abnormal ends take precedence over parsed terminals and parse failures. One where the run had already ended for its content does not.
 pub(crate) fn finalize(
     harness: Harness,
     result: &SubprocessResult,
@@ -2581,6 +2580,10 @@ pub(crate) fn finalize(
     let abnormal = abnormal_end_terminal(harness, result.end, &result.stderr, limits);
     let terminal = match (abnormal, parsed) {
         (None | Some(BackendTerminal::Failed(_)), Ok(terminal)) => terminal,
+        // Its work can still run, so the run stays unresolved, and it keeps why its request is not sent again.
+        (Some(BackendTerminal::FailedUnresolved(_)), Ok(BackendTerminal::Failed(error))) => {
+            BackendTerminal::FailedUnresolved(error)
+        }
         (Some(terminal), _) => terminal,
         (None, Err(detail)) => parse_failure(harness, &detail),
     };
@@ -7332,7 +7335,18 @@ mod tests {
             ),
             (None, "429: made up, violations of the quota policy", None),
             (None, "rate_limit: see the rate limit policy", None),
-            (Some(429), "made up: it violates our usage policy", doubt),
+            (Some(429), "made up: it violates our usage policy", None),
+            (Some(429), "made up: the policy's filter flagged it", doubt),
+            (
+                Some(400),
+                "made up 14290: it violates our usage policy",
+                doubt,
+            ),
+            (
+                Some(400),
+                "prompt is too long: the safety settings count",
+                None,
+            ),
             (Some(400), "made up: two violations", doubt),
             (None, "AccessDeniedException: no policy allows it", None),
             (
@@ -7344,6 +7358,32 @@ mod tests {
         ] {
             assert_eq!(content_end(false, status, text), end, "{status:?} {text}");
         }
+    }
+
+    /// A run whose teardown is not proven stays unresolved, and keeps what its transcript tells of the content. Rejects a
+    /// run that reads as over, and a transient end of one whose request is not sent again.
+    #[test]
+    fn a_teardown_that_is_not_proven_keeps_the_runs_end_for_the_content() {
+        use crate::model_execution::backend::{BackendTerminal, Harness, content_doubt};
+
+        let limits = super::SubprocessLimits::default();
+        let result = super::SubprocessResult {
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            end: super::SubprocessEnd::TeardownUnconfirmed,
+            prompt_delivered: true,
+            record_retained: false,
+        };
+        let finalize = |parsed| super::finalize(Harness::Pi, &result, parsed, &limits, Ok(()));
+        let BackendTerminal::Failed(doubt) = content_doubt(Harness::Pi) else {
+            unreachable!()
+        };
+        let kept = finalize(Ok(BackendTerminal::Failed(doubt.clone())));
+        assert_eq!(kept, BackendTerminal::FailedUnresolved(doubt));
+        let BackendTerminal::FailedUnresolved(other) = finalize(Err("nothing".to_owned())) else {
+            panic!("the run is not resolved")
+        };
+        assert!(other.message.ends_with("teardown was not confirmed"));
     }
 
     /// A cleanup failure or a retained crash record decorates the provider's message; the decoration says nothing about what the provider reported.

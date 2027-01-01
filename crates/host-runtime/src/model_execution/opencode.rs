@@ -561,7 +561,10 @@ fn parse_opencode_transcript(
                 // An end for the content is the run's end whatever error stands beside it: OpenCode writes one of its own behind the filter's step, and a connection can be lost there.
                 let ended = terminal.as_ref().is_some_and(backend::ends_for_content);
                 if ended || backend::ends_for_content(&failure) {
-                    terminal = terminal.filter(|_| ended).or(Some(failure));
+                    // The filter's stop wins over an error that can be about the content, whichever came first.
+                    if !ended || failure == content_filter_stop() {
+                        terminal = Some(failure);
+                    }
                     continue;
                 }
                 if before_exit_1 {
@@ -673,8 +676,11 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
     let status_code = data
         .and_then(|data| data.get("statusCode"))
         .and_then(serde_json::Value::as_u64);
+    // `APIError` and an event of the provider's stream carry the provider's answer. Any other error can be a fault of OpenCode's own.
+    let is_answer = name == Some("APIError") || stream_error_type(message).is_some();
+    let answer = if is_answer { message } else { "" };
     // Ahead of the status and of `isRetryable`. `ContentFilterError` is OpenCode's name for the stop.
-    match subprocess::content_end(name == Some("ContentFilterError"), status_code, message) {
+    match subprocess::content_end(name == Some("ContentFilterError"), status_code, answer) {
         Some(subprocess::ContentEnd::Stop) => return content_filter_stop(),
         Some(subprocess::ContentEnd::Doubt) => return backend::content_doubt(Harness::OpenCode),
         None => {}
@@ -730,13 +736,16 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
 
 /// How a run ends on an error of its provider, for a caller's test of what it makes of it.
 #[cfg(any(test, feature = "test-support"))]
-pub fn provider_error_end(is_stop: bool, status: u16, text: &str) -> BackendTerminal {
-    let name = if is_stop {
-        "ContentFilterError"
-    } else {
-        "APIError"
+pub fn provider_error_end(is_stop: bool, status: Option<u16>, text: &str) -> BackendTerminal {
+    let name = match status {
+        _ if is_stop => "ContentFilterError",
+        Some(_) => "APIError",
+        // A fault of OpenCode's own.
+        None => "UnknownError",
     };
-    let data = serde_json::json!({"message": text, "statusCode": status, "isRetryable": true});
+    let data = serde_json::json!({
+        "message": text, "statusCode": status, "isRetryable": status.is_some()
+    });
     error_terminal(&serde_json::json!({"error": {"name": name, "data": data}}))
 }
 
@@ -945,6 +954,8 @@ mod tests {
             vec![step("content-filter"), cause(refused)],
             vec![filtered(), cause(refused), cause(refused)],
             vec![error("APIError", "blocked"), step("content-filter")],
+            vec![error("APIError", "blocked"), filtered()],
+            vec![filtered(), error("APIError", "blocked")],
             vec![cause(refused), filtered()],
             vec![step("content-filter"), error("APIError", "no")],
             vec![step("stop"), filtered()],
@@ -995,6 +1006,10 @@ mod tests {
             vec![doubt(), error("UnknownError", "prompt failed")],
             vec![cause(refused), doubt()],
             vec![doubt(), cause(refused)],
+            // An event of the provider's stream.
+            vec![cause(
+                r#"{"type": "error", "error": {"message": "Made up: blocked"}}"#,
+            )],
         ] {
             let told = ended(subprocess::SubprocessEnd::Exited(1), &lines).expect("it is told");
             assert!(backend::is_content_doubt(&told.message), "{lines:?}");

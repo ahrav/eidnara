@@ -1026,6 +1026,21 @@ fn names_provider_stop(provider_text: &str) -> bool {
             .is_some_and(|reason| !reason.starts_with("error") && reason != "MALFORMED_RESPONSE")
 }
 
+/// Whether Pi's error text has a form that Pi 1.10.0 gives to a provider's answer alone: its status among the first words, its JSON, `Error Code <code>` of an event of OpenAI's stream, a modeled exception of Bedrock's (`Validation error` is Pi's name for one), or a response that OpenAI ended as `failed`. Any other text can be of a fault of Pi's own, so it counts as one. OpenAI's subscription provider is the one that Pi strips of its status.
+fn is_providers_answer(text: &str, raw_stop_reason: Option<&str>) -> bool {
+    let opening = text.split(':').next().unwrap_or_default();
+    let mut words = text.split(|sign: char| !sign.is_ascii_alphanumeric());
+    words
+        .by_ref()
+        .take(6)
+        .any(|word| matches!(word.parse(), Ok(400..=599)))
+        || raw_stop_reason == Some("failed")
+        || text.starts_with('{')
+        || opening.starts_with("Error Code ")
+        || opening.ends_with("Exception")
+        || opening == "Validation error"
+}
+
 /// What a run ends with where Bedrock refused the time that its request was signed at. It counts as no provider's answer, since the model and the credential can be right.
 const PI_HOST_CLOCK_MESSAGE: &str = "pi's request was refused for the time at which it was signed; check the clock of this computer";
 
@@ -1105,7 +1120,9 @@ fn assistant_message_terminal(
                 .get("rawStopReason")
                 .and_then(serde_json::Value::as_str);
             let is_filtered = names_content_filter(provider_text, raw_stop_reason);
-            let content = subprocess::content_end(is_filtered, None, provider_text);
+            let is_answer = is_providers_answer(provider_text, raw_stop_reason);
+            let answer = if is_answer { provider_text } else { "" };
+            let content = subprocess::content_end(is_filtered, None, answer);
             let clock_is_wrong = names_refused_signing_time(provider_text);
             // A provider stop takes a fixed message of its own, whatever its text names.
             if reason == "error"
@@ -1773,9 +1790,13 @@ mod tests {
         }
         // These can be about the content, and no word of theirs is known for the filter's stop. A 401 or a 403 beside them changes nothing.
         for doubted in [
-            "The model refused to complete the request for policy reasons",
-            "upstream: Provider stopped with: content_filtered",
             "403: Made up: against the policy. Please try again with another prompt.",
+            r#"400 {"type":"error","error":{"message":"Made up: blocked"}}"#,
+            "OpenAI API error (400): Made up: blocked",
+            r#"{"error":{"message":"Made up: blocked"}}"#,
+            "Error Code made_up: Made up: blocked",
+            "ValidationException: Made up: blocked",
+            "Validation error: Made up: blocked",
         ] {
             let error = terminal(doubted);
             assert_eq!(error.class, ErrorClass::Permanent, "{doubted}");
@@ -1793,11 +1814,16 @@ mod tests {
             "Provider stopped with: error (server error)",
             "Provider stopped with: ",
             "An unknown error occurred while connecting",
+            // Pi can have these words by itself, so they are no doubt.
+            "upstream: Provider stopped with: content_filtered",
+            "The model refused to complete the request for policy reasons",
+            "undefined is not an object (evaluating 'messages.filter')",
             // A refusal in the provider's own words keeps the plain error message.
             "I cannot help with this request.",
         ] {
             let error = terminal(other);
             assert!(!backend::is_provider_stop(&error.message), "{other}");
+            assert!(!backend::is_content_doubt(&error.message), "{other}");
             assert!(backend::is_provider_answer(&error.message), "{other}");
         }
         // Pi's own names for a failure that the same request can pass.
