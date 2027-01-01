@@ -505,7 +505,6 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     }
     let mut result = json!({});
     result["content"] = blocks.into();
-    result["structuredContent"] = answer;
     if is_malformed {
         result["isError"] = json!(true);
     }
