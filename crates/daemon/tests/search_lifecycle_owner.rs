@@ -2333,6 +2333,225 @@ async fn a_restore_behind_an_earlier_replacement_still_rebuilds_to_current() {
     owner.shutdown().await.unwrap();
 }
 
+/// Outside seat h491: a record, with no claim but its last line, of what follows the restore of the test above: each
+/// slice's outcome, whether a reader is still given a family, the lifecycle's record and the checkpoints of the consumers
+/// that the store holds; then an operator's rebuild request, and then a new owner on the same home, as a restart of the
+/// daemon gives one. Each step prints one line to standard error, opening `h491r`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn what_follows_a_restore_behind_an_earlier_replacement() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let owner = current_owner(home, &corpus);
+    let (first, _) = current_attempt(home).unwrap();
+    let backup_dir = tempfile::tempdir().unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(backup_dir.path(), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+    }
+    let manifest = corpus
+        .kernel
+        .backup(kernel::BackupRequest {
+            destination_directory: backup_dir.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(10),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+    recorded
+        .unwrap()
+        .expect("a Current record takes the rebuild");
+    let slices = drive_recording(&owner, 20, || {
+        current_attempt(home).is_some_and(|(attempt, _)| attempt != first)
+    })
+    .await;
+    assert!(slices < 20, "the replacement reached Current");
+    let said = |step: &str, owner: &SearchLifecycleOwner, kernel: &KernelStore, outcome: String| {
+        let checkpoint = |consumer: &str| {
+            let read = kernel.outbox_consumer_checkpoint_within_budget(&slice_budget(), consumer);
+            format!("{consumer}={:?}", read.ok().flatten())
+        };
+        let consumers = [
+            CONSUMER,
+            "search-projection-1",
+            "search-projection-2",
+            "search-projection-3",
+        ];
+        let consumers: Vec<String> = consumers
+            .iter()
+            .map(|consumer| checkpoint(consumer))
+            .collect();
+        let record = match control(home) {
+            ControlState::Current(intent) => {
+                format!("current {} {:?}", intent.attempt_id, intent.cause)
+            }
+            ControlState::Intent(intent) => {
+                format!("intent {} {:?}", intent.attempt_id, intent.cause)
+            }
+            other => format!("{other:?}").chars().take(60).collect(),
+        };
+        let reader = owner.pin(&slice_budget());
+        let reader = reader.map(|reader| reader.projection().path().to_owned());
+        let reader = reader.map_or_else(
+            |error| format!("refused ({error})"),
+            |path| format!("given {}", path.strip_prefix(home).unwrap().display()),
+        );
+        let outcome: String = outcome.chars().take(170).collect();
+        eprintln!(
+            "h491r | {step} | tip {:?} | record {record} | consumers {consumers:?} | reader {reader} | {outcome}",
+            kernel.tip()
+        );
+    };
+    said(
+        "the replacement is Current",
+        &owner,
+        &corpus.kernel,
+        String::new(),
+    );
+    corpus.kernel.restore(&manifest.destination_path).unwrap();
+    said("behind the restore", &owner, &corpus.kernel, String::new());
+    let run = |owner: &SearchLifecycleOwner| match owner.run_slice(&slice_budget()) {
+        SliceOutcome::Rebuild(cause) => {
+            let recorded = owner.request_rebuild(cause, now(), &slice_budget());
+            format!(
+                "Rebuild({cause:?}), recorded {:?}",
+                recorded.map(|it| it.is_some())
+            )
+        }
+        outcome => format!("{outcome:?}"),
+    };
+    for slice in 1..=6 {
+        let outcome = run(&owner);
+        said(&format!("slice {slice}"), &owner, &corpus.kernel, outcome);
+    }
+    let asked = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+    let asked = format!(
+        "an operator's rebuild is recorded: {:?}",
+        asked.map(|it| it.is_some())
+    );
+    said(
+        "an operator asks for a rebuild",
+        &owner,
+        &corpus.kernel,
+        asked,
+    );
+    for slice in 7..=9 {
+        let outcome = run(&owner);
+        said(&format!("slice {slice}"), &owner, &corpus.kernel, outcome);
+    }
+    owner.shutdown().await.unwrap();
+    drop(owner);
+    drop(corpus);
+    let corpus = Corpus::open(home);
+    let owner = self::owner(home, &corpus.kernel);
+    for slice in 1..=8 {
+        let outcome = run(&owner);
+        said(
+            &format!("new owner, slice {slice}"),
+            &owner,
+            &corpus.kernel,
+            outcome,
+        );
+    }
+    let reached = matches!(control(home), ControlState::Current(intent) if intent.cause == Cause::KernelRestored);
+    owner.shutdown().await.unwrap();
+    assert!(
+        reached,
+        "no owner brought the rebuild behind the restore to Current"
+    );
+}
+
+/// Outside seat h491: the restore road of `docs/memory-reviewer-operations.md`, section 5, where the Kernel is restored
+/// while no daemon runs and the daemon is started behind it. The owner that then opens the home has no earlier
+/// commit-read incarnation to compare, so `KernelRestored` is not the cause it can see. The backup is taken ahead of the
+/// family's consumer in the first case and behind the family's last catch-up in the second, and a row is published
+/// behind the backup in both, so that the family holds a row of the history that the restore takes back. Each slice
+/// prints one line to standard error, opening `h491s`. The new owner's rebuild reaches Current.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
+    let mut ends = Vec::new();
+    for backup_ahead_of_the_consumer in [true, false] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path();
+        let corpus = Corpus::open(home);
+        corpus.seed();
+        let backup_dir = tempfile::tempdir().unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(backup_dir.path(), std::fs::Permissions::from_mode(0o700))
+                .unwrap();
+        }
+        let backup = || {
+            let request = kernel::BackupRequest {
+                destination_directory: backup_dir.path().to_path_buf(),
+                deadline: Instant::now() + Duration::from_secs(10),
+                capture_pin_expires_at: None,
+            };
+            corpus.kernel.backup(request).unwrap().destination_path
+        };
+        let ahead = backup_ahead_of_the_consumer.then(|| backup());
+        let owner = current_owner(home, &corpus);
+        let taken = ahead.unwrap_or_else(|| backup());
+        corpus.publish(
+            "taken-back",
+            "text of the history that the restore takes back",
+        );
+        let caught_up = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(caught_up, SliceOutcome::CaughtUp(_)),
+            "{caught_up:?}"
+        );
+        let (before, _) = current_attempt(home).unwrap();
+        owner.shutdown().await.unwrap();
+        drop(owner);
+        corpus.kernel.restore(&taken).unwrap();
+        drop(corpus);
+
+        let corpus = Corpus::open(home);
+        let owner = self::owner(home, &corpus.kernel);
+        let mut reached = false;
+        for slice in 1..=12 {
+            let outcome = match owner.run_slice(&slice_budget()) {
+                SliceOutcome::Rebuild(cause) => {
+                    let recorded = owner.request_rebuild(cause, now(), &slice_budget());
+                    let recorded = recorded.map(|recorded| recorded.is_some());
+                    format!("Rebuild({cause:?}), recorded {recorded:?}")
+                }
+                SliceOutcome::RotateMaintenance(handle) => {
+                    owner.stop_maintenance(&handle).await.unwrap();
+                    "RotateMaintenance".to_owned()
+                }
+                outcome => format!("{outcome:?}"),
+            };
+            let record = match control(home) {
+                ControlState::Current(intent) => {
+                    format!("current {} {:?}", intent.attempt_id, intent.cause)
+                }
+                ControlState::Intent(intent) => {
+                    format!("intent {} {:?}", intent.attempt_id, intent.cause)
+                }
+                other => format!("{other:?}").chars().take(60).collect(),
+            };
+            let reader = owner.pin(&slice_budget()).map(|_| "given a family");
+            let outcome: String = outcome.chars().take(200).collect();
+            eprintln!(
+                "h491s | backup ahead of the consumer: {backup_ahead_of_the_consumer} | slice {slice} | tip {:?} | record {record} | reader {reader:?} | {outcome}",
+                corpus.kernel.tip()
+            );
+            reached = current_attempt(home).is_some_and(|(attempt, _)| attempt != before);
+            if reached {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(60)).await;
+        }
+        owner.shutdown().await.unwrap();
+        ends.push((backup_ahead_of_the_consumer, reached));
+    }
+    assert_eq!(ends, [(true, true), (false, true)]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_current_family_whose_coverage_turns_corrupt_records_its_corruption_rebuild() {
     let root = tempfile::tempdir().unwrap();
