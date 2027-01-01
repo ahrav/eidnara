@@ -27,8 +27,9 @@
 //! from a result that she may read. A list that is not cut had nothing behind it, so what is gone of it sends no Find.
 //!
 //! Where the fourth Find still loses a result of a cut list, a result behind its cut may be missing from the line,
-//! and the word for the source of what is lost is `partial`: the host's word for the service, and for `memory` the
-//! example's word in the place of the gateway's `complete`, which speaks of the state that the Find searched. Else
+//! and it can be of the other source than what is gone. So `partial` stands in the place of each `complete`: the
+//! host's word for the service, and for `memory` the example's word in the place of the gateway's, which speaks of
+//! the state that the Find searched. A service that closed keeps its `denied` or `unavailable`. Else
 //! each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
@@ -311,10 +312,11 @@ impl<'a> Question<'a> {
                 .ok_or("the service closed behind the fourth Find")?;
             return self.answered(client, handle, Err(ended), fetched_at_ms, more);
         }
-        // A cut list held what is gone, so a result behind the cut may have lost its place to it. The
-        // next Find carries the records that are left, and the gateway no longer finds a memory that is gone.
-        let short = cut && !gone.is_empty();
-        if (lost || short) && more > 0 {
+        // A cut list held what is gone, so a result behind the cut may have lost its place to it, a memory to a record
+        // as well as a record to a memory. The next Find carries the records that are left, and the gateway no longer
+        // finds a memory that is gone.
+        lost |= cut && !gone.is_empty();
+        if lost && more > 0 {
             let left = |mut records: Vec<Record>| {
                 records.retain(|record| !gone.contains(&record.key));
                 Records { records, all }
@@ -332,12 +334,12 @@ impl<'a> Question<'a> {
         let source = HOST_RECORDS_SOURCE.to_owned();
         let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
-                let outcome = if all && !short { "complete" } else { "partial" };
+                let outcome = if all && !lost { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
             coverage => report(&SourceReport { source, coverage }),
         };
-        // The last Find's list of 32 lost a memory and may lack one for it, which the gateway's `complete` does not say.
+        // The last Find's cut list lost a result and may lack one for it, which the gateway's `complete` does not say.
         let of_memories = match reports[0].coverage {
             Coverage::Complete { .. } if lost => json!({"source": "memory", "outcome": "partial"}),
             _ => report(&reports[0]),

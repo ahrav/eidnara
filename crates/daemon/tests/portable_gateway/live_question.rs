@@ -381,25 +381,32 @@ async fn a_record_that_is_gone_at_the_second_reading_leaves_no_gap_where_it_disp
     assert_eq!(gone["sources"], never["sources"]);
 }
 
-/// Of 31 memories and four records of one term the list of 32 holds one record, the one of the lowest key. A service
-/// that gives none of them at the second reading loses one to each of the four Finds, and the host's word is `partial`.
+/// Ahead of four records stand 31 memories, so the list of 32 holds one record, the one of the lowest key. A service
+/// that gives none of them at the second reading loses one to each of the four Finds, and the word of each source is
+/// `partial`: the example cannot know what stood behind the cut. In the second row the records hold two terms and
+/// one memory holds one, so it stands behind them all: it is the 32nd memory, and no line holds it.
 #[tokio::test]
-async fn a_record_that_the_fourth_find_still_loses_leaves_partial_for_the_service() {
-    let host = Host::start().await;
-    let memory = |at| insert_decision(&format!("mem_{at:032x}"), "harbor", json!({}));
-    let (root, more) = (Path::new(ALPHA_ROOT), (0..29).map(memory).collect());
-    host.daemon.commit(root, "more", more).await;
-    let mut held = Held::new();
-    let keys = ["harbor-a", "harbor-b", "harbor-c", "harbor-d"];
-    keys.iter().for_each(|key| held.put(key, 1, "harbor"));
-    held.readers.insert("ada", keys.to_vec());
-    held.raw = Some(("record", r#"{"given":null}"#));
-    let service = Service::start(held);
-    let line = host.ask(&service, "ada").await;
-    assert_eq!(line["results"].as_array().map(Vec::len), Some(31), "{line}");
-    assert_eq!(line["sources"][1]["outcome"], "partial");
-    let asked = "access ada -;records ada -;record ada harbor-a;record ada harbor-b;record ada harbor-c;record ada harbor-d;";
-    assert_eq!(service.held().log, asked);
+async fn a_record_that_the_fourth_find_still_loses_leaves_partial_for_each_source() {
+    for (text, more, last) in [("harbor", 29, true), ("harbor quay", 30, false)] {
+        let host = Host::start().await;
+        let memory = |at| insert_decision(&format!("mem_{at:032x}"), text, json!({}));
+        let (root, more) = (Path::new(ALPHA_ROOT), (0..more).map(memory).collect());
+        host.daemon.commit(root, "more", more).await;
+        let mut held = Held::new();
+        let keys = ["harbor-a", "harbor-b", "harbor-c", "harbor-d"];
+        keys.iter().for_each(|key| held.put(key, 1, text));
+        held.readers.insert("ada", keys.to_vec());
+        held.raw = Some(("record", r#"{"given":null}"#));
+        let service = Service::start(held);
+        let line = host.ask(&service, "ada").await;
+        let shown = line["results"].as_array().expect("results");
+        assert_eq!(shown.len(), 31, "{line}");
+        assert_eq!(shown.contains(&host.last[0]), last, "{line}");
+        let words = [0, 1].map(|of| line["sources"][of]["outcome"].as_str());
+        assert_eq!(words, [Some("partial"); 2], "{line}");
+        let asked = "access ada -;records ada -;record ada harbor-a;record ada harbor-b;record ada harbor-c;record ada harbor-d;";
+        assert_eq!(service.held().log, asked);
+    }
 }
 
 #[test]
@@ -501,7 +508,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok(found(std::slice::from_ref(&followed), with("denied"))), 1),
         ("a memory changed by its key alone, and back to a pair", denies, true, [vec![found(&[ranked("memory", "l")], json!([memory])), changed("n", 1), changed("l", 1), changed("m", 1), at_one(content.clone())], vec![alone.clone(), read(3, "l", 1), read(4, "n", 1), read(5, "l", 1), read(6, "m", 1)]], Ok(found(&[at_one(followed)], with("denied"))), 1),
-        ("a memory gone at each of four Finds", denies, true, [vec![round(&json!([memory])); 4].concat(), sends(&alone, &[2, 35, 68, 101])], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("a memory gone at each of four Finds", |_| {}, true, [vec![round(&searched); 4].concat(), sends(&sent, &[2, 35, 68, 101])], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "partial", "fetched_at_ms": true}]))), 2),
         ("an access that ends behind the second Find", |held| held.closes_at = Some("record"), true, [[round(&searched), vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![round(&with("unavailable")); 2].concat()].concat(), [sends(&sent, &[2, 35])[..34].to_vec(), sends(&both, &[36, 69])].concat()], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "unavailable"}]))), 3),
         ("an access that ends behind the fourth Find", |held| held.closes_at = Some("record"), true, [[vec![round(&searched); 3].concat(), vec![found(&[ranked("host_records", BUOY)], searched)]].concat(), sends(&sent, &[2, 35, 68, 101])[..100].to_vec()], Err("the service closed behind the fourth Find"), 3),
         ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
@@ -525,7 +532,14 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             Ok(line) => (0, vec![line], vec![]),
             Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
         };
-        let (code, printed, said) = ended(command);
+        let (code, mut printed, said) = ended(command);
+        // The host's own word holds the time of its fetch, which the tests of a real gateway hold within the run. Here
+        // a row holds in its place whether it is a time.
+        for line in &mut printed {
+            if let Some(at) = line["sources"][1].get_mut("fetched_at_ms") {
+                *at = json!(at.is_u64());
+            }
+        }
         let (requests, said): (Vec<_>, _) =
             said.into_iter().partition(|line| line.starts_with('{'));
         assert_eq!((code, printed, said), expected, "{row}");
