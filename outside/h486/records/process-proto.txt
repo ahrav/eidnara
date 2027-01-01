@@ -1,0 +1,4 @@
+a prompt of the user (control) | the lines of the last answer that name the key: ["Constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."]
+a prompt of the user (control) | the model child's calls (first, last, citation): ["1 73 [s1:28-83]", "74 97 none"]
+the result of a tool | the lines of the last answer that name the key: ["Unconfirmed constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."]
+the result of a tool | the model child's calls (first, last, citation): ["1 73 [s3:61-116]", "74 97 none"]

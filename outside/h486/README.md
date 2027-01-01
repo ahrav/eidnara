@@ -34,6 +34,11 @@ optimizer's output: what evidence does each line stand on, and what is the agent
   `crates/daemon/testdata/history_summarizer-system-prompt.txt`: the prototype. The validator keeps the form of a
   line that speaks for the user where a claim proves it, and stores every other one as `Unconfirmed constraint`,
   `Unconfirmed decision` or `Unconfirmed lift (key): …`; the claim of a refused lift is dropped.
+- `crates/daemon/tests/outside_h486_process.rs`: the first finding through a daemon process. It starts the
+  direct-host fixture's daemon on a data root of its own with a model child of its own (a shell script behind
+  `EIDNARA_FIXTURE_SUMMARIZER_COMMAND`, which writes the constraint line and a claim that cites the sentence where
+  the transcript shows it), drives a Pi session through `transform` passes over the wire until it is folded, and
+  reads the lines of the last answer that name the key (`records/process-tip.txt`, `records/process-proto.txt`).
 - `outside/h486/records/`: the tables of the tip and of the prototype (`matrix-*`, `served-*`, `decided-*`,
   `lifted-*`, `lift-request-*`), the times of one validation (`timing-*`), and the names of the cases that failed
   in each whole run of the crate (`failed-*`).
@@ -55,6 +60,8 @@ git checkout e65090c81c -- crates/daemon/src/history_open_items.rs crates/daemon
   crates/daemon/testdata/history_summarizer-system-prompt.txt
 cargo test -p daemon --lib --locked outside_h486                                          # 1 passed; 6 failed
 git checkout HEAD -- crates/daemon
+# through a daemon process (13 seconds behind the build; 1 passed at the head, 0 passed; 1 failed on the tip's code)
+H486_PROCESS=process.txt cargo test -p daemon --test outside_h486_process --features direct-host-fixture --locked -- --nocapture
 # the time of one validation
 cat outside/h486/timing_harness.rs >> crates/daemon/src/outside_h486_constraint_set_tests.rs
 cargo test -p daemon --lib --locked h486_timing -- --ignored --nocapture --test-threads=1
