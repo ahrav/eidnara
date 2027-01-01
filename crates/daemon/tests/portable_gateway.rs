@@ -38,6 +38,8 @@ mod find;
 mod held;
 #[path = "portable_gateway/host_records.rs"]
 mod host_records;
+#[path = "portable_gateway/host_references.rs"]
+mod host_references;
 #[path = "portable_gateway/label.rs"]
 mod label;
 #[path = "portable_gateway/leases.rs"]
@@ -699,11 +701,12 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 /// out as a word it does not know and a binding of version 1 is denied.
 const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
-/// What the build lists at each Bind of version 2: the same, each with its retention class.
+/// What the build lists at each Bind of version 2: the same, each with its retention class, and the references.
 fn served_under_version_2() -> Value {
     json!([
         {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
+        {"source": "host_references", "operations": ["find", "write"], "retention": "reference"},
     ])
 }
 
@@ -2121,6 +2124,7 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [
+        "context-core",
         "getrandom",
         "host-runtime",
         "portable-contract",

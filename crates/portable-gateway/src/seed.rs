@@ -22,7 +22,7 @@ use crate::{ANOTHER_BUILD, AVAILABLE, Daemon, GatewayConfig, MEMORY_DOMAIN, MEMO
 pub(crate) const PRODUCER: &str = "plugin";
 
 /// The source kind of a seeded retirement, of every memory [`SeedMemory::tool`] names, as the memory tool writes, of a
-/// `write`'s `put` and `retire`, of an erase and of an operator's order.
+/// `write`'s `put`, `refer` and `retire`, of an erase and of an operator's order.
 pub(crate) const SOURCE_KIND: &str = "assistant";
 
 /// The lineage every memory the tool writes names.
@@ -482,8 +482,8 @@ pub(crate) fn committed(answer: &Value) -> Option<u64> {
 
 /// The kind and the reason of an answer that rejected the commit, which the daemon decides before it writes: the state
 /// `conflict` or `invalid` with a reason that is a non-empty string other than `internal`, where the answer carries
-/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged`, `erase` or `archive` with a
-/// value.
+/// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged`, `erase`, `archive` or `reference`
+/// with a value.
 pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
     let state = &answer["state"];
     let members = [
@@ -493,6 +493,7 @@ pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
         "merged",
         "erase",
         "archive",
+        "reference",
     ];
     let bare = members.iter().all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {

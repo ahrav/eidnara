@@ -292,7 +292,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, the texts that the route selected for its session, the lineage rule, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -3276,7 +3276,8 @@ pub struct HandlerCore {
     boundary_tokens: Mutex<BoundaryTokenCache>,
     scheduler_observations: Mutex<HashMap<String, SchedulerObservation>>,
     guidance_dates: Mutex<HashMap<String, String>>,
-    prompt_surface_epochs: Mutex<HashMap<String, PromptSurfaceSelection>>,
+    /// By session id, which alone the removals name, and then by [`SessionBinding::reader`]'s key.
+    prompt_surface_epochs: Mutex<HashMap<String, HashMap<String, PromptSurfaceSelection>>>,
     query_route: Mutex<Option<Arc<query_route::QueryRouteLimits>>>,
     /// The verified composition the dense lane ranks through; absent, the lane runs the exhaustive producer.
     dense_vectors: Mutex<Option<query_route::DenseVectors>>,
@@ -10438,23 +10439,27 @@ impl HandlerCore {
         }
     }
 
+    /// What the route's reader selected first in the route's session, where the model and the configuration are still
+    /// those; else `requested`, which stands from here on.
     fn freeze_prompt_surface_selection(
         &self,
-        session_id: &str,
+        binding: &SessionBinding,
         requested: PromptSurfaceSelection,
     ) -> PromptSurfaceSelection {
+        let reader = binding.reader().reader_key();
         let mut epochs = self
             .prompt_surface_epochs
             .lock()
             .expect("prompt surface epoch mutex");
-        if let Some(frozen) = epochs.get(session_id)
+        let readers = epochs.entry(binding.session.clone()).or_default();
+        if let Some(frozen) = readers.get(&reader)
             && frozen.model_key == requested.model_key
             && prompt_surface::selection_freeze_identity(frozen)
                 == prompt_surface::selection_freeze_identity(&requested)
         {
             return frozen.clone();
         }
-        epochs.insert(session_id.to_string(), requested.clone());
+        readers.insert(reader, requested.clone());
         requested
     }
 
@@ -10580,9 +10585,9 @@ impl HandlerCore {
             return outcome;
         }
         if requested.guidance_override.is_none() {
-            requested.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested.guidance_override = binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested);
+        let selection = self.freeze_prompt_surface_selection(&binding, requested);
         let tools = prompt_surface::session_tools(&selection);
         respond(json!({
             "ok": true,
@@ -10664,9 +10669,10 @@ impl HandlerCore {
         }
         let has_no_summaries = binding.config.edits_alone();
         if requested_selection.guidance_override.is_none() {
-            requested_selection.guidance_override = binding.config.prompt_surface_guidance_override;
+            requested_selection.guidance_override =
+                binding.config.prompt_surface_guidance_override.clone();
         }
-        let selection = self.freeze_prompt_surface_selection(session_id, requested_selection);
+        let selection = self.freeze_prompt_surface_selection(&binding, requested_selection);
         // The full variant explains the `§N§` tags and `eidnara_reduce`; it goes to every
         // profile whose transform renders that overlay, which is Claude Code, OpenCode, and Pi.
         let active = tagging_surface_active(profile, tool_present);
@@ -11231,7 +11237,7 @@ impl HandlerCore {
             tool_descriptions: parsed.prompt_surface_tool_descriptions.clone(),
         };
         let frozen_prompt_surface =
-            self.freeze_prompt_surface_selection(&parsed.session_id, requested_prompt_surface);
+            self.freeze_prompt_surface_selection(&binding, requested_prompt_surface);
         parsed.prompt_surface_preset = frozen_prompt_surface.preset;
         parsed.prompt_surface_model_key = frozen_prompt_surface.model_key;
         parsed.prompt_surface_config_identity = frozen_prompt_surface.config_identity;
@@ -45099,6 +45105,11 @@ mod tests {
         json!({ "method": "transform.boundary", "session_id": "ses" })
     }
 
+    /// The discovery's next page of `ses`: the anchors below the newest of the two segments of [`session_made_by`].
+    fn later_page_of_ses() -> Value {
+        json!({ "method": "transform.boundary", "session_id": "ses", "before_sequence": 2 })
+    }
+
     /// [`stored_window`] with one message more, so that a pass of it has something to commit.
     fn longer_window() -> Value {
         let mut longer = stored_window();
@@ -45111,12 +45122,17 @@ mod tests {
     /// first, each by its message.
     const ANCHORS: &str = r#"{"anchors":[{"mid":"m4","sequence":2},{"mid":"m2","sequence":1}]}"#;
 
+    /// The page that stands behind the first of [`ANCHORS`], by the same section: the anchors below its sequence.
+    const LATER_ANCHORS: &str = r#"{"anchors":[{"mid":"m2","sequence":1}]}"#;
+
     /// A person's mark keeps the session from another person at every root, and from nobody else: the discovery of the
-    /// session's summaries, and a pass at a second root whose window shows its messages. By the session's marks: alice's
+    /// session's summaries, at its first page and at the one behind it, and a pass at a second root whose window shows its
+    /// messages. By the session's marks: alice's
     /// alone, which refuse bob at both roots; both persons', which serve both at both, also where one root holds one mark
     /// alone; and none, which serves each until one passes, also at the other root. Every other route discovers ahead of its
     /// first pass, and that pass gives the second root the row and the mark of its person, where it has something to
-    /// commit: one of nobody on a session that nobody made has not. It rejects a discovery that asks nothing, one that the
+    /// commit: one of nobody on a session that nobody made has not. It rejects a discovery that asks nothing, one that asks
+    /// at its first page alone, one that the
     /// root refuses, one that refuses each named route, a rule that reads the marks of the route's root alone in the store,
     /// also once that root has lineage or a mark of its own, and one that keeps out a person who moved the checkout.
     #[tokio::test(flavor = "current_thread")]
@@ -45146,17 +45162,25 @@ mod tests {
                     store_mark(&store, &first, BOBS_TERM);
                 }
                 let hers_alone = made_by == HERS && !both;
+                let pages = [
+                    (boundary_of_ses(), ANCHORS),
+                    (later_page_of_ses(), LATER_ANCHORS),
+                ];
                 for channel in [HIS_ELSEWHERE, HIS] {
-                    if hers_alone {
-                        assert_refused_to(&handler, &store, channel, boundary_of_ses()).await;
-                    } else {
-                        let answer = answer_on(&handler, channel, boundary_of_ses()).await;
-                        assert_eq!(answer, ANCHORS, "{channel}");
+                    for (request, page) in pages.clone() {
+                        if hers_alone {
+                            assert_refused_to(&handler, &store, channel, request).await;
+                        } else {
+                            let answer = answer_on(&handler, channel, request).await;
+                            assert_eq!(answer, page, "{channel}");
+                        }
                     }
                 }
                 for channel in [HERS, NOBODYS, HERS_ELSEWHERE, NOBODYS_ELSEWHERE] {
-                    let answer = answer_on(&handler, channel, boundary_of_ses()).await;
-                    assert_eq!(answer, ANCHORS, "{channel}");
+                    for (request, page) in pages.clone() {
+                        let answer = answer_on(&handler, channel, request).await;
+                        assert_eq!(answer, page, "{channel}");
+                    }
                 }
                 let mut rows = rows_of(&store, "ses").2;
                 if hers_alone && joins == HIS_ELSEWHERE {
@@ -45321,17 +45345,38 @@ mod tests {
         }
     }
 
-    /// A stored value that only compares equal to bob's mark as a path is no mark of his: each of two calls in one process is
+    /// A stored value that only compares equal to bob's mark as a path is no mark of his, and neither is one whose term ends
+    /// as his does: each of two calls in one process is
     /// refused, the first by what the store gives and the second beside what the process holds since. It rejects a look for
-    /// his mark that compares paths, by which the second is served.
+    /// his mark that compares paths, by which the second is served, and one that takes a term for his by its end.
     #[tokio::test(flavor = "current_thread")]
     async fn a_mark_is_a_persons_by_its_bytes() {
-        let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
-        store_mark(&store, &root, &format!("{BOBS_TERM}/"));
-        let handler = restarted_with_persons(&store, &root);
-        for asked in 1..=2 {
-            let answer = answer_on(&handler, HIS, status_with_segments()).await;
-            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "call {asked}");
+        for term in [format!("{BOBS_TERM}/"), format!("another:{BOBS_TERM}")] {
+            let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+            store_mark(&store, &root, &term);
+            let handler = restarted_with_persons(&store, &root);
+            for asked in 1..=2 {
+                let answer = answer_on(&handler, HIS, status_with_segments()).await;
+                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{term}, call {asked}");
+            }
+        }
+    }
+
+    /// The discovery goes by the marks that this process holds as well: where the store gives none of the session, her mark
+    /// in the process refuses bob, and her route and one that names nobody are answered the empty page. It rejects a
+    /// discovery that asks the store alone.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_discovery_is_refused_by_a_mark_that_the_process_alone_holds() {
+        let (handler, store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        bind_persons(&handler, &root, &default_test_config());
+        let held = root_values(&root, &[ALICES_TERM]).into_iter();
+        let held = [("ses".to_string(), held.map(PathBuf::from).collect())];
+        *handler.transform_session_roots.lock().unwrap() = held.into();
+        assert_refused_to(&handler, &store, HIS, boundary_of_ses()).await;
+        for channel in [HERS, NOBODYS] {
+            let answer = answer_on(&handler, channel, boundary_of_ses()).await;
+            assert_eq!(answer, r#"{"anchors":[]}"#, "{channel}");
         }
     }
 
@@ -45912,6 +45957,55 @@ mod tests {
                 "{channel}: {answer}"
             );
         }
+    }
+
+    /// Under one model and one configuration, and with no deletion, what a person's first answer selected is hers until the
+    /// id's last route closes, and then nobody's. It rejects a key that joins the id and the reader, whose entries no
+    /// removal by the id finds, a removal of the closing route's reader alone, one that takes another session's entries,
+    /// and one entry for the id that another reader's answer, or its change of model or configuration, replaces.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_last_close_of_a_session_frees_what_it_selected_for_each_reader() {
+        let config = default_test_config();
+        let (handler, _store, _dir, root) =
+            handler_with_store(Arc::new(ProducerState::default()), config.clone());
+        bind_persons(&handler, &root, &config);
+        let assert_answered = async |channel: u16, keys: [&str; 2], sent: &str, answered: &str| {
+            let request = json!({
+                "method": "manifest.get",
+                "session_id": if channel == HER_FORK { "fork" } else { "ses" },
+                "model_key": keys[0],
+                "config_identity": keys[1],
+                "tool_descriptions": { "eidnara_note": sent },
+            });
+            let answer = answer_on(&handler, channel, request).await;
+            assert!(answer.contains(answered), "{channel}: {sent}: {answer}");
+        };
+        let shared = ["one model", "one configuration"];
+        let another_model = ["another model", "another configuration"];
+        assert_answered(HERS, shared, "her first text", "her first text").await;
+        assert_answered(HIS, shared, "his first text", "his first text").await;
+        for (his, text) in [
+            (["one model", "another configuration"], "his second text"),
+            (another_model, "his third text"),
+        ] {
+            assert_answered(HIS, his, text, text).await;
+            assert_answered(HERS, shared, "her second text", "her first text").await;
+        }
+        for channel in [HERS, HIS, CAROLS, HER_SECOND] {
+            handler.unbind_route(test_route(channel));
+        }
+        bind_persons(&handler, &root, &config);
+        assert_answered(HERS, shared, "her second text", "her first text").await;
+        assert_answered(HIS, another_model, "his fourth text", "his third text").await;
+
+        assert_answered(HER_FORK, shared, "the fork's text", "the fork's text").await;
+        for channel in [NOBODYS, CAROLS, HER_SECOND, HERS, HIS] {
+            handler.unbind_route(test_route(channel));
+        }
+        assert_answered(HER_FORK, shared, "a later text", "the fork's text").await;
+        bind_persons(&handler, &root, &config);
+        assert_answered(HERS, shared, "her second text", "her second text").await;
+        assert_answered(HIS, another_model, "his fourth text", "his fourth text").await;
     }
 
     /// A pass on a person's own live route costs the guard no read of the store behind her first accepted one. The control:
