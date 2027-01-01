@@ -28,6 +28,8 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/host_references.rs"]
+mod host_references;
 #[path = "portable_build/resumed.rs"]
 mod resumed;
 #[path = "portable_gateway/resumed_task.rs"]
@@ -42,6 +44,8 @@ mod six_scopes;
 mod stating;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
+#[path = "portable_build/writer.rs"]
+mod writer;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -68,7 +72,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, ReferForm, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
+    ReadRequest, ReferForm, Refusal, Request, RetireForm, SourceReport, WriteForm, WriteRequest,
+    decode_request,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -372,9 +377,13 @@ fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files()
 /// The test provider marks the pair that a statement names, on this run's daemon alone. It refuses, each ahead of a
 /// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory, of a
 /// principal's own and behind its own stop, and it dials no socket that a publication names outside the root; the control
-/// is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key alone, one that asks no
+/// is a hide of the corrected pair, which is filed: behind it the store's log holds one commit of a plugin's more than
+/// behind the seeds. The provider hands a restart on, and the daemon behind it denies a caution of the hidden memory, which
+/// the provider takes for no filed mark. Rejects a provider that marks by the key alone, one that asks no
 /// guard, whose error behind the stop is a failed connect's, one that sends such a memory to another root or principal,
-/// whose error is the daemon's, and one that dials where a copied publication leads.
+/// whose error is the daemon's, one that dials where a copied publication leads, one that sends an event a second time
+/// under a further request id, one that answers yes to a restart and starts no daemon, and one that takes any available
+/// answer for a filed mark.
 #[test]
 fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     let build = Build::new();
@@ -409,6 +418,18 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     };
     let latest = provider.seed(&correct).expect("a correction");
     let latest = latest.expect("a pair");
+    // The commits of a plugin's in the log of the kernel's store: a seed is one, and so is each event that reaches it.
+    let commits = || {
+        let store = "eidnara/context/kernel/kernel.sqlite";
+        let store = build.data_root().join(store);
+        let read_only = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let store = rusqlite::Connection::open_with_flags(store, read_only);
+        let store = store.expect("the kernel's store opens");
+        let count = "SELECT COUNT(*) FROM commit_log WHERE producer = 'plugin'";
+        let count = store.query_row(count, [], |row| row.get::<_, i64>(0));
+        count.expect("the store's log")
+    };
+    let seeded = commits();
     let hide = |Stored { key, revision }: &Stored| Statement::Hide {
         key: key.clone(),
         revision: *revision,
@@ -450,6 +471,28 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     let said = dialed.expect_err("another root").0;
     assert!(said.contains("discovery_rejected"), "{said}");
     assert_eq!(provider.seed(&hide(&latest)), Ok(None));
+    // No refusal above reached the store, and the hide is filed once.
+    assert_eq!(commits(), seeded + 1, "the hide alone is a commit");
+    // The provider hands a restart on, so another daemon serves the root behind it.
+    let serving = || {
+        let publication = std::fs::read(&publication).expect("the publication");
+        serde_json::from_slice::<Value>(&publication).expect("its JSON")["daemon_id"].clone()
+    };
+    let served = serving();
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("a restart");
+    assert_ne!(serving(), served, "the restart left the daemon of before");
+    // There the hidden memory takes no caution: the daemon answers that event as available and denies it, and the memory
+    // stays contradicted, which is no filed mark.
+    let denied = Statement::Caution {
+        key: latest.key.clone(),
+        revision: latest.revision,
+        caution: Caution::Outdated,
+    };
+    let said = provider.seed(&denied).expect_err("a denied mark").0;
+    let stays_hidden = said.starts_with("mark_stale") && said.contains("contradicted");
+    assert!(stays_hidden, "{said}");
     provider.stop().expect("the daemon stops");
     let said = provider.seed(&hide(&latest)).expect_err("a stop").0;
     assert!(said.contains("no daemon of this run"), "{said}");
@@ -466,7 +509,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
     let mut real = build.provider();
     let began = Instant::now();
     for seed in 0..sequences::SEQUENCES {
-        let mut scripted = ScriptedProvider::memory_only().with_write();
+        let mut scripted = ScriptedProvider::memory_only().with_capture().with_write();
         if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
             panic!(
                 "{difference}\na rerun of the lane repeats its seeds from 0, in order, on one real build"
@@ -4384,8 +4427,8 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
-/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `select`,
+/// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();
@@ -4440,6 +4483,48 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
     assert_eq!(through.bound_versions, direct.bound_versions);
     assert_eq!(through.passed_over, direct.passed_over);
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// The pinned build defines no `capture`: it refuses a well-formed line of each form with `malformed_request` and the
+/// request id that the line yields, on a gateway that is bound.
+#[test]
+fn the_pinned_build_refuses_a_well_formed_capture_under_its_request_id() {
+    let build = Build::new();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let provider = BuildProvider::from_release(&repository, &build.data_root());
+    let mut provider = provider.expect("the pinned build");
+    provider.open(None).expect("the daemon starts");
+    let operations = ["find", "read", "capture", "infer"];
+    let request = BindRequest {
+        operations: operations.map(str::to_owned).to_vec(),
+        ..bind_ws()
+    };
+    let extra = Map::new();
+    let bound = provider.bind("g", &Sent { request, extra });
+    let BindBody::Bound { handle, .. } = bound.expect("an answer").body else {
+        panic!("the Bind is refused");
+    };
+    let part = serde_json::json!({"id": "a-kite", "by": "user", "text": "a paper kite"});
+    let result = serde_json::json!({"work_id": "0".repeat(32), "output": "an output"});
+    for (form, body) in [
+        ("offer", serde_json::json!({ "parts": [part] })),
+        ("work", serde_json::json!({})),
+        ("result", result),
+    ] {
+        let capture = SentCapture {
+            request_id: format!("c-{form}"),
+            handle: handle.clone(),
+            deadline_ms: 5_000,
+            form: Map::from_iter([(form.to_owned(), body)]),
+        };
+        let line = decode_request(&capture.line());
+        assert!(matches!(line, Ok(Request::Capture(_))), "{line:?}");
+        let answer = provider.capture("g", &capture).expect("an answer");
+        let refused =
+            serde_json::json!({"request_id": capture.request_id, "refusal": "malformed_request"});
+        assert_eq!(serde_json::json!(answer), refused);
+    }
+    provider.stop().expect("the daemon stops");
 }
 
 #[test]

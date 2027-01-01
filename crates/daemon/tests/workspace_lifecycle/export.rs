@@ -28,7 +28,7 @@ use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
-use super::support::gateway_process::{ended, workspace_command};
+use super::support::gateway_process::{ended, private_dir, workspace_command};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_kind,
 };
@@ -955,7 +955,7 @@ pub async fn capture_one_and_leave_one(
 }
 
 pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
-const WAITING: &str = "The waiting message names harbor 8765zq.";
+pub const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that
 /// waits or of another workspace. Its first line names the workspace by a digest. That line apart, and less the texts of
@@ -1394,7 +1394,7 @@ async fn an_export_is_read_while_eidnara_is_disabled() {
 /// erase.
 #[test]
 fn a_wrong_argument_of_export_is_a_usage_error() {
-    let state = tempfile::tempdir().expect("a data root");
+    let state = private_dir();
     let root = root_of(&state);
     let whole = ["--workspace", "zebrine", "--operator", "zebrine"];
     for (args, reason) in [

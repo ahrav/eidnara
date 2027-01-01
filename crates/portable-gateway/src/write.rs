@@ -1,4 +1,4 @@
-//! A `write` of the contract over the daemon's `kernel.commit`: one operation under an operation key that names the
+//! A `write` of the contract over the daemon's `kernel.commit`: of `memory`, one operation under an operation key that names the
 //! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
 //! store stands. The gateway keeps nothing of a `write`, and the commit alone decides whether the head still stands.
 //!
@@ -6,21 +6,27 @@
 //! record is protected:
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
+//!
+//! A `write` of `host_references` is one operation of the daemon's, judged by the row in the transaction that writes: a
+//! `refer` by the host's order, and a `retire`, which carries none, by the revision alone, so one that is sent again takes
+//! out a later hand-in of that revision. It goes under an operation key that no other send has, so no receipt answers for it.
 
 use std::time::Instant;
 
 use portable_contract::{
-    CorrectForm, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal, Scope,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
+    ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Value, json};
 
 use crate::AVAILABLE;
-use crate::find::{Budget, Clock, Met, Source, decoded};
-use crate::identity::tagged_digest;
+use crate::find::{Budget, Clock, Met, Source, decoded, is_masked};
+use crate::identity::{new_handle, tagged_digest};
 use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
-use crate::seed::{Intent, PRODUCER, SOURCE_KIND, SeedMemory, confirms, decision, rejection};
+use crate::seed::{
+    Intent, PRODUCER, SOURCE_KIND, SeedMemory, committed, confirms, decision, rejection,
+};
 
 /// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
 /// such keys, so it never changes.
@@ -38,7 +44,7 @@ const COMMITTED_KINDS: [&str; 4] = [SOURCE_KIND, "model", "memory_classifier", "
 
 /// What a `write` asks of the binding that allows it.
 pub(crate) struct Writer<'a, R> {
-    /// The memory of Bind's own workspace.
+    /// The memory of Bind's own workspace, or its references.
     pub(crate) source: Source<'a, R>,
     /// The root of that workspace.
     pub(crate) root: &'a str,
@@ -58,12 +64,21 @@ pub(crate) async fn write<D: Daemon>(
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
         return unavailable;
     };
+    let (key, digest) = if writer.source.name == HOST_REFERENCES_SOURCE {
+        // The store keeps both, so neither is made from the reference: a digest of a key or of a field would outlive it.
+        let key = new_handle();
+        let digest = tagged_digest(REQUEST_TAG, &[&key]);
+        (key, digest)
+    } else {
+        let key = operation_key(writer.root, writer.principal, &request.write_id);
+        (key, request_digest(&request.form))
+    };
     let sending = Sending {
         daemon,
         writer,
         budget: &budget,
-        key: operation_key(writer.root, writer.principal, &request.write_id),
-        digest: request_digest(&request.form),
+        key,
+        digest,
     };
     sending.answer(&request.form).await.unwrap_or(unavailable)
 }
@@ -87,7 +102,7 @@ fn request_digest(form: &WriteForm) -> String {
             revision = retire.revision.to_string();
             vec!["retire", &retire.key, &revision]
         }
-        // [`Gateway::write`](crate::Gateway::write) denies a `refer` ahead of this module, so none is sent.
+        // No form of `memory`: [`write`] makes no digest of a reference.
         WriteForm::Refer(_) => vec!["refer"],
     };
     if let WriteForm::Put(PutForm { content }) | WriteForm::Correct(CorrectForm { content, .. }) =
@@ -162,6 +177,9 @@ impl<D: Daemon> Sending<'_, D> {
         if !self.memory_is_on().await? {
             return Some(WriteBody::Answered(WriteOutcome::Denied));
         }
+        if self.writer.source.name == HOST_REFERENCES_SOURCE {
+            return self.hand_in(form).await;
+        }
         let (key, revision, content) = match form {
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
@@ -200,6 +218,55 @@ impl<D: Daemon> Sending<'_, D> {
             (Some(AVAILABLE), Some(0)) => Some(false),
             (Some(AVAILABLE), Some(1)) => Some(true),
             (Some("unavailable"), _) if is_bare => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Sends a `refer` or a `retire` of a reference and answers what the daemon says stands behind it. The refusal
+    /// `invalid_input` is of a `refer` alone whose key or field, or whose principal's name, the store would mask: the bounds
+    /// of the two forms are the contract's. A key that holds a mark of the store's is denied ahead of the commit: the store
+    /// takes it, and no Find could name it.
+    async fn hand_in(&self, form: &WriteForm) -> Option<WriteBody> {
+        let (op, mut operation, key, revision) = match form {
+            WriteForm::Refer(it) if !is_masked(&it.key) => {
+                ("refer_reference", json!(it), &it.key, it.revision)
+            }
+            WriteForm::Retire(it) => ("retire_reference", json!(it), &it.key, it.revision),
+            _ => return Some(WriteBody::Answered(WriteOutcome::Denied)),
+        };
+        operation["op"] = json!(op);
+        let answer = self.send(operation, SOURCE_KIND, false).await?;
+        if let Some(refused) = rejection(&answer) {
+            let is_refused = refused == ("invalid", "invalid_input");
+            return is_refused.then_some(WriteBody::Answered(WriteOutcome::Denied));
+        }
+        let is_bare = answer["tokens"] == json!([]) && answer["merged"] == json!([]);
+        committed(&answer).filter(|_| is_bare && answer["state"]["kind"] == AVAILABLE)?;
+        let told = &answer["reference"];
+        let stands = told["revision"].as_u64();
+        let order = told["order"].as_u64().filter(|it| *it <= MAX_REVISION);
+        match (form, told["outcome"].as_str()?) {
+            (_, outcome) if told["order"].is_null() != (outcome == "missing") => None,
+            (_, outcome) if order.is_none() && outcome != "missing" => None,
+            (WriteForm::Refer(it), _) if order < Some(it.order) => None,
+            (WriteForm::Retire(_), "stands") if stands == Some(revision) => None,
+            (WriteForm::Refer(it), "done")
+                if stands == Some(revision) && order == Some(it.order) =>
+            {
+                Some(written(key, revision))
+            }
+            (WriteForm::Retire(_), "done") if told["revision"].is_null() => {
+                Some(written(key, revision))
+            }
+            (_, "stands") => {
+                let (key, revision) = (key.clone(), stands.filter(|it| *it <= MAX_REVISION)?);
+                Some(WriteBody::Answered(WriteOutcome::Changed { key, revision }))
+            }
+            (WriteForm::Refer(_), "retired") | (WriteForm::Retire(_), "missing")
+                if told["revision"].is_null() =>
+            {
+                Some(WriteBody::Answered(WriteOutcome::Missing))
+            }
             _ => None,
         }
     }
@@ -299,17 +366,8 @@ impl<D: Daemon> Sending<'_, D> {
             .await
     }
 
-    /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
-    /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
-    /// `object_id` is the object that the answer has to name, where the caller knows it.
-    async fn commit(
-        &self,
-        operation: Value,
-        source_kind: &str,
-        object_id: Option<&str>,
-        is_look_up: bool,
-        written: WriteBody,
-    ) -> Option<Result<WriteBody, String>> {
+    /// The daemon's answer to `operation`, sent alone.
+    async fn send(&self, operation: Value, source_kind: &str, is_look_up: bool) -> Option<Value> {
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
         let commit = Commit {
             intent: Intent {
@@ -325,7 +383,21 @@ impl<D: Daemon> Sending<'_, D> {
         };
         let source = &self.writer.source;
         let sent = self.daemon.commit(source.route, commit, left);
-        let answer: Value = decoded(self.budget, source.is_own, sent.await, |_| true).ok()??;
+        decoded(self.budget, source.is_own, sent.await, |_| true).ok()?
+    }
+
+    /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
+    /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
+    /// `object_id` is the object that the answer has to name, where the caller knows it.
+    async fn commit(
+        &self,
+        operation: Value,
+        source_kind: &str,
+        object_id: Option<&str>,
+        is_look_up: bool,
+        written: WriteBody,
+    ) -> Option<Result<WriteBody, String>> {
+        let answer = self.send(operation, source_kind, is_look_up).await?;
         // Only a stored receipt answers a look-up, which writes nothing itself.
         let is_told = !is_look_up || answer["receipt"]["replayed"] == true;
         match rejection(&answer) {
