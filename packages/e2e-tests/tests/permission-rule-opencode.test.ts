@@ -1,13 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { createdId } from "../src/memory-tool-results";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
-import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { DEFAULT_SCRIPTED_TOOL_USAGE, publishedToolName } from "../src/scripted-tool-call";
 
 const prereqs = RustTestHarness.detectPrereqs();
 const TOOL = "eidnara_memory";
-
-type Harness = RustTestHarness<HermeticHostStack>;
 
 /** A question that OpenCode holds open for the person. */
 interface Question {
@@ -26,14 +24,14 @@ interface CallOutcome {
 
 let calls = 0;
 
-function permissionApi(h: Harness, path: string, init?: RequestInit): Promise<Response> {
+function permissionApi(h: RustTestHarness, path: string, init?: RequestInit): Promise<Response> {
     const directory = encodeURIComponent(h.env.workdir);
     return fetch(`${h.opencode.url}/permission${path}?directory=${directory}`, init);
 }
 
 /** One turn in which the scripted model makes one `eidnara_memory` call and the person gives `reply` to each question. */
 async function memoryCall(
-    h: Harness,
+    h: RustTestHarness,
     sessionId: string,
     input: Record<string, unknown>,
     reply: "once" | "always" | "reject",
@@ -94,13 +92,9 @@ async function memoryCall(
 
 /** Five writes of the agent in one session of a real OpenCode that runs under `openCodeConfigExtra`. */
 async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise<CallOutcome[]> {
-    const h = await RustTestHarness.createWithHost({ openCodeConfigExtra }, async (env) =>
-        HermeticHostStack.start({
-            dataDir: env.dataDir,
-            fixtureBin: await buildDirectHostFixture(),
-        }),
-    );
+    const h = await RustTestHarness.create({ openCodeConfigExtra });
     try {
+        await awaitStore(h.host, h.env.workdir);
         const session = await h.createSession();
         const A = "Release notes are written in the present tense.";
         const B = "The staging database is read-only on Fridays.";
@@ -141,6 +135,14 @@ describe.skipIf(!prereqs.ok)("a permission rule for eidnara_memory in a real Ope
             [`${TOOL}: revise`],
             [`${TOOL}: archive`],
         ]);
+        expect(writes.map(({ applied }) => applied)).toEqual([true, true, true, false, true]);
+    }, 600_000);
+
+    it("holds a rule by action for that action alone", async () => {
+        const writes = await fiveWrites({
+            permission: { [TOOL]: { "*": "allow", revise: "deny" } },
+        });
+        expect(writes.map(({ asked }) => asked)).toEqual([[], [], [], [], []]);
         expect(writes.map(({ applied }) => applied)).toEqual([true, true, true, false, true]);
     }, 600_000);
 

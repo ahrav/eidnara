@@ -184,15 +184,21 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 if (!toolCallId && isEidnaraMemoryMutation(action)) {
                     return "Error: eidnara_memory mutation requires a stable tool-call identity.";
                 }
+                // The write goes to the project that was checked above, whatever changes on disk while a question stands open.
+                const projectRoot = resolveProjectRootDirectory(directory);
                 // OpenCode asks nothing for a plugin's tool by itself, so a `permission` rule that asks, or one by action, holds only through this question. A context may lack `ask`.
-                if (isEidnaraMemoryMutation(action) && typeof toolContext.ask === "function") {
+                if (
+                    isEidnaraMemoryMutation(action) &&
+                    typeof toolContext.ask === "function" &&
+                    !toolContext.abort?.aborted
+                ) {
                     await toolContext.ask({
                         permission: EIDNARA_MEMORY_TOOL_NAME,
                         patterns: [action],
                         always: [action],
                         metadata: args.objectId ? { action, objectId: args.objectId } : { action },
                     });
-                    // The person can take long to answer, and a session deleted meanwhile writes nothing.
+                    // The person can take long to answer. A session that the plugin holds as deleted by then writes nothing.
                     await deps.resolveSessionDirectory?.(
                         toolContext.sessionID,
                         toolContext.directory,
@@ -200,7 +206,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                 }
                 const client = deps.kernelClient({
                     sessionId: toolContext.sessionID,
-                    projectRoot: resolveProjectRootDirectory(directory),
+                    projectRoot,
                 });
                 return await executeEidnaraMemory({
                     client,

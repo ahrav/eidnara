@@ -3097,11 +3097,15 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         ) => Promise<string> = async () => ROOT,
     ) {
         const { kernel, kernelClient, transport } = harness();
+        const roots: string[] = [];
         const asked: unknown[] = [];
         /** The daemon calls made by the time that each question is answered. */
         const sentWhileOpen: number[] = [];
         const definition = createEidnaraMemoryTools({
-            kernelClient,
+            kernelClient: (scope) => {
+                roots.push(scope.projectRoot);
+                return kernelClient(scope);
+            },
             resolveProjectPath: () => PROJECT,
             resolveSessionDirectory,
             allowedActions: [...EIDNARA_MEMORY_ACTIONS],
@@ -3112,12 +3116,13 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             sentWhileOpen.push(transport.calls.length);
             answer();
         };
-        const execute = (args: Record<string, unknown>, callID?: string) =>
-            definition.execute(
-                args as never,
-                { sessionID: SESSION, directory: ROOT, callID, agent: "primary", ask } as never,
-            ) as Promise<string>;
-        return { execute, asked, sentWhileOpen, transport, kernel };
+        const execute = (args: Record<string, unknown>, callID?: string, abort?: AbortSignal) =>
+            definition.execute(args as never, {
+                ...({ sessionID: SESSION, directory: ROOT, callID, agent: "primary" } as never),
+                abort,
+                ask,
+            }) as Promise<string>;
+        return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
 
     function question(action: EidnaraMemoryAction, objectId?: string) {
@@ -3165,6 +3170,32 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             tool.execute(createArgs("Allowed too late."), "call-ask-deleted"),
         ).rejects.toBe(refusal);
         expect(tool.asked).toEqual([question("create")]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a write goes to the project that stood when its question was put", async () => {
+        const outer = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-ask-")));
+        const inner = join(outer, "inner");
+        mkdirSync(inner);
+        try {
+            const tool = asking(
+                () => mkdirSync(join(outer, ".git")),
+                async () => inner,
+            );
+            await tool.execute(createArgs("Asked for inner."), "call-ask-root");
+            expect(resolveProjectRootDirectory(inner)).toBe(outer);
+            expect(tool.roots).toEqual([inner]);
+        } finally {
+            rmSync(outer, { recursive: true, force: true });
+        }
+    });
+
+    test("a write whose call was aborted ahead of its question is asked for nothing", async () => {
+        const tool = asking();
+        expect(
+            await tool.execute(createArgs("Aborted."), "call-ask-abort", AbortSignal.abort()),
+        ).toBe("Error: The memory request was cancelled before it completed.");
+        expect(tool.asked).toEqual([]);
         expect(tool.transport.calls).toHaveLength(0);
     });
 
