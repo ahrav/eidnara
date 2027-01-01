@@ -326,6 +326,9 @@ impl SessionBinding {
 /// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness all but the marks that section 7.12 of the wire document excepts; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
+/// How long a route's bind waits for an operator's naming of its root to end.
+const NAMING_WAIT_MS: u32 = 2_000;
+
 #[derive(Default)]
 pub(crate) struct RouteBindings {
     by_route: HashMap<RouteHandle, BoundRoute>,
@@ -336,6 +339,8 @@ pub(crate) struct RouteBindings {
     archives: kernel_routes::archive::Archives,
     /// The identity that each root reaches which an operator named for another project's memory (`kernel_routes/names.rs`), held here so that a bind asks the store for none.
     names: kernel_routes::names::Names,
+    /// The root that an operator's act is naming at this moment, by its digest. A route that binds at it waits for the act's end, so that no route is bound by the names that the act is about to replace.
+    naming: Option<String>,
 }
 
 struct BoundRoute {
@@ -415,6 +420,33 @@ impl RouteBindings {
         let name = kernel_routes::root_digest(project.root());
         let identity = kernel_routes::names::identity_of(&self.names, &name).to_owned();
         project.known_as(&identity)
+    }
+
+    /// Marks the root of the digest `name` as the one that an act is naming, where no route but the asking one is bound at `root`. `Err` has how many other routes are bound there, or `None` where another act is under way. The look and the mark are one step under the bindings' lock, and [`Self::is_naming`] holds each later bind at the root until [`Self::end_naming`].
+    pub(crate) fn begin_naming(&mut self, root: &Path, name: &str) -> Result<(), Option<usize>> {
+        let others = self.bound_at(root).saturating_sub(1);
+        if others > 0 {
+            return Err(Some(others));
+        }
+        if self.naming.is_some() {
+            return Err(None);
+        }
+        self.naming = Some(name.to_owned());
+        Ok(())
+    }
+
+    /// Ends the act that [`Self::begin_naming`] began and holds `names` as the names that stand behind it, where the act read them.
+    pub(crate) fn end_naming(&mut self, names: Option<kernel_routes::names::Names>) {
+        if let Some(names) = names {
+            self.names = names;
+        }
+        self.naming = None;
+    }
+
+    /// Whether an act is naming `root` at this moment.
+    fn is_naming(&self, root: &Path) -> bool {
+        let named = |name: &str| name == kernel_routes::root_digest(root);
+        self.naming.as_deref().is_some_and(named)
     }
 
     /// How many routes are bound at `root`, by its bytes, whatever project each was bound to.
@@ -5468,6 +5500,14 @@ impl HandlerCore {
             .remove(&channel);
         let replacement = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
+            // An operator's act is naming this root. Its commit takes milliseconds, and the bind waits for its end, so that the route is bound by the names that the act leaves. Past the bound the route binds by the names that stand, as before.
+            let mut waited_ms = 0;
+            while waited_ms < NAMING_WAIT_MS && bindings.is_naming(binding.kernel_project.root()) {
+                drop(bindings);
+                std::thread::sleep(Duration::from_millis(1));
+                waited_ms += 1;
+                bindings = self.bindings.lock().expect("bindings mutex");
+            }
             binding.kernel_project = bindings.known_as(binding.kernel_project);
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);

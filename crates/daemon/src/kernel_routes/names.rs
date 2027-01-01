@@ -166,6 +166,7 @@ pub(super) fn set(
     }
     let (identity, retired) = act_on(&before, &name, known_as, link);
     let identity = identity.to_owned();
+    let mut naming = None;
     // The route reads what its root reached at the bind. Rows under another identity than the one it is named for would
     // stand under no name behind the act, so the act is refused while the root holds memories of its own.
     if project.digest() != identity {
@@ -188,13 +189,12 @@ pub(super) fn set(
             return Ok(json!({"state": "holds_nothing"}));
         }
         // A route that is bound at the root keeps the project that it was bound to, so what it wrote behind the act would
-        // stand under no name. The asking route is one of those that are bound there.
-        let bound = bindings
-            .lock()
-            .expect("bindings mutex")
-            .bound_at(project.root());
-        if bound > 1 {
-            return Ok(json!({"state": "bound", "routes": bound - 1}));
+        // stand under no name. The asking route is one of those that are bound there. From this look until the act's end
+        // no other route binds at the root: each waits for the names that the act leaves.
+        match (bindings.lock().expect("bindings mutex")).begin_naming(project.root(), &name) {
+            Ok(()) => naming = Some(Naming(bindings)),
+            Err(Some(others)) => return Ok(json!({"state": "bound", "routes": others})),
+            Err(None) => return Err(KernelError::Busy),
         }
     }
     // Under a key of a call alone, so that no receipt answers for another call's change.
@@ -232,11 +232,22 @@ pub(super) fn set(
         });
     let names = load(store)?;
     let reaches = identity_of(&names, &name).to_owned();
-    bindings.lock().expect("bindings mutex").set_names(names);
+    // One step under the lock: a bind that waited for the act finds the new names where it finds the mark gone.
+    (bindings.lock().expect("bindings mutex")).end_naming(Some(names));
+    drop(naming);
     if !stood {
         committed?;
     }
     Ok(json!({"state": "named", "identity": reaches, "retired": retired.is_some() && !stood}))
+}
+
+/// The mark that an act is naming a root, taken off at the act's every end.
+struct Naming<'a>(&'a Mutex<RouteBindings>);
+
+impl Drop for Naming<'_> {
+    fn drop(&mut self) {
+        (self.0.lock().expect("bindings mutex")).end_naming(None);
+    }
 }
 
 #[cfg(test)]
