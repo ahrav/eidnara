@@ -1,0 +1,211 @@
+diff --git a/crates/daemon/src/history_open_items.rs b/crates/daemon/src/history_open_items.rs
+index 164246998c..026c423d4b 100644
+--- a/crates/daemon/src/history_open_items.rs
++++ b/crates/daemon/src/history_open_items.rs
+@@ -68,6 +68,11 @@
+ //! writes under another key than the constraint's leaves the constraint line standing beside the
+ //! lifted line.
+ //!
++//! A `Lifted` line whose claim the fold does not store is the line of a refused lift. Validation
++//! stores it as `Unconfirmed lift (key): …` in each tier (`unconfirm_lifts`) and drops its claim,
++//! so a refused lift is told in no line of the form and as no value of the constraint's key. A
++//! row stored by an earlier build keeps its lines as they were written.
++//!
+ //! Retirement only removes lines from a row's tiers. A tier it empties renders the row's heading
+ //! alone, at that tier and at a sparser tier the row stores no text for. Corrections apply to
+ //! the text that remains, so a superseded claim whose anchor stood only in a retired line lists
+@@ -174,6 +179,28 @@ fn lifts(claim: &Claim) -> bool {
+     one_line.and_then(status_line) == Some((Status::Lifted, claim.key.as_str()))
+ }
+ 
++/// `text` with each `Lifted` line of a refused lift worded as an unconfirmed one: a line whose
++/// key has no evidence of a lift among `claims`, the claims that the line's segment stores. Such
++/// a line lifts nothing, and as `Unconfirmed lift (key): …` it has none of the four forms, so
++/// the history tells of no lift of the user's beside the constraint that still stands. A line
++/// keeps its bullet, its key and its words.
++pub(crate) fn unconfirm_lifts(text: &str, claims: &[Claim]) -> String {
++    let mut out = String::with_capacity(text.len());
++    for line in text.split_inclusive('\n') {
++        let refused = match status_line(line) {
++            Some((Status::Lifted, key)) => {
++                !(claims.iter()).any(|claim| lifts(claim) && claim.key == key)
++            }
++            _ => false,
++        };
++        match line.split_once("Lifted (").filter(|_| refused) {
++            Some((ahead, behind)) => out.extend([ahead, "Unconfirmed lift (", behind]),
++            None => out.push_str(line),
++        }
++    }
++    out
++}
++
+ /// The open lines one row retires at render.
+ #[derive(Debug)]
+ struct Retired {
+diff --git a/crates/daemon/src/history_open_items_tests.rs b/crates/daemon/src/history_open_items_tests.rs
+index 9a4563c09c..9268ff0801 100644
+--- a/crates/daemon/src/history_open_items_tests.rs
++++ b/crates/daemon/src/history_open_items_tests.rs
+@@ -506,6 +506,16 @@ fn constraint_session() -> Vec<IngressMessage> {
+     ]
+ }
+ 
++/// Whether `claims`, the claims one fold stored, hold the lift's claim with its anchor. A lift
++/// that takes effect stores that claim alone, and a refused lift stores none.
++fn kept_lift(claims: &[memory_store::Claim]) -> bool {
++    let kept: Vec<_> = (claims.iter())
++        .map(|claim| (claim.value.as_str(), claim.anchor.is_some()))
++        .collect();
++    assert!(kept.is_empty() || kept == [(LIFT, true)], "{kept:?}");
++    !kept.is_empty()
++}
++
+ /// The first two folds of [`constraint_session`]: the constraint, then unrelated work.
+ fn constraint_then_other_work(messages: &[IngressMessage]) -> Vec<StoredHistorySegment> {
+     let first_chunk = chunk_of(messages, 1, 3);
+@@ -580,7 +590,8 @@ fn a_lift_whose_claim_fails_validation_leaves_the_constraint_standing() {
+ 
+     let history = rendered_tiers(&stored);
+     assert_eq!(open_lines(&history[0][0]), [CONSTRAINT_LINE]);
+-    assert!(history[2][0].contains(LIFTED_LINE));
++    // The lift's line is kept, as one that no claim confirms.
++    assert!(history[2][0].contains(&LIFTED_LINE.replacen("Lifted (", "Unconfirmed lift (", 1)));
+ }
+ 
+ /// Claim validation keeps a lift's anchor only as a whole `Lifted` line of `p1`, with or without
+@@ -609,7 +620,8 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
+         );
+         let rows = fold(&mut stored, &text, &chunk);
+         (
+-            rows[0].claims[0].anchor.clone(),
++            // A refused lift stores no claim, so it has no anchor either.
++            (rows[0].claims.first()).and_then(|claim| claim.anchor.clone()),
+             open_lines(&rendered_tiers(&stored)[0][0]).len(),
+         )
+     };
+@@ -711,12 +723,7 @@ fn a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing()
+         );
+         let rows = fold(&mut stored, &text, &chunk);
+         let presented = &chunk.aliases.aliases[0].presented;
+-        assert_eq!(rows[0].claims[0].value, LIFT, "{presented}");
+-        assert_eq!(
+-            rows[0].claims[0].anchor.is_some(),
+-            lifts,
+-            "{mid} {presented}"
+-        );
++        assert_eq!(kept_lift(&rows[0].claims), lifts, "{mid} {presented}");
+         let standing = if lifts { vec![] } else { vec![CONSTRAINT_LINE] };
+         assert_eq!(
+             open_lines(&rendered_tiers(&stored)[0][0]),
+@@ -901,8 +908,7 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
+         );
+         let rows = fold(&mut stored, &text, &chunk);
+         let shown = format!("case {at}: {start}-{end} of {}", part.presented);
+-        assert_eq!(rows[0].claims[0].value, LIFT, "{shown}");
+-        assert_eq!(rows[0].claims[0].anchor.is_some(), lifts, "{shown}");
++        assert_eq!(kept_lift(&rows[0].claims), lifts, "{shown}");
+         let standing = if lifts { vec![] } else { vec![CONSTRAINT_LINE] };
+         assert_eq!(
+             open_lines(&rendered_tiers(&stored)[0][0]),
+@@ -1369,10 +1375,10 @@ fn lifts_by_citing(messages: &[IngressMessage], ordinal: u64) -> bool {
+         7,
+     );
+     let rows = fold(&mut stored, &text, &chunk);
+-    assert_eq!(rows[0].claims[0].value, LIFT);
+     let history = rendered_tiers(&stored);
+     let open = open_lines(&history[0][0]);
+     assert!(open.is_empty() || open == [CONSTRAINT_LINE], "{open:?}");
++    assert_eq!(kept_lift(&rows[0].claims), open.is_empty());
+     open.is_empty()
+ }
+ 
+@@ -1835,10 +1841,13 @@ async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Valu
+     }
+     wait_for_count(&producer.starts, 2).await;
+     wait_for_idle(&store).await;
+-    // The second fold stored the lift's line and its claim on the third message.
++    // The second fold stored the lift's line, in its form where the claim holds and as an
++    // unconfirmed one where it does not, and the claim on the third message.
+     let stored = store.load_history_segments("ses").unwrap();
+-    assert!(stored[1].p1.as_deref().unwrap().contains(LIFTED_LINE));
+-    assert_eq!(stored[1].claims[0].ordinal, 3, "{stored:?}");
++    let (_, words) = LIFTED_LINE.split_once(" (").unwrap();
++    assert!(stored[1].p1.as_deref().unwrap().contains(words));
++    let cited: Vec<i64> = stored[1].claims.iter().map(|claim| claim.ordinal).collect();
++    assert!(cited.is_empty() || cited == [3], "{stored:?}");
+     composed_baseline(&store)
+ }
+ 
+@@ -1923,8 +1932,12 @@ async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
+         );
+         wait_for_idle(&store).await;
+         let stored = store.load_history_segments("ses").unwrap();
+-        assert_eq!(stored[0].claims[0].value, LIFT, "{stored:?}");
+-        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor, "{profile:?}");
++        assert_eq!(kept_lift(&stored[0].claims), anchor.is_some(), "{stored:?}");
++        let kept = stored[0]
++            .claims
++            .first()
++            .and_then(|claim| claim.anchor.as_deref());
++        assert_eq!(kept, anchor, "{profile:?}");
+     }
+ }
+ 
+diff --git a/crates/daemon/src/history_summarizer_citations.rs b/crates/daemon/src/history_summarizer_citations.rs
+index 4b7d4c4250..f0795b23dc 100644
+--- a/crates/daemon/src/history_summarizer_citations.rs
++++ b/crates/daemon/src/history_summarizer_citations.rs
+@@ -239,7 +239,8 @@ pub(crate) fn is_claim_key(key: &str) -> bool {
+ /// to be a whole `Lifted` line of that `p1`, with or without its bullet, on a
+ /// claim whose value is the user's words in the span it cites
+ /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
+-/// dropped. Each
++/// dropped, and so is a claim whose offered anchor reads as a `Lifted` line
++/// and is not kept: the claim of a refused lift names no value of its key. Each
+ /// segment then keeps the last claim per key and the first
+ /// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
+ /// its index. Returns the claims per segment, aligned with `segments`, and the
+@@ -301,6 +302,15 @@ pub fn check_claim_set(
+                     && user_words()
+                     && crate::history_open_items::is_lifted_line_of(p1, anchor))
+         });
++        // A claim that offers a `Lifted` line and does not keep it is the claim of a refused lift,
++        // and it is dropped whole. Kept without its anchor, it would name the words it cites, a
++        // tool's output among them, as the live value of the constraint's key in the update block,
++        // under the sentence that the later statement is current.
++        let offers_a_lift =
++            (candidate.anchor.as_deref()).is_some_and(crate::history_open_items::is_lifted_line);
++        if offers_a_lift && anchor.is_none() {
++            continue;
++        }
+         let claims = &mut per_segment[index];
+         // The last claim for a key wins: an earlier one leaves the order.
+         claims.retain(|claim| claim.key != candidate.key);
+diff --git a/crates/daemon/src/history_summarizer_validate.rs b/crates/daemon/src/history_summarizer_validate.rs
+index 0a93533bea..d4f110c14c 100644
+--- a/crates/daemon/src/history_summarizer_validate.rs
++++ b/crates/daemon/src/history_summarizer_validate.rs
+@@ -754,6 +754,22 @@ pub fn validate_history_summarizer_output(
+             outcome
+         }
+     };
++    // A `Lifted` line whose claim its segment does not store lifts nothing. It is stored as an
++    // unconfirmed one in every tier, whatever the claims block held, so that the history tells of
++    // no lift of the user's beside the constraint that still stands.
++    for segment in &mut history_segments {
++        use crate::history_open_items::unconfirm_lifts;
++        segment.content = unconfirm_lifts(&segment.content, &segment.claims);
++        let tiers = [
++            &mut segment.p1,
++            &mut segment.p2,
++            &mut segment.p3,
++            &mut segment.p4,
++        ];
++        for text in tiers.into_iter().flatten() {
++            *text = unconfirm_lifts(text, &segment.claims);
++        }
++    }
+     // Discarding the last history_segment requires validation to skip unanchored producer output because its source history_segment cannot be proven.
+     let events = parsed
+         .events

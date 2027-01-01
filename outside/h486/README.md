@@ -44,6 +44,12 @@ optimizer's output: what evidence does each line stand on, and what is the agent
   in each whole run of the crate (`failed-*`).
 - `outside/h486/timing_harness.rs`: the timing harness. It is appended to the cases' file for a run and stands in
   no commit of the product's tree.
+- `outside/h486/lift-alone.patch`: the lift's part of the prototype alone, against the tip (`git apply` onto
+  `origin/main` at `479679e536` or `103c6626f2`): a refused lift's line is stored as `Unconfirmed lift (key): …`
+  and its claim is dropped; a constraint and a decision are as at the tip. +54 -1 production lines in three files,
+  and the expectations of `history_open_items_tests.rs` that read a refused lift (+29 -16). With it the 52 cases
+  of that file pass, and of the seat's cases the two on the lift and the limit case; the four on the two other
+  lines fail, as at the tip (`records/lift-alone-*.txt`, `records/process-lift-alone.txt`).
 - `outside/h486/requests/`: the requests as the seat left them.
 
 ## To run
