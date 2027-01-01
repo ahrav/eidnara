@@ -2,7 +2,7 @@ OUTSIDE use: the table of the real-model writes (160 runs of record on two model
 
 ## What I need
 
-Nothing. This is the table that the seat's findings name (`OUTSIDE-use-real-model-write-table`), for the lead.
+Nothing. This is an outside seat's finding for the lead. It is the table that the seat's findings name (`OUTSIDE-use-real-model-write-table`).
 
 ## What I have
 

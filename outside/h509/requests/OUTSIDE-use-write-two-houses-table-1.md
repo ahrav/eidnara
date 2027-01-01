@@ -2,7 +2,7 @@ OUTSIDE use: the table of the two houses for the acts of writing (scripted model
 
 ## What I need
 
-Nothing. This is the table that the seat's bet named (`OUTSIDE-use-write-two-houses-table-1`; it has one part), for the lead.
+Nothing. This is an outside seat's finding for the lead. It is the table that the seat's bet named (`OUTSIDE-use-write-two-houses-table-1`; it has one part).
 
 ## What I have
 

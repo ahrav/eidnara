@@ -2,7 +2,7 @@ OUTSIDE use: asked to "bring Eidnara's memory up to date", no real model correct
 
 ## What I need
 
-Nothing. This is an outside seat's answer to the lead's second question of 06:59 UTC on 1 January, filed as a finding.
+Nothing. This is an outside seat's finding for the lead. It answers the lead's second question of 06:59 UTC on 1 January.
 
 ## What I have
 

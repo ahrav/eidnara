@@ -2,7 +2,7 @@ OUTSIDE use: the cure that lands (no `structuredContent`, `isError` as on the de
 
 ## What I need
 
-Nothing. This is an outside seat's answer to the lead's first question of 06:59 UTC on 1 January, filed as a finding.
+Nothing. This is an outside seat's finding for the lead. It answers the lead's first question of 06:59 UTC on 1 January.
 
 ## What I have
 
@@ -42,4 +42,4 @@ Word for word, `real-bs-t5-r3`: "I couldn't remove the rule. Eidnara refused the
 
 **Records.** `out/runs-lead.tsv`, `out/runs-lead.jsonl`, `out/lead/<cell>.jsonl` with `.state.json` and `.score.json` (in `records.tar.gz`), `out/lead-tools.diff`, `out/lead-0*.txt`, `rig/lead-apply.ts`, `rig/real-register-bin.sh`, under `outside/h509/` on the branch `eid-outside/eid-1/outside-h509-ergonomics`.
 
-**Added 07:30 UTC: all eight words under this form (scripted model, `out/lead-06-correct.txt` to `out/lead-11-open-unavailable.txt`).** Behind the five runs above I made the four other words of a write happen on the same build, so that the count of `OUTSIDE-use-write-answers-reach-the-model-bare` (1 of 8 at the tip) has its counterpart: `changed`, `missing`, `denied` (a `put` to the source `notes`) and `unavailable` (a `put` in an open run behind `eidnara daemon stop`) each reached the model as two text blocks, the answer and its sentence, with `is_error` unset; e.g. `{"request_id":"call-2","outcome":"unavailable"}` and "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: …". So under the lead's form the next-step sentence reaches Claude Code 2.1.358's model for 8 of 8 words, against 1 of 8 at the tip and 3 of 8 under my prototype.
+**Added 07:27 UTC: all eight words under this form (scripted model, `out/lead-06-correct.txt` to `out/lead-11-open-unavailable.txt`).** Behind the five runs above I made the four other words of a write happen on the same build, so that the count of `OUTSIDE-use-write-answers-reach-the-model-bare` (1 of 8 at the tip) has its counterpart: `changed`, `missing`, `denied` (a `put` to the source `notes`) and `unavailable` (a `put` in an open run behind `eidnara daemon stop`) each reached the model as two text blocks, the answer and its sentence, with `is_error` unset; e.g. `{"request_id":"call-2","outcome":"unavailable"}` and "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: …". So under the lead's form the next-step sentence reaches Claude Code 2.1.358's model for 8 of 8 words, against 1 of 8 at the tip and 3 of 8 under my prototype.

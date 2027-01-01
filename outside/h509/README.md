@@ -10,7 +10,7 @@ tool, `memory_write`, as a real harness of another maker runs it (Claude Code 2.
 section "The gateway's tool mode" word for word), beside the native host's own memory tool (Pi 1.12.0,
 `eidnara_memory`), on a release build of `origin/main` at `f140f21824` installed by the README's Install block. Host
 x86_64, Node.js 24.24.0, Bun 1.3.14. The eight locked inputs came from the release `eidnara-2026.12.29` on GitHub
-(8 of 8 sums equal to the lock); `bun run inputs:fetch` was not run. Walked from 05:55 to 07:23 UTC, with the session
+(8 of 8 sums equal to the lock); `bun run inputs:fetch` was not run. Walked from 05:55 to 07:27 UTC, with the session
 ended by the driver from 06:31 to 06:59 UTC.
 
 ## What is here
