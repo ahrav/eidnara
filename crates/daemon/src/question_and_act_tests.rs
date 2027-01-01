@@ -6,8 +6,9 @@ use super::*;
 
 /// The steps of a request at which a hook of its handler runs, once: behind the answer of the lineage question about `ses`,
 /// behind the whole of a method's question and of a facade tool's, behind the look for the authority of the project that a
-/// note names, behind the reads that an answer or a write is made of, behind the answer that a status has built, between
-/// what a wrap-up answers early and its work, and ahead of each run of the transform for `fork`, which holds the copy. The
+/// note names, behind the reads that an answer or a write is made of,
+/// behind the answer that a status has built, between what a wrap-up answers early and its work, behind its plan, and ahead of each run of the transform for `fork`, which
+/// holds the copy. The
 /// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
 /// process, so the session is named by one test alone.
 const ASKED: &str = "lineage_asked:ses";
@@ -22,6 +23,7 @@ const RECOMP_READ: &str = "recomp_read:ses";
 const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
+const WRAPUP_PLANNED: &str = "wrapup_planned:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
 const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
 
@@ -231,10 +233,14 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
         (AUTHORITY_LOOKED, notes_of_an_unmanaged_project()),
         (STATUS_ANSWERED, statuses.to_vec()),
         (WRAPUP_ADMITTED, vec![wrapup_ses()]),
+        (WRAPUP_PLANNED, vec![wrapup_ses()]),
     ];
     let steps = steps.into_iter();
     for (step, act) in steps.flat_map(|(step, acts)| acts.into_iter().map(move |act| (step, act))) {
         let (handler, store, _dir, root) = session_of_nobody().await;
+        if step == WRAPUP_PLANNED {
+            cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        }
         let note = facade_call("eidnara_note", note_write());
         let noted = answer_on(&handler, NOBODYS, note).await;
         assert!(noted.contains("Saved session note #1."), "{noted}");
@@ -740,33 +746,43 @@ async fn a_facade_call_whose_session_the_resolver_names_compares_nothing() {
     assert_eq!(store.first_marks(), 1, "the hook ran");
 }
 
-/// A first mark on another session stands behind each of the two questions of a status. The status is served by the second
-/// answer and asks no third time. It rejects a status that asks until the count stands still.
+/// A status asks once where no first mark is written during it, and once more behind each one, here of another session: the
+/// question, behind which none is written, lets it answer what it has read since. It rejects a status that takes its second
+/// answer whatever the count says, one that asks again in every call, and one whose turns each stand on the last one's
+/// stack, which 200 of them end.
 #[tokio::test(flavor = "current_thread")]
-async fn a_status_asks_twice_and_takes_the_second_answer() {
-    let (handler, store, _dir, root) = session_of_nobody().await;
-    let asked = Arc::new(AtomicUsize::new(0));
-    count_and_mark(Arc::clone(&handler.core), &store, &root, &asked);
-    let marks = store.first_marks();
-    assert_served_both_segments(&handler, HIS).await;
-    assert_eq!(asked.load(Ordering::SeqCst), 2);
-    assert_eq!(store.first_marks(), marks + 2);
+async fn a_status_asks_once_more_for_each_first_mark_behind_its_question() {
+    for marked in [0, 1, 5, 200] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let core = Arc::clone(&handler.core);
+        count_and_mark(core, ASKED, &store, &root, &asked, marked);
+        let marks = store.first_marks();
+        assert_served_both_segments(&handler, HIS).await;
+        assert_eq!(asked.load(Ordering::SeqCst), marked + 1);
+        assert_eq!(store.first_marks(), marks + marked as u64);
+    }
 }
 
-/// Counts each question about `ses`, of five at the most, and marks a session of its own behind it.
+/// Comes to `step` once in each turn of a request on `ses`: counts that up to one more than is expected, and marks a session
+/// of its own behind each of the first `marked`.
 fn count_and_mark(
     core: Arc<HandlerCore>,
+    step: &'static str,
     store: &Arc<MemoryStore>,
     root: &Path,
     asked: &Arc<AtomicUsize>,
+    marked: usize,
 ) {
     let (store, root, asked) = (Arc::clone(store), root.to_owned(), Arc::clone(asked));
     let handler = Arc::clone(&core);
-    leave_at(&handler, ASKED, move || {
+    leave_at(&handler, step, move || {
         let at = asked.fetch_add(1, Ordering::SeqCst);
-        mark_another_session(&store, &root, at);
-        if at < 4 {
-            count_and_mark(core, &store, &root, &asked);
+        if at < marked {
+            mark_another_session(&store, &root, at);
+        }
+        if at <= marked {
+            count_and_mark(core, step, &store, &root, &asked, marked);
         }
     });
 }
@@ -1057,4 +1073,440 @@ async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
     let refused = answer_on(&handler, 20, todo_of_ses()).await;
     assert_eq!(refused, ANOTHER_ROOTS_SESSION);
     assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// The made-up words of alice's summary and of her note.
+const HER_WORDS: &str = "nine lanterns beside the heron pond";
+
+/// The table in which a `session.delete` leaves the mark that no message of the session is captured any more.
+const DELETION_MARKS: &str = "memory_capture_jobs";
+
+/// The `state_sync` that makes `ses` with one history segment of her words.
+fn her_state_sync() -> Value {
+    json!({
+        "method": "state_sync",
+        "session_id": "ses",
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "acked_watermarks": {},
+        "history_segments": [{
+            "sequence": 1,
+            "start_message": 1,
+            "end_message": 2,
+            "end_message_id": "m2",
+            "title": "a summary",
+            "content": HER_WORDS,
+        }],
+    })
+}
+
+fn her_request(handler: &Arc<Handler>, request: Value) {
+    request_of(HERS, handler, request);
+}
+
+/// Sends a request on a person's route and is served.
+fn request_of(channel: u16, handler: &Arc<Handler>, request: Value) {
+    let answer = answer_apart(channel, handler, request);
+    let served = ["\"ok\":true", "\"isError\":false", "\"status\":\"ok\""];
+    assert!(served.iter().any(|word| answer.contains(word)), "{answer}");
+}
+
+/// The answer to a request on a thread and a runtime of its own, so that it can stand in a hook.
+fn answer_apart(channel: u16, handler: &Arc<Handler>, request: Value) -> String {
+    let handler = Arc::clone(handler);
+    let answered = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(answer_on(&handler, channel, request))
+    });
+    answered.join().unwrap()
+}
+
+/// Alice deletes the session and closes her route, so that neither the store nor the process knows lineage of it.
+fn her_delete(handler: &Arc<Handler>) {
+    her_request(handler, delete_ses());
+    handler.unbind_route(test_route(HERS));
+}
+
+/// The routes of the persons over a store that holds nothing of `ses`. Alice's configuration leaves the folding of her
+/// session to the harness, and bob's leaves it to the daemon.
+fn persons_over_an_empty_store() -> (Arc<Handler>, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let config = default_test_config();
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, root) = handler_with_store(producer, config.clone());
+    bind_persons(&handler, &root, &config);
+    let mut hers = handler.facade_binding(test_route(HERS)).unwrap();
+    hers.config.compaction_enabled = false;
+    handler.bind_route(test_route(HERS), hers);
+    (Arc::new(handler), store, dir, root)
+}
+
+/// Alice's `state_sync` makes the session behind bob's first question, and her `session.delete` takes it behind his read:
+/// nothing refuses him by then, and he is given none of her words. It rejects a status that asks again and answers what it
+/// had read ahead of that.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_gives_nothing_of_a_session_made_and_deleted_behind_its_question() {
+    let (handler, store, _dir, root) = persons_over_an_empty_store();
+    let (hers, stored) = (Arc::clone(&handler), Arc::clone(&store));
+    leave_at(&handler, ASKED, move || {
+        her_request(&hers, her_state_sync());
+        let (version, segments, roots) = rows_of(&stored, "ses");
+        assert!(version.is_some());
+        assert_eq!(
+            (segments, roots),
+            (1, root_values(&root, &[ALICES_TERM])),
+            "her call made the session"
+        );
+    });
+    let hers = Arc::clone(&handler);
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || her_delete(&hers)));
+    let answer = answer_on(&handler, HIS, status_with_segments()).await;
+    assert!(!answer.contains(HER_WORDS), "{answer}");
+    let (empty, _, _empty_dir, _) = persons_over_an_empty_store();
+    assert_eq!(answer, answer_on(&empty, HIS, status_with_segments()).await);
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// The same order on a session that nobody's route made, which her first accepted pass makes hers.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_gives_nothing_of_a_session_marked_and_deleted_behind_its_question() {
+    let (handler, store, _dir, _root) = session_of_nobody().await;
+    passes_settled(&handler).await;
+    leave_at(&handler, ASKED, her_first_pass(&handler));
+    let hers = Arc::clone(&handler);
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || her_delete(&hers)));
+    let answer = answer_on(&handler, HIS, status_with_segments()).await;
+    let (empty, _, _empty_dir, _) = persons_over_an_empty_store();
+    assert_eq!(answer, answer_on(&empty, HIS, status_with_segments()).await);
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// Alice makes the session `ses` at the step `made_at` of bob's request, with a summary, an accepted pass, a note and a
+/// tag, and deletes it at the later step `deleted_at`, which stands between what the method reads and what it answers or
+/// writes by it. Bob is answered as by a daemon whose store never held the session, and no table names the session that
+/// does not name it there, but for the mark of her delete. It rejects a method that asks again and goes on with what it had
+/// read ahead of that.
+async fn assert_answered_as_for_no_session(act: Value, made_at: &str, deleted_at: &'static str) {
+    let named_in = |store: &MemoryStore| {
+        let tables = rows_of_each_table(store).into_iter();
+        let named = tables.filter(|(_, rows)| rows.iter().any(|row| row.contains("\"ses\"")));
+        let named = named.map(|(name, _)| name);
+        named
+            .filter(|name| name != DELETION_MARKS)
+            .collect::<Vec<_>>()
+    };
+    let (empty, held_nothing, _empty_dir, _) = persons_over_an_empty_store();
+    let (handler, store, _dir, _root) = persons_over_an_empty_store();
+    let absent = answer_on(&empty, HIS, act.clone()).await;
+    let pass = her_first_pass_behind(&handler, Some((HERS, her_state_sync())));
+    let (hers, stored) = (Arc::clone(&handler), Arc::clone(&store));
+    leave_at(&handler, made_at, move || {
+        pass();
+        let note = json!({ "action": "write", "content": HER_WORDS });
+        her_request(&hers, facade_call("eidnara_note", note));
+        mint_drop_tag(&stored, "m1#0");
+        let at = Arc::clone(&hers);
+        leave_at(&at, deleted_at, move || her_delete(&hers));
+    });
+    let answer = answer_on(&handler, HIS, act.clone()).await;
+    assert_eq!(store.first_marks(), 1, "{act}: she made the session");
+    let waits = handler.step_hooks.lock().unwrap().contains_key(deleted_at);
+    assert!(!waits, "{act}: she deleted it");
+    assert_eq!(answer, absent, "{act}");
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{act}");
+    assert_eq!(named_in(&store), named_in(&held_nothing), "{act}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn each_status_name_answers_as_for_no_session_behind_her_delete() {
+    for name in STATUS_NAMES {
+        let act = status_of(name, json!("ses"));
+        assert_answered_as_for_no_session(act, BOUND, STATUS_ANSWERED).await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_search_answers_as_for_no_session_behind_her_delete() {
+    for arguments in [
+        json!({ "query": "lanterns" }),
+        json!({ "query": "lanterns", "match": "words" }),
+    ] {
+        let act = facade_call("eidnara_search", arguments);
+        assert_answered_as_for_no_session(act, FACADE_ASKED, SEARCHED).await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_reduce_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(reduce("1"), FACADE_ASKED, TAGS_READ).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_read_of_the_notes_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(read_of_the_notes(), FACADE_ASKED, NOTES_READ).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_agents_drop_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(drop_of_ses(), ASKED, TAGS_READ).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_update_of_a_note_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(update_of_note(1), FACADE_ASKED, NOTES_READ).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_recomp_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(recomp_ses(), BOUND, RECOMP_READ).await;
+}
+
+/// What the wrap-up reads of hers is that her harness folds the session.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(wrapup_ses(), BOUND, WRAPUP_READ).await;
+}
+
+/// Bob's note is anchored at the newest message of the session as it stands. Alice's first pass stands behind his question,
+/// and her delete behind his read of that message, while his request waits for a thread of the held pool. It rejects a write
+/// that stores the anchor which it had read ahead of its last question.
+#[test]
+fn a_note_keeps_no_anchor_of_a_session_deleted_behind_its_read() {
+    runtime_with_a_small_pool().block_on(async {
+        let (handler, store, _dir, _root) = persons_over_an_empty_store();
+        leave_at(&handler, FACADE_ASKED, her_first_pass(&handler));
+        let act = facade_call("eidnara_note", note_write());
+        let mut call = Box::pin(answer_on(&handler, HIS, act));
+        let release = hold_the_pool();
+        let mut idle = std::task::Context::from_waker(std::task::Waker::noop());
+        let polled = call.as_mut().poll(&mut idle);
+        assert!(polled.is_pending(), "{polled:?}");
+        assert!(
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .newest_live_block_id
+                .is_some()
+        );
+        her_delete(&handler);
+        drop(release);
+        let answer = call.await;
+        assert!(answer.contains("Saved session note"), "{answer}");
+        assert_eq!(store.first_marks(), 1, "the hook ran");
+        let anchor = "SELECT anchor_block_id FROM notes WHERE session_id = 'ses'";
+        let anchor = store.with_conn_for_test(|conn| conn.query_row(anchor, [], |row| row.get(0)));
+        let anchor: Option<String> = anchor.unwrap();
+        assert_eq!(anchor, None);
+    });
+}
+
+/// Her first pass leaves a window behind bob's look at the session's state, and his route lists a tool that hers does not,
+/// so the wrap-up answers by that window ahead of its last compare. It rejects a wrap-up that compares there alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_tells_nothing_of_the_window_that_her_pass_left_behind_its_look() {
+    let (handler, store, _dir, _root) = session_of_nobody().await;
+    list_a_tool_for_him(&handler);
+    leave_at(&handler, WRAPUP_ADMITTED, her_first_pass(&handler));
+    let refused = answer_on(&handler, HIS, wrapup_ses()).await;
+    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// The time that a wrap-up may take is over at its entry, and a longer one is set behind its question. First marks have it run
+/// anew, behind its claim or, as often as the daemon has leases, behind the lease on its window. It rejects a turn that
+/// takes a deadline of its own, and one that keeps the claim or the lease of the turn ahead of it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_wrapup_that_runs_anew_keeps_its_deadline_and_no_claim_or_lease() {
+    for (step, marked) in [(BOUND, 0), (BOUND, 1), (WRAPUP_ADMITTED, 8)] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        *handler.wrapup_operation_budget.lock().unwrap() = Some(Duration::ZERO);
+        let core = Arc::clone(&handler.core);
+        leave_at(&handler, ASKED, move || {
+            *core.wrapup_operation_budget.lock().unwrap() = None;
+        });
+        let (core, turns) = (Arc::clone(&handler.core), Arc::new(AtomicUsize::new(0)));
+        count_and_mark(core, step, &store, &root, &turns, marked);
+        let answer = answer_on(&handler, HIS, wrapup_ses()).await;
+        assert!(answer.contains("budget_exhausted"), "{step}: {answer}");
+        assert_eq!(turns.load(Ordering::SeqCst), marked + 1, "{step}");
+    }
+}
+
+/// A first mark of another session has the recomp run anew behind its claim. It rejects one that answers by its own claim
+/// that it is under way.
+#[tokio::test(flavor = "current_thread")]
+async fn a_recomp_that_runs_anew_meets_no_claim_of_its_own() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let (core, turns) = (Arc::clone(&handler.core), Arc::new(AtomicUsize::new(0)));
+    count_and_mark(core, RECOMP_READ, &store, &root, &turns, 1);
+    let answer = answer_on(&handler, HIS, recomp_ses()).await;
+    assert_eq!(answer, r#"{"disposition":"started","ok":true}"#);
+    assert_eq!(turns.load(Ordering::SeqCst), 2);
+}
+
+/// Behind bob's read of her session she deletes it and his own pass makes it anew, so this process holds his mark when the
+/// status compares. It rejects a compare that leaves out a person whose mark stands, as the second question does.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_runs_anew_also_where_his_own_mark_stands_by_then() {
+    let (handler, store, _dir, root) = persons_over_an_empty_store();
+    let hers = Arc::clone(&handler);
+    leave_at(&handler, ASKED, move || {
+        her_request(&hers, her_state_sync())
+    });
+    let both = Arc::clone(&handler);
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+        her_delete(&both);
+        request_of(HIS, &both, stored_window());
+    }));
+    let answer = answer_on(&handler, HIS, status_with_segments()).await;
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+    assert!(!answer.contains(HER_WORDS), "{answer}");
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[BOBS_TERM]));
+    assert_eq!(store.first_marks(), 2, "both marked it");
+}
+
+/// Her first pass stands behind bob's question, and what it wrote cannot be read, or is of another window than the cached
+/// one. He is refused and told no error. The control: nobody's route is told it, for a row her words in it. It rejects an
+/// error that is answered ahead of the compare.
+#[tokio::test(flavor = "current_thread")]
+async fn an_error_of_a_read_behind_her_first_pass_is_not_told() {
+    let stored = |epoch: &str| {
+        let set = format!("json_set(meta, '$.revert_epoch', {epoch})");
+        format!("UPDATE cache_state SET meta = {set} WHERE session_id = 'ses'")
+    };
+    let unreadable = stored(&format!("'{HER_WORDS}'"));
+    let gone = |table: &str| format!("ALTER TABLE {table} RENAME TO moved_away");
+    let (folds, mut told_him) = ("history_summarizer_pending_publications", Vec::new());
+    for (act, step, fault) in [
+        (status_with_segments(), BOUND, unreadable.clone()),
+        (recomp_ses(), BOUND, unreadable.clone()),
+        (wrapup_ses(), BOUND, unreadable.clone()),
+        (wrapup_ses(), WRAPUP_ADMITTED, unreadable),
+        (wrapup_ses(), WRAPUP_ADMITTED, stored("7")),
+        (wrapup_ses(), BOUND, gone(folds)),
+        (wrapup_ses(), BOUND, gone("wrapup_commands")),
+        (status_with_segments(), BOUND, gone("history_segments")),
+        (status_with_segments(), BOUND, gone("notes")),
+        (recomp_ses(), BOUND, gone("recomp_commands")),
+        (recomp_ses(), BOUND, gone("history_segments")),
+        (drop_of_ses(), ASKED, gone("tags")),
+        (reduce("1"), FACADE_ASKED, gone("tags")),
+        (reduce("1"), FACADE_ASKED, gone("pending_agent_drops")),
+        (read_of_the_notes(), FACADE_ASKED, gone("notes")),
+        (update_of_note(1), FACADE_ASKED, gone("notes")),
+    ] {
+        let (handler, store, _dir, _root) = session_of_nobody().await;
+        passes_settled(&handler).await;
+        let (pass, broken) = (her_first_pass(&handler), Arc::clone(&store));
+        let broken_by = fault.clone();
+        leave_at(&handler, step, move || {
+            pass();
+            broken.execute_tag_sql_for_test(&broken_by).unwrap();
+        });
+        let refused = answer_on(&handler, HIS, act.clone()).await;
+        if refused != ANOTHER_ROOTS_SESSION {
+            told_him.push(format!("{act} {fault}: {refused}"));
+        }
+        assert_eq!(store.first_marks(), 1, "{act}: the hook ran");
+        let told = answer_on(&handler, NOBODYS, act.clone()).await;
+        let is_told =
+            ["no such table", HER_WORDS, "snapshot_stale"].map(|word| told.contains(word));
+        assert!(is_told.contains(&true), "{act} {fault}: {told}");
+    }
+    assert!(told_him.is_empty(), "{told_him:#?}");
+}
+
+/// Alice leaves the stored outcome of a command, a run under way or a window behind bob's question, and holds the pool, so
+/// that the next question of his request waits. Her delete takes the session meanwhile. He is answered as by a daemon that
+/// never held it. It rejects an early answer that is settled by a second question alone.
+#[test]
+fn what_a_run_and_a_command_of_hers_left_is_not_told_behind_her_delete() {
+    let mut told_him = Vec::new();
+    for (act, step, is_under_way) in [
+        (recomp_ses(), BOUND, false),
+        (recomp_ses(), BOUND, true),
+        (wrapup_ses(), BOUND, false),
+        (wrapup_ses(), BOUND, true),
+        (wrapup_ses(), WRAPUP_ADMITTED, false),
+    ] {
+        let case = format!("{act} at {step}, under way: {is_under_way}");
+        runtime_with_a_small_pool().block_on(async {
+            let (empty, _, _empty_dir, _) = persons_over_an_empty_store();
+            let (handler, store, _dir, _root) = persons_over_an_empty_store();
+            list_a_tool_for_him(&empty);
+            list_a_tool_for_him(&handler);
+            let absent = answer_on(&empty, HIS, act.clone()).await;
+            let pass = her_first_pass_behind(&handler, Some((HERS, her_state_sync())));
+            let (hers, stored) = (Arc::clone(&handler), Arc::clone(&store));
+            let (held, recomps) = (Arc::new(Mutex::new(None)), act == recomp_ses());
+            let holds = Arc::clone(&held);
+            leave_at(&handler, step, move || {
+                pass();
+                if is_under_way {
+                    begin_both_runs(&hers);
+                } else if recomps {
+                    her_request(&hers, recomp_ses());
+                } else if step == BOUND {
+                    let row =
+                        stored.record_wrapup_command("ses", "wrapup", "completed", 3, HER_WORDS, 1);
+                    row.unwrap();
+                }
+                *holds.lock().unwrap() = Some(hold_the_pool());
+            });
+            let mut call = Box::pin(answer_on(&handler, HIS, act.clone()));
+            while held.lock().unwrap().is_none() {
+                tokio::select! {
+                    biased;
+                    answer = &mut call => panic!("{case}: answered ahead of her delete: {answer}"),
+                    () = tokio::task::yield_now() => {}
+                }
+            }
+            her_delete(&handler);
+            drop(held.lock().unwrap().take());
+            let answer = call.await;
+            if answer != absent {
+                told_him.push(format!("{case}: {answer}"));
+            }
+            assert_eq!(store.first_marks(), 1, "{case}: the hook ran");
+        });
+    }
+    assert!(told_him.is_empty(), "{told_him:#?}");
+}
+
+/// A note tool's read of a session that this process proves for bob waits for nothing, so behind a turn that is overtaken the
+/// request gives the runtime its time. It rejects a loop that holds its thread for as long as first marks overtake it.
+#[tokio::test(flavor = "current_thread")]
+async fn the_runtime_has_its_time_between_two_turns() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    accepted_pass(&handler, HIS, stored_window()).await;
+    let marks = store.first_marks();
+    let marked = Arc::clone(&store);
+    leave_at(&handler, FACADE_ASKED, move || {
+        mark_another_session(&marked, &root, 0)
+    });
+    let mut call = Box::pin(answer_on(&handler, HIS, read_of_the_notes()));
+    let mut idle = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(call.as_mut().poll(&mut idle).is_pending());
+    assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+    let answer = call.await;
+    assert!(answer.contains("\"isError\":false"), "{answer}");
+}
+
+fn list_a_tool_for_him(handler: &Handler) {
+    let mut his = handler.facade_binding(test_route(HIS)).unwrap();
+    his.config.transient_tools = transient_tests::listed(&["vault_read"]);
+    handler.bind_route(test_route(HIS), his);
+}
+
+fn begin_both_runs(handler: &HandlerCore) {
+    let (token, ses) = (Arc::new(()), "ses".to_owned());
+    handler.recomp_sessions.lock().unwrap().insert(ses.clone());
+    let run = LiveWrapupSession { token, rounds: 3 };
+    handler.wrapup_sessions.lock().unwrap().insert(ses, run);
 }
