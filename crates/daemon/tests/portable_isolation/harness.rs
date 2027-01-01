@@ -169,17 +169,14 @@ impl<'a> Session<'a> {
         if let Err(error) = &answer {
             assert!(error.code().starts_with("host."), "{}: {error}", self.id);
         }
-        tap_route("received", &self.stream, &party, || match &answer {
-            Ok(answer) => answer.to_string(),
+        match &mut answer {
+            Ok(answer) => tap::received_value(&class, &self.stream, &party, answer),
             // The code as the probes read it, and the message that the daemon sent, which the client leaves out of the
             // error and a plugin's client hands on whole.
-            Err(error) => {
+            Err(error) => tap_route("received", &self.stream, &party, || {
                 json!({"error": {"code": error.code(), "message": error.raw_message_for_test()}})
                     .to_string()
-            }
-        });
-        if let Ok(answer) = &mut answer {
-            tap::plant_in(&class, answer);
+            }),
         }
         answer
     }
@@ -760,8 +757,7 @@ impl Site {
             let class = route_class(&request);
             tap_route("sent", &stream, &party, || request.to_string());
             *answer = request_json(&self.client, route, request).await;
-            tap_route("received", &stream, &party, || answer.to_string());
-            tap::plant_in(&class, answer);
+            tap::received_value(&class, &stream, &party, answer);
         }
         self.client.close_route(route).await.expect("route closes");
         answers

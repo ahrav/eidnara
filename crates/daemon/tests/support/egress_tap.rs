@@ -209,8 +209,8 @@ pub fn received_line(channel: &str, stream: &str, line: String) -> String {
     if !on() && plant().is_none() {
         return line;
     }
-    note("received", channel, stream, &Value::Null, &line);
     let Ok(mut answer) = serde_json::from_str::<Value>(&line) else {
+        note("received", channel, stream, &Value::Null, &line);
         return line;
     };
     let id = answer
@@ -228,16 +228,61 @@ pub fn received_line(channel: &str, stream: &str, line: String) -> String {
         found.map_or_else(|| "?".to_owned(), |(_, kind)| kind.clone())
     };
     if plant_in(&format!("{channel}:{kind}"), &mut answer) {
-        return answer.to_string();
+        let changed = answer.to_string();
+        let seen = if plant_seen() { &changed } else { &line };
+        note("received", channel, stream, &Value::Null, seen);
+        return changed;
     }
+    note("received", channel, stream, &Value::Null, &line);
     line
+}
+
+/// Keeps the answer `answer` of the class prefix `class` that the stream `stream` of `party` was given, and changes it
+/// where the process's plant names a part of it.
+pub fn received_value(class: &str, stream: &str, party: &Value, answer: &mut Value) {
+    if !on() && plant().is_none() {
+        return;
+    }
+    let channel = class.split_once(':').map_or(class, |(channel, _)| channel);
+    let arrived = answer.to_string();
+    let planted = plant_in(class, answer);
+    let seen = if planted && plant_seen() {
+        answer.to_string()
+    } else {
+        arrived
+    };
+    note("received", channel, stream, party, &seen);
+}
+
+/// The variable that has the tap keep each changed answer as the test read it, and the plant's text as the text of a
+/// party outside every case, so that the tap's reader sees the plant as a crossing: for a run that asks whether the
+/// check of a case's crossings notices a plant that no probe does.
+pub const PLANT_SEEN_VARIABLE: &str = "PORTABLE_ISOLATION_PLANT_SEEN";
+
+/// Whether [`PLANT_SEEN_VARIABLE`] is set. The first call that finds it set keeps the plant's text as a foreign
+/// party's, ahead of any answer that holds it.
+fn plant_seen() -> bool {
+    static SEEN: OnceLock<bool> = OnceLock::new();
+    *SEEN.get_or_init(|| {
+        let seen = std::env::var_os(PLANT_SEEN_VARIABLE).is_some_and(|seen| !seen.is_empty());
+        if seen {
+            let party = json!({"workspace": "zz-foreign", "principal": "zz-nobody"});
+            let statement = json!({"put": "zz-planted", "summary": PLANTED, "rationale": "", "writer": "zz-nobody"});
+            let said = json!({"statement": statement, "standing": "Authored", "written": null});
+            note("write", "seed", "", &party, &said.to_string());
+        }
+        seen
+    })
 }
 
 /// The standard error `log` of the stream `stream` as the test reads it: with the process's plant as a last line where
 /// it names the log.
-pub fn received_log(log: String) -> String {
+pub fn received_log(stream: &str, log: String) -> String {
     if plant() == Some("gateway_stderr:gateway_stderr:(text)") {
         PLANTS.fetch_add(1, Ordering::Relaxed);
+        if plant_seen() {
+            note("received", "gateway_stderr", stream, &Value::Null, PLANTED);
+        }
         return format!("{log}{PLANTED}\n");
     }
     log

@@ -199,7 +199,7 @@ impl GatewayProcess {
                 self.stderr_text()
             )
         });
-        (code, left, egress_tap::received_log(stderr))
+        (code, left, egress_tap::received_log(&self.pid().to_string(), stderr))
     }
 
     fn stderr_text(&self) -> String {
