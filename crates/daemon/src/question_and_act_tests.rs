@@ -2204,3 +2204,47 @@ async fn a_wrapup_tells_nothing_of_a_window_that_another_projects_pass_left_with
         assert_eq!(store.first_marks(), 0);
     }
 }
+
+/// Her delete has taken the rows and waits for the recomp claim that the test holds, so the process still holds the proof and
+/// the marks of the session that is gone. She makes the session anew there. The other project's route and the second person,
+/// who had the first session too, are given nothing of it, by a status and by a page of anchors. It rejects a proof, and a
+/// mark of his own, that serve behind the rows they stood for.
+#[tokio::test(flavor = "current_thread")]
+async fn the_proof_of_a_session_serves_nobody_while_its_delete_waits() {
+    for is_of_persons in [true, false] {
+        let (handler, _store, _dir, _root) = if is_of_persons {
+            persons_over_an_empty_store()
+        } else {
+            let made = two_projects_of_one_id();
+            bind_ses(&made.0, HERS, &made.3);
+            made
+        };
+        her_first_pass(&handler)();
+        let his = handler.facade_binding(test_route(HIS)).unwrap().reader();
+        let own = (his.principal_term()).map(|term| marked_root(his.root(), term));
+        let proof = [Some(his.root().to_path_buf()), own];
+        let mut roots = handler.transform_session_roots.lock().unwrap();
+        roots
+            .get_mut("ses")
+            .unwrap()
+            .extend(proof.into_iter().flatten());
+        drop(roots);
+        assert!(handler.process_serves("ses", &his, true));
+        begin_both_runs(&handler);
+        let held = handler.recomp_sessions.lock().unwrap();
+        let hers = Arc::clone(&handler);
+        let deletes = std::thread::spawn(move || answer_apart(HERS, &hers, delete_ses()));
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while handler.wrapup_sessions.lock().unwrap().contains_key("ses") {
+            assert!(Instant::now() < deadline, "the delete takes the wrap-up");
+            std::thread::yield_now();
+        }
+        answer_apart(HERS, &handler, her_state_sync());
+        let status = answer_apart(HIS, &handler, status_with_segments());
+        let page = answer_apart(HIS, &handler, boundary_of_ses());
+        drop(held);
+        assert!(deletes.join().unwrap().contains("\"ok\":true"));
+        assert_eq!(status, ANOTHER_ROOTS_SESSION);
+        assert_eq!(page == ANOTHER_ROOTS_SESSION, is_of_persons, "{page}");
+    }
+}

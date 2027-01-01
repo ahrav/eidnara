@@ -171,6 +171,8 @@ impl NamedFileMemo {
 pub(crate) struct NamedFiles {
     memo: Mutex<NamedFileMemo>,
     slots: Arc<Semaphore>,
+    /// The session whose rows a `session.delete` is taking, while that delete holds it: one at a time, by the capture gate.
+    pub(crate) deleting: Mutex<std::sync::Weak<String>>,
 }
 
 impl Default for NamedFiles {
@@ -178,6 +180,7 @@ impl Default for NamedFiles {
         Self {
             memo: Mutex::default(),
             slots: Arc::new(Semaphore::new(WRITE_SLOTS)),
+            deleting: Mutex::default(),
         }
     }
 }

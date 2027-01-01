@@ -5964,6 +5964,7 @@ impl HandlerCore {
     /// must change together when a lineage source is added or removed. The store's rows are
     /// `durable_lineage`'s to ask.
     /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
+    /// A session whose rows a delete is taking is proven by none of these: the store is asked who made it since.
     fn process_proves_session(&self, session_id: &str, resolved_root: &Path, cached: bool) -> bool {
         let root_observed = self
             .transform_session_roots
@@ -5971,7 +5972,8 @@ impl HandlerCore {
             .expect("transform session roots mutex")
             .get(session_id)
             .is_some_and(|roots| roots.contains(resolved_root));
-        if !root_observed {
+        let deleting = self.named_files.deleting.lock().expect("deleting");
+        if !root_observed || deleting.upgrade().is_some_and(|id| *id == session_id) {
             return false;
         }
         if cached {
@@ -6175,8 +6177,10 @@ impl HandlerCore {
                 .then_some(false)
         });
         if let Some(person) = project.principal_term() {
+            // The store's marks refuse by themselves: behind a delete's rows this process holds the person's old mark for a while.
+            let stored = refuses_person(&marks, person);
             marks.extend(self.process_marks(session));
-            if refuses_person(&marks, person) {
+            if stored || refuses_person(&marks, person) {
                 return Err(cross_root_lineage_error());
             }
         }
@@ -6200,8 +6204,9 @@ impl HandlerCore {
         let Ok(Ok((_, mut marks))) = marks.await else {
             return Err(store_unavailable_error());
         };
+        let stored = refuses_person(&marks, person);
         marks.extend(self.process_marks(session));
-        if refuses_person(&marks, person) {
+        if stored || refuses_person(&marks, person) {
             return Err(cross_root_lineage_error());
         }
         #[cfg(test)]
@@ -9153,6 +9158,9 @@ impl HandlerCore {
                 }
                 #[cfg(test)]
                 crate::source_capture::run_hook(&core.source_capture.before_session_sweep);
+                // From here until the roots are gone below, the process's proof is of a session that is gone or going. It ends with this block on every way out of it.
+                let deleting = Arc::new(session_id.clone());
+                *core.named_files.deleting.lock().expect("deleting") = Arc::downgrade(&deleting);
                 let deleted = store
                     .delete_session_of(
                         &session_id,
@@ -9209,7 +9217,7 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 core.source_capture.count_deletion();
-                // It fences a pass observed ahead of it, while this delete held the gate. It stands last, in the hold that takes the roots: a turn that begins ahead of it is still served by the old proof, and sees the count move.
+                // It fences a pass observed ahead of it, while this delete held the gate, and a turn that began ahead of it. What the old proof would serve while this delete waits, `process_proves_session` keeps back.
                 core.named_files.delete_session(&session_id);
                 roots.remove(&session_id);
                 deleted
