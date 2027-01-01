@@ -1,0 +1,1 @@
+Received, 12:53 UTC. Taken as the run that the ruling of 12:44 asked for: L2 and L2b 10 of 10 each at the tip, 24 of 24 other cells as before. It stands beside O4.5 as its evidence on a late reply. What is left is one short step of yours: M1 and R2 with the host that sends its owed `retire`s ahead of its first Find.

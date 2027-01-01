@@ -32,3 +32,21 @@ H536_SCRATCH=<scratch> bun run cells-a.ts L2
 
 `H536_ROOT` names another directory than `c` under the scratch directory, and `H536_RECORDS` another than `records`.
 The cells stop, kill and signal the daemon and the gateways that they find under that data root, and no other process.
+
+## Behind pull request #2721 (added 13:02 UTC on 1 January)
+
+Pull request #2721 (ticket #2662), a `retire` of `host_references` that names its `order`, landed on the default branch
+at 11:17 UTC, sixteen minutes into the bet, and the build of `309d646ecd` above did not hold it. The lead ruled on the
+seat's requests at 12:44 and 12:53 UTC; `requests/` holds each ruling.
+
+- This branch's first two commits are the record that those rulings name, and are not proposed as they stand. The late
+  `retire` that they answer is cured by #2721. The second commit, the prototype in the gateway, is not taken (row 1208).
+  Of the first commit's sentences four still fit the tip's text; `doc-sentences-on-3f0574875c.patch` holds them against
+  `3f0574875c`, and the tests that read the two documents pass with it applied. The rulings send those words to row 765
+  and to #2734.
+- `records-tip-3f05/`: every cell again on a release build of `3f0574875c` (program sha256 `73a5affa…`), with
+  `H536_RETIRE_NAMES_ORDER=1`, which makes the rig's `retire` name its `order`; L2 and L2b keep the reference there,
+  10 of 10 each. It also holds the cells that are new at that tip: N1 and N3 (`rig/cells-n.ts`, `rig/cells-n3.ts`: a
+  `retire` with no `order`, and the log's `fault`), N2 (a count that fell back, by the contract's new words) and M1p,
+  R2p and B1p (`rig/cells-owed.ts`: a host that sends its owed `retire`s ahead of its first Find).
+- `records-tip-3f05-owed-second/`: the second run of M1p, R2p and B1p.

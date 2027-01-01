@@ -206,7 +206,12 @@ export function referLine(handle: string, writeId: string, key: string, revision
     };
 }
 
-export function retireLine(handle: string, writeId: string, key: string, revision: number, deadline = 5000) {
+/**
+ * A `retire` of a reference. Since pull request #2721 it names `order`, that of the host's newest hand-in of the key;
+ * `H536_RETIRE_NAMES_ORDER=1` sends it, and a build before that pull request refuses a line that holds it.
+ */
+export function retireLine(handle: string, writeId: string, key: string, revision: number, deadline = 5000, order = 1) {
+    const names = process.env.H536_RETIRE_NAMES_ORDER === "1";
     return {
         write: {
             request_id: rid("w"),
@@ -214,7 +219,7 @@ export function retireLine(handle: string, writeId: string, key: string, revisio
             source: "host_references",
             write_id: writeId,
             deadline_ms: deadline,
-            retire: { key, revision },
+            retire: names ? { key, revision, order } : { key, revision },
         },
     };
 }

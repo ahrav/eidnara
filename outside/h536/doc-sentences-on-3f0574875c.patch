@@ -1,0 +1,31 @@
+diff --git a/README.md b/README.md
+index a1cd28cf81..66df99720c 100644
+--- a/README.md
++++ b/README.md
+@@ -1490,7 +1490,10 @@ further test, `--test references` of the first crate, which runs each on a provi
+ A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
+ word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
+ Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
+-answer says so: the host hands each record in again and retires again what it retired since.
++answer says so: the host hands each record in again and retires again what it retired since. A `retire` that a host sent
++while memory was turned off, while the workspace was archived or while no daemon ran was not taken: behind the return a
++Find names that record again until the host has sent the `retire` once more, so keep the host that owes it running across
++the return.
+ 
+ A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
+ members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+diff --git a/docs/portable-contract.md b/docs/portable-contract.md
+index 08b78c0d29..bb5fad75fd 100644
+--- a/docs/portable-contract.md
++++ b/docs/portable-contract.md
+@@ -1336,8 +1336,8 @@ the item on a correction gives. Where the build protects a record that a `captur
+ | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. For `host_references`, `stale` says the provider cannot vouch for the host's record; reread it through the host's own access for this reader instead of sending Read. |
+ | an unknown freshness | freshness | Read it as not current, as `stale`. |
+ | `content` | Read | Use the content; it is current at the revision asked for. |
+-| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. |
+-| `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. |
++| `changed` | Read, `write` | Read again with the key and revision it names, within the client rules' bound on follows. For a `write` of `memory`: this send changed nothing; read the current pair it names, decide again, and use a new `write_id` if you make a new write. For a `write` of `host_references`: this send changed nothing; compare the pair it names with the host's own record and decide again under the rules for references. Where a `refer` is answered with the very pair that it sent, its `order` is not above the one that the provider knows for the key and it is no resend of the hand-in that stands: the fields that stand are that hand-in's, and a hand-in at a higher `order` takes their place. Behind a `retire`, the reference that stands was handed in above the `order` sent, also where the answer names the pair sent: where the host still wants that later hand-in, nothing is left to do, and where it does not, it sends a new `retire` with the `order` of its newest hand-in of the key, or, where its count fell back, with the one that the section on a `write`'s request gives. |
++| `missing` | Read, `write` | Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding. For a `write` of `memory`: this send changed nothing; drop the saved key for that source, and use a new `write_id` if you decide to make a new write. For a `write` of `host_references`: this send changed nothing; no reference stands under the key for this workspace identity and principal. For a `refer` it says that the key stands retired and that the `order` sent is not above the one that the provider knows for it: hand the record in at a higher `order`. A key that was handed in at the highest `order` and retired takes no later hand-in. |
+ | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
+ | `written` | `write` | For `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key. For `host_references`, the pair sent is acknowledged: for a `refer` the caller has nothing to do; for a `retire` no reference stood under the key once the provider had judged it. |
+ | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
