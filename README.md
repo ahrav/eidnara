@@ -1237,7 +1237,11 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, `ended`, `denied` or the refusal word for an
   `end`, and the refusal word or the outcome word for a `write` and for a `capture`. The line of a `refer` or a `retire`
-  of `host_references` also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  of `host_references` also holds `form`, which reads `refer` or `retire`, and no key, no field and no `write_id`. On the
+  line of a `refer` answered `denied` whose own text the store would not keep as it was sent, `unkept` names the member:
+  `key`, `fields`, or `principal` for the name that Bind gave. No later send of that line is taken: change the member, as
+  the contract's section on references gives. A `denied` line without `unkept` is of the binding, of the memory switch or
+  of an archive. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this

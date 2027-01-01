@@ -1,0 +1,39 @@
+b1	bound: version 2, memory and host_references, find read write end	{"version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"p-1"}}	{"event":"answered","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h582.xcRe1j/s4/root"}
+a01	written: a first refer (control)	{"outcome":"written","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+a02	written: the same refer sent again	{"outcome":"written","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+a03	changed: a refer at a lower order	{"outcome":"changed","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"changed","form":"refer","duration_us":N,"wait_us":N}
+a04	changed: a refer at the same order with other fields	{"outcome":"changed","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"changed","form":"refer","duration_us":N,"wait_us":N}
+a05	a retire with no order, as the text of 31 December had it	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"retire"},"duration_us":N,"wait_us":N}
+a06	changed: a retire below the order of the hand-in	{"outcome":"changed","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"changed","form":"retire","duration_us":N,"wait_us":N}
+a07	written: a retire at the order of the hand-in	{"outcome":"written","key":"doc/plan-7","revision":4}	{"event":"answered","outcome":"written","form":"retire","duration_us":N,"wait_us":N}
+a08	missing: a refer of the retired key at its last order	{"outcome":"missing"}	{"event":"answered","outcome":"missing","form":"refer","duration_us":N,"wait_us":N}
+a09	missing: a retire of a key never handed in	{"outcome":"missing"}	{"event":"answered","outcome":"missing","form":"retire","duration_us":N,"wait_us":N}
+a10	a refer that holds a member content beside its four	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":N,"wait_us":N}
+a11	a put of host_references	{"outcome":"denied"}	{"event":"answered","outcome":"denied","duration_us":N,"wait_us":N}
+a12	a write that holds content beside the form refer	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":N,"wait_us":N}
+a13	a refer of 17 fields	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"refer"},"duration_us":N,"wait_us":N}
+a14	a refer whose one field holds 513 bytes	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"refer"},"duration_us":N,"wait_us":N}
+a15	a refer at the order 2^53	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"refer"},"duration_us":N,"wait_us":N}
+a16	a refer whose revision is a string	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"wrong_type","member":"refer"},"duration_us":N,"wait_us":N}
+a17	a write that holds refer and retire	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range"},"duration_us":N,"wait_us":N}
+a18	a refer sent to the source memory	{"outcome":"denied"}	{"event":"answered","outcome":"denied","duration_us":N,"wait_us":N}
+a19	a write that names a workspace	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"unknown_member"},"duration_us":N,"wait_us":N}
+a20	a refer with a deadline of 6000 ms	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"deadline_ms"},"duration_us":N,"wait_us":N}
+a21	a refer whose key has the form of a cloud key id	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"key","duration_us":N,"wait_us":N}
+a22	a refer whose field is a link with a password	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"fields","duration_us":N,"wait_us":N}
+a23	a refer whose two fields read as a secret side by side	{"outcome":"written","key":"doc/side-mka23","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+a24	a refer whose key holds a mark of the store	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","unkept":"key","duration_us":N,"wait_us":N}
+a25	a Read of the source	{"outcome":"denied"}	{"event":"answered","outcome":"denied","duration_us":N,"wait_us":N}
+a26	a refer with an empty key	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"refer"},"duration_us":N,"wait_us":N}
+a27	a refer whose key holds 513 bytes	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"refer"},"duration_us":N,"wait_us":N}
+a28	a refer sent to the source host_records	{"outcome":"denied"}	{"event":"answered","outcome":"denied","duration_us":N,"wait_us":N}
+a29	a refer under a handle of no binding	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+a30	a refer whose field is a number	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"wrong_type","member":"refer"},"duration_us":N,"wait_us":N}
+a31	a refer with no write_id	{"refusal":"malformed_request"}	{"event":"answered","outcome":"malformed_request","fault":{"what":"missing_member","member":"write_id"},"duration_us":N,"wait_us":N}
+a32	a refer at order 0 (control: the least order)	{"outcome":"written","key":"doc/zero-mka32","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+a33	found: a Find of a standing reference (control)	{"results":[{"source":"host_references","key":"doc/zero-mka32","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+a34	a Find for a word of a refused hand-in	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+a35	ended: an end of the source	{"outcome":"ended"}	{"event":"answered","outcome":"ended","duration_us":N,"wait_us":N}
+a36	a refer behind the end of the source	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+a37	a retire behind the end of the source	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"retire","duration_us":N,"wait_us":N}
+a38	a Find behind the end of the source	{"results":[],"sources":[{"source":"host_references","outcome":"denied"}]}	{"event":"answered","outcome":"denied","duration_us":N,"wait_us":N}

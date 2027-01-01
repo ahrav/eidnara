@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody,
     HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, Malformed, ReachBody, ReadBody, ReadOutcome, Refusal,
-    Request, SourceReport, WriteBody, WriteForm, decode_request_or_fault,
+    Request, SourceReport, WriteBody, WriteForm, WriteOutcome, decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -418,6 +418,8 @@ pub(crate) struct Answered {
     cause: Option<Cause>,
     /// The form of a `write` of `host_references`, where it is one of that source.
     form: Option<&'static str>,
+    /// The member of a `refer` answered `denied` that the store would not keep as it was sent, where there is one.
+    unkept: Option<&'static str>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -435,6 +437,7 @@ impl Answered {
             fault: None,
             cause: None,
             form: None,
+            unkept: None,
             mapped: None,
         })
     }
@@ -542,8 +545,21 @@ pub(crate) async fn answer<D: Daemon>(
                 WriteForm::Retire(_) => Some("retire"),
                 _ => None,
             };
+            let unkept = match (&request.form, &answer.body) {
+                (WriteForm::Refer(refer), WriteBody::Answered(WriteOutcome::Denied))
+                    if form.is_some() =>
+                {
+                    let binding = gateway.binding(&request.handle).ok();
+                    crate::write::unkept(refer, binding.map(|it| &*it.scope.principal))
+                }
+                _ => None,
+            };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { form, ..answered })
+            Ok(Answered {
+                form,
+                unkept,
+                ..answered
+            })
         }
         Ok(Request::Capture(request)) => {
             let mut received = start(request.deadline_ms);
@@ -614,6 +630,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     form: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    unkept: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
@@ -634,6 +652,7 @@ impl<'a> Note<'a> {
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             form: answered.form,
+            unkept: answered.unkept,
             fault: answered.fault,
             cause: answered.cause,
             duration_us: Some(micros(took)),
@@ -649,6 +668,7 @@ impl<'a> Note<'a> {
             request_id: None,
             outcome: None,
             form: None,
+            unkept: None,
             fault: None,
             cause: None,
             duration_us: None,

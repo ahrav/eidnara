@@ -12,9 +12,10 @@
 
 use std::time::Instant;
 
+use context_core::redaction::{MAX_REDACTABLE_BYTES, detect_windowed_durable_text};
 use portable_contract::{
     CorrectForm, HOST_REFERENCES_SOURCE, MAX_REVISION, MemoryContent, Provenance, PutForm,
-    ReadOutcome, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    ReadOutcome, ReferForm, Refusal, Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Value, json};
 
@@ -143,6 +144,29 @@ fn written(key: &str, revision: u64) -> WriteBody {
 
 const fn refused(refusal: Refusal) -> WriteBody {
     WriteBody::Refused { refusal }
+}
+
+/// The member of a `refer` that the store would not keep as it was sent, for the gateway's log line of one answered
+/// `denied`: `key` where the key holds a mark of the store's or the store's scan reads a secret in it, else `fields` where
+/// the scan reads one in a field or in the fields as the daemon stores them side by side, beside the revision, else
+/// `principal` where it reads one in the name of the binding's principal. It is a function of the request and of Bind's
+/// own principal alone, names no text, and says nothing of the store, of the memory switch or of an archive. A prototype
+/// of outside seat h582: the stored form is the daemon's (`Refer::rationale`), repeated here; a change that lands has the
+/// daemon's refusal name the member, so that one owner keeps the rule.
+pub(crate) fn unkept(refer: &ReferForm, principal: Option<&str>) -> Option<&'static str> {
+    let is_kept = |text: &str| {
+        text.len() <= MAX_REDACTABLE_BYTES && detect_windowed_durable_text(text) == Ok(false)
+    };
+    let stored = serde_json::to_string(&(refer.revision, &refer.fields)).ok()?;
+    if is_masked(&refer.key) || !is_kept(&refer.key) {
+        Some("key")
+    } else if !refer.fields.iter().all(|field| is_kept(field)) || !is_kept(&stored) {
+        Some("fields")
+    } else if principal.is_some_and(|name| !is_kept(name)) {
+        Some("principal")
+    } else {
+        None
+    }
 }
 
 /// The memory of `content` as the memory tool writes one.
@@ -410,9 +434,62 @@ impl<D: Daemon> Sending<'_, D> {
 
 #[cfg(test)]
 mod tests {
-    use portable_contract::{CorrectForm, MemoryContent, PutForm, RetireForm, WriteForm};
+    use portable_contract::{
+        CorrectForm, MemoryContent, PutForm, ReferForm, RetireForm, WriteForm,
+    };
 
-    use super::{CAUSE, PRODUCER, operation_key, request_digest};
+    use super::{CAUSE, PRODUCER, operation_key, request_digest, unkept};
+
+    /// The member that the log names for a `refer`, held against what a daemon of the default branch at `4660e6fa98`
+    /// answered each of these hand-ins through `eidnara-host gateway` (outside seat h582, `outside/h582/out/run2`:
+    /// `denied` for the cases a21, a22, a24, c10 and for `issue_key=PORT-1234`, `written` for a01 and for
+    /// `key: PORT-1234`). Every secret-looking string is made up. A function that named the fields for a refused key,
+    /// that named a member for a hand-in that the daemon takes, or that forgot the principal, fails here.
+    #[test]
+    fn the_log_names_the_member_of_a_refer_that_the_store_would_not_keep() {
+        let refer = |key: &str, fields: &[&str]| ReferForm {
+            key: key.to_owned(),
+            revision: 1,
+            order: 1,
+            fields: fields.iter().map(|&field| field.to_owned()).collect(),
+        };
+        let link = "sftp://reader:Zq7mK2pX9vR4h582@files.example.test/reports/q4.pdf";
+        let named = "AKIAQ7ZXMPLE5KD3WV2N";
+        for (key, fields, principal, member) in [
+            (
+                "doc/plan-7",
+                &["harbor plan", "team north"][..],
+                "p-1",
+                None,
+            ),
+            ("PORT-1234", &["key: PORT-1234"][..], "p-1", None),
+            (
+                "iam/access-key/AKIAQ7ZXMPLE5KD3WV2N",
+                &["ledger"][..],
+                "p-1",
+                Some("key"),
+            ),
+            (
+                "doc/<REDACTED:password>/x",
+                &["ledger"][..],
+                "p-1",
+                Some("key"),
+            ),
+            ("doc/link", &[link, "ledger"][..], "p-1", Some("fields")),
+            (
+                "PORT-1234",
+                &["status=open", "issue_key=PORT-1234"][..],
+                "p-1",
+                Some("fields"),
+            ),
+            ("doc/plain", &["ledger"][..], named, Some("principal")),
+            ("doc/plain", &[][..], named, Some("principal")),
+        ] {
+            let told = unkept(&refer(key, fields), Some(principal));
+            assert_eq!(told, member, "{key} {fields:?} {principal}");
+        }
+        assert_eq!(unkept(&refer("doc/plain", &["ledger"]), None), None);
+    }
 
     /// `unmapped_root("ws-alpha")`, a reference vector of the workspace's identity.
     const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
