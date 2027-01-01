@@ -3162,14 +3162,17 @@ serve versions 1 and 2 already.
 - Reason: a gate that knows a result by its tool and an answer by its place kept the line on each of six roads by which an
   agent repeats it. The line cannot be looked for at a later time, since no row may hold it, a digest of it or its length.
   So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
-  a block lost one. That process cannot know where, so behind a compaction it withholds the whole text.
+  a block lost one. That process looks again, and where the stored text of the block does not show that it found each line,
+  it withholds the whole text.
+- Why the line, and from 24 bytes on: a gate by blocks withheld 919 of 4,350 printed source files whole for a line that they
+  shared with a listed one. The cut by lines takes 13 of 10,000 bytes of such files, and a shorter line is shared too often.
 - What it costs: a shorter line, other words, a line that is broken over two and a repeat that first comes when the result
-  has left the window are kept. A line that the user types as a message or into `question` stays hers. What she types into
+  has left the window are kept. So is a memory or a note that the model writes by a later call, as the call gave it. A line that the user types as a message or into `question` stays hers. What she types into
   another tool that asks counts as that tool's result, since the daemon knows an asking tool by its name alone. An edit of
   a block that lost a line is not seen.
-- Tried and not taken: an automaton over all lines (`aho-corasick`), which took more than ten times as long to build as a
-  map by the first 24 bytes of each line, and a look at the whole window in each pass. The places that the last pass found
-  stay in memory instead: behind a compaction they alone tell where the line stood.
+- Tried and not taken: an automaton over all lines (`aho-corasick`), which took longer to build than a map by the first 24
+  bytes of each line took to build and to search, and a look at the whole window in each pass. The places that the last pass
+  found stay in memory instead: behind a compaction they alone tell where the line stood.
 - Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_kept_nowhere`,
   `crates/daemon/src/transient_repeat_tests.rs#two_repeated_lines_leave_equal_data_homes`,
   `crates/daemon/src/transient_repeat_tests.rs#a_line_stays_out_behind_a_restart_and_a_compaction` and
