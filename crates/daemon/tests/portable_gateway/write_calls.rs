@@ -775,8 +775,12 @@ async fn a_write_built_in_code_is_held_to_the_contracts_bounds() {
         put.content.rationale = "a".repeat(131_072);
     };
     let of_no_revision = |request: &mut WriteRequest| {
-        let (key, revision) = ("a-key".to_owned(), u64::MAX);
-        request.form = WriteForm::Retire(RetireForm { key, revision });
+        let (key, revision, order) = ("a-key".to_owned(), u64::MAX, None);
+        request.form = WriteForm::Retire(RetireForm {
+            key,
+            revision,
+            order,
+        });
     };
     for request in [
         with(&|request| request.write_id.clear()),
