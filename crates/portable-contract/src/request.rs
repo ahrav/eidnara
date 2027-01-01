@@ -347,8 +347,12 @@ pub struct Part {
     pub id: String,
     pub by: Author,
     pub text: String,
-    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is. It widens
-    /// nothing: a provider takes in no part of a source that it may not keep.
+    /// The source of the binding that the text comes from; with none the part is kept as content of `memory` is, but that a
+    /// provider refuses one of `assistant` on a binding that has answered `reached`. Where a part of `assistant` or of `tool`
+    /// gives or restates text that the host session read through an alias, or the host cannot rule that out, the host names
+    /// that alias or leaves the part out, under every binding of that session and behind an `end` of the alias too. A
+    /// provider judges the source that a part names and not where its text came from: it takes in no part that names a
+    /// source it may not keep.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

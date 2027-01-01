@@ -244,6 +244,7 @@ function typeAug(
             projectPath: "/repo",
             client: { session } as never,
         },
+        namedProjectRoot: async () => "/repo",
     });
     const run = handler["command.execute.before"](
         { command: "eidnara-aug", sessionID, arguments: TYPED },
