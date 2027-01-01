@@ -22,8 +22,8 @@
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
 //! key or revision than the ranking. What is gone at the second reading is left out, and the Find is sent again with
 //! the records that are left, at most three times, so that what stood behind the cut takes its place: a record that
-//! she may no longer read, or a memory that is gone, takes no place from a result that she may read. Where the third
-//! Find's second reading still takes a record away, the host's word for the service is `partial`.
+//! she may no longer read, or a memory that is gone, takes no place from a result that she may read. Where the last
+//! of these Finds still loses a record at its second reading, the host's word for the service is `partial`.
 //!
 //! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
