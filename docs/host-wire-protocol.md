@@ -4791,8 +4791,11 @@ visibility, whole commits newest first, and ends between two commits; a first
 commit that alone holds more is tested whole. Once the stored payloads of the
 decisions it has tested pass 64 MiB (67,108,864 bytes) it likewise ends before
 the next commit that holds a decision it would test. A decision whose own newest
-admission hides it on every surface counts toward both numbers, and its text is
-not tested. It tests a decision only under a
+admission hides it on every surface counts toward both numbers, and for the
+commit that the walk ends before, as a decision it tests does, and its text is
+not tested. An own newest admission hides so where its class is `secret` or its
+stored visibility is neither `automatic` nor `explicit_labeled`; a decision
+hidden in another way is tested. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
 the scopes whose project term the Kernel's scope-term statement keeps for the
 project (an exact or set value that names it, a redacted value, or any other
