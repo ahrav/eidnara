@@ -2247,10 +2247,11 @@ places, that is `--principal ana=ana`. Where a line of such a memory that the wo
 stored yet or one that a mark hides since, has an author whom no `--principal` names, as behind a mistyped name, the
 import is refused and nothing is written: its line says how many lines of the file and how many persons that is. A
 memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
-new name of an earlier import where one named that person: that keeps the authors, and an import that names more
-persons than the daemon has routes free is refused with nothing written. `--drop-unnamed-authors` stores those lines
-with no author for good, those of a person whose name you mistyped among them, and stops at a line that an earlier
-import stored under a name, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
+new name of an earlier import where one named that person: each line that this run stores then keeps its author, and
+one that an earlier import stored with no author stays so. An import that names more persons than the daemon has
+routes free is refused with nothing written. `--drop-unnamed-authors` stores each of those lines that is not stored
+yet with no author, for good, those of a person whose name you mistyped among them; at a line that an earlier import
+stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
 author though the file gives it one, and no later import gives an author back, whatever it names. A live memory that
@@ -2260,8 +2261,8 @@ session's `<project-memory>` block, also where it stood there before; state a ru
 The rule then stands twice; mark or erase the imported one by its id as well, or a search still finds it. The same
 command sent again stores nothing twice, and where a memory that stood here ahead of the import is hidden since, as by a
 mark, it stops at that memory. A later import names each person that an earlier one named, by the same new
-name: one that gives the author of a memory that stands another name is refused, and so is one whose file gives no
-author for a memory that stands with one and has it corrected or retired. Where the line says that the daemon
+name: one that gives the author of a memory that stands another name is refused, and so is one that names no author
+for a line whose memory stands live with one, where the file has it corrected or retired. Where the line says that the daemon
 refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in

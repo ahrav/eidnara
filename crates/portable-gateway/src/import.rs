@@ -193,7 +193,7 @@ impl WorkspaceImport {
         if !self.drops_unnamed_authors && !unnamed.is_empty() {
             let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
             return Err(because(&format!(
-                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person, which keeps the authors; --drop-unnamed-authors stores these lines with no author for good instead, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
@@ -348,7 +348,7 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
 /// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
 /// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
 /// where it holds one of them with another text, person, author or history, has itself changed the revision that a missing
-/// line follows, or would give a line another author than its person or change an authored line by one with no author.
+/// line follows, or would give a line another author than its person or change an authored line with no name for its author.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
     held: &'a [Revision],
@@ -393,11 +393,11 @@ fn compared<'a>(
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
             return Err(ANOTHER_TEXT.into());
         }
-        // What the file says of a line that stands live changes it here: not one whose author the file does not give.
+        // What the file says of a line that stands live changes it here: not one whose author this import does not name.
         let is_live = stands.is_some_and(|stands| stands.state == RevisionState::Live);
-        if is_live && row.state != RevisionState::Live && row.author.is_none() && stood.is_some() {
+        if is_live && row.state != RevisionState::Live && author.is_none() && stood.is_some() {
             return Err(format!(
-                "line {number} would change a memory that has an author here and none in the file"
+                "line {number} would change a memory that has an author here, whom this import does not name; name the line's author with --principal <old>=<new>, where the file gives one"
             ));
         }
         // Of the two words, `sensitive` is the greater one.
