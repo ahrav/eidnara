@@ -126,7 +126,7 @@ struct Sending<'a, D: Daemon> {
     digest: String,
     /// The pairs that the write names as what it was made from.
     basis: &'a [BasisPair],
-    /// The heads of the basis as the last reading of them gave them: each commit but a look-up sends them.
+    /// The heads of the basis as the reading of them gave them: each commit but a look-up sends them.
     tokens: Mutex<Vec<Token>>,
     /// Whether the daemon refused a commit that carried tokens as a conflict: a head of the basis moved behind its reading.
     conflicted: AtomicBool,
@@ -194,21 +194,22 @@ impl<D: Daemon> Sending<'_, D> {
         if let Some(earlier) = self.receipt(form).await? {
             return Some(earlier);
         }
-        // Twice at most: a conflict that leaves every pair of the basis current is a mark on one of its records, which
-        // is no part of a pair, and the write goes once more over the heads as they were read behind it.
-        for _ in 0..2 {
-            let tokens = match self.held().await? {
-                Ok(tokens) => tokens,
-                Err(moved) => return Some(WriteBody::Answered(moved)),
-            };
-            *self.tokens.lock().ok()? = tokens;
-            self.conflicted.store(false, Ordering::Relaxed);
-            let answer = self.once(form).await;
-            if !self.conflicted.load(Ordering::Relaxed) {
-                return answer;
-            }
+        let tokens = match self.held().await? {
+            Ok(tokens) => tokens,
+            Err(moved) => return Some(WriteBody::Answered(moved)),
+        };
+        *self.tokens.lock().ok()? = tokens;
+        let answer = self.once(form).await;
+        if !self.conflicted.load(Ordering::Relaxed) {
+            return answer;
         }
-        None
+        // The daemon refused the commit for a token: a head of the basis moved behind its reading, and nothing was
+        // written. What a Read of that pair says now is the answer. Where every pair still reads as current the refusal
+        // names no pair, and the write is `unavailable`: sent again, it is judged anew.
+        match self.held().await? {
+            Err(moved) => Some(WriteBody::Answered(moved)),
+            Ok(_) => None,
+        }
     }
 
     /// The heads of the basis, each as a Read of its pair reads it, or what a Read answers for the first pair of the

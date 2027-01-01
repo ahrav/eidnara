@@ -2,12 +2,14 @@
 //! refusal, sent again, behind an erase, and beside the product's own capture and memory tool.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use portable_contract::{BindRequest, Operation, Request, WriteRequest, decode_request};
 use portable_gateway::{
-    Daemon as Seam, Gateway, MemoryAct, MemoryOrder, RecordErase, SeedMemory, SeedStanding,
-    SeedStatement, seed_as,
+    CallFailed, Commit, Daemon as Seam, Gateway, MemoryAct, MemoryOrder, RecordErase, Route, Rows,
+    SeedMemory, SeedStanding, SeedStatement, Unreachable, Wire, seed_as,
 };
 use rusqlite::config::DbConfig;
 use rustix::process::Signal;
@@ -19,6 +21,7 @@ use super::label::{disposition, read_request};
 use super::memory_off::{OFF, ON, checkout, end, project_tier, switch_memory, user_tier};
 use super::own::flagged;
 use super::process::started;
+use super::read::supersede;
 use super::support::gateway_process::{self, WAIT};
 use super::write_receipts::named_route;
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, handle_of, insert_decision, mapped};
@@ -397,11 +400,6 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
 async fn a_write_over_a_basis_takes_effect_only_while_each_pair_of_it_is_current() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
-    let over = |pairs: &[&Pair], mut form: Value| {
-        let pair = |(key, revision): &&Pair| json!({"key": key, "revision": revision});
-        form["basis"] = Value::Array(pairs.iter().map(pair).collect());
-        form
-    };
     let first = pair_of(&writer.write("a", put("a velvet harbor")).await);
     let second = pair_of(&writer.write("b", put("a woollen quay")).await);
     let both = over(&[&first, &second], put("a copper pier"));
@@ -471,6 +469,120 @@ async fn a_write_over_a_basis_takes_effect_only_while_each_pair_of_it_is_current
         assert_eq!(answer.await, said("missing"));
     }
     assert_eq!(daemon.tip().await, tip + 4);
+}
+
+/// `form` with `pairs` as its basis.
+fn over(pairs: &[&Pair], mut form: Value) -> Value {
+    let pair = |(key, revision): &&Pair| json!({"key": key, "revision": revision});
+    form["basis"] = Value::Array(pairs.iter().map(pair).collect());
+    form
+}
+
+/// What lands in the store between the reading of a write's basis and its commit.
+enum Lands {
+    /// A person's mark on this object.
+    Mark(String),
+    /// A correction of this object, the head of a record at its first revision.
+    Correction(String),
+}
+
+/// A seam that lets one change land, once, when the gateway sends a commit that carries tokens: behind the reading of a
+/// write's basis and ahead of the commit that rests on it. It counts the commits that carry tokens.
+struct AheadOfTheCommit<'a> {
+    wire: Wire,
+    daemon: &'a Daemon,
+    lands: Arc<Mutex<Option<Lands>>>,
+    commits: Arc<AtomicUsize>,
+}
+
+impl Seam for AheadOfTheCommit<'_> {
+    type Route = Route;
+
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+        principal: Option<&str>,
+    ) -> Result<Route, Unreachable> {
+        self.wire.open(root, session, principal).await
+    }
+
+    async fn read(&self, on: &Route, rows: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.read(on, rows, WAIT).await
+    }
+
+    async fn chain(&self, on: &Route, ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(on, ids, WAIT).await
+    }
+
+    async fn commit(&self, on: &Route, it: Commit<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        if !it.tokens.is_empty() {
+            self.commits.fetch_add(1, Ordering::SeqCst);
+            let lands = self.lands.lock().unwrap().take();
+            let alpha = Path::new(ALPHA_ROOT);
+            match lands {
+                Some(Lands::Mark(id)) => {
+                    let mark = vec![disposition(&id, "mark_stale")];
+                    self.daemon.commit(alpha, "a mark between", mark).await;
+                }
+                Some(Lands::Correction(id)) => {
+                    let correction = vec![supersede(&id, "corrected-between", "a tin wharf", 2)];
+                    let key = "a correction between";
+                    self.daemon.commit(alpha, key, correction).await;
+                }
+                None => {}
+            }
+        }
+        self.wire.commit(on, it, WAIT).await
+    }
+}
+
+/// The prototype of the outside seat h499, at the one moment that no client rule reaches: a change that lands behind the
+/// reading of a write's basis and ahead of its commit. A correction of a record of the basis there is refused by the
+/// daemon's check of the tokens, inside the commit: the gateway had read the pair as current and sent its commit, and
+/// the write still answers `changed` with the pair that stands and stores nothing. A gateway that judged the basis by
+/// its own reading alone would store the record here. A person's mark there is no part of a pair and stops no write:
+/// the record is written, with the mark beside it. The store's tip moves by the change that landed and, behind the
+/// mark, by the write.
+#[tokio::test]
+async fn a_change_between_the_reading_of_a_basis_and_the_commit_is_told_or_passed_over() {
+    let daemon = Daemon::start().await;
+    let plain = Writer::bound(&daemon, "p-1", "s-1").await;
+    let first = pair_of(&plain.write("a", put("a velvet harbor")).await);
+    let second = pair_of(&plain.write("b", put("a woollen quay")).await);
+    let racing = async |lands: Lands, session: &str| {
+        let lands = Arc::new(Mutex::new(Some(lands)));
+        let commits = Arc::new(AtomicUsize::new(0));
+        let seam = AheadOfTheCommit {
+            wire: Wire::at(daemon.fixture.connection_file().as_ref()),
+            daemon: &daemon,
+            lands: Arc::clone(&lands),
+            commits: Arc::clone(&commits),
+        };
+        let gateway = Gateway::with_daemon(daemon.config(), seam);
+        let writer = Writer::of(gateway, &writing(WORKSPACE, "p-1", session)).await;
+        (writer, lands, commits)
+    };
+
+    let tip = daemon.tip().await;
+    let (writer, lands, _) = racing(Lands::Mark(second.0.clone()), "s-mark").await;
+    let form = over(&[&first, &second], put("a tin pier"));
+    let pier = pair_of(&writer.write("m", form).await);
+    assert!(lands.lock().unwrap().is_none(), "the mark landed");
+    assert_eq!(plain.read(&second).await["provenance"]["label"], "outdated");
+    assert_eq!(plain.found("pier").await, [&*pier.0]);
+    assert_eq!(daemon.tip().await, tip + 2);
+
+    let (writer, lands, commits) = racing(Lands::Correction(first.0.clone()), "s-correct").await;
+    let form = over(&[&first, &second], put("a zinc pier"));
+    let stands = next(&first);
+    assert_eq!(writer.write("c", form).await, named("changed", &stands));
+    assert!(lands.lock().unwrap().is_none(), "the correction landed");
+    assert_eq!(commits.load(Ordering::SeqCst), 1);
+    assert_eq!(plain.found("zinc").await, [""; 0]);
+    assert_eq!(daemon.tip().await, tip + 3);
+    let read = plain.read(&stands).await;
+    assert_eq!(read["content"]["summary"], "a tin wharf");
 }
 
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
