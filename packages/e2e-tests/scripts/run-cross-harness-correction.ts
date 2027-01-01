@@ -177,7 +177,7 @@ async function ask(launcher: string, dataRoot: string, bind: object, calls: read
 /** A call that the scripted model makes, with an input that can go by the answers to the calls ahead of it. */
 interface Planned {
     readonly id: string;
-    readonly tool: "memory_find" | "memory_write";
+    readonly tool: "memory_find" | "memory_read" | "memory_write";
     input(answers: Readonly<Record<string, Json | undefined>>): object | undefined;
 }
 
@@ -310,21 +310,25 @@ const putCall = (text: string): Planned => ({
     }),
 });
 
-/** A Find, and the correction of its first result by the pair that it names. */
-const correctCalls = (text: string): Planned[] => [
-    { id: "find", tool: "memory_find", input: () => FIND },
-    {
-        id: "correct",
-        tool: "memory_write",
-        input({ find = {} }) {
-            const [pair] = pairsOf(find);
-            if (!pair) return undefined;
-            const { key, revision } = pair;
-            const correct = { key, revision, content: contentOf(text) };
-            return { source: "memory", write_id: "made-up-correction", correct };
+/** A Find, a Read of its first result, and the correction of that result, each by the pair that the Find names. */
+const correctCalls = (text: string): Planned[] => {
+    const found = ({ find = {} }: Readonly<Record<string, Json | undefined>>) => pairsOf(find)[0];
+    return [
+        { id: "find", tool: "memory_find", input: () => FIND },
+        { id: "read", tool: "memory_read", input: found },
+        {
+            id: "correct",
+            tool: "memory_write",
+            input(answers) {
+                const pair = found(answers);
+                if (!pair) return undefined;
+                const { key, revision } = pair;
+                const correct = { key, revision, content: contentOf(text) };
+                return { source: "memory", write_id: "made-up-correction", correct };
+            },
         },
-    },
-];
+    ];
+};
 
 function expectWritten(answer: Json | undefined, { key, revision }: Pair): void {
     const { outcome, refusal, key: written, revision: at } = answer ?? {};
@@ -412,11 +416,17 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
         const { decision, revision, correction } = TEXTS;
         await inPlugin((session) => reviseByPlugin(session, decision, revision));
         pair = { ...pair, revision: 2 };
-        const { find = {}, correct } = await inHarness(correctCalls(correction));
+        const { find = {}, read, correct } = await inHarness(correctCalls(correction));
         expectEqual("the pairs of the harness's Find", pairsOf(find), [pair]);
+        // A build that raises the revision and keeps the text fails here.
+        expectEqual(
+            "the harness's Read at revision 2",
+            [read?.outcome, read?.content],
+            ["content", contentOf(revision)],
+        );
         pair = { ...pair, revision: 3 };
         expectWritten(correct, pair);
-        return `${plan.plugin} revised to "${revision}"; the harness found that at revision 2 and corrected it`;
+        return `${plan.plugin} revised to "${revision}"; the harness found the record at revision 2, read that text and corrected it`;
     };
     const correctByPlugin = async () => {
         await inPlugin((session) => reviseByPlugin(session, TEXTS.decision, TEXTS.correction));
@@ -569,6 +579,9 @@ async function openPlugin(
         hostLog: () => host.hostLog(),
         stop: async () => undefined,
     };
+    // A home and a state directory of the run's own, so that no session touches those of whoever runs this.
+    const home = dirname(env.dataDir);
+    const own = { HOME: home, OPENCODE_TEST_HOME: home, XDG_STATE_HOME: join(home, "state") };
     const opencode = await RustTestHarness.createWithHost(
         { env, eidnaraConfig: { memory }, openCodeEnv: own },
         async () => kept,
@@ -589,9 +602,6 @@ async function openPlugin(
     }
     return {
         async call(tool, input) {
-    // A home and a state directory of the run's own, so that no session touches those of whoever runs this.
-    const home = dirname(env.dataDir);
-    const own = { HOME: home, OPENCODE_TEST_HOME: home, XDG_STATE_HOME: join(home, "state") };
             const prompt = `Run ${tool}.`;
             const { resultText } = await runScriptedToolCall(opencode, session, {
                 tool,

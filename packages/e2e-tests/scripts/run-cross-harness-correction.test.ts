@@ -314,7 +314,7 @@ const behind = (last: number) => [
 const PLUGIN_FIRST = [
     `  step 1, the plugin records: OpenCode's memory tool wrote "${DECISION}"`,
     "  step 2, the first restart: one record stands, at revision 1",
-    `  step 3, the tool-only harness corrects: OpenCode revised to "${REVISION}"; the harness found that at revision 2 and corrected it`,
+    `  step 3, the tool-only harness corrects: OpenCode revised to "${REVISION}"; the harness found the record at revision 2, read that text and corrected it`,
     ...behind(3),
 ];
 const HARNESS_FIRST = [
@@ -348,7 +348,7 @@ const pluginFirstIn = (place: string) =>
         "OpenCode",
         place,
         ["OpenCode: eidnara_memory create", "OpenCode ends"],
-        [...revisedBy("OpenCode"), ...turnOf("memory_find", "memory_write")],
+        [...revisedBy("OpenCode"), ...turnOf("memory_find", "memory_read", "memory_write")],
     );
 
 /** The verdict of each run in short: `passed`, or the place at which it failed. */
@@ -448,6 +448,17 @@ describe("the three runs in a scripted world", () => {
             "the harness's calls",
         ],
         [
+            "the plugin's revision raised the revision and kept the text",
+            {
+                tools: (answer, { name, by }) =>
+                    name === "memory_read" && by === "harness"
+                        ? { ...answer, content: { ...answer.content, summary: DECISION } }
+                        : answer,
+            },
+            pluginFirst("FAILED at step 3"),
+            "the harness's Read at revision 2",
+        ],
+        [
             "the correction is not found behind the second restart",
             { tools: onFind({ restarts: 2, isMapped: true }, () => []) },
             all("FAILED at step 4"),
@@ -533,8 +544,8 @@ describe("the three runs in a scripted world", () => {
         [
             "no workspace reads the record",
             {
-                tools: (answer, { name }) =>
-                    name === "memory_read" ? { outcome: "missing" } : answer,
+                tools: (answer, { name, by }) =>
+                    name === "memory_read" && by === "script" ? { outcome: "missing" } : answer,
             },
             all("FAILED at step 7"),
             "the first workspace's answers",
