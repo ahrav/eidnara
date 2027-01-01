@@ -1634,7 +1634,7 @@ session file holds the summaries.
 2. Set `"enabled": false` in [the user file](#configuration) of each harness, which is one for OpenCode and Pi as a
    rule, and in the daemon's where that is another one. What you type while it is off is not read into memory when you
    turn Eidnara on again; what was stored before stays, and is served again then. Turn it on by changing the file, not
-   by removing it: [the capture settings](#configuration) name that and two more cases in which it can be read. A file
+   by removing it: [the capture settings](#configuration) name the cases in which it can be read. A file
    that does not parse is no way to turn memory off: it loads with `enabled` on, no new session is folded, and memory is
    off for a session of a harness that starts beside it, and for a new session in Pi, which reads the file anew. A
    directory that an OpenCode server had open before the file broke, and a gateway, go by an earlier version of the file
@@ -2368,8 +2368,10 @@ own file count the same way, and a file of your own that Eidnara cannot read, or
 then, also in a session that is open. A harness that you start with `"enabled": false` counts the same way: once you
 take the line out, Eidnara reads from that change of your file on, and nothing that was said before it. So to keep an
 evening out of memory, turn capture, memory or Eidnara off in your own file, and turn it on again by changing that file,
-not by removing it. A message that its harness gives no time is read all the same where Eidnara did not see that memory
-was off. Capture turned off in a project's file alone does not do it.
+not by removing it. Nor by putting another directory or disk in the place of the one that holds it, or by changing a
+link that another link leads through: the file that you then have bears its own earlier time, and what you typed
+meanwhile can be read. A message that its harness gives no time is read all the same where Eidnara did not see that
+memory was off. Capture turned off in a project's file alone does not do it.
 
 Turning capture off turns no summary off: where a summarizer model is set and Eidnara manages the context window, a long
 session is still summarized by that model, and what you type is still stored with the session's history. The same
