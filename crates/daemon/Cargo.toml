@@ -64,7 +64,8 @@ host-runtime = { workspace = true }
 # page of `kernel.read` tests what that library answers as the rationale of a capture's record. The rows that
 # `kernel.project.export` answers are the lines of the file that the library makes of them.
 portable-gateway = { workspace = true }
-# A matching page of `kernel.read` counts a query's terms in a decision's text as the portable contract does.
+# A matching page of `kernel.read` counts a query's terms in a decision's text as the portable contract does, and the
+# ranked search asks its expiry rule.
 portable-contract = { workspace = true }
 async-trait = "0.1"
 serde = { workspace = true }

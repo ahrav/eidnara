@@ -4,8 +4,11 @@
 //! the same turn then reads the file or names it in a command it runs. A
 //! later session is delivered the file's path, in the `NAMED_FILES` element
 //! of its `<project-memory>` block, when the file exists as the block is
-//! composed. A record holds the path,
-//! the session, and the time of the pass that showed the use, and holds none
+//! composed. A session whose route names a person writes its records for
+//! that person, whose sessions alone are delivered them; those that an
+//! earlier build wrote for it are the project's. A record holds the path,
+//! the session, the time of the pass that showed the use, and the name of the
+//! person where the route names one, and holds none
 //! of the file's content. A delivered line also gives the time the file last
 //! changed ([`changes`]), and the `User stated` lines of a read that finds a
 //! file to list give the time memory recorded each ([`date_statements`]),
@@ -115,7 +118,7 @@ pub(crate) const RETAINED_BYTES_BOUND: u64 = (MEMO_SESSIONS as u64) * 4 * 1024
     + (WRITE_SLOTS as u64) * 16 * 1024
     + changes::RETAINED_BYTES_BOUND;
 
-/// The project's digest and the session's id.
+/// The project's [`ProjectBinding::reader_key`] and the session's id.
 type Owner = (String, String);
 
 /// The paths each session recorded, for the [`MEMO_SESSIONS`] sessions that
@@ -171,6 +174,10 @@ impl NamedFileMemo {
 pub(crate) struct NamedFiles {
     memo: Mutex<NamedFileMemo>,
     slots: Arc<Semaphore>,
+    /// The session whose rows a `session.delete` is taking, while that delete holds it: one at a time, by the capture gate.
+    /// A reader looks at it inside its hold of the session's roots, which the delete takes ahead of letting go of this, and
+    /// nothing takes the roots while it holds this lock.
+    pub(crate) deleting: Mutex<std::sync::Weak<String>>,
 }
 
 impl Default for NamedFiles {
@@ -178,6 +185,7 @@ impl Default for NamedFiles {
         Self {
             memo: Mutex::default(),
             slots: Arc::new(Semaphore::new(WRITE_SLOTS)),
+            deleting: Mutex::default(),
         }
     }
 }
@@ -605,9 +613,12 @@ fn rationale(session: &str, used_ms: i64) -> String {
     json!({"source": SOURCE_ID, "session": session, "used_ms": used_ms}).to_string()
 }
 
-/// Writes the record that `session` used `path`. The record's id derives
-/// from the project, the session, and the path, so a session's second use
-/// of a path replays the first commit and leaves the first record as it is.
+/// Writes the record that `session` used `path`. Where `project` is read by a
+/// person, the record stands in that person's scope, with the person as its
+/// author and as whom it applies to. The record's id derives from the
+/// project's [`ProjectBinding::reader_key`], the session, and the path, so a
+/// session's second use of a path replays the first commit and leaves the
+/// first record as it is.
 pub(crate) fn record(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -662,7 +673,7 @@ fn record_as(
         actor,
         cause,
     } = kind;
-    let identity = digest(&[project.digest(), session, path]);
+    let identity = digest(&[&project.reader_key(), session, path]);
     let object_id = format!("{}{}", ID_PREFIXES[0], &identity[..32]);
     let intent = kernel::CommitIntent {
         producer: SOURCE_ID.into(),
@@ -675,22 +686,23 @@ fn record_as(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
+        let (scope_id, attribution) = kernel_routes::commit::decision_scope(
             envelope,
             project,
+            project.principal().is_some(),
             &mut ready,
             &mut domains,
             &mut refusal,
         )?;
-        envelope.insert_decision(kernel::DecisionSpec {
+        let spec = kernel::DecisionSpec {
             decision_id: format!("{}{}", ID_PREFIXES[1], &identity[..32]),
             object_id: object_id.clone(),
             domain_id: DOMAIN_ID.into(),
             proposition_id: None,
-            scope_id: Some(project.scope_id()),
+            scope_id: Some(scope_id),
             anchor_id: None,
             evidence_id: None,
             decision_kind: decision_kind.into(),
@@ -702,7 +714,8 @@ fn record_as(
             source_id: SOURCE_ID.into(),
             source_revision: 1,
             sensitivity: kernel::Sensitivity::Normal,
-        })?;
+        };
+        envelope.insert_attributed_decision(spec, attribution)?;
         kernel_routes::commit::admit(
             envelope,
             &object_id,
@@ -719,7 +732,7 @@ impl NamedFiles {
     }
 
     fn owner(project: &ProjectBinding, session: &str) -> Owner {
-        (project.digest().to_owned(), session.to_owned())
+        (project.reader_key(), session.to_owned())
     }
 
     /// Writes the record that `session` used `path` as a row of another
@@ -781,14 +794,22 @@ impl NamedFiles {
             .delete_session(session);
     }
 
+    /// The deletion count, past a poisoned memo as the calls that advance it. A delete advances it ahead of its first change
+    /// of a store too, and the compares of `lib.rs` (`is_overtaken`) go by that.
+    pub(crate) fn deletes(&self) -> u64 {
+        let memo = self.memo.lock();
+        memo.unwrap_or_else(std::sync::PoisonError::into_inner)
+            .deletes
+    }
+
     /// The record of what an admitted pass showed: the first
     /// [`MAX_PASS_FILES`] observed paths, within the places the session has
     /// left, that name regular files of the project now and that the Kernel
     /// stores as written. `None` when it holds no path, when the Kernel
-    /// would rewrite the record's rationale, when the project root does not
-    /// open, when every write slot is taken, and when a session was deleted
-    /// since the pass was observed. The caller runs on the blocking pool:
-    /// the files are looked for.
+    /// would rewrite the record's rationale or refuse the person's name,
+    /// when the project root does not open, when every write slot is taken,
+    /// and when a session was deleted since the pass was observed. The
+    /// caller runs on the blocking pool: the files are looked for.
     pub(crate) fn keep(
         &self,
         project: &ProjectBinding,
@@ -796,7 +817,9 @@ impl NamedFiles {
         observed: &Observed,
         used_ms: i64,
     ) -> Option<NamedFileRecord> {
-        if !is_stored_as_written(&rationale(session, used_ms)) {
+        if !is_stored_as_written(&rationale(session, used_ms))
+            || (project.principal()).is_some_and(|name| !kernel::is_clean_identity(name))
+        {
             return None;
         }
         let owner = Self::owner(project, session);
@@ -882,7 +905,7 @@ impl HandlerCore {
         }
         let mut named = named_paths(project.root(), &request.messages[opener]);
         if !named.is_empty() {
-            let owner = NamedFiles::owner(project, &binding.session);
+            let owner = NamedFiles::owner(&binding.reader(), &binding.session);
             let memo = self.named_files.memo();
             named.retain(|path| !memo.recorded(&owner, path));
         }
@@ -909,15 +932,27 @@ impl HandlerCore {
     /// the blocking pool. Runs on the pass's blocking thread once the pass's
     /// transform has succeeded; a daemon that is shutting down drops the
     /// record.
+    /// In a session that the route of another person has served, or for
+    /// which one is open, nobody can say whose a message of the window is, so
+    /// nothing is written there.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
         observed: &Observed,
         used_ms: i64,
     ) {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let is_open_for_another = bindings.by_route.values().any(|route| {
+            let (bound, person) = (&route.binding, &route.binding.principal);
+            bound.session == binding.session && person.is_some() && *person != binding.principal
+        });
+        drop(bindings);
+        if is_open_for_another {
+            return;
+        }
         let Some(record) =
             self.named_files
-                .keep(&binding.kernel_project, &binding.session, observed, used_ms)
+                .keep(&binding.reader(), &binding.session, observed, used_ms)
         else {
             return;
         };
@@ -929,10 +964,22 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(binding);
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
+        let (store, session, reader) = (self.store(), binding.session.clone(), binding.reader());
+        // No mark of another person. A store that does not say is a no.
+        let is_readers_alone = move || {
+            let marks = store.and_then(|store| store.session_lineage(&session, []).ok());
+            marks.is_some_and(|(_, marks)| {
+                (marks.iter())
+                    .all(|mark| memory_store::marked_person(mark) == reader.principal_term())
+            })
+        };
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
                 CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
+                    if !is_readers_alone() {
+                        return false;
+                    }
                     last_restore.floor(read_from).is_some_and(|floor| {
                         floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
                     })
@@ -2016,6 +2063,9 @@ mod bounds_tests {
         let mut memo = NamedFileMemo::default();
         let here = ("here".to_owned(), "s".to_owned());
         let there = ("there".to_owned(), "s".to_owned());
+        // The paths that a named person recorded under the session's id are held by her reader's key.
+        let hers = NamedFiles::owner(&project(&[]).1.read_by(Some("alice")), "s");
+        memo.record(&hers, "docs/a.md");
         memo.record(&here, "docs/a.md");
         memo.record(&owner("other"), "docs/a.md");
         assert!(memo.recorded(&here, "docs/a.md"));
@@ -2025,6 +2075,7 @@ mod bounds_tests {
         assert_eq!(memo.deletes, 1);
         assert!(!memo.recorded(&here, "docs/a.md"));
         assert!(!memo.recorded(&there, "docs/a.md"));
+        assert!(!memo.recorded(&hers, "docs/a.md"));
         assert!(memo.recorded(&owner("other"), "docs/a.md"));
     }
 
@@ -2044,21 +2095,20 @@ mod bounds_tests {
         assert!(dir.path().join(&secret).is_file());
         let files = NamedFiles::default();
         assert!(!is_stored_as_written(&secret));
+        let flagged = project.clone().read_by(Some(&secret));
+        let shown = Observed {
+            paths: names.clone(),
+            said_at_ms: None,
+            made_at_ms: None,
+            deletes: 0,
+        };
         assert!(
-            files
-                .keep(
-                    &project,
-                    &secret,
-                    &Observed {
-                        paths: names.clone(),
-                        said_at_ms: None,
-                        made_at_ms: None,
-                        deletes: 0,
-                    },
-                    7
-                )
-                .is_none(),
+            files.keep(&project, &secret, &shown, 7).is_none(),
             "a session id the Kernel would rewrite records nothing"
+        );
+        assert!(
+            files.keep(&flagged, "s", &shown, 7).is_none(),
+            "a person's name the Kernel would refuse records nothing"
         );
         let mut paths = vec!["docs/absent.md".to_owned(), secret];
         paths.extend(names.iter().cloned());

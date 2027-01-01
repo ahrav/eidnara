@@ -13,14 +13,18 @@
 //! Find carries. It labels each memory with its stated caution, else `inferred`, as a build of release 1 labels a
 //! memory written through the daemon's commit.
 //! It holds no request to a deadline: a Find or a Read is worked to its end, whatever its `deadline_ms`, so no case and
-//! no generated sequence rests on an answer of it that a deadline cuts. Nor does it hold a lease to its `lease_ms`: one
+//! no generated sequence rests on an answer of it that a deadline cuts. A paused store alone is met at the deadline: a
+//! Find with a term, a Read or a `write` that reaches it is answered when its own `deadline_ms` has passed, as the deadline
+//! rules give where no page was read, and what the store would have answered is kept for nobody, though such a `write`
+//! takes its effect. Nor does it hold a lease to its `lease_ms`: one
 //! ends by a `result`, by a `lapse` that names it, which ends no other, or at a restart.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
-//! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
+//! the product's capture's own record; no case of the release states one. It holds no request to its deadline but at a
+//! paused store. It
 //! keeps what each `write` of `memory` that took effect sent, and answers it, sent again, as the first time. The mode of
 //! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
 //! principal that handed them in.
@@ -28,7 +32,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
@@ -126,9 +130,10 @@ struct Binding {
     owner: Owner,
     /// The memory each alias reaches that no `end` named.
     aliases: HashMap<String, Owner>,
-    /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
-    /// binding.
+    /// The Bind, whose `sources` lose each that an `end` named.
     request: BindRequest,
+    /// Whether a `reach` has mapped the binding, which takes no second one; an `end` of its aliases leaves it so.
+    is_reached: bool,
     /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
     lost: bool,
 }
@@ -160,6 +165,8 @@ struct Store {
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
+    /// Whether the store is paused: it answers nothing, and no binding or record is lost.
+    paused: bool,
     /// The rows as the derived state holds them while it is behind.
     behind: Option<Vec<Row>>,
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
@@ -319,9 +326,19 @@ impl ScriptedProvider {
             .any(|capability| capability.candidates && capability.source == source)
     }
 
-    /// Whether the store is lost to the binding: unavailable to every one, or restarted since this one's Bind.
+    /// Whether the store is lost to the binding: unavailable or paused for every one, or restarted since this one's Bind.
     fn is_lost_to(&self, binding: &Binding) -> bool {
-        self.store.unavailable || binding.lost
+        self.store.unavailable || self.store.paused || binding.lost
+    }
+
+    /// Holds a request to its own deadline where it met the paused store, and says whether it did: the store stands and
+    /// is paused, and the request's binding is not lost. No other request is held, and a lost binding stays lost.
+    fn waits_out(&self, binding: Option<&Binding>, deadline_ms: u32) -> bool {
+        let meets = !self.store.unavailable && binding.is_some_and(|it| !it.lost);
+        if self.store.paused && meets {
+            std::thread::sleep(Duration::from_millis(deadline_ms.into()));
+        }
+        self.store.paused && meets
     }
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
@@ -353,7 +370,8 @@ impl ScriptedProvider {
 
     /// What an `offer` is answered where the binding may not hand each of its parts in, by the class that Bind's answer names
     /// for the part's source: `denied` where one has none, being an alias, a source that Bind did not list or one that the
-    /// provider does not, and else `unsupported_use` where one is not `durable`.
+    /// provider does not, and else `unsupported_use` where one is not `durable`, or where a part of `assistant` names none
+    /// on a binding that a `reach` has mapped.
     fn unkept(&self, binding: &Binding, form: &CaptureForm) -> Option<CaptureBody> {
         let CaptureForm::Offer(OfferForm { parts }) = form else {
             return None;
@@ -368,7 +386,9 @@ impl ScriptedProvider {
         if classes.contains(&None) {
             return Some(CaptureBody::Answered(CaptureOutcome::Denied));
         }
-        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable));
+        let is_silent = |part: &Part| part.by == Author::Assistant && part.source.is_none();
+        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable))
+            && !(binding.is_reached && parts.iter().any(is_silent));
         let refusal = Refusal::UnsupportedUse;
         (!is_kept).then_some(CaptureBody::Refused { refusal })
     }
@@ -496,7 +516,7 @@ impl ScriptedProvider {
                 let revision = row.revision;
                 Ok(Stored { key, revision })
             }
-            WriteForm::Retire(RetireForm { key, revision }) => {
+            WriteForm::Retire(RetireForm { key, revision, .. }) => {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
@@ -576,6 +596,7 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
+                && !binding.is_reached
                 && (request.sources.iter())
                     .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
         };
@@ -818,11 +839,12 @@ impl Store {
         }
     }
 
-    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
-    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
+    /// Takes a `refer` above the last order of its key, or a `retire` at or above the order of what stands, and answers any
+    /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
+    /// nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
         let (WriteForm::Refer(ReferForm { key, revision, .. })
-        | WriteForm::Retire(RetireForm { key, revision })) = form
+        | WriteForm::Retire(RetireForm { key, revision, .. })) = form
         else {
             return WriteOutcome::Denied;
         };
@@ -844,8 +866,8 @@ impl Store {
                 held.is_none_or(|held| next.order > held.order || next == *held)
                     .then_some(next)
             }
-            (WriteForm::Retire(_), Some(&Reference { order, .. }))
-                if stands.is_none_or(|stands| stands.revision == revision) =>
+            (WriteForm::Retire(retire), Some(&Reference { order, .. }))
+                if stands.is_none() || Some(order) <= retire.order =>
             {
                 let standing = None;
                 Some(Reference { order, standing })
@@ -999,6 +1021,8 @@ impl Provider for ScriptedProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
+            StoreState::Paused => self.store.paused = true,
+            StoreState::Resumed => self.store.paused = false,
             StoreState::Restarted => {
                 self.store.unavailable = false;
                 let bindings = self.store.gateways.values_mut().flatten();
@@ -1076,6 +1100,7 @@ impl Provider for ScriptedProvider {
             owner,
             aliases: HashMap::new(),
             request,
+            is_reached: false,
             lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
@@ -1110,7 +1135,7 @@ impl Provider for ScriptedProvider {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
                 let binding = binding.as_mut().expect("its binding stands");
                 binding.aliases = aliases;
-                binding.request.operations.retain(|word| word != REACH_WORD);
+                binding.is_reached = true;
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }
@@ -1153,6 +1178,18 @@ impl Provider for ScriptedProvider {
         sent: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let request = &sent.request;
+        // A `write` that meets the paused store takes its effect there, and its answer is kept for nobody.
+        if std::mem::take(&mut self.store.paused) {
+            let kept = self.write(gateway, sent);
+            self.store.paused = true;
+            let mut answer = kept?;
+            let denied = WriteBody::Answered(WriteOutcome::Denied);
+            if answer.body != denied && self.unserved(&sent.line(), &request.request_id).is_none() {
+                self.waits_out(self.binding(gateway, &request.handle), request.deadline_ms);
+                answer.body = WriteBody::Answered(WriteOutcome::Unavailable);
+            }
+            return Ok(answer);
+        }
         if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
             let refusal = Refusal::MalformedRequest;
             let body = WriteBody::Refused { refusal };
@@ -1324,8 +1361,10 @@ impl Provider for ScriptedProvider {
             let source = source.clone();
             sources.push(SourceReport { source, coverage });
         }
-        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them.
-        if (sources.iter()).any(|report| report.coverage == Coverage::Unavailable) {
+        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them. One that
+        // met a paused store waits out its deadline, and a source that read no page stands as it was decided.
+        let lost = (sources.iter()).any(|report| report.coverage == Coverage::Unavailable);
+        if lost && !self.waits_out(binding, request.deadline_ms) {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
@@ -1433,6 +1472,9 @@ impl Provider for ScriptedProvider {
                 },
             },
         };
+        if outcome == ReadOutcome::Unavailable {
+            self.waits_out(binding, request.deadline_ms);
+        }
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
@@ -1627,7 +1669,12 @@ mod tests {
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
-        let retire = WriteForm::Retire(RetireForm { key, revision });
+        let order = Some(9);
+        let retire = WriteForm::Retire(RetireForm {
+            key,
+            revision,
+            order,
+        });
         for form in [refer(4), retire] {
             let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
             assert_eq!(body, acknowledged);
@@ -1874,6 +1921,41 @@ mod tests {
                 assert_eq!(answered, answer, "{outcome}");
             }
             assert_eq!(summaries(&provider), ["User stated: kite"], "{outcome}");
+        }
+    }
+
+    /// An outcome moves the parts of its own piece and no other. A part of a piece whose output was taken is leased to
+    /// nobody again, and a part that was handed in while the lease stood is leased behind each outcome: alone behind
+    /// `refused`, and beside the piece's own part behind `cancelled` and `failed`. Rejects a provider that gives up at a
+    /// `refused` every part that waits, and one that hands out again behind the two others every part it ever held.
+    #[test]
+    fn an_outcome_moves_the_parts_of_its_own_piece_alone() {
+        for (outcome, again) in [
+            ("refused", &["lamp"][..]),
+            ("cancelled", &["kite", "lamp"]),
+            ("failed", &["kite", "lamp"]),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let own = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let jar = [["j", "user", "jar"]];
+            assert_eq!(offered(&mut provider, "g", &own, &jar), ACCEPTED);
+            let worked = asked(&mut provider, "g", &own).expect("a piece");
+            let taken = returns(&mut provider, "g", &own, &worked.work_id, "[]");
+            assert_eq!(taken, TAKEN);
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let leased = asked(&mut provider, "g", &own).expect("a second piece");
+            let lamp = [["l", "user", "lamp"]];
+            assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+            let form = json!({"work_id": leased.work_id, "outcome": outcome});
+            let answered = sends(&mut provider, "g", &own, "result", form);
+            assert_eq!(answered, TAKEN, "{outcome}");
+            let next = asked(&mut provider, "g", &own).expect("the parts that wait");
+            let texts = ["jar", "kite", "lamp"];
+            let held: Vec<&str> = (next.prompt.lines())
+                .filter(|line| texts.contains(line))
+                .collect();
+            assert_eq!(held, again, "{outcome}");
         }
     }
 

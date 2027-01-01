@@ -202,7 +202,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         assert_eq!(answers.waits_behind, waits_behind, "{case}");
         if let Some(at) = shown.iter().position(|shown| *shown == "bare") {
             assert!(answers.include(&messages[at].mid), "{case}");
-            let (cut, count) = answers.cut_from(native.clone(), &tools);
+            let (cut, count) = answers.cut_from(native.clone(), SerializerProfile::Pi, &tools);
             assert_eq!(
                 (&cut[at]["message"]["content"], count),
                 (&Value::Null, 1),
@@ -733,6 +733,22 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and the message of the result shows fewer blocks than its row, each part of a tool among them",
+            ["opencode", "m3"],
+            "step, call lathe | step, say | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m3", "text", "a digest"],
+                ["m4", "opaque", "transient, unread"],
+                ["m4", "text", "transient, unread"],
+            ]),
+            None,
+            "m4#0 m4#1",
+            false,
+        ),
+        (
             "the list was repaired, and a part of a tool is gone ahead of a command of the person's",
             ["opencode", "m3"],
             "step, say | line | ran | step, say",
@@ -1163,6 +1179,20 @@ fn an_answer_keeps_its_mark_until_a_pass_shows_its_result() {
             .all(|marks| *marks == (true, true)),
         "{grown:?}"
     );
+    // The result of a to-do call whose call has left the window keeps its mark behind the repair, as an answer does whose
+    // result is gone: nothing there tells whether the call was of an answer. So a pass that shows the call again takes the
+    // result up. A walk that counts the marked word of such a result as a reason of its own takes the mark away, and the
+    // word stands for good.
+    let whole = "call todowrite | result todowrite | say";
+    let begun = stored_behind("pi", 3, whole, &every, &BTreeMap::new());
+    let part = stored_behind("pi", 4, "result todowrite | say", &none, &begun);
+    assert_eq!(marks(&part, "m4"), [(true, true)], "{part:?}");
+    let back = stored_behind("pi", 3, whole, &none, &part);
+    let words = back.values().flatten();
+    let words: Vec<_> = words
+        .filter(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+        .collect();
+    assert!(words.is_empty(), "{back:?}");
 }
 
 /// The ids by which a walk finds the native rows are those of the whole list, by which the codec named the messages. A read
@@ -2588,16 +2618,17 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
     // An earlier summary of the harness's own can stand at the front ever since.
     let older = [&compacted[..2], &whole[1..4]].concat();
     let older_undone = [&older[..3], &[("m6", "ask")]].concat();
-    // Where each pass was capped the session never had the first message of the array.
+    // Where each pass was capped the session never had the first message of the array. Of what is expected to be withheld,
+    // `m4` is the answer that waits, and `c1` is OpenCode's own summary, which is withheld by its row wherever it stands.
     let (turn, long) = (&whole[..4], [(&whole[..3], true), (&whole, false)]);
     for (was_capped, before, windows, expected) in [
         (false, turn, &long[..], &["m4"][..]),
         (true, turn, &long, &["m4"]),
         (false, turn, &[(&undone, false)], &[]),
         (true, turn, &[(&undone, false)], &[]),
-        (false, turn, &[(&compacted, false)], &["m4"]),
-        (true, turn, &[(&compacted, false)], &["m4"]),
-        (false, &older, &[(&older_undone, false)], &[]),
+        (false, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (true, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (false, &older, &[(&older_undone, false)], &["c1"]),
     ] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
         let passed = async |shown: &[(&str, &str)], is_capped: bool| {
@@ -3296,9 +3327,9 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     let (holds, held_it) = std::sync::mpsc::channel();
     let (let_go, waits) = std::sync::mpsc::channel::<()>();
     let holder = std::thread::spawn({
-        let recomps = Arc::clone(&handler.recomp_sessions);
+        let reattached = Arc::clone(&handler.reattaching_sessions);
         move || {
-            let _recomps = recomps.lock().unwrap();
+            let _reattached = reattached.lock().unwrap();
             holds.send(()).unwrap();
             // Ends where the test lets go, and where it fails and drops its end.
             let _ = waits.recv();
@@ -3714,7 +3745,7 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
         tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
     };
     let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
-    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1, "order": 4 });
     let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
     assert_eq!(commit("first", &refer(4)).await["reference"], stands);
     let shown = [
@@ -3953,7 +3984,16 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let later = async |key: &str| commit(key, "assistant", create(key, "plain words")).await;
     let write = async || note(json!({ "action": "write", "content": "plain words" })).await;
     assert_eq!(later("eleven").await, refusal);
-    assert_eq!(write().await["content"][0]["text"], said);
+    // So is each write of the note tool, ahead of what its answer would tell of the session's notes.
+    let mut told = Vec::new();
+    for arguments in [
+        json!({ "action": "write", "content": "plain words" }),
+        json!({ "action": "update", "note_id": "none" }),
+        json!({ "action": "dismiss", "note_id": 1 }),
+    ] {
+        told.push(note(arguments).await["content"][0]["text"].clone());
+    }
+    assert_eq!(told, [said; 3]);
     pass(&handler, window(&shown)).await;
     assert_eq!(later("eleven").await["state"]["kind"], "available");
     assert_eq!(write().await["isError"], false);
@@ -4043,6 +4083,40 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
     assert!(shown.contains("] / TC: todowrite / TC: bash / "), "{shown}");
     for text in [VALUE, REMINDED, TODO, COMMAND] {
         assert!(!shown.contains(text), "{text}: {shown}");
+    }
+}
+
+/// A kept output of a shell line is counted without its mark, and what a reminder takes from the whole line is counted for neither
+/// site.
+#[test]
+fn the_boundary_counts_a_kept_shell_line_without_its_mark() {
+    for (command, output, line) in [
+        (
+            "cat a",
+            "Use \"four\".",
+            "[1] U: Ran `cat a` ``` Use \"four\". ```",
+        ),
+        (
+            "grep '<system-reminder>' a",
+            "b</system-reminder>c",
+            "[1] U: Ran `grep 'c ```",
+        ),
+    ] {
+        let row = json!({ "id": "a", "message": {
+            "role": "bashExecution", "command": command, "output": output, "timestamp": 1,
+        } });
+        let messages = codec::pi::decode_pi_rows(&[Arc::new(row)])
+            .unwrap()
+            .messages;
+        let request = req(SESSION, "cfg0", messages);
+        let projection = transform::window_projection(&request)
+            .project(transient::TransientTools::none())
+            .unwrap();
+        let cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = cached_boundary_messages(&request, &projection, &cache, false);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 0, None, 1e9);
+        assert_eq!(estimate.formatted_blocks, [line]);
+        assert_eq!(estimate.tokens, tokenizer::estimate_tokens(line) as f64);
     }
 }
 

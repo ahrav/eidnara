@@ -565,6 +565,7 @@ impl DurableWriteFamily {
                         Delivered("complete_memory_capture"),
                         Call("refuse_memory_capture_commit"),
                         Call("retry_memory_capture_reconciliation"),
+                        Call("drop_unprepared_captures"),
                         Call("abandon_captures_of_project"),
                         Call("abandon_captures_of_session"),
                         DELETE,
@@ -857,9 +858,9 @@ mod tests {
         assert_eq!(kinds, expected);
     }
 
-    /// Of two messages of one age, the expiry and the user's drop empty the one that has no plan and leave the one that
-    /// has. The declaration names the two ends for the first kind and not for the second. The delete of the project's
-    /// memory and that of the session empty both, and are named for both.
+    /// Of two messages of one age, the expiry empties the one that has no plan and leaves the one that has. The
+    /// declaration names it for the first kind and not for the second. The user's drop, the delete of the project's memory
+    /// and that of the session empty both, and are named for both.
     #[test]
     fn a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it() {
         use crate::memory_capture::{CaptureEnqueue, CaptureSource};
@@ -910,11 +911,7 @@ mod tests {
             }
             for (job, kind, is_emptied) in [
                 (&bare, "a message that waits for its extraction", true),
-                (
-                    &planned,
-                    "a message with a frozen plan",
-                    end == of_project || end == of_session,
-                ),
+                (&planned, "a message with a frozen plan", end != expiry),
             ] {
                 let text: String = store
                     .with_conn_for_test(|conn| {

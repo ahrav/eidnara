@@ -135,6 +135,18 @@
             ]
         },
         {
+            "path": "tests/folder-session-deletion-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the deletion of an OpenCode session that began in a folder of a checkout under an earlier release (#2384), which kept it under the folder's own key: nothing of its history rows and no live capture of its messages stays under either project, also where the session went on under the checkout's root, since the plugin sends `session.delete` to the root and to the session's own directory",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
+            "path": "tests/folder-use-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session in a folder of a checkout goes by the folder's own key where the daemon holds a live rule there, shown or not and for whomever, or a message of its queue, and by the checkout's root where it holds nothing, a retired rule alone or another person's waiting message alone (#2384)",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
             "path": "tests/gateway-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",
@@ -193,7 +205,7 @@
         {
             "path": "tests/opencode-another-plugin.test.ts",
             "tier": "rust-only",
-            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's; with a plugin behind Eidnara that takes out each message without an id or a creation time, each request behind a fold holds the summary; with one that puts the daemon's messages back into the next array, each request holds one summary",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -258,7 +270,7 @@
         {
             "path": "tests/payload-gateway-memory.test.ts",
             "tier": "pi-rust",
-            "rationale": "a daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names, first started with no harness, serves an OpenCode session at a Git repository's root and a Pi RPC session in a directory under it through an explicit connection file; each writes one memory with its eidnara_memory tool and finds it with eidnara_search; then a gateway process of the payload's launcher binds a workspace mapped from Pi's directory, Find returns exactly the two memories, beside a memory of another workspace that holds the query's word and was seeded through the launcher, and Read serves each one's text, the active selection file and the connection file keep their bytes, inode and modification time, and each plugin's search still finds its memory and each plugin writes and finds one more afterwards; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
+            "rationale": "a daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names, first started with no harness, serves an OpenCode session at a Git repository's root and a Pi RPC session in a directory under it through an explicit connection file; each writes one memory with its eidnara_memory tool and finds it with eidnara_search; then a gateway process of the payload's launcher binds a workspace mapped from Pi's directory, Find returns exactly the two memories, beside a memory of another workspace that holds the query's word and was seeded through the launcher, and Read serves each one's text, the active selection file and the connection file keep their bytes, inode and modification time, and each plugin's search still finds its memory and each plugin writes and finds one more afterwards; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing; then the launcher's `workspace delete-memory` refuses a folder below a checkout's root, and once the folder has a `.git` of its own takes the memory that the folder kept under its own path (#2384)",
             "contract_refs": [
                 "ID5",
                 "C4",
@@ -356,7 +368,7 @@
         {
             "path": "tests/retention-scan.test.ts",
             "tier": "pi-rust",
-            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote, plain, inflated or as a SHA-256, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
+            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote below the session's directory, in the forms that the run lists, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -557,6 +569,12 @@
             ]
         },
         {
+            "path": "tests/deleted-while-off-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted while Eidnara is off (#2384): three sessions of the installed OpenCode with the built plugin each hold a typed rule that waits to be read for memory; behind `\"enabled\": false` in the user's file, `opencode session delete` of two of them at a shell and a start with Eidnara on again, the daemon's store and its memory hold neither deleted session's word in any table, the model that reads for memory was handed neither sentence, and the kept session's sentence is read from the queue and is one memory",
+            "contract_refs": ["U5-PORT"]
+        },
+        {
             "path": "tests/history-edits-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
@@ -655,7 +673,7 @@
         {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone; the file that the first person's message named is in the block of that person's later session, and in no other reader's block or request of the second person (#2628)",
             "contract_refs": [
                 "U5-PORT"
             ]

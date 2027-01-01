@@ -19,6 +19,9 @@ use serde_json::Value;
 struct Peer {
     requests: BufReader<PipeReader>,
     answers: PipeWriter,
+    /// The lines the script handed to the pipe, one that met a broken pipe behind the client's end among them: a test of
+    /// a late answer asks for it, since it reads right also where its script sends none.
+    sent: usize,
 }
 
 impl Peer {
@@ -38,6 +41,7 @@ impl Peer {
         self.answers.write_all(line.as_bytes()).unwrap();
         self.answers.write_all(b"\n").unwrap();
         self.answers.flush().unwrap();
+        self.sent += 1;
     }
 
     /// Sends a line behind the client's end of the gateway. The client's reader reads the latch ahead of each new
@@ -51,13 +55,13 @@ impl Peer {
             ),
             "{written:?}"
         );
+        self.sent += 1;
     }
 
     /// Closes the peer's output and counts the request lines that follow until the client's side closes.
     fn remaining(self) -> usize {
-        let Self { requests, answers } = self;
-        drop(answers);
-        requests.split(b'\n').count()
+        drop(self.answers);
+        self.requests.split(b'\n').count()
     }
 }
 
@@ -71,6 +75,7 @@ fn connect<T: Send + 'static>(
     let peer = Peer {
         requests: BufReader::new(requests),
         answers,
+        sent: 0,
     };
     let canceller = client.canceller();
     (client, thread::spawn(move || script(peer, canceller)))
@@ -244,7 +249,7 @@ fn a_read_answered_behind_the_deadline_and_the_grace_is_dropped() {
         let next = peer.request_id();
         peer.send(&read_answer(&late, "missing"));
         peer.send(&read_answer(&next, "denied"));
-        peer.remaining()
+        (peer.sent, peer.remaining())
     });
     let started = Instant::now();
     assert_eq!(client.read(read_request(50)), Reply::Unavailable);
@@ -263,7 +268,8 @@ fn a_read_answered_behind_the_deadline_and_the_grace_is_dropped() {
         ReadOutcome::Denied
     );
     drop(client);
-    assert_eq!(peer.join().unwrap(), 0);
+    let (sent, lines) = peer.join().unwrap();
+    assert_eq!((sent, lines), (2, 0), "the late answer was written");
 }
 
 #[test]
@@ -277,7 +283,7 @@ fn a_find_answered_behind_the_deadline_and_the_grace_is_dropped() {
         );
         peer.send(&format!(r#"{{"request_id":"{late}",{stale}}}"#));
         peer.send(&found_answer(&next));
-        peer.remaining()
+        (peer.sent, peer.remaining())
     });
     let started = Instant::now();
     assert_eq!(client.find(find_request(50)), Reply::Unavailable);
@@ -289,7 +295,8 @@ fn a_find_answered_behind_the_deadline_and_the_grace_is_dropped() {
     // The late answer, which a Find decodes, reaches the client while the next Find is pending.
     assert_eq!(found(client.find(find_request(5000))), 1);
     drop(client);
-    assert_eq!(peer.join().unwrap(), 0);
+    let (sent, lines) = peer.join().unwrap();
+    assert_eq!((sent, lines), (2, 0), "the late answer was written");
 }
 
 #[test]
@@ -299,7 +306,7 @@ fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
         peer.send(&read_answer(&id, "missing"));
         // The output stays open while the peer counts the request lines that follow, so no end of the gateway
         // stands in for a cancel.
-        let Peer { requests, answers } = peer;
+        let (requests, answers) = (peer.requests, peer.answers);
         (requests.split(b'\n').count(), answers)
     });
     let first = client.canceller();
@@ -336,7 +343,7 @@ fn an_answer_behind_a_cancel_is_dropped() {
         ));
         let after = peer.request_id();
         peer.send(&read_answer(&after, "denied"));
-        peer.remaining()
+        (peer.sent, peer.remaining())
     });
     let canceller = client.canceller();
     let started = Instant::now();
@@ -360,7 +367,8 @@ fn an_answer_behind_a_cancel_is_dropped() {
         ReadOutcome::Denied
     );
     drop(client);
-    assert_eq!(peer.join().unwrap(), 0);
+    let (sent, lines) = peer.join().unwrap();
+    assert_eq!((sent, lines), (3, 0), "the cancelled answer was written");
 }
 
 const BOUND: &str = r#""version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}"#;
@@ -498,7 +506,7 @@ fn answering_peer(
     let (client, peer) = connect(move |mut peer, _| {
         let id = peer.request_id();
         peer.send(&line.replace("ID", &id));
-        let Peer { requests, answers } = peer;
+        let (requests, answers) = (peer.requests, peer.answers);
         let _ = report.send(requests.split(b'\n').count());
         answers
     });
@@ -608,21 +616,19 @@ fn a_line_of_an_unoffered_version_that_binds_no_request_of_the_bind_is_discarded
     assert_eq!(peer.remaining(), 0);
 }
 
+/// What the thread of [`holding_peer`] ends with: the request lines that followed, the lines it sent, and its output.
+type Held = (usize, Option<usize>, PipeWriter);
+
 /// A peer that reads one request, holds its late answer until the test releases it, then counts the request lines
-/// that follow until its input closes, with its own output still open.
-fn holding_peer(
-    cancel_at_once: bool,
-) -> (
-    Client,
-    std::sync::mpsc::Sender<()>,
-    JoinHandle<(usize, PipeWriter)>,
-) {
+/// that follow until its input closes, with its own output still open. It reports too how many lines it had sent by
+/// then, and nothing of them where no request came.
+fn holding_peer(cancel_at_once: bool) -> (Client, std::sync::mpsc::Sender<()>, JoinHandle<Held>) {
     let (release, released) = std::sync::mpsc::channel::<()>();
     let (client, peer) = connect(move |mut peer, canceller| {
         // A wait that ends while the Bind's line still waits in the writer's queue leaves the line unwritten, so
         // the end of the input ahead of the line is a lawful outcome.
         let Some(request) = peer.next() else {
-            return (0, peer.answers);
+            return (0, None, peer.answers);
         };
         let id = request.request_id().to_owned();
         if cancel_at_once {
@@ -630,8 +636,8 @@ fn holding_peer(
         }
         released.recv().unwrap();
         peer.send_behind_the_end(&format!(r#"{{"request_id":"{id}",{BOUND}}}"#));
-        let Peer { requests, answers } = peer;
-        (requests.split(b'\n').count(), answers)
+        let sent = Some(peer.sent);
+        (peer.requests.split(b'\n').count(), sent, peer.answers)
     });
     (client, release, peer)
 }
@@ -656,8 +662,9 @@ fn a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is
     );
     assert!(!client.take_end());
     // The peer's count ends when its input closes, which the client's end does while the client lives.
-    let (lines, _answers) = peer.join().unwrap();
+    let (lines, sent, _answers) = peer.join().unwrap();
     assert_eq!(lines, 0, "no request followed the Bind");
+    assert!(matches!(sent, None | Some(1)), "the late answer: {sent:?}");
     drop(client);
 }
 
@@ -669,19 +676,20 @@ fn a_bind_answered_behind_its_wait_has_no_grace() {
     // writer's queue leaves it unwritten, and the peer then meets the end of its input ahead of it, lawfully.
     let (mut client, peer) = connect(|mut peer, _| {
         let Some(request) = peer.next() else {
-            return peer;
+            return (None, peer);
         };
         let id = request.request_id().to_owned();
         thread::sleep(Duration::from_millis(200));
         peer.send_behind_the_end(&BOUND_ANSWER.replace("ID", &id));
-        peer
+        (Some(peer.sent), peer)
     });
     assert_eq!(
         client.bind(bind_request(), Duration::from_millis(150)),
         BindReply::NoAnswer
     );
     assert!(client.take_end());
-    drop(peer.join().unwrap());
+    let (sent, _peer) = peer.join().unwrap();
+    assert!(matches!(sent, None | Some(1)), "the late answer: {sent:?}");
 }
 
 #[test]
@@ -689,7 +697,7 @@ fn a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer()
     let (mut client, peer) = connect(|mut peer, _| {
         peer.request_id();
         // The peer closes its output alone, and keeps reading its input.
-        let Peer { requests, answers } = peer;
+        let (requests, answers) = (peer.requests, peer.answers);
         drop(answers);
         requests
     });
@@ -728,8 +736,8 @@ fn a_cancelled_bind_answers_no_answer_and_ends_the_gateway() {
     );
     assert!(client.take_end());
     release.send(()).unwrap();
-    let (lines, _answers) = peer.join().unwrap();
-    assert_eq!(lines, 0);
+    let (lines, sent, _answers) = peer.join().unwrap();
+    assert_eq!((lines, sent), (0, Some(1)));
     drop(client);
 }
 #[test]
@@ -761,7 +769,7 @@ fn after_the_output_ends_the_pending_and_later_requests_answer_unavailable_and_t
 #[test]
 fn an_end_seen_while_no_request_is_pending_writes_no_later_line() {
     let (mut client, peer) = connect(|peer, _| {
-        let Peer { requests, answers } = peer;
+        let (requests, answers) = (peer.requests, peer.answers);
         drop(answers);
         requests
     });
@@ -784,7 +792,7 @@ fn an_end_seen_while_no_request_is_pending_writes_no_later_line() {
 #[test]
 fn a_failed_write_ends_the_gateway() {
     let (mut client, peer) = connect(|peer, _| {
-        let Peer { requests, answers } = peer;
+        let (requests, answers) = (peer.requests, peer.answers);
         drop(requests);
         answers
     });
@@ -1394,6 +1402,16 @@ fn write_request(form: WriteForm, deadline_ms: u32) -> WriteRequest {
     }
 }
 
+/// The `retire` of the pair `k-1` at revision 4, of `memory` with no order.
+fn retirement(order: Option<u64>) -> WriteForm {
+    let (key, revision) = ("k-1".to_owned(), 4);
+    WriteForm::Retire(RetireForm {
+        key,
+        revision,
+        order,
+    })
+}
+
 /// The `put`, and the `correct`, the `retire` and the `refer` of the pair `k-1` at revision 4.
 fn write_forms() -> [WriteForm; 4] {
     let content = MemoryContent {
@@ -1411,10 +1429,7 @@ fn write_forms() -> [WriteForm; 4] {
             revision,
             content,
         }),
-        WriteForm::Retire(RetireForm {
-            key: key.clone(),
-            revision,
-        }),
+        retirement(None),
         WriteForm::Refer(ReferForm {
             key,
             revision,
@@ -1437,6 +1452,7 @@ const REFERENCES: &str = "host_references";
 #[test]
 fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
     let [put, correct, retire, refer] = &write_forms();
+    let ordered = &retirement(Some(1));
     let missing = r#""outcome":"missing""#.to_owned();
     let protected = r#""refusal":"record_protected""#.to_owned();
     let rows = [
@@ -1461,8 +1477,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
         ("memory", retire, changed_line("k-1", 4)),
         ("memory", refer, changed_line("k-1", 5)),
         (REFERENCES, correct, changed_line("k-1", 5)),
-        (REFERENCES, retire, changed_line("k-9", 5)),
-        (REFERENCES, retire, changed_line("k-1", 4)),
+        (REFERENCES, ordered, changed_line("k-9", 5)),
         (REFERENCES, refer, changed_line("k-9", 4)),
         (REFERENCES, refer, written_line("k-1", 5)),
         (REFERENCES, refer, written_line("k-9", 4)),
@@ -1497,6 +1512,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
 fn every_other_answer_of_a_write_fits_its_request() {
     let forms = write_forms();
     let [put, correct, retire, refer] = &forms;
+    let ordered = &retirement(Some(1));
     let word = |member: &str, word: &str| format!(r#""{member}":"{word}""#);
     let mut rows = vec![
         ("memory", put, written_line("k-9", 1)),
@@ -1511,8 +1527,9 @@ fn every_other_answer_of_a_write_fits_its_request() {
         ("memory", retire, changed_line("k-1", 5)),
         ("memory", retire, changed_line("k-1", 3)),
         ("memory", retire, changed_line("k-9", 4)),
-        (REFERENCES, retire, changed_line("k-1", 5)),
-        (REFERENCES, retire, changed_line("k-1", 3)),
+        (REFERENCES, ordered, changed_line("k-1", 5)),
+        (REFERENCES, ordered, changed_line("k-1", 4)),
+        (REFERENCES, ordered, changed_line("k-1", 3)),
         (REFERENCES, refer, changed_line("k-1", 5)),
         (REFERENCES, refer, changed_line("k-1", 4)),
         (REFERENCES, refer, changed_line("k-1", 3)),

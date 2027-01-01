@@ -23,7 +23,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
-import { type Held, INFLATED_BOUND, scan, scanEach } from "./retention-scan";
+import { FORMS, type Held, INFLATED_BOUND, scan, scanEach } from "./retention-scan";
 
 const VALUE = "a made up vermilion lantern";
 const TEXT = "the harbor log says a made up vermilion lantern hangs by the gate";
@@ -201,8 +201,10 @@ describe("the scan of a run's directory", () => {
             symlinkSync("5e", join(root, "link"));
             await expect(scanned()).rejects.toThrow("link is a link");
             const leftOut = ["link", VALUE, `${VALUE}.sock`, `${VALUE}.txt`];
+            // A path that is left out leaves no entry of its last name out that stands elsewhere.
+            writeFileSync(join(root, "zz", `${VALUE}.txt`), "");
             const { places } = await scan(root, VALUE, [TEXT], { leftOut });
-            expect(places).toEqual(PLACES.names.slice(0, 1));
+            expect(places).toEqual([PLACES.names[0], `zz/${VALUE}.txt: name: value`]);
         } finally {
             server.close();
         }
@@ -424,7 +426,8 @@ describe("the scan of a run's directory", () => {
             sha1: hash("sha1", sent),
         };
         for (const [name, text] of Object.entries(written)) writeFileSync(join(root, name), text);
-        expect(await scan(root, quoted, [sent])).toMatchObject({
+        const found = await scan(root, quoted, [sent]);
+        expect(found).toMatchObject({
             places: [],
             further: [
                 "base64_0: bytes: value as base64",
@@ -438,6 +441,8 @@ describe("the scan of a run's directory", () => {
                 "utf16: bytes: value as UTF-16",
             ],
         });
+        // A run lists each form by the name that a place ends with, also the one that differs by an escape alone.
+        for (const place of found.further) expect(FORMS).toContain(place.split(": ")[2]);
     });
 
     it("takes no base64 for the value's that differs in the bits beside it", async () => {
@@ -449,6 +454,10 @@ describe("the scan of a run's directory", () => {
             written(near);
             expect(await scan(root, "abcde", [])).toEqual(NONE);
         }
+        // The value's own base64 is found behind one that is near.
+        written("x!bcde");
+        appendFileSync(join(root, "log"), `\n${Buffer.from("xabcde").toString("base64")}`);
+        expect((await scan(root, "abcde", [])).further).toEqual(["log: bytes: value as base64"]);
         await expect(scan(root, "a", [])).rejects.toThrow("needs two bytes");
         // The name of an artifact that is 64 characters of the trimmed base64, and not the value's.
         mkdirSync(join(root, "93"));

@@ -1,6 +1,6 @@
 /** What a searched session showed, what of it is a fault, and the lines that a run prints of it. */
 
-import { type Scanned, UNSEEN } from "./retention-scan";
+import { FORMS, type Scanned, UNSEEN } from "./retention-scan";
 
 export const HARNESSES = ["Pi", "OpenCode"] as const;
 export type Harness = (typeof HARNESSES)[number];
@@ -113,6 +113,10 @@ const KEPT = [
 ];
 const QUEUE = `${STORE}: cell memory_capture_jobs.text: value`;
 const LOG = `${STORE}-wal: bytes: value`;
+/** The name of what the plugin asked a model, which is searched beside the files. */
+export const ASKED = "what the plugin asked a model";
+/** Where a text stands once the plugin has read it for memory, which takes it out of the queue. */
+const READ = `${ASKED}: record: value`;
 /** The digest of a block with the names around its text. A pass writes it of each message but the one that the model is
  * still writing, in which OpenCode keeps a tool's result, so behind one turn it is not asked for. */
 const IDENTITY = `${STORE}: cell block_identities.identities: hex digest`;
@@ -124,12 +128,12 @@ const HELD: Record<Point, readonly string[]> = {
     // The queue holds a text until it is read for memory, and that waits until the search behind the fold is done.
     "behind one turn": [...KEPT.filter((place) => !SEGMENTS.includes(place)), QUEUE, LOG, RESULT],
     "behind a fold": [...KEPT, QUEUE, LOG, IDENTITY, RESULT, FOLDED_RESULT],
-    // A stop writes the log back and removes it.
-    "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
-    "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
-    "behind the searches": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
+    // A stop writes the log back and removes it. The reading for memory is done ahead of the stop.
+    "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
+    "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
+    "behind the searches": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
     // A summary that the harness makes itself can take the place of the folds.
-    "at the end": [...KEPT.filter((place) => !SEGMENTS.includes(place)), RESULT],
+    "at the end": [...KEPT.filter((place) => !SEGMENTS.includes(place)), RESULT, READ],
 };
 const INDEX = "data/search-families/<index>/search/search.sqlite: cell lexical.original: value";
 
@@ -144,8 +148,7 @@ function missing(places: Places, wanted: readonly string[]): string[] {
 }
 
 /** Whether a session with the tool listed may keep the value at the point, since another text has it by then. */
-function isKept(marker: Marker, point: Point, isSummarized: boolean): boolean {
-    if (marker === "summarized") return point === "at the end" && isSummarized;
+function isKept(marker: Marker, point: Point): boolean {
     return (marker === "repeated" || marker === "logged") && point !== "behind one turn";
 }
 
@@ -165,7 +168,7 @@ export function faultsOf(shown: Shown): string[] {
         );
         if (isListed) {
             for (const marker of Object.keys(MARKERS) as Marker[])
-                if (!isKept(marker, point, shown.isSummarized))
+                if (!isKept(marker, point))
                     for (const place of all(shown.found[point][marker]))
                         faults.push(`${point} ${MARKERS[marker]} stands in ${place}`);
             continue;
@@ -179,6 +182,21 @@ export function faultsOf(shown: Shown): string[] {
         ))
             faults.push(`${point} the control lacks ${MARKERS.added} in ${place}`);
     }
+    // The result holds the value as well. An object that came with the summary and is named by its digest holds the summary
+    // alone, which shows that the scan sees it. Pi's own summary is no source.
+    const ahead = all(shown.found["behind the searches"].summarized);
+    const atEnd = all(shown.found["at the end"].summarized);
+    const isOwn = (place: string) => {
+        const object = place.replace(/: name: hex digest$/, "");
+        return (
+            object !== place && !ahead.includes(place) && atEnd.includes(`${object}: bytes: value`)
+        );
+    };
+    const isAsked = !isListed && shown.isSummarized && shown.harness === "OpenCode";
+    requires(
+        !isAsked || atEnd.some(isOwn),
+        "at the end the control has no source of the harness's own summary",
+    );
     const isMore = "no leak: a text that has to be kept is missing";
     for (const marker of ["repeated", "logged"] as const)
         for (const place of missing(shown.found["behind a stop"][marker], [...KEPT, ...index]))
@@ -194,6 +212,11 @@ export function faultsOf(shown: Shown): string[] {
         `behind the stop the newest answer has ${article(isNewest)} row in the queue`,
     );
     requires(shown.answers.queued > 0, "no answer has a row in the queue");
+    // OpenCode makes a summary of its own whenever it is asked for one. A session without it shows nothing of #2361.
+    requires(
+        shown.harness !== "OpenCode" || shown.isSummarized,
+        "the harness made no summary of its own",
+    );
     const does = (is: boolean, what: string) => (is ? `says ${what}` : `does not say ${what}`);
     requires(
         shown.isHistoryMarked === isListed,
@@ -274,10 +297,12 @@ export const PREAMBLE: readonly string[] = [
     `Each session is searched at these points: ${POINTS.map((point, n) => `${n + 1} ${point}`).join(", ")}.`,
     "The stop and the start are the daemon's. It runs at every point but the third and the last, and behind the harness's end.",
     "In a control session the capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
-    "A later answer is kept as any text is, and so is a summary that the harness itself makes, which brings the content back.",
+    "A later answer is kept as any text is. A summary that the harness itself makes is kept in a control session alone.",
     "What Eidnara's plugin wrote into the harness's own files is searched as records of its own, and what it asked a model as the model got it. The raw bytes there name no writer, so another record that it deleted or replaced is not seen.",
     "Of what a program printed the last is searched, 256 KiB of the daemon's. Harness and plugin print into one stream.",
     "Pi's link to the plugin is held to what the fixture made of it, and the package that it leads to is not searched.",
     "No session has a subagent, whose own session keeps what it reads of the harness's saved copy of a result (#2627).",
+    "Nor does a session walk a command that a person runs with `!` in Pi, a tool that a script calls, a tool that the list names by a prefix, a list that cannot be read, a read of the harness's saved copy of a result, a fork, or a harness that is started again. Of these a run without a fault shows nothing: the daemon's own tests hold each but the fork (`crates/daemon/src/transient_tests.rs`), and no test holds the fork (#2424).",
+    `The scan searches a name, a file's bytes, a cell and what a BLOB inflates to for these forms, a digest being of the value or of a text that a session names with it, and a SHA-256 where it names no other: ${FORMS.join("; ")}.`,
     `The scan does not see ${UNSEEN.join("; ")}.`,
 ];

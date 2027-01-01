@@ -7,6 +7,7 @@ import {
     mkdirSync,
     mkdtempSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     unlinkSync,
@@ -20,6 +21,8 @@ import {
     piPluginRecords,
     readSearch,
     requireLinks,
+    requireSameFixture,
+    requireSources,
     requireStored,
     roomFault,
 } from "./retention-sessions";
@@ -211,6 +214,26 @@ describe("what the plugin's search answered", () => {
     });
 });
 
+describe("the texts that are searched beside the files", () => {
+    it("are each given once, and hold what their source is known to hold", () => {
+        const given = [
+            ["a log", "daemon: ready"],
+            ["records", ""],
+        ] as const;
+        requireSources("behind a stop", given, { "a log": "daemon: ", records: "" });
+        const twice = [...given, given[0]];
+        for (const [texts, name, holds] of [
+            [given, "a log", "another line"],
+            [given, "records", "an entry"],
+            [given, "answers", ""],
+            [twice, "a log", "daemon: "],
+        ] as const)
+            expect(() => requireSources("behind a stop", texts, { [name]: holds })).toThrow(
+                `behind a stop the search was not given ${name} as its source has it`,
+            );
+    });
+});
+
 describe("the harness's own store", () => {
     it("has the text as it was sent, and no other", () => {
         requireStored("the answer", "a rope", "a rope");
@@ -273,5 +296,20 @@ describe("the harness's own store", () => {
             expect(written).toContain(text);
         for (const text of ["OpenCode's", "part of own", "part of typed", "amazon"])
             expect(written).not.toContain(text);
+    });
+});
+
+describe("the fixture daemon of a run", () => {
+    it("is the file that the run first started, and none that a build writes under its name later", () => {
+        const fixture = join(root, "fixture");
+        writeFileSync(fixture, "the first build");
+        requireSameFixture(fixture);
+        requireSameFixture(fixture);
+        // As cargo writes a build: a new file, moved to the old name.
+        writeFileSync(join(root, "built"), "the next build");
+        renameSync(join(root, "built"), fixture);
+        expect(() => requireSameFixture(fixture)).toThrow("changed under the run");
+        // It holds to the first from then on, so no later session of the run starts either.
+        expect(() => requireSameFixture(fixture)).toThrow("changed under the run");
     });
 });

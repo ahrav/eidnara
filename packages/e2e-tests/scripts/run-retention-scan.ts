@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Shows that a value which a tool returned and the model's first answer repeated, and no later text, stands in no byte
- * that Eidnara wrote where the user's own file lists the tool in `retention.transient_tools`. It runs one session with
+ * that Eidnara wrote below a session's directory, in the forms that the run lists, where the user's own file lists the
+ * tool in `retention.transient_tools`. It runs one session with
  * the tool listed and a control session with it unlisted in Pi and in OpenCode, over the fixture daemon and a scripted
  * model, and searches each session's directory behind one turn, a fold, a stop and a start of the daemon, and at its end.
  * Where a payload is built, it runs the four once more with search admission installed.
@@ -12,8 +13,8 @@
  *
  *     bun packages/e2e-tests/scripts/run-retention-scan.ts
  *
- * It builds the fixture daemon, unless `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` names one, and takes the rest as it was
- * built last:
+ * It builds the fixture daemon, unless `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` names one, and ends where that file changes
+ * under it. Build nothing in the tree while it runs. It takes the rest as it was built last:
  *
  *     bun run --cwd packages/shm-native build
  *     bun run --cwd packages/opencode-plugin build
@@ -39,7 +40,7 @@ import {
 } from "../src/bedrock-peer/harness-runtime";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { HARNESSES, linesOf, PREAMBLE, type Shown, verdictOf } from "../src/retention-report";
-import { runSession } from "../src/retention-sessions";
+import { runSession, type SessionOptions } from "../src/retention-sessions";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV } from "../src/rust-runner/payload-host";
@@ -70,6 +71,32 @@ function payloadManifest(): string | undefined {
     return undefined;
 }
 
+/**
+ * Runs a control session and one with the tool listed in each harness, and the four once more over the payload whose
+ * manifest is given. Prints what each showed, and returns the run's status: 0 where no session shows a fault, and 1
+ * otherwise. `run` runs one session.
+ */
+export async function runSessions(
+    options: Pick<SessionOptions, "fixtureBin" | "stop">,
+    manifest: string | undefined,
+    run: (options: SessionOptions) => Promise<Shown> = runSession,
+): Promise<number> {
+    for (const line of PREAMBLE) console.log(line);
+    const sessions: Shown[] = [];
+    for (const payloadManifest of manifest === undefined ? [undefined] : [undefined, manifest])
+        for (const harness of HARNESSES)
+            for (const isListed of [false, true]) {
+                const shown = await run({ ...options, harness, isListed, payloadManifest });
+                console.log(linesOf(shown).join("\n"));
+                sessions.push(shown);
+            }
+    if (manifest === undefined)
+        console.log("No payload is built, so no session ran with search admission installed.");
+    const { line, status } = verdictOf(sessions);
+    console.log(line);
+    return status;
+}
+
 async function main(): Promise<number> {
     const own = makeOwn();
     // The daemon outlives this process, so a signal ends the run at the session's next turn, and the session closes.
@@ -91,23 +118,8 @@ async function main(): Promise<number> {
         isolate(own);
         // OpenCode's plugin reads messages for memory in a project of its own, which needs a project's configuration.
         delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
-        const fixtureBin = resolve(await buildDirectHostFixture());
-
-        for (const line of PREAMBLE) console.log(line);
-        const sessions: Shown[] = [];
-        for (const payloadManifest of manifest === undefined ? [undefined] : [undefined, manifest])
-            for (const harness of HARNESSES)
-                for (const isListed of [false, true]) {
-                    const options = { harness, isListed, fixtureBin, payloadManifest };
-                    const shown = await runSession({ ...options, stop: stop.signal });
-                    console.log(linesOf(shown).join("\n"));
-                    sessions.push(shown);
-                }
-        if (manifest === undefined)
-            console.log("No payload is built, so no session ran with search admission installed.");
-        const { line, status } = verdictOf(sessions);
-        console.log(line);
-        return status;
+        const fixtureBin = await buildDirectHostFixture();
+        return await runSessions({ fixtureBin, stop: stop.signal }, manifest);
     } finally {
         // It stays, by name, where a daemon in it did not stop.
         removeFixtureRoot(own);
