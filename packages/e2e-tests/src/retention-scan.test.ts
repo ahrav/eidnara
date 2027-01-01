@@ -16,13 +16,14 @@ import {
     renameSync,
     rmSync,
     symlinkSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
-import { INFLATED_BOUND, scan } from "./retention-scan";
+import { type Held, INFLATED_BOUND, scan, scanEach } from "./retention-scan";
 
 const VALUE = "a made up vermilion lantern";
 const TEXT = "the harbor log says a made up vermilion lantern hangs by the gate";
@@ -31,6 +32,8 @@ const OTHER = "bring a made up vermilion lantern to the gate";
 const VALUE_DIGEST = "2a25bf17ff4f0e0df85ad0f22e0b15c27cc0083638f0b72adfb02356e40fd2dd";
 const TEXT_DIGEST = "5e52c818a91ea005f37f353809c6d74b818b56043ad9b0e1b96895cf335e444b";
 const OTHER_DIGEST = "6c4db192b6998428b7910f1f0140634a76c1cad8439f69d706badb1dc0088067";
+
+const NONE = { places: [], further: [], exempt: [] };
 
 /** The daemon's table, by the test that plants each. */
 const PLACES = {
@@ -138,7 +141,7 @@ describe("the scan of a run's directory", () => {
             `INSERT INTO cited VALUES ('sha256:${TEXT_DIGEST}', unhex('${TEXT_DIGEST}'),
                 'sha256:${VALUE_DIGEST}', unhex('${VALUE_DIGEST}'), 'sha256:${OTHER_DIGEST}')`,
         ).close();
-        expect(await scanned()).toEqual({ places: PLACES.digests, further: [] });
+        expect(await scanned()).toMatchObject({ places: PLACES.digests, further: [] });
         writeFileSync(join(root, "store-journal"), "a journal");
         await expect(scanned()).rejects.toThrow(/^the store store: /);
     });
@@ -162,9 +165,13 @@ describe("the scan of a run's directory", () => {
             `CREATE TABLE "a ""b"""(text TEXT DEFAULT '${VALUE}', number REAL)`,
             'INSERT INTO "a ""b"""(number) VALUES (2)',
         );
-        expect(await scanned()).toEqual({
+        expect(await scanned()).toMatchObject({
             places: PLACES.schema,
-            further: ["store: bytes: value as UTF-16"],
+            further: [
+                "store: bytes: value as UTF-16",
+                'store: cell a "b".text: value as UTF-16',
+                "store: cell sqlite_master.sql: value as UTF-16",
+            ],
         });
         store.run("CREATE VIRTUAL TABLE ghost USING fts5(text)");
         store.close();
@@ -220,11 +227,25 @@ describe("the scan of a run's directory", () => {
     });
 
     it("searches the texts that it is given beside the files", async () => {
-        const records = [["a plugin's records", TEXT]] as const;
-        expect(await scan(root, VALUE, [], { records })).toEqual({
-            places: ["a plugin's records: record: value"],
+        writeFileSync(join(root, "own"), TEXT);
+        openStore("CREATE TABLE held(text TEXT)", `INSERT INTO held VALUES ('${TEXT}')`).close();
+        const records = ({ bytes, store }: Held) =>
+            [
+                ["the file", bytes("own").toString()],
+                [
+                    "the store",
+                    store("store", (db) => String(db.query("SELECT * FROM held").values())),
+                ],
+            ] as const;
+        const isExempt = (path: string) => path === "own" || path === "store";
+        expect(await scan(root, VALUE, [], { records, isExempt })).toEqual({
+            places: ["the file: record: value", "the store: record: value"],
             further: [],
+            exempt: ["own: bytes: value", "store: bytes: value", "store: cell held.text: value"],
         });
+        const gone = ({ bytes }: Held) => [["none", bytes("gone").toString()]] as const;
+        const scanning = scan(root, VALUE, [], { records: gone });
+        await expect(scanning).rejects.toThrow("no file stands at gone");
     });
 
     it("finds a value behind a null byte in a file and in a cell", async () => {
@@ -255,6 +276,31 @@ describe("the scan of a run's directory", () => {
         if (found) expect((await scanning).places).toEqual([`${found}: bytes: value`]);
         else await expect(scanning).rejects.toThrow("changed under each of three passes");
         expect(count).toBe(reads);
+    });
+
+    it("reads the files again where two took each other's name, with equal lengths and times", async () => {
+        for (const [name, text] of [
+            ["a", "b".repeat(VALUE.length)],
+            ["b", VALUE],
+        ] as const) {
+            writeFileSync(join(root, name), text);
+            utimesSync(join(root, name), 1, 1);
+        }
+        let count = 0;
+        const read = (file: Buffer) => {
+            const bytes = readFileSync(file);
+            count += 1;
+            if (count === 1)
+                for (const [from, to] of [
+                    ["a", "c"],
+                    ["b", "a"],
+                    ["c", "b"],
+                ] as const)
+                    renameSync(join(root, from), join(root, to));
+            return bytes;
+        };
+        expect((await scan(root, VALUE, [], { read })).places).toEqual(["a: bytes: value"]);
+        expect(count).toBe(4);
     });
 
     it("reads the files again where a directory took another name", async () => {
@@ -297,6 +343,70 @@ describe("the scan of a run's directory", () => {
         }
     });
 
+    it("reads a log twice with its store, and refuses one that stands beside none", async () => {
+        const store = openStore("PRAGMA journal_mode = WAL", "PRAGMA wal_autocheckpoint = 0");
+        store.run("CREATE TABLE pending(payload BLOB)");
+        store.query("INSERT INTO pending VALUES (?1)").run(deflateRawSync(TEXT));
+        let isTorn = true;
+        const read = (file: Buffer) => {
+            const bytes = readFileSync(file);
+            if (!file.toString().endsWith("-wal") || !isTorn) return bytes;
+            isTorn = false;
+            return Buffer.concat([bytes.subarray(0, 32), Buffer.alloc(bytes.length - 32)]);
+        };
+        expect((await scan(root, VALUE, [], { read })).places).toEqual(PLACES.deflated);
+        // Its first bytes are no store's any more, and the log holds the page that they are on.
+        const damaged = (file: Buffer) => {
+            const bytes = readFileSync(file);
+            return file.toString().endsWith("/store") ? bytes.fill(0, 0, 16) : bytes;
+        };
+        const scanning = scan(root, VALUE, [], { read: damaged });
+        await expect(scanning).rejects.toThrow("the log store-wal stands beside no store");
+        store.close();
+        rmSync(join(root, "store-wal"), { force: true });
+        mkdirSync(join(root, "store-wal"));
+        await expect(scanned()).rejects.toThrow("what stands at its -wal is no file");
+    });
+
+    it("searches for several values in one reading, a wide table's last column and a text's own bytes", async () => {
+        const columns = Array.from({ length: 1_100 }, (_, n) => `c${n}`);
+        const store = openStore('PRAGMA encoding = "UTF-16be"', `CREATE TABLE wide(${columns})`);
+        // A UTF-16 text whose own bytes are the digest's, split across two pages.
+        const long = `${"0061".repeat(3_000)}${VALUE_DIGEST}${"0061".repeat(1_990)}`;
+        store.run(`INSERT INTO wide(c0, c1099) VALUES (CAST(x'${long}' AS TEXT), '${OTHER}')`);
+        store.close();
+        let count = 0;
+        const read = (file: Buffer) => {
+            count += 1;
+            return readFileSync(file);
+        };
+        const inner = join(root, "inner");
+        mkdirSync(inner);
+        const found = await scanEach(`${inner}/..`, [[VALUE], ["to the gate"]], { read });
+        expect(found.map(({ places }) => places)).toEqual([
+            ["store: cell wide.c0: raw digest", "store: cell wide.c1099: value"],
+            ["store: cell wide.c1099: value"],
+        ]);
+        expect(count).toBe(2);
+        await expect(scan("/", VALUE, [])).rejects.toThrow("no directory beside it");
+    });
+
+    it("finds in a large file what it holds, also once it knows what the file lacks", async () => {
+        const large = Buffer.alloc(16 * 1024 * 1024 + 99);
+        large.write(TEXT, large.length - 80);
+        writeFileSync(join(root, "program"), large);
+        for (const [value, places] of [
+            [OTHER, []],
+            [VALUE, ["program: bytes: value"]],
+            [OTHER, []],
+            [VALUE, ["program: bytes: value"]],
+        ] as const)
+            expect((await scan(root, value, [])).places).toEqual([...places]);
+        large.write(OTHER, 7);
+        writeFileSync(join(root, "program"), large);
+        expect((await scan(root, OTHER, [])).places).toEqual(["program: bytes: value"]);
+    });
+
     it("finds the further forms in a group of their own", async () => {
         const quoted = 'a made up "vermilion" lantern';
         const sent = `the log says ${quoted}`;
@@ -314,7 +424,7 @@ describe("the scan of a run's directory", () => {
             sha1: hash("sha1", sent),
         };
         for (const [name, text] of Object.entries(written)) writeFileSync(join(root, name), text);
-        expect(await scan(root, quoted, [sent])).toEqual({
+        expect(await scan(root, quoted, [sent])).toMatchObject({
             places: [],
             further: [
                 "base64_0: bytes: value as base64",
@@ -337,8 +447,15 @@ describe("the scan of a run's directory", () => {
         expect((await scan(root, "abcde", [])).further).toEqual(["log: bytes: value as base64"]);
         for (const near of ["abcdf", "x!bcde", "xx!bcde"]) {
             written(near);
-            expect(await scan(root, "abcde", [])).toEqual({ places: [], further: [] });
+            expect(await scan(root, "abcde", [])).toEqual(NONE);
         }
-        await expect(scan(root, "a", [])).rejects.toThrow("a value of one byte");
+        await expect(scan(root, "a", [])).rejects.toThrow("needs two bytes");
+        // The name of an artifact that is 64 characters of the trimmed base64, and not the value's.
+        mkdirSync(join(root, "93"));
+        const value = `ow${"wow".repeat(15)}wo`;
+        const trimmed = Buffer.from(`\0${value}`).toString("base64").slice(2, 66);
+        expect(trimmed.slice(0, 2)).toBe("93");
+        writeFileSync(join(root, "93", trimmed.slice(2)), "");
+        expect(await scan(root, value, [])).toEqual(NONE);
     });
 });
