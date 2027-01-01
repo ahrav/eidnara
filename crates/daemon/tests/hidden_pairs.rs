@@ -170,17 +170,20 @@ fn turn_memory_off(scene: &Scene) {
 
 /// Has the operator's command erase `record` of the caller's workspace, and takes its first answer. That stands
 /// behind the commit that overwrites and retires the record's rows, so from there on nobody may be shown the record.
-/// It is `done`, or `pending` where the daemon's pass over what it publishes of a record is still to come: a
-/// published file may then stand. No answer to a Find or a Read asks one. The two calls that these make to the daemon,
-/// `Wire::read` and `Wire::chain` in `crates/portable-gateway/src/route.rs`, ask `kernel.read` for decisions and
-/// `kernel.chain` for the revisions of a decision.
+/// It is `done`, or `pending` with one of two causes, by which a file may still hold the text: `claim_artifacts` for
+/// one that the daemon published of the record, and `write_ahead_log` for a store's log that the daemon has yet to
+/// write back. No answer to a Find or a Read asks a published file, and a read of a store takes each row as the commit
+/// left it. The two calls that these make to the daemon, `Wire::read` and `Wire::chain` in
+/// `crates/portable-gateway/src/route.rs`, ask `kernel.read` for decisions and `kernel.chain` for the revisions of a
+/// decision.
 fn erase(scene: &Scene, record: &Record) {
     let args = ["--workspace", WORKSPACE, "--key", &record.key];
     let args = [&args[..], &["--operator", "operator"]].concat();
     let (_, answer, said) = ended(erase_command(&scene.data_root(), &args));
     let erase: Value = serde_json::from_str(&answer).unwrap_or(Value::Null);
+    let cause = erase["cause"].as_str();
     let applied = match erase["state"].as_str() {
-        Some("pending") => erase["cause"] == "claim_artifacts",
+        Some("pending") => matches!(cause, Some("claim_artifacts" | "write_ahead_log")),
         state => state == Some("done"),
     };
     assert!(applied, "the erase of {}: {answer} {said}", record.key);
