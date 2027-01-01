@@ -24444,8 +24444,14 @@ async fn a_read_statement_is_left_out_behind_a_later_contest_that_left_its_row()
 async fn work_in_progress_frozen_with_its_contest_is_a_request() {
     let yarn = "Use yarn for installs in this repository.";
     let work = "Next, move this week's release cut off Thursday.";
-    for read_repeat in [false, true] {
+    let mut held = Vec::new();
+    // The seat h493's prototype plans a released source again from the answer in hand (`PLAN_AGAIN_STEPS`). With
+    // none of its steps the test holds the default branch's rule. With its third step the repeat's source does
+    // not wait: the rows that its released plan named show what they showed, so it is stored from the answer in
+    // hand, whether the extractor proposed the repeat or a reading named it.
+    for (read_repeat, steps) in [(false, 0), (true, 0), (false, 3), (true, 3)] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        (handler.native_capture.lock().unwrap()).plan_again_steps_for_test = Some(steps);
         let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
         capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
         let doubted = [("m9", "user", DOUBTED_THURSDAY)];
@@ -24502,10 +24508,15 @@ async fn work_in_progress_frozen_with_its_contest_is_a_request() {
         };
         drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
         let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        let planned_again = steps == 3;
+        let repeat = match planned_again {
+            true => (true, 1, 0, None),
+            false => waits_again(),
+        };
         assert_eq!(
             outcomes,
-            [(true, 1, 0, None), waits_again()],
-            "reading: {read_repeat}"
+            [(true, 1, 0, None), repeat],
+            "reading: {read_repeat}, steps: {steps}"
         );
         let rows = memory_rows(&handler, &project);
         let stored = rows.iter().find(|row| row.1 == stated(work));
@@ -24513,9 +24524,26 @@ async fn work_in_progress_frozen_with_its_contest_is_a_request() {
         assert_eq!(
             (&stored["contests"], &stored["lifetime"]),
             (&json!([day]), &json!("request")),
-            "reading: {read_repeat}: {stored:?}"
+            "reading: {read_repeat}, steps: {steps}: {stored:?}"
         );
+        // What the project holds once the repeat's source is stored: the texts, sorted. On the default branch's
+        // road that is behind the source's second extraction, which answers as the first did.
+        if !planned_again {
+            store
+                .execute_tag_sql_for_test("UPDATE memory_capture_jobs SET retry_at_ms=0")
+                .unwrap();
+            drain_read(&handler, SECOND, "s2", &messages[1..], read, extract).await;
+            assert_eq!(job_outcome(&store, &jobs[1]), (true, 2, 0, None));
+        }
+        let mut texts: Vec<String> = (memory_rows(&handler, &project).into_iter())
+            .map(|row| row.1)
+            .collect();
+        texts.sort();
+        held.push(texts);
     }
+    // The third step holds what the second extraction leaves, with the extractor's repeat and with a reading's.
+    assert_eq!(held.len(), 4);
+    assert_eq!((&held[0], &held[1]), (&held[2], &held[3]));
 }
 
 /// A correction replaces a statement that was recorded beside an agent's
