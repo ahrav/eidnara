@@ -3,34 +3,34 @@
   "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip",
   "sha256": "a5b8fdde30f396a95a815a1d73803724291306e3cb6d12974b0a10185d36b760"
  },
- "at": "2027-01-01T17:13:28.221Z",
+ "at": "2027-01-01T17:32:47.887Z",
  "m": 256,
  "seconds": 6,
  "summary": {
-  "probes": 17447,
+  "probes": 16233,
   "kinds": {
-   "read-held": 5692,
-   "read-never-written": 5929,
-   "find-no-match": 5826
+   "read-held": 5249,
+   "read-never-written": 5498,
+   "find-no-match": 5486
   },
-  "changes": 640,
-  "keysChanged": 243,
-  "toldAndMoved": 243,
+  "changes": 688,
+  "keysChanged": 248,
+  "toldAndMoved": 248,
   "movedNeverTold": 0,
   "toldNotMoved": 0,
-  "unmoved": 13,
+  "unmoved": 8,
   "toldBy": {
    "moved": 0,
-   "itsOwnRead": 243
+   "itsOwnRead": 248
   },
   "toldTwice": 0,
   "namedNotHeld": 0,
   "staleContent": 0,
   "msFromWrittenToTold": {
-   "least": -4.45341499999995,
-   "median": 79.27991800000063,
-   "p90": 352.51248399999986,
-   "greatest": 1154.037396
+   "least": -1.3717609999994238,
+   "median": 84.69063099999994,
+   "p90": 375.33110499999975,
+   "greatest": 1203.4379759999997
   }
  }
 }
