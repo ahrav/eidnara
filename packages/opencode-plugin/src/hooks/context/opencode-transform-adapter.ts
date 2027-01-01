@@ -57,6 +57,7 @@ import type { SummaryWait } from "./request-ahead";
 import {
     answeredSessionRoot,
     askRootAgain,
+    askRootOnceMore,
     deletionRoots,
     knownSessionRoot,
     resolveSessionDirectory,
@@ -834,9 +835,12 @@ export function createRustModeTransform(
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.
+                const began = Date.now();
                 if (isAgain) askRootAgain(deps, sessionId);
                 isAgain = true;
                 const directory = await resolveSessionDirectory(deps, sessionId);
+                // The step's own five seconds, as the guidance call has them: see `askRootOnceMore`.
+                await askRootOnceMore(deps, sessionId, began);
                 if (deps.isSessionDeleted?.(sessionId)) {
                     deps.onSessionDeletedDuringPreflight?.(sessionId);
                     throw new PassDeclined(sessionId, "deleted");

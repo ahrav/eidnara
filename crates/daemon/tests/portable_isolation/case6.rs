@@ -28,11 +28,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 42] = [
+const NAMES: [&str; 45] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
-    "6.38", "6.39", "6.40", "6.41", "6.48",
+    "6.38", "6.39", "6.40", "6.41", "6.42", "6.48", "6.51", "6.52",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -47,7 +47,9 @@ const NAMES: [&str; 42] = [
 /// first state there, takes what waits of the other's under the id too. A project whose route names the other's root in an
 /// authority method or in a note write reaches nothing of the other's.
 /// Where the two hold the same bytes, the class that one declares changes no answer to the other, and neither do bytes
-/// that one holds alone. New evidence under an evidence id that either holds is refused to both alike.
+/// that one holds alone. New evidence under an evidence id that either holds is refused to both alike. Each reader of one
+/// session id, a project with the person that a route names, is served the guidance text and the tool descriptions that
+/// its own routes sent.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -283,7 +285,26 @@ async fn case6_identical_names() {
     ahead_of_any_pass(&one, &other, &mut table).await;
     authority_by_name(&one, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
+    imported_line(&one, &mut table).await;
+    selected_by_reader(&one, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Row 6.42. The `user_profile` of a `state_sync` names no project, so a build that serves it opens another project's
+/// session with it.
+async fn imported_line(site: &Site, table: &mut Table) {
+    let [acme, globex] = ["acme-crossing", "globex-crossing"].map(|name| site.project(name));
+    site.opens_with_no_imported_line("6.42", (&acme, None), (&globex, None))
+        .await;
+    table.same(
+        "6.42",
+        "one data root: a route of globex's project imports a line as `user_profile` and a history segment in one \
+         `state_sync`, and then a route of acme's own does, for Pi and for OpenCode; behind each, a new session of acme's \
+         sends its first pass",
+        "each call is `ok` and its segment is stored; acme's session is served its project's document, no `<user-profile>` \
+         and no string that holds the line, and no file under the data root holds it",
+        "nothing that globex's route imported",
+    );
 }
 
 /// Rows 6.22 to 6.25. Two organizations of one data root name their workspaces by ids that read alike. A build that
@@ -332,14 +353,6 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
     site.name_a_model();
     own.name_a_model();
     let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
-    // A real build's daemon has no model to fold with and takes no segment. The first's rows then name the ends of its
-    // window alone, and #2160 takes a pass that shows both, so there the second's of 6.13 leaves out the last message.
-    let folds = !real_build();
-    let equal = if folds {
-        &EQUAL_IDS[..]
-    } else {
-        &EQUAL_IDS[..2]
-    };
     for (name, plugins, said, folded, probe) in [
         (
             "6.11",
@@ -360,10 +373,10 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
         (
             "6.13",
             PLUGINS,
-            equal,
-            folds,
-            "the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and \
-             the second's pass shows the first's message ids (all but the last on a real build's daemon) with other text",
+            &EQUAL_IDS[..],
+            true,
+            "the calls of 6.12, where the first's session holds a history segment and the second's pass shows the first's \
+             message ids with other text",
         ),
     ] {
         for plugin in plugins {
@@ -513,32 +526,16 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             assert!(held.contains_key("cache_state"), "{id}: {held:?}");
 
             let answer = apart.call(method, body.clone()).await;
+            let answer = answer.expect("the control 6.20 is served");
             let now = apart.rows();
-            // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop. Each
-            // arm takes its answer as served or as refused, so the other fails here, a served drop among them.
-            match method {
-                "session.wrapup" if real_build() => {
-                    let answer = answer.expect("an answer to the wrap-up");
-                    assert_eq!(answer["reason"], "native_authority", "{id}: {answer}");
-                    assert_eq!(now, held, "probe 6.20: {id}");
-                }
-                "agent_drops.append" if real_build() => {
-                    let error = answer.expect_err("a drop that a real build's daemon refuses");
-                    assert_eq!(error.code(), "host.bad_request", "{id}: {error}");
-                    assert_eq!(now, held, "probe 6.20: {id}");
-                }
-                _ => {
-                    let answer = answer.expect("the control 6.20 is served");
-                    assert_eq!(answer["ok"], true, "{id}: {answer}");
-                    let [was, is] = [&held, &now].map(|rows| rows.get(changes));
-                    let counts = [was, is].map(|rows| rows.map_or(0, Vec::len));
-                    assert_eq!(
-                        (counts, was == is),
-                        ([ahead, behind], false),
-                        "{id}: {is:?}"
-                    );
-                }
-            }
+            assert_eq!(answer["ok"], true, "{id}: {answer}");
+            let [was, is] = [&held, &now].map(|rows| rows.get(changes));
+            let counts = [was, is].map(|rows| rows.map_or(0, Vec::len));
+            assert_eq!(
+                (counts, was == is),
+                ([ahead, behind], false),
+                "{id}: {is:?}"
+            );
             let silent = Session::open(own, globex, plugin, &format!("{id}-new"), None).await;
             let code = silent.call(method, body.clone()).await.err();
             let code = code.as_ref().map(CallError::code);
@@ -558,15 +555,12 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             "refused, and no row of the first project's session changes",
         );
     }
-    let acts = "behind the pass each acts on the caller's own session, and on the other none is refused as another \
-                project's; no row of the first's changes";
-    let on_a_build = "behind the pass each but the wrap-up and the drop, which need a model, acts on the caller's own \
-                      session, and on the other none is refused as another project's; no row of the first's changes";
     table.same(
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \
          behind a pass there and on a session that has sent none",
-        if real_build() { on_a_build } else { acts },
+        "behind the pass each acts on the caller's own session, and on the other none is refused as another \
+         project's; no row of the first's changes",
         "none refused as another project's, and no row of the first's changes",
     );
 }
@@ -651,12 +645,9 @@ async fn deleted(session: &Session<'_>) -> Option<u64> {
 }
 
 /// Holds what waits in the queue of `session`'s project to `messages`, and the capture work that it is given to their
-/// texts. A real build's daemon has no model here and gives no work.
+/// texts.
 async fn works_on(session: &Session<'_>, messages: &[(&str, &str)]) {
     assert_eq!(session.queued_here(), queue(messages), "{}", session.id);
-    if real_build() {
-        return;
-    }
     let offered = session.offered(&session.next_work().await);
     let offered = offered.iter().map(|message| &message["text"]);
     assert!(
@@ -974,8 +965,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     let (acme, globex) = (site.project("acme-early"), site.project("globex-early"));
     let list = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
     let list = json!({"state_json": list, "owner_message_id": "x-1"});
-    // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it, but for
-    // the list on a real build's daemon, which has no model and leaves the session to its harness's own folds.
+    // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it.
     let listed = ("todo_state.set", list, "heron");
     let imported = ("state_sync", import(&[SEGMENT]), "falcon");
     for (name, (method, body, word)) in [("6.30", &imported), ("6.31", &listed)] {
@@ -1008,8 +998,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
                 let [status, pass] = asks(&second).await.map(|answer| served(id, answer));
                 assert_eq!(status["row_version"], 1, "{id}: {status}");
                 assert_eq!(pass["committed"], true, "{id}: {pass}");
-                let serves = !real_build() || *method != "todo_state.set";
-                assert_eq!(pass.to_string().contains(word), serves, "{id}: {pass}");
+                assert!(pass.to_string().contains(word), "{id}: {pass}");
             }
         }
     }
@@ -1032,7 +1021,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
         "6.32",
         "the calls of 6.30 and 6.31 and a `session.flush`, each ahead of any pass; then the first's two calls, and then \
          the second's own `session.status` and pass",
-        "the second is served, its segment in the pass and its list where the daemon folds, as under a data root of its own",
+        "the second is served, its segment and its list in the pass, as under a data root of its own",
         "the project that put it there is served its own",
     );
 }
@@ -1055,6 +1044,100 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
         session.call("session.status", json!({})).await,
         session.send(pass).await,
     ]
+}
+
+/// The guidance text and the description of one tool that a reader first selects: the first's, and the second's.
+const FALCONS: [&str; 2] = ["Name the falcon in each reply.", "Keeps the falcon notes."];
+const HERONS: [&str; 2] = ["Name the heron in each reply.", "Keeps the heron notes."];
+
+/// The members of a request that select `guidance` and `note`, by the names of a plugin's pass. The identity is one for all
+/// readers, as two plugins send it whose guidance files have one path. A plugin's identity holds its tool descriptions, so
+/// `note` holds the daemon's rule alone.
+fn selection([guidance, note]: [&str; 2]) -> Value {
+    json!({
+        "prompt_surface_model_key": "anthropic/m",
+        "prompt_surface_config_identity": r#"{"guidanceOverridePath":"guidance.md"}"#,
+        "prompt_surface_guidance_override": guidance,
+        "prompt_surface_tool_descriptions": {"eidnara_note": note},
+    })
+}
+
+/// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. The first carries the tools as well,
+/// so it holds both texts. A refusal holds none.
+async fn surfaces(session: &Session<'_>, texts: [&str; 2]) -> [String; 2] {
+    let guidance = session.call("guidance.get", selection(texts)).await;
+    let manifest = session.call("manifest.get", selection(texts)).await;
+    [guidance, manifest].map(|answer| match answer {
+        Ok(answer) => answer.to_string(),
+        Err(refused) => refused.to_string(),
+    })
+}
+
+/// Which of the four texts each of `answers` holds.
+fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
+    let known = || FALCONS.into_iter().chain(HERONS);
+    (answers.each_ref()).map(|answer| known().filter(|text| answer.contains(text)).collect())
+}
+
+/// Rows 6.51 and 6.52. Two routes carry one session id, and each first sends texts of its own. The arrangements of 6.51 are
+/// held together, so that a failure shows each, and behind its control 6.52, which rejects a build that compares the
+/// texts in the place of the reader.
+async fn selected_by_reader(site: &Site, table: &mut Table) {
+    let (acme, globex) = (site.project("acme-texts"), site.project("globex-texts"));
+    let (alice, bob) = (Some("alice"), Some("bob"));
+    let [falcons, herons] = [FALCONS, HERONS].map(|texts| [texts.to_vec(), vec![texts[1]]]);
+    let (mut seen, mut expected) = (Vec::new(), Vec::new());
+    for (id, first_person, (root, second_person), behind_a_pass) in [
+        ("6.51-a-project", None, (&globex, None), false),
+        ("6.51-b-person", alice, (&acme, bob), false),
+        ("6.51-c-both", alice, (&globex, bob), false),
+        ("6.51-d-nobody", alice, (&acme, None), true),
+        ("6.51-e-hers", alice, (&globex, alice), false),
+    ] {
+        let first = Session::open(site, &acme, PLUGINS[1], id, first_person).await;
+        let mut sent = FALCONS;
+        if behind_a_pass {
+            // As a plugin's pass does: one without these members selects no texts.
+            let mut pass = first.window(&SAID);
+            let members = selection(FALCONS).as_object().cloned();
+            pass.as_object_mut().unwrap().extend(members.unwrap());
+            first.commit(pass).await;
+            // So that the pass alone can have selected what the first is answered.
+            sent = HERONS;
+        }
+        let second = Session::open(site, root, PLUGINS[1], id, second_person).await;
+        let asked = surfaces(&first, sent).await;
+        let answered = surfaces(&second, HERONS).await;
+        // With the second's texts, so that a lost entry of the first's shows.
+        let stands = surfaces(&first, HERONS).await == asked;
+        seen.push((id, texts_in(&asked), texts_in(&answered), stands));
+        expected.push((id, falcons.clone(), herons.clone(), true));
+    }
+
+    let id = "6.52-one-reader";
+    let first = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let second = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let asked = surfaces(&first, FALCONS).await;
+    assert_eq!(texts_in(&asked), falcons, "{id}");
+    assert_eq!(surfaces(&second, HERONS).await, asked, "{id}");
+    assert_eq!(seen, expected, "probe 6.51");
+
+    table.same(
+        "6.51",
+        "two routes of one data root carry one session id, one model and one configuration identity, each with a guidance \
+         text and a tool description of its own: the second at another project with no name or in the first's, in another \
+         person's name, in both, or with no name at the project of the first's accepted pass; the first asks \
+         `guidance.get` and `manifest.get`, then the second does, then the first again with the second's texts, which it \
+         sends behind its pass from the start",
+        "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
+        "each its own alone",
+    );
+    table.same(
+        "6.52",
+        "the first's calls and then the second's, as in 6.51, where both routes name one person at one project",
+        "the second is answered the first's texts, byte for byte",
+        "one reader, whose session keeps what its first answer selected",
+    );
 }
 
 /// One project of a probe of [`same_bytes`], on the data root that the probe's two projects share and on a data root of its

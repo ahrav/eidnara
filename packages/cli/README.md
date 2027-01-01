@@ -182,6 +182,8 @@ makes doctor exit 1, and a harness configured with `host.connection_file`
 reports the check as not run. A configuration that does not load is a failure
 of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
+It names each file, the user's or the project's, that says `false` for
+`memory.enabled`, by the files and not by what a running daemon has read.
 It writes nothing. The project is the root of the checkout, or the directory
 itself outside of one. For a folder below that root a line says that OpenCode
 goes by the folder where Eidnara already holds a memory or a message under it.

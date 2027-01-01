@@ -26,15 +26,15 @@ generation object carries that field and refuses any other
 (`crates/host-runtime/src/model_execution/protocol.rs:248-250`).
 
 Delivery. `run_pi` writes `PI_MODEL_EXECUTION_EXTENSION_BYTES` to a 0600 file in the
-per-run 0700 directory through `PrivateDir::write_private_async`
-(`crates/host-runtime/src/model_execution/pi.rs:467-470`;
+per-run 0700 directory through `PrivateDir::write_private_at`
+(`crates/host-runtime/src/model_execution/pi.rs:486-490`;
 `crates/host-runtime/src/model_execution/subprocess.rs#write_private_at`, where `create_new` refuses an existing path or symlink), so
 no installed hook can be swapped under the daemon. The argv disables
 extension discovery with `--no-approve --no-extensions`,
 pushes each trusted closure extension, and pushes the hook last
-(`crates/host-runtime/src/model_execution/pi.rs:538-547`). The admitted bound reaches the child as
+(`crates/host-runtime/src/model_execution/pi.rs:560-568`). The admitted bound reaches the child as
 `EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS`
-(`crates/host-runtime/src/model_execution/pi.rs:571-574`).
+(`crates/host-runtime/src/model_execution/pi.rs:592-595`).
 
 The hook. Every refusal writes a reason to standard error and ends the process,
 also where that write fails
@@ -76,7 +76,7 @@ left with the run's bound.
 
 Cache markers. A run sends one user message and ends: the argv passes
 `--print`, `--no-session`, and `--no-tools`
-(`crates/host-runtime/src/model_execution/pi.rs:529-537`). The handler passes a
+(`crates/host-runtime/src/model_execution/pi.rs:550-558`). The handler passes a
 payload's `messages` array through `withoutConversationCacheMarkers`
 (`crates/host-runtime/assets/pi-model_execution-extension.mjs#withoutConversationCacheMarkers`). That function
 removes the Bedrock Converse
@@ -102,7 +102,7 @@ fields; the Gemini-style payload carries the rewritten `config` with
 `max_tokens` has both rewritten. It then
 drops the tampering handler: an OpenAI-style, a Bedrock-style, and a Google-style
 payload without a temperature come back with the rewritten bound and none
-(`crates/host-runtime/tests/model_execution_subprocess.rs:2633-2652`). A Bedrock-style
+(`crates/host-runtime/tests/model_execution_subprocess.rs:3354-3373`). A Bedrock-style
 payload whose `inferenceConfig` is empty comes back with the bound in it. Pi's
 Responses payload with a bound of its own, under `openai-responses`, comes back
 whole with the admitted bound. An `openai-completions` payload with `max_tokens`
@@ -129,8 +129,9 @@ second blank, one with a blank behind it, one cut short, and the head of another
 model without its colon), and it names none.
 `crates/host-runtime/tests/harness_closure.rs#pi_closure_hook_holds_the_admitted_generation_at_a_provider_peer`
 runs the hook inside a real Pi process. It is ignored by default and CI runs it
-by name. An extension of the test moves each provider's address to a local
-peer, so its Responses requests carry a bound of Pi's own. The runs stand in a
+by name. An extension of the test moves the address of `anthropic`, `google`, and
+`openai` to a local peer, so its Responses requests carry a bound of Pi's own. The two
+`amazon-bedrock` runs reach the peer by the endpoint that `with_bedrock` sets. The runs stand in a
 child of the test binary, whose standard error the test reads: each of the four
 refused runs leaves its reason line there, and no other run leaves one.
 
@@ -164,7 +165,7 @@ wire family arrives with no recognized field. The request runs with a budget
 the caller never admitted, and the byte charge ModelExecution accounted for the run is
 wrong. A Pi release that marks a user message in a third spelling leaves that
 marker in place, and each run then pays the provider's cache-write premium for
-an entry only a Pi retry reads.
+an entry that no later request of the run reads.
 
 A check in the hook throws instead of ending the process: the output-token
 variable is missing, empty, or not finite, the payload is not an
@@ -194,9 +195,12 @@ None. The hook runs synchronously inside Pi's handler chain on every request;
 the property depends on Pi invoking `before_provider_request` handlers in
 registration order, which the runner's argv order and the test's handler
 array both assume. The cache-marker clause depends on the run staying
-single-turn, which the argv fixes. Pi's retry of a failed attempt sends the
+single-turn, which the argv fixes. Pi's retry of a failed attempt, which the
+adapter turns off in its child
+(`crates/host-runtime/src/model_execution/pi.rs#PI_CHILD_SETTINGS`, and for the AWS client's further attempts
+`crates/host-runtime/src/model_execution/pi.rs#PI_CHILD_RUNTIME_ENV`), would send the
 same user message again (`auto_retry_start`, up to three retries by default); a
-marker on that message would be read only by such a retry, when the provider
+marker on that message would be read only by such a retry within the run, when the provider
 had processed the failed attempt, and would cost the write premium on every
 run.
 
@@ -229,7 +233,7 @@ run.
 
 ### Q: Can a project-owned extension run after the hook?
 
-- Sources examined: `crates/host-runtime/src/model_execution/pi.rs:538-547`;
+- Sources examined: `crates/host-runtime/src/model_execution/pi.rs:560-568`;
   `crates/host-runtime/tests/model_execution_subprocess.rs#pi_project_pi_resources_ignored`.
 - Findings: `--no-extensions` disables discovery, only closure extensions and
   the hook are passed with `--extension`, and the hook is pushed last;
@@ -242,7 +246,7 @@ run.
 
 - Sources examined:
   `crates/host-runtime/assets/pi-model_execution-extension.mjs#requiredNumber`;
-  `crates/host-runtime/src/model_execution/pi.rs:571-574`;
+  `crates/host-runtime/src/model_execution/pi.rs:592-595`;
   `crates/host-runtime/src/model_execution/protocol.rs:246-258`; Pi 1.10.0's
   `dist/core/extensions/runner.js`;
   `crates/host-runtime/tests/model_execution_subprocess.rs#pi_model_execution_hook_refuses_before_any_request`.
@@ -307,7 +311,7 @@ and this hook are on a production path at this head. The catalog's
 wiring, and every clause that says the Pi runs are test-only is invalidated.
 The label stays `test-only` until the reclassification of all ModelExecution
 records. A Pi run starts in the state root's shared `cwd/` directory
-(`crates/host-runtime/src/model_execution/subprocess.rs:2890-2894`) and keeps its hook file in the per-run private
+(`crates/host-runtime/src/model_execution/subprocess.rs#work_dir`) and keeps its hook file in the per-run private
 directory.
 
 ## Dated note (2026-12-24, no temperature is asked for)

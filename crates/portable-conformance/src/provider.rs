@@ -98,7 +98,7 @@ pub trait Provider {
     /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
-    /// as version 2's bounded cases do, and a correction to count as a write
+    /// as version 2's bounded cases over `memory` do, and a correction to count as a write
     /// (`a_bounded_scan_reads_the_rows_latest_write_first`); `coverage-of-each-source` requires that each source of a Find
     /// is held to the bound alone. It leaves the order of
     /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
@@ -115,6 +115,14 @@ pub trait Provider {
 
     /// Puts the store into a state a case asks for.
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
+
+    /// Ends the lease that `work_id` names as its time running out does, with no wait: a later `result` under it is
+    /// `expired`, and the parts of its piece wait to be leased again. A provider may end every other lease with it, as by a
+    /// restart; no gateway is bound at the call. The default is the error of a provider that leases no work.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} ends no lease")))
+    }
 
     /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
     /// of a run issues a handle no earlier Bind of the run issued, and never `NO_BINDING`.
@@ -173,7 +181,7 @@ pub trait Provider {
     /// which it does not keep. A piece may hold that text where a part that was handed in under
     /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
     /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
-    /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as
+    /// session handed it in, or its `offer` was denied or refused. A piece whose `result` quotes parts holds one of the quotations, as
     /// [`infer`](Self::infer) says. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
@@ -219,6 +227,13 @@ pub trait Provider {
     /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
+    }
+
+    /// How long a step that expects `work` asks again where it is answered `idle`, since a provider may let a piece wait
+    /// before it leases it again. The run pauses 100 ms ahead of each further ask and starts none past the wait, so one of no
+    /// more than that asks once, as the default does.
+    fn work_wait(&self) -> Duration {
+        Duration::ZERO
     }
 }
 
@@ -267,7 +282,8 @@ pub enum Statement {
     /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
     Erase { key: String, revision: u64 },
     /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
-    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    /// those that a principal keeps for itself among them, and of no other workspace's. It takes each reference that was
+    /// handed in for the workspace too, whose order stands as behind a `retire`. It is complete as an erase is.
     Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.

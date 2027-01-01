@@ -15,7 +15,7 @@ import {
     utimesSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
@@ -178,9 +178,12 @@ const tempDirs: string[] = [];
 const unregisterProviders: Array<() => void> = [];
 const originalXdgDataHome = process.env.XDG_DATA_HOME;
 
-/** An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. */
+/**
+ * An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. It is resolved, since
+ * a data home below a link can be refused and then has no connection file.
+ */
 function useTempDataHome(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     process.env.XDG_DATA_HOME = dir;
     return dir;
@@ -2122,7 +2125,8 @@ describe("eidnara hook", () => {
     describe("a project's capture switch while the server runs", () => {
         const SESSION = "capture-switch";
         const LINE = { memory: { auto_capture: false } };
-        const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const ON =
+            "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
         const configHome = process.env.XDG_CONFIG_HOME;
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         afterEach(() => {
@@ -6385,7 +6389,7 @@ describe("eidnara hook", () => {
                 asked,
                 sent,
             }) => {
-                const home = realpathSync(useTempDataHome("capture-stores-"));
+                const home = useTempDataHome("capture-stores-");
                 const [noted, store] = ["a.json", name].map((file) => join(home, file));
                 // The file of the client's own store stands, which tells the two apart.
                 writeFileSync(store, "");
@@ -6416,9 +6420,7 @@ describe("eidnara hook", () => {
 
             it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
                 const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
-                // A data home below a link can be refused, and then has no connection file.
-                const home = realpathSync(process.env.XDG_DATA_HOME as string);
-                process.env.XDG_DATA_HOME = home;
+                const home = process.env.XDG_DATA_HOME as string;
                 mkdirSync(join(home, "eidnara/run"), { recursive: true });
                 symlinkSync(home, join(home, "link"));
                 const refuse = async () => {
@@ -7890,7 +7892,7 @@ describe("eidnara hook", () => {
                 });
                 await settle();
                 expect(asked()).toEqual([OF_SESSION, OF_OTHER]);
-                for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                for (let ms = 0; ms <= CLOSE_WAIT.forMs; ms += 100) await pass(100);
                 expect(isClosed).toBe(true);
             });
 
@@ -8152,7 +8154,7 @@ describe("eidnara hook", () => {
                     const fire = mock(() => {});
                     fake.client.endBackoff = fire;
                     void hook.checkpointWaitingSessions();
-                    for (let ms = 0; ms < 2_000; ms += 100) await pass(100);
+                    for (let ms = 0; ms <= CLOSE_WAIT.forMs; ms += 100) await pass(100);
                     expect(isClosed).toBe(true);
                     await pass(60_000);
                     expect(asked()).toEqual([OF_SESSION]);
@@ -11193,10 +11195,9 @@ describe("eidnara hook", () => {
 
     it("returns null and records no_project when no project identity resolves", () => {
         useTempDataHome("hook-no-project-");
-        const home = process.env.HOME ?? process.env.USERPROFILE ?? "/";
         const hook = createEidnaraHook(
             createDeps({
-                directory: home,
+                directory: homedir(),
                 rustModeModuleClient: createFakeModuleClient().client,
                 config: {
                     protected_tags: 3,
@@ -11847,6 +11848,206 @@ describe("eidnara hook", () => {
         }
     });
 
+    // At the end of an instance the folder's question stays out for two of the quit's three seconds, and its answer decides;
+    // with none by then the message is handed in under the checkout's root, in the last second, where its call stands in the
+    // transport. Rejects an offer that is handed in unasked at the start of the quit, one that asks for the whole wait, one
+    // that stores under either key against the folder's own settings file, one that leaves the root that a question has
+    // answered, one that gives a message up where the checkout's root refuses a session of the folder, and one that meets
+    // the transport's pause. What was called tells the order: the instance ends its starts once its wait for what was
+    // typed is over.
+    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean; holdsSession?: boolean };
+    /** The transport's pause is ended for each message that is handed in unasked: the session's first one, and the last. */
+    const PAUSES = ["pause", "pause"];
+    it.each<[string, Quit, string[]]>([
+        [
+            "under the folder where the daemon comes up a second behind the start of the quit and says that it is in use",
+            { upMs: 1_000, inUse: true },
+            ["below"],
+        ],
+        [
+            "under the checkout's root where the daemon comes up behind two seconds and a half, and the call is taken then",
+            { upMs: 2_500, inUse: true },
+            [...PAUSES, "first"],
+        ],
+        [
+            "under neither key where the folder's own settings file says no: the daemon is asked under the folder's and says so",
+            { fileSaysNo: true, upMs: 0 },
+            ["below disabled"],
+        ],
+        [
+            "under neither key where that file says no and the quit has less than its last second left",
+            { fileSaysNo: true },
+            [],
+        ],
+        ["under the folder where its question was answered so", { inUse: true }, ["below"]],
+        [
+            "under the folder once more where the checkout's root refuses a session of the folder",
+            { upMs: 2_500, holdsSession: true },
+            [...PAUSES, "first refused", "below"],
+        ],
+    ])(
+        "hands a message typed in a folder in at the end of its instance, %s",
+        async (_, quit, handed) => {
+            useTempDataHome("hook-quit-unanswered-");
+            const tree = checkoutTree();
+            const isBrief = quit.fileSaysNo && quit.upMs === undefined;
+            __closeWaitForTest.forMs = isBrief ? 500 : CLOSE_WAIT.forMs;
+            try {
+                // The daemon is on its way up until `upMs` behind the start of the quit; with none it is up all along.
+                const up = Promise.withResolvers<void>();
+                let isUp = quit.upMs === undefined;
+                if (isUp) up.resolve();
+                const called: string[] = [];
+                const fake = createFakeModuleClient(async ({ method, projectRoot, body }) => {
+                    if (method !== "memory.capture") return { ok: true };
+                    const [typed] = (body as { messages: CaptureMessage[] }).messages;
+                    await up.promise;
+                    if (typed?.id !== "m-quit") return { ok: true, state: "accepted" };
+                    const under = projectRoot === tree.first ? "first" : "below";
+                    // The daemon reads the folder's own file on the folder's route, and the store refuses a session that it
+                    // keeps for another project.
+                    const said =
+                        quit.fileSaysNo && under === "below"
+                            ? "disabled"
+                            : quit.holdsSession && under === "first"
+                              ? "project_mismatch"
+                              : "accepted";
+                    const names = {
+                        disabled: " disabled",
+                        project_mismatch: " refused",
+                        accepted: "",
+                    };
+                    called.push(under + names[said]);
+                    return { state: said, accepted: [] };
+                });
+                fake.client.endBackoff = () => void called.push("pause");
+                fake.client.endStarts = () => void called.push("ended");
+                const sessionID = "ses-quit-unanswered";
+                const client = createClientMock(undefined, tree.below);
+                const deps = createDeps({ client, rustModeModuleClient: fake.client });
+                const hook = requireHook(createEidnaraHook(deps));
+                fake.folders.holds = () => {
+                    if (isUp) return quit.inUse ? { memories: 1 } : {};
+                    throw Object.assign(new Error("starting"), { code: "storage_starting" });
+                };
+                if (quit.fileSaysNo) {
+                    mkdirSync(join(tree.below, ".eidnara"));
+                    const no = JSON.stringify({ memory: { auto_capture: false } });
+                    writeFileSync(join(tree.below, ".eidnara", "eidnara.jsonc"), no);
+                }
+                const types = (id: string) => {
+                    const message = { id, sessionID, role: "user", time: { created: Date.now() } };
+                    const parts = [{ type: "text", text: "Always run clippy." }];
+                    return hook["chat.message"]({ sessionID }, { message, parts });
+                };
+                // The question is answered, or out, behind the session's first message. The look at the folder's own file
+                // would answer it there, so with that file the instance ends ahead of the question.
+                if (!quit.fileSaysNo) await types("m-first");
+                for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
+                void types("m-quit");
+                await Promise.resolve();
+                called.length = 0;
+                const closing = hook.closeMemoryCapture();
+                setTimeout(() => {
+                    isUp = true;
+                    up.resolve();
+                }, quit.upMs ?? 0);
+                await closing;
+                expect(called).toEqual([...handed, "ended"]);
+            } finally {
+                tree.remove();
+            }
+        },
+        30_000,
+    );
+
+    // Rejects a wait between two tries of the folder's question that nobody catches where the answer comes in the last
+    // quarter of a second ahead of the question's end: the runner fails a test that leaves such a rejection. A daemon that
+    // is away answers at once and is asked again each quarter of a second. From 1,200 ms on it holds its answer until
+    // 1,800 ms, so each of the three tries behind that moment is answered then, and a timer that fires late still fires
+    // ahead of the question's end at 2,000 ms.
+    it("hands a message typed in a folder in at the end of its instance, under the folder where a daemon that was away answers just ahead of the last second, and leaves no wait uncaught", async () => {
+        useTempDataHome("hook-quit-late-answer-");
+        const tree = checkoutTree();
+        __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+        try {
+            const handed: string[] = [];
+            const fake = createFakeModuleClient(({ method, projectRoot }) => {
+                if (method === "memory.capture") handed.push(projectRoot);
+                return { ok: true, state: "accepted" };
+            });
+            let isUp = false;
+            const answer = Promise.withResolvers<void>();
+            const { call } = fake.client;
+            fake.client.call = async (asked) => {
+                if (isUp) await answer.promise;
+                return call(asked);
+            };
+            fake.folders.holds = () => {
+                if (isUp) return { memories: 1 };
+                throw Object.assign(new Error("away"), { code: "ECONNREFUSED" });
+            };
+            const sessionID = "ses-quit-late-answer";
+            const client = createClientMock(undefined, tree.below);
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const message = {
+                id: "m-quit",
+                sessionID,
+                role: "user",
+                time: { created: Date.now() },
+            };
+            const parts = [{ type: "text", text: "Always run clippy." }];
+            void hook["chat.message"]({ sessionID }, { message, parts });
+            await Promise.resolve();
+            const closing = hook.closeMemoryCapture();
+            setTimeout(() => {
+                isUp = true;
+            }, 1_200);
+            setTimeout(answer.resolve, 1_800);
+            await closing;
+            // Past the question's end.
+            await Bun.sleep(500);
+            expect(handed).toEqual([tree.below]);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    // Rejects a close whose own try of a waiting session ends ahead of the last second of the wait: the folder's question
+    // holds that try to the two seconds before it.
+    it("hands a waiting session in at the end of its instance, behind the two seconds of its folder's question", async () => {
+        useTempDataHome("hook-quit-waiting-");
+        const tree = checkoutTree();
+        __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+        try {
+            const fake = createFakeModuleClient(() => ({ ok: true, state: "accepted" }));
+            // The daemon is away for the folder's question, and takes what is handed in.
+            fake.folders.holds = () => {
+                throw Object.assign(new Error("away"), { code: "ECONNREFUSED" });
+            };
+            fake.client.hasSessionRoute = () => true;
+            const sessionID = "ses-quit-waiting";
+            const client = createClientMock(undefined, tree.below);
+            const info = { id: "m-waits", role: "user", sessionID, time: { created: Date.now() } };
+            const typed = { info, parts: [{ type: "text", text: "Always run clippy." }] };
+            client.session.messages = mock(async () => ({ data: [typed] })) as never;
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            await hook.event({ event: { type: "session.idle", properties: { sessionID } } });
+            const handed = () =>
+                fake.calls
+                    .filter(({ method }) => method === "memory.capture")
+                    .map(({ projectRoot }) => projectRoot);
+            expect(handed()).toEqual([]);
+            await hook.closeMemoryCapture();
+            expect(handed()).toEqual([tree.first]);
+        } finally {
+            tree.remove();
+        }
+    }, 30_000);
+
     it("asks again at a later request or tool call of one turn, once in each few seconds and briefly", async () => {
         useTempDataHome("hook-later-request-");
         const tree = checkoutTree();
@@ -11911,6 +12112,109 @@ describe("eidnara hook", () => {
             }
         } finally {
             clock.mockRestore();
+            tree.remove();
+        }
+    });
+
+    // Rejects a request whose system prompt goes without the folder's question where its pass had no answer: its wait then
+    // ended some five seconds ahead of that of a session at a checkout's root, whose guidance call waits for its own route,
+    // and a quit right behind the answer found no daemon. Rejects as well one that asks briefly, and one that goes by a
+    // guess where the daemon stays away.
+    it("asks the folder's question again for the guidance of a request whose pass had no answer, for as long as the guidance call waits", async () => {
+        useTempDataHome("hook-guidance-asks-");
+        const tree = checkoutTree();
+        try {
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+            );
+            const sessionID = "ses-guidance-asks";
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const prompt = () =>
+                hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+            const guided = () =>
+                fake.calls.flatMap((call) =>
+                    call.method === "guidance.get" ? [call.projectRoot] : [],
+                );
+            fake.folders.holds = () => {
+                throw Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+            };
+            await runTurn(hook, sessionID);
+            expect(fake.folders.asked).toHaveLength(1);
+            fake.folders.limits.length = 0;
+            await prompt();
+            expect([fake.folders.asked.length, guided()]).toEqual([2, []]);
+            for (const limit of fake.folders.limits) expect(limit).toBeWithin(4_000, 5_001);
+            // The daemon comes up inside that wait, and the folder is in use.
+            fake.folders.holds = () => ({ memories: 1 });
+            await prompt();
+            expect(guided()).toEqual([tree.below]);
+        } finally {
+            tree.remove();
+        }
+    });
+
+    // Rejects a step of a request, the guidance call or the transform step, whose wait ends with a question of the folder
+    // that was open ahead of it: the typed message's offer opens one, and where the launcher's offer of its files blocks the
+    // process for four seconds inside it, less than a second of it is left as the transform step begins. Rejects as well a
+    // step that asks anew for a whole five seconds behind such a question, or for a second alone. The daemon is on its way
+    // up: a question's calls wait, and end as the transport ends a call whose time is over. A tool call opens the question
+    // ahead of the step, and asks nothing behind its end, so the ask that follows is the step's own.
+    it.each([
+        ["the guidance call", "is answered by a daemon that comes up inside them", true],
+        [
+            "the guidance call",
+            "ends five seconds behind its own begin where no daemon comes",
+            false,
+        ],
+        ["the transform step", "is answered by a daemon that comes up inside them", true],
+    ])("gives %s its five seconds from its own begin where a question of the folder is open: it %s", async (step, _, comesUp) => {
+        useTempDataHome("hook-guidance-own-");
+        const tree = checkoutTree();
+        try {
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+            );
+            const late = () => Object.assign(new Error("deadline"), { code: "ETIMEDOUT" });
+            let open: PromiseWithResolvers<never> | undefined = Promise.withResolvers<never>();
+            const { call } = fake.client;
+            fake.client.call = async (asked) => {
+                await open?.promise;
+                return call(asked);
+            };
+            fake.folders.holds = () => {
+                if (comesUp) return { memories: 1 };
+                throw late();
+            };
+            const sessionID = `ses-own-${step.length}-${comesUp}`;
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const pass = () => runTurn(hook, sessionID);
+            const prompt = () =>
+                hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+            const reduce = { sessionId: sessionID, drop: "1", commandId: "c" };
+            const tool = () => hook.rustToolBackends.reduce(reduce).catch(() => undefined);
+            const opened = tool();
+            await Bun.sleep(100);
+            const stepped = step === "the guidance call" ? prompt() : pass();
+            // The question that was open ends without an answer one second into the step's five.
+            await Bun.sleep(1_000);
+            const ended = open;
+            open = undefined;
+            ended.reject(late());
+            await Promise.all([opened, stepped]);
+            const guided = fake.calls.flatMap((asked) =>
+                asked.method === "guidance.get" ? [asked.projectRoot] : [],
+            );
+            const went = step === "the guidance call" ? guided : fake.folders.discovered;
+            expect(went).toEqual(comesUp ? [tree.below] : []);
+            // The step asked once more, for what was left of its five seconds: a second less, and less again where the
+            // host is slow.
+            const [limit] = fake.folders.limits as number[];
+            expect(limit).toBeWithin(1_500, 4_050);
+        } finally {
             tree.remove();
         }
     });
@@ -15056,7 +15360,7 @@ describe("rust-mode guidance fetch", () => {
                     live?: ReturnType<typeof createLiveSessionState>;
                 } = {},
             ) {
-                const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
+                const home = client.home ?? useTempDataHome("hook-noted-");
                 process.env.XDG_DATA_HOME = home;
                 const project = join(home, "repo");
                 const failing = new Map<string, Error>();

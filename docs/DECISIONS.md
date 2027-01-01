@@ -117,7 +117,8 @@ repository.
 
 - State: in force.
 - Choice: the packages are not published to the npm registry in this MVP. `bun run smoke:tarballs` is the install
-  check, and the README on branch `docs/readme` documents the build and the tarballs.
+  check, and the README documents the build and the tarballs under "Install". From `eidnara-2026.12.29` on, each
+  release's page holds the five packages.
 - Reason: no npm account or organisation for the `@eidnara` scope exists on the maintainer's host, and creating one
   needs the owner. The long-horizon comparison installs from a pinned commit.
 
@@ -1585,8 +1586,11 @@ repository.
   a long one, and the rest goes to the summarizer next. Its end can move so that no tool call is parted from its result.
   A run counts where it brought no usable summary or where its text was too long for the model. One that the provider's
   content filter ended, by a word that is known for one, would be paid and ended again with the same text. It counts for
-  one as well, and for the fourth at least, so the next part is halved at once and the note can come behind five such
-  runs. So does a request over the 512 KiB that the host takes, which goes to no model. An outage, a key and the
+  one as well, and for the fourth at least, so the budget of the next part is halved at once and the note can come
+  behind five such runs. So does one that ended on a provider's error that can be about the content of the request,
+  which goes to no further model in that firing, and counts as a known stop does, and a request over the 512 KiB that
+  the host takes, which goes to no model. A part that is shorter than the halved budget goes out whole again. An
+  outage, a key and the
   name of a model do not count. With Pi and with the pinned OpenCode no other rejection by the provider does either,
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
@@ -2385,7 +2389,9 @@ serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
-- State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
+- State: in force from 2026-12-26, in a build from source; its words on how many tools the mode lists, and on a tool
+  that writes waiting for the contract's writes, have given way to D138 since #2680. The pinned build of release 1 lacks
+  the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
   over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an
   `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and
@@ -3052,3 +3058,97 @@ serve versions 1 and 2 already.
   name another version 2 at each.
 - What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
 - Evidence: the release check.
+
+### D138. What the portable memory interface campaign decided between the closes of its cycle 104 and its cycle 93
+
+- State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
+  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on.
+- Choice, beyond D24, D135 and D136:
+  - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
+    named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
+    on the two projects, fresh and aged, of the comparison of 2026-12-31, with memory on and with memory off: 42
+    tasks an arm, one run each. Right answers with the fold on and with it off: fresh with memory 39 and 39, aged with
+    memory 39 and 39, fresh without memory 28 and 27, aged without memory 27 and 27. The one answer more came from Pi's
+    own session file, so the fold has no measured gain in answers. It has one in input tokens. The history's requests
+    held 19.0, 13.2, 19.4 and 18.5 percent fewer with the fold than with Pi's own compaction in its place, in the same
+    order of arms. The 42 tasks themselves are dearer with the fold on: they took 360,847, 208,554, 895,741 and 851,849
+    input tokens more, in the same order. With these tasks and Eidnara's own calls counted in, each arm still took 6.2
+    to 9.1 million input tokens fewer. The history's figure is an estimate by the bytes of the requests, and the share
+    that a provider's cache serves is not counted, so it is no figure of money. Not measured: OpenCode, another model,
+    and a history shorter than the window.
+  - **What a host hands in through `capture` goes into the daemon's one capture queue, and the host runs the model that
+    reads it.** The gateway keeps no queue of its own, and the work that it gives out names no model. The daemon starts
+    no model run on account of such a host, also where the user has named a summarizer model.
+  - **Of a reference that a host took back, the store keeps the order and a digest of the key for as long as the store
+    stands,** and overwrites the key and the fields. A later hand-in at that order or under it is answered `missing`,
+    and one above it is taken. The receipt of a hand-in holds a digest of its own operation key, which is new for each
+    send, and none of the reference. A `retire` names no order, so one that is sent again, or lands late, behind a newer
+    hand-in of the same revision takes that one out (#2662, open at this close). Where a page of a Find meets a
+    reference whose fields were overwritten since the state that the Find reads, the source reports `partial` and not
+    `complete`.
+  - **The tool that writes, `memory_write`, is listed only under a launch whose binding takes a `write` of `memory`.**
+    Under any other launch the list holds the two tools that find and read, and the name is an unknown tool. D100's
+    words on how many tools the mode lists, and on a tool that writes waiting for the contract's writes, give way to
+    this choice.
+  - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a call
+    made its stored state or a pass of it was accepted; an accepted pass that leaves no stored state of the session
+    writes no mark. A route that names a person is refused a session that has marks, none of them that person's, also
+    from another folder and with the session's own messages in the request. Before #2653 only the marks of the route's
+    own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
+    its route asks once more whose it is, ahead of its first write or of giving its answer. It does so where the store
+    has opened since its question or the store's count of first marks and first rows has moved, and also, with the count
+    as it was, where this process holds lineage of the session on another root. It does not where this process holds the
+    session proven on the route's own root and, for a route that names a person, holds that person's mark there. What
+    comes between the question of a pass and its commit stays open (#2582, open at this close).
+  - **The erase of one memory says `done` only where that call emptied the logs of both stores,** the one that holds the
+    memories and the one that holds the sessions, and `pending` where one of them is held. Where the store of the
+    sessions is not open, nothing is asked of its log. Before #2671 that log was not asked, and the contract named it as
+    a place that an erase does not reach. So an erase beside a reader of it, which was `done`, is `pending` now, and the
+    same command again settles it once the log is free. The wait for that log ends after five seconds or at the
+    request's deadline, whichever comes first.
+  - **In OpenCode 1.19.6 the memory tool puts each write to the user's `permission` rules under its own name, with the
+    action as the pattern.** Eidnara has no setting of its own for it. Ahead of the question, `tools.ts` checks the
+    action, the shape of the write, the project and the call's id, so a `create` with no content in the category
+    `ARCHITECTURE` is refused and nobody is asked. Behind it stand the checks of `execute.ts`, those of the memories' ids
+    and of what the store holds under them among these, and the daemon's, so an `archive` with no `objectId` is asked for
+    first and then refused.
+- Reason: the fold's gain is in tokens alone. Off by default was rejected. It would save the calls that write the
+  summaries, 4 to 8 percent of what the fold saves over the history with memory on and 5 percent with memory off, and
+  also what the fold adds to the 42 tasks. Together these are about 8, 11, 14 and 14 percent of that saving, in the
+  order of arms of the first choice, and the rest would be given away. One queue has one set of rules for a lease, for
+  what is handed in twice and for whose words a statement is, and the host's run stands under the host's own accounting,
+  deadline and cancellation. Without the order of a reference that was taken back, a hand-in that comes late would count
+  as a first one and bring back the pointer to a deleted record; an end after some time would take nothing out of the
+  file, since the store's table of objects takes no delete. Once the fields are overwritten, nothing tells whether they
+  held a word of the query. A harness that is shown a tool that writes will call it, so the tool is not listed with
+  `denied` as its answer. The messages in a request show that the caller holds the conversation, and not that this
+  person may read what another person's summaries hold. The other form for two calls that meet was a check inside each
+  transaction that makes a session's row; it leaves each call that only reads open. Whoever reads `done` expects the
+  words to be gone; the wait for a held log has an end since the store's other callers wait behind it. The pattern is
+  the action so that a person can allow writes and still be asked ahead of an `archive`; the checks of the ids and of
+  the store stand in `execute.ts` for OpenCode and Pi alike, with no copy of them ahead of the question.
+- The first run of the comparison that D135 asks for took place on 2026-12-31, in Pi 1.10.0. Its report follows.
+- Evidence, by choice. The fold: the trial's figures stand in the comparison's report, which is to be published with the
+  release page `evaluation-2027.01.02` on 2027-01-02; for the default,
+  `crates/daemon/src/config.rs#compaction_enabled_defaults_true_and_is_user_tier_only`. The capture (#2167):
+  `crates/daemon/tests/portable_gateway/leases.rs#a_capture_through_the_contract_starts_no_model_run_of_the_daemons` and
+  `crates/daemon/tests/portable_gateway/leases.rs#an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins_route`.
+  The reference (#2443):
+  `crates/daemon/tests/portable_build/host_references.rs#behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands`,
+  `crates/daemon/tests/portable_gateway/host_references.rs#a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone`
+  and
+  `crates/daemon/tests/portable_gateway/host_references.rs#a_find_over_several_pages_reports_what_changed_beneath_it`.
+  The tool (#2080):
+  `crates/daemon/tests/portable_gateway/tool_writes.rs#the_tool_is_offered_only_where_the_launchs_binding_takes_a_write`.
+  The mark (#2563) and the second question (#2528), with Section 7.2 of `docs/host-wire-protocol.md`:
+  `crates/daemon/src/lib.rs#a_persons_mark_holds_at_every_root`,
+  `crates/daemon/src/question_and_act_tests.rs#an_act_is_refused_where_another_projects_first_row_stands_behind_its_question`,
+  `crates/daemon/src/question_and_act_tests.rs#an_act_is_refused_where_a_pass_that_commits_nothing_stands_behind_its_question`
+  and `crates/memory-store/src/lib.rs#the_count_moves_where_a_first_mark_is_written`. The erase (#2506):
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#behind_done_neither_stores_log_holds_a_typed_and_served_rule`,
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#a_memory_store_log_that_is_held_is_pending_and_the_repeat_settles_it`,
+  `crates/daemon/tests/workspace_lifecycle/memory_log.rs#an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound`
+  and `crates/daemon/src/kernel_routes/erase.rs#an_erase_with_no_memory_store_open_asks_nothing_of_its_log`. The
+  permission rule (#2632): the tests of "under a permission rule of OpenCode" in
+  `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
+  `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.

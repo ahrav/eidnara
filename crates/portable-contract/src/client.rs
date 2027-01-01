@@ -13,9 +13,10 @@ use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, MAX_LINE_BYTES,
-    REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request,
+    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -25,7 +26,7 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// reader thread has yet to queue, behind a line it still holds, is seen by the next request's wait instead.
 const DRAIN_EVENTS: usize = 4;
 
-/// The reply to a Find, a Read, a `reach` or an `end`.
+/// The reply to a Find, a Read, a `write`, a `reach` or an `end`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum Reply<T> {
@@ -111,7 +112,7 @@ impl Canceller {
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
-/// gateway's output ends, a pending Find, Read, `reach` or `end` answers `unavailable`, a pending Bind
+/// gateway's output ends, a pending Find, Read, `write`, `reach` or `end` answers `unavailable`, a pending Bind
 /// [`BindReply::NoAnswer`],
 /// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
 /// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
@@ -134,8 +135,8 @@ impl Canceller {
 /// The client works over any line reader and line writer. A reader thread and a writer thread move the lines,
 /// since the standard library reads and writes a pipe with no timeout, so the deadline and a cancel bound every
 /// wait of a call, its write among them. The writer writes one line at a time, and a call has two timed waits.
-/// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find or a
-/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
+/// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find, a Read or a
+/// `write` still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
 /// Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does, and a `reach` or an
 /// `end` answers `unavailable` and ends it too. Once the line is handed to the writer, the request's whole time
 /// counts again from the hand-off. Checking and
@@ -159,8 +160,8 @@ pub struct Client {
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
-    /// How long past its deadline a Find or a Read still takes an answer: [`CLIENT_GRACE_MS`], which a test of
-    /// this module may widen.
+    /// How long past its deadline a Find, a Read or a `write` still takes an answer: [`CLIENT_GRACE_MS`], which a test
+    /// of this module may widen.
     grace: Duration,
     /// The clock the client reads: [`Instant::now`], which a test of this module may replace to hold the time.
     now: fn() -> Instant,
@@ -323,6 +324,28 @@ impl Client {
         reply
     }
 
+    /// Sends a `write` of version 2 under a request id of the client's own, whatever the request holds there, and waits
+    /// for its answer until its deadline and the grace, both counted from when the client hands the line to its writer.
+    /// The host calls it on a binding of version 2 whose Bind listed `write` and the request's source, where the build's
+    /// capability for that source lists `write`; the client does not check that.
+    ///
+    /// [`Reply::Unavailable`] leaves open whether the `write` took effect or still will, also behind a cancel. The caller
+    /// settles one of `memory` by the same `write`, sent again in the same store and under the same workspace identity,
+    /// principal and `write_id`, with any answer but `unavailable` and `denied`.
+    ///
+    /// An answer that says that the record is gone, `missing` or the `written` of a `retire`, withdraws what is held of the
+    /// request's key in its source, as [`Client::held`] says.
+    pub fn write(&mut self, mut request: WriteRequest) -> Reply<WriteAnswer> {
+        next_request(&mut request.request_id);
+        let wait = self.with_grace(request.deadline_ms);
+        let request = Request::Write(request);
+        let reply = reply(self.exchange(&request, wait));
+        if let Request::Write(request) = &request {
+            self.held.withdraw(request, &reply);
+        }
+        reply
+    }
+
     /// Sends a `reach` of version 2 under a request id of the client's own and waits for its answer at most `wait`
     /// from when it hands the line to its writer, since a `reach` carries no deadline. The host calls it on a binding
     /// of version 2 whose Bind listed `reach`; the client does not check that.
@@ -401,14 +424,14 @@ impl Client {
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
     /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read of its key
-    /// that answers `missing`, a Read or a Find's report that answers `denied` for its source, and [`Client::end`]
-    /// for its source. A `denied` does so whatever its cause: a request under a handle that names no binding is answered
-    /// so too. Behind a `missing` or a `denied` the caller takes the action for that word, and reads on a `None` again
-    /// once a later Find names the pair.
-    /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind, an `end`, a `missing` or a `denied` as above, or the gateway's end, or
-    /// until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,
-    /// which drops all of it and holds nothing more before the next Bind.
+    /// that answers `missing`, a [`Client::write`] that answers so or that retired it, a Read or a Find's report that
+    /// answers `denied` for its source, and [`Client::end`] for its source. Such a `denied` does so whatever its cause: a
+    /// request under a handle that names no binding is answered so too. Behind a `missing` or a `denied` the caller takes
+    /// the action for that word, and reads on a `None` again once a later Find names the pair. The client holds at most 8
+    /// MiB of text: a record that would pass the bound is not held, and what is held stays until the next Bind, an `end`,
+    /// a `missing`, the `written` of a `retire` or a `denied` as above, or the gateway's end, or until a Read answers a
+    /// held pair with another content, source kind, lineage, scope, author or applicability, which drops all of it and
+    /// holds nothing more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
         if self.closed.load(Ordering::SeqCst) {
@@ -895,6 +918,42 @@ impl Paired for ReadAnswer {
     }
 }
 
+impl Paired for WriteAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, request: &Request, _: u32) -> bool {
+        let Request::Write(WriteRequest { source, form, .. }) = request else {
+            return true;
+        };
+        match &self.body {
+            WriteBody::Answered(WriteOutcome::Written { key, revision }) => match form {
+                WriteForm::Put(_) => true,
+                WriteForm::Correct(it) => *key == it.key && *revision != it.revision,
+                WriteForm::Retire(_) | WriteForm::Refer(_) => form.pair() == Some((key, *revision)),
+            },
+            WriteBody::Answered(WriteOutcome::Changed { key, revision }) => {
+                match (source.as_str(), form) {
+                    ("memory", WriteForm::Correct(_) | WriteForm::Retire(_)) => {
+                        form.pair() != Some((key, *revision))
+                    }
+                    (HOST_REFERENCES_SOURCE, WriteForm::Retire(it)) => {
+                        *key == it.key && *revision != it.revision
+                    }
+                    (HOST_REFERENCES_SOURCE, WriteForm::Refer(it)) => *key == it.key,
+                    _ => false,
+                }
+            }
+            WriteBody::Answered(WriteOutcome::Missing) => form.pair().is_some(),
+            WriteBody::Refused {
+                refusal: Refusal::RecordProtected,
+            } => matches!(form, WriteForm::Correct(_) | WriteForm::Retire(_)),
+            _ => true,
+        }
+    }
+}
+
 impl Paired for ReachAnswer {
     fn request_id(&self) -> Option<&str> {
         self.request_id.as_deref()
@@ -918,7 +977,7 @@ impl Paired for EndAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ReferForm, WriteForm, WriteRequest};
+    use crate::{ReferForm, RetireForm, WriteForm, WriteRequest};
 
     /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
     #[test]
@@ -1408,10 +1467,12 @@ mod tests {
     thread_local! {
         /// The held clock: an instant, and how many more readings give it before the clock jumps.
         static HELD: std::cell::Cell<Option<(Instant, u32)>> = const { std::cell::Cell::new(None) };
+        /// How far the clock jumps.
+        static JUMP: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::from_secs(10)) };
     }
 
-    /// A clock that stands still for the readings its test allows and then stands ten seconds on, as the real one
-    /// does for a thread that loses the processor between two readings.
+    /// A clock that stands still for the readings its test allows and then stands on by its jump, ten seconds where the
+    /// test sets no other, as the real one does for a thread that loses the processor between two readings.
     fn held_clock() -> Instant {
         HELD.with(|held| {
             let (at, readings) = held.get().expect("the test holds the clock");
@@ -1420,7 +1481,7 @@ mod tests {
                     held.set(Some((at, left)));
                     at
                 }
-                None => at + Duration::from_secs(10),
+                None => at + JUMP.get(),
             }
         })
     }
@@ -1467,6 +1528,63 @@ mod tests {
                 "the waiting line was read"
             );
         }
+    }
+
+    /// Writes through `client` under `deadline_ms`, with `event` of the request's id sent once the line is handed over.
+    fn write_answered(
+        (mut client, wake, queue): (Client, SyncSender<Event>, Receiver<Vec<u8>>),
+        deadline_ms: u32,
+        event: fn(&str) -> Event,
+    ) -> (Client, Reply<WriteAnswer>) {
+        let answering = thread::spawn(move || {
+            let written = queue.recv_timeout(Duration::from_secs(5)).unwrap();
+            let request = crate::decode_request(&written).expect("a `write`");
+            wake.send(event(request.request_id())).unwrap();
+        });
+        let reply = client.write(WriteRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            write_id: "a-lamp".to_owned(),
+            deadline_ms,
+            form: WriteForm::Retire(RetireForm {
+                key: "k-1".to_owned(),
+                revision: 4,
+            }),
+        });
+        answering.join().unwrap();
+        (client, reply)
+    }
+
+    /// A `write` takes its answer until the request's own deadline and the grace of 250 ms have passed since its hand-over,
+    /// and none from that instant on. The clock stands still until the answer is read and then stands a nanosecond short of
+    /// the instant, or at it. Rejects a wait of one length for every request, and one without the grace.
+    #[test]
+    fn a_write_waits_for_its_own_deadline_and_the_grace() {
+        let missing = |id: &str| line(&format!(r#"{{"request_id":"{id}","outcome":"missing"}}"#));
+        for deadline_ms in [4000, 5000] {
+            let cutoff = Duration::from_millis(u64::from(deadline_ms) + 250);
+            for (jump, in_time) in [(cutoff - Duration::from_nanos(1), true), (cutoff, false)] {
+                let mut bare = bare_client(false);
+                // The call, the hand-over and the time left.
+                hold_clock(&mut bare.0, 3);
+                JUMP.set(jump);
+                let (_, reply) = write_answered(bare, deadline_ms, missing);
+                assert_eq!(matches!(reply, Reply::Answer(_)), in_time, "{jump:?}");
+            }
+        }
+    }
+
+    /// A `write` that is pending when the output ends is answered `unavailable` there, with its deadline still to come, and the
+    /// gateway is ended. The clock stands still, so a client that waits on past the end is seen by its open gateway.
+    #[test]
+    fn a_write_pending_at_the_end_of_the_output_ends_the_gateway() {
+        let mut bare = bare_client(false);
+        hold_clock(&mut bare.0, u32::MAX);
+        let (mut client, reply) = write_answered(bare, 5000, |_| Event::End);
+        assert_eq!(reply, Reply::Unavailable);
+        assert!(client.lines.is_none(), "the gateway is ended");
+        assert!(client.take_end() && !client.take_end());
     }
 
     /// A held line that the writer frees once the line's time from the call has passed is not handed over. The

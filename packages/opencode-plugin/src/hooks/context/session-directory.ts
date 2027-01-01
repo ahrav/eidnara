@@ -20,7 +20,9 @@ const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
 /** How long the two questions of {@link folderUse} are asked of a daemon whose store opens, and the time between two tries. */
 const FOLDER_ASK_MS = 5_000;
 const FOLDER_ASK_AGAIN_MS = 250;
-/** Behind how long a failed question is asked again by any later request or tool call of the session, and for how long. */
+/** Behind how long a failed question is asked again by any later request or tool call of the session, and for how long.
+ * A request's transform step and its guidance call ask sooner where the question ran out of its time: see
+ * {@link askRootOnceMore}. */
 const FOLDER_STALE_MS = 3_000;
 export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
@@ -90,7 +92,8 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
  * directory itself where that is in use as a project of its own. The daemon keys session state by `(session, project_root)`,
  * so the first root of a pinned directory stays the session's, also where a `.git` comes to stand in the directory or a
  * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked, and so has
- * one whose question had no answer: that is for words on the screen and for the tools of the checkout's memory.
+ * one whose question had no answer: that is for words on the screen, for the tools of the checkout's memory, and for what
+ * was typed in such a session as its instance ends, which is handed in under that root in the last second of the quit's wait.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
@@ -118,6 +121,29 @@ export function askRootAgain(
     if (typeof root === "object") root.asksFor = Math.max(root.asksFor ?? 0, forMs);
 }
 
+/**
+ * For a step of a request that waits for the daemon in its own time, `began` by `Date.now()`, by which the question counts
+ * its own time. Where the question of the session's folder ran out of its time with no answer, as one that the typed
+ * message's offer opened does ahead of the step's own {@link FOLDER_ASK_MS}, it is asked once more for what is left of
+ * them, and for no longer where another caller's question is out. The step asks so for a failure that it finds as well,
+ * of an earlier request or try: while a daemon's first start under its data root still copies its files, each request of a
+ * turn can so end some five seconds later than one at a checkout's root. A question that ended otherwise is not asked once
+ * more: one that a daemon answered at once that it is away, and one that ran out behind `lifecycle_busy` or behind the
+ * transport's pause.
+ */
+export async function askRootOnceMore(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    began: number,
+): Promise<void> {
+    const held = deps.projectRootBySession?.get(sessionId);
+    const waitsFor = began + FOLDER_ASK_MS - Date.now();
+    const { code } = Object(typeof held === "object" ? held.cause : undefined);
+    if ((code !== "ETIMEDOUT" && code !== "storage_starting") || waitsFor <= 0) return;
+    askRootAgain(deps, sessionId, waitsFor);
+    await resolveSessionDirectory({ ...deps, waitsFor }, sessionId);
+}
+
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
 export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
     if (goesByHome(directory) && !withHome) return physical(directory);
@@ -137,7 +163,9 @@ export function deletionRoots(deps: SessionDirectoryDeps, sessionId: string, ser
 /**
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
- * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon.
+ * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon but what
+ * was typed in it as its instance ends: with no answer by the last second of the quit's wait, the hook hands that in under
+ * the checkout's root.
  */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
@@ -171,6 +199,22 @@ async function firstRootOf(
 }
 
 /**
+ * Whether the own settings file of a folder below a checkout's root turns memory or capture off, or cannot be read: a look
+ * on the disk alone. The daemon reads that file on the folder's route alone, so such a folder counts as in use, unasked.
+ */
+export function folderFileSaysNo(directory: string): boolean {
+    const folder = physical(directory);
+    try {
+        if (!sessionOwnFile(folder, resolveProjectRootDirectory(folder))) return false;
+        const { memoryOffSources = [], captureOffSources = [] } =
+            inspectPluginConfig(folder).config;
+        return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
+    } catch {
+        return true;
+    }
+}
+
+/**
  * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
  * its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
  * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
@@ -195,16 +239,7 @@ export function folderUse(client: Pick<RustModeModuleClient, "call" | "forgetRou
             const answer = (await client.call(call)) as Record<string, unknown>;
             return (answer.result ?? answer) as Record<string, unknown>;
         };
-        const isOff = () => {
-            const { memoryOffSources = [], captureOffSources = [] } =
-                inspectPluginConfig(folder).config;
-            return [...memoryOffSources, ...captureOffSources].some((no) => no.tier === "project");
-        };
-        try {
-            if (sessionOwnFile(folder, resolveProjectRootDirectory(folder)) && isOff()) return true;
-        } catch {
-            return true;
-        }
+        if (folderFileSaysNo(folder)) return true;
         do {
             const { until } = open;
             try {

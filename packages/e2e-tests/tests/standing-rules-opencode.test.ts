@@ -15,15 +15,14 @@ import {
     executeEidnaraMemory,
 } from "@eidnara/opencode/tools/eidnara-memory/execute";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
-import { opencodeTalk } from "../src/bedrock-peer/opencode-talk";
+import { opencodeTalk, spawnFoldingOpencode } from "../src/bedrock-peer/opencode-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
-import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF, REQUIRED } from "../src/bedrock-peer/scenario";
+import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { waitFor } from "../src/harness-primitives";
 import {
     createIsolatedEnv,
     type IsolatedEnv,
     type SpawnedOpencode,
-    spawnOpencode,
 } from "../src/opencode-runner/spawn";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -73,27 +72,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     async function start(openCodeConfigExtra: Record<string, unknown> = {}): Promise<Talk> {
         if (!product || !env || !host) throw new Error("no daemon runs");
         await opencode?.kill();
-        const { live, sentinel } = product.peers;
-        opencode = await spawnOpencode({
-            mockProviderURL: sentinel.http1Url,
-            existingEnv: env,
-            userHostConnectionFile: host.connectionFile,
-            modelContextLimit: 30_000,
-            bedrock: {
-                baseURL: live.http1Url,
-                region: CREDENTIALS.region,
-                model: MODEL,
-                anthropicSentinelURL: sentinel.http1Url,
-            },
-            eidnaraConfig: {
-                execute_threshold_percentage: 25,
-                protected_tags: 1,
-                history_summarizer: { model: MODEL_REF },
-                memory: { auto_capture: true, auto_search: { enabled: false } },
-            },
-            extraEnv: AWS_ENV,
-            openCodeConfigExtra,
-        });
+        opencode = await spawnFoldingOpencode(product.peers, env, host, { openCodeConfigExtra });
         return opencodeTalk(product.peers, env, host, opencode);
     }
 

@@ -13,7 +13,8 @@
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
 //! refused, or a call joined to it forces that source `denied`, and `write` or `capture` where a binding allows one, and each
-//! operation that a Bind expects under `unsupported`
+//! operation that a Bind expects under `unsupported`, and Find on each source but `memory` that an `offer` names which is to be
+//! refused with `unsupported_use`
 //! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served when that answer's capabilities lack one it
 //! needs. A case that fails at a step on a build which serves none of the versions that the case needs is not served, with
@@ -36,7 +37,8 @@
 //! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
 //! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model
-//! answers of it, which the provider's own stand-in writes ([`Provider::infer`]); a Find then counts the statements that
+//! answers of it, which the provider's own stand-in writes ([`Provider::infer`]), or the word of an outcome in its place; a
+//! `lapse` ends the lease of a named piece ([`Provider::lapse`]); and a Find counts the statements that
 //! read as the user's own ([`FindExpect::user_stated`]). A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
@@ -44,38 +46,47 @@
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
-//! of `memory` and `capture`, those that need none of `select`, `summarize` and `edit` and no `host_references`; a case of
-//! these words holds what Bind's answer
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
+//! `write` of `memory` and of `host_references` and `capture` under version 2, those that need none of `select`, `summarize`
+//! and `edit`; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-five of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-two of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
 //! record of `memory` and of a reference.
 //! `class-of-each-source`, `shared-case-3-transient-input` and `reference-capability` expect a
-//! retention class of a capability, which a build may leave out. `write-put`, `write-correct`, `write-retire`,
+//! retention class of a capability, which a build may leave out, and `capture-of-a-transient-source` the refusal that follows
+//! from the class of `host_records`. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
 //! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
 //! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
-//! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
-//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
-//! A case that expects `work` expects it at the first ask behind an `offer`, where a
+//! which a build may leave out. `erased-behind-a-restart` needs an operator's erase of one memory, and
+//! `deleted-beside-a-workspace` and `reference-behind-a-delete` a delete of one workspace's, and `capture-late-result` and
+//! `capture-second-lease` a `lapse`, which are no operations of the
+//! contract, so a provider without them fails each.
+//! A case that expects `work` expects it at the first ask behind an `offer` or behind a `lapse`, or within
+//! [`Provider::work_wait`] of it, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
-//! `capture-quoting-another-part` and `capture-work-of-another-binding`. The second to the fourth and the sixth
+//! `capture-quoting-another-part`, `capture-work-of-another-binding`, `capture-second-lease`, `capture-refused`,
+//! `capture-cancelled`, `capture-failed`, `capture-late-result` and `capture-of-a-transient-source`. The second to the
+//! fourth, the sixth and the ninth
 //! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
-//! nothing of what was stored. Those four, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which
+//! nothing of what was stored. Those five, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which
 //! expect none, take the opening
 //! `User stated:` of a summary as the mark of a statement that is stored as the user's own; the contract names the opening
-//! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
-//! lease of a workspace at a time; the contract leaves both to the provider. Each case that quotes a part expects its words
+//! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and
+//! `capture-work-of-another-binding` and `capture-second-lease` one
+//! lease of a workspace at a time; the contract leaves both to the provider. `capture-refused` expects that a provider does
+//! not hand a refused piece out again at once, which it may; the gateway's daemon holds one back for a second, within which the
+//! next step has to reach it. Each case that quotes a part expects its words
 //! in the piece as they stand, where the contract gives a `prompt` no form.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
@@ -127,8 +138,8 @@ pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
     Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
     EndCall, EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef,
-    LabelWord, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall,
-    ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
+    LabelWord, LapseStatement, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect,
+    ReadCall, ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
     WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
@@ -164,7 +175,7 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
 /// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
-/// of the same commit those that need none of `select`, `summarize` and `edit` and no `host_references`. A
+/// of the same commit those that need none of `select`, `summarize` and `edit`. A
 /// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.

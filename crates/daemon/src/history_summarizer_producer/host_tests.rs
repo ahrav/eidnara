@@ -179,7 +179,7 @@ impl TestHost {
         })
     }
 
-    async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
+    pub(crate) async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
         let root = tempfile::tempdir().unwrap();
         let routes = Arc::new(AtomicUsize::new(0));
         let stated = Arc::default();
