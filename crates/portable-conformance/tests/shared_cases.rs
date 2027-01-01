@@ -295,53 +295,21 @@ fn the_files_of_cases_1_and_4_fail_each_wrong_provider_at_the_step_that_holds_it
     assert_eq!(held.count(), named.len());
 }
 
-/// The steps of the loader's test, by the word each is written with there: on the gateway `g` but for `elsewhere`.
-const STEPS: [(&str, &str); 11] = [
-    (
-        "bind",
-        r#"{"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}"#,
-    ),
-    (
-        "other",
-        r#"{"bind": {"gateway": "h", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}"#,
-    ),
-    (
-        "lost",
-        r#"{"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}}"#,
-    ),
-    (
-        "found",
-        r#"{"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 1}}}"#,
-    ),
-    (
-        "read",
-        r#"{"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 50, "expect": {"outcome": "unavailable"}}}"#,
-    ),
-    (
-        "held",
-        r#"{"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": "unavailable"}}"#,
-    ),
-    (
-        "put",
-        r#"{"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": {"written": {"memory": "new"}}}}"#,
-    ),
-    (
-        "again",
-        r#"{"write": {"gateway": "g", "again": "held", "expect": {"written": {"memory": "new"}}}}"#,
-    ),
-    (
-        "elsewhere",
-        r#"{"write": {"gateway": "h", "again": "held", "expect": {"written": {"memory": "new"}}}}"#,
-    ),
-    (
-        "denied",
-        r#"{"write": {"gateway": "g", "again": "held", "expect": "denied"}}"#,
-    ),
-    (
-        "statement",
-        r#"{"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "r", "writer": "assistant", "lineage": "m"}}"#,
-    ),
-];
+/// The steps of the loader's test, each behind the word that it is written with there: on the gateway `g`, but for the
+/// second Bind and the resend on `h`.
+const STEPS: &str = r#"
+bind {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}
+other {"bind": {"gateway": "h", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}
+lost {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}}
+found {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 1}}}
+read {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 50, "expect": {"outcome": "unavailable"}}}
+held {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": "unavailable"}}
+put {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": {"written": {"memory": "new"}}}}
+again {"write": {"gateway": "g", "again": "held", "expect": {"written": {"memory": "new"}}}}
+elsewhere {"write": {"gateway": "h", "again": "held", "expect": {"written": {"memory": "new"}}}}
+denied {"write": {"gateway": "g", "again": "held", "expect": "denied"}}
+statement {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "r", "writer": "assistant", "lineage": "m"}}
+"#;
 
 /// The loader takes a pause that a later step lets go, with a Find, a Read and a named `write` between and the `write`
 /// sent again behind the release, and refuses each case that differs from it in the one way named: a case that ends
@@ -350,7 +318,8 @@ const STEPS: [(&str, &str); 11] = [
 /// `denied` or for another principal.
 #[test]
 fn the_loader_takes_a_pause_that_is_let_go_and_refuses_each_that_no_answer_can_meet() {
-    let step = |word: &str| match STEPS.iter().find(|(name, _)| *name == word) {
+    let steps = || STEPS.lines().filter_map(|line| line.split_once(' '));
+    let step = |word: &str| match steps().find(|(name, _)| *name == word) {
         Some((_, step)) => serde_json::from_str::<Value>(step).expect("a step"),
         None => json!({ "store": word }),
     };
