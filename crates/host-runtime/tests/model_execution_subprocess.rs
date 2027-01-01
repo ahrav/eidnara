@@ -282,6 +282,10 @@ fn main() {
             opencode_filter_passes_only_its_tally,
         ),
         (
+            "an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider",
+            an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider,
+        ),
+        (
             "opencode_oversized_inline_config_rejected_before_spawn",
             opencode_oversized_inline_config_rejected_before_spawn,
         ),
@@ -775,6 +779,9 @@ mod fixture {
             let _ = fs::copy(&hook, out.join("hook.copy"));
             stats.insert("hook_file_mode".into(), mode_bits(&hook).into());
             stats.insert("hook_file_symlink".into(), is_symlink(&hook).into());
+        }
+        if let Some(dir) = std::env::var_os("PI_CODING_AGENT_DIR").map(PathBuf::from) {
+            let _ = fs::copy(dir.join("settings.json"), out.join("settings.copy"));
         }
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
             let is_dir = fs::symlink_metadata(&home).is_ok_and(|meta| meta.is_dir());
@@ -2603,6 +2610,21 @@ fn pi_argv_privacy_contract() {
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir.as_path())
     );
+    // Rejects a child that is not told to send its request once, and one that is told by one of the two switches
+    // alone: Pi's own retry and the AWS client's further attempts each send a refused request again.
+    let settings = fs::read(setup.out.path().join("settings.copy")).unwrap_or_default();
+    assert_eq!(
+        (
+            env.get("PI_CODING_AGENT_DIR").map(PathBuf::from),
+            serde_json::from_slice::<serde_json::Value>(&settings).unwrap_or_default(),
+            env.get("AWS_MAX_ATTEMPTS").map(String::as_str),
+        ),
+        (
+            Some(private_dir.clone()),
+            serde_json::json!({"retry": {"enabled": false}}),
+            Some("1"),
+        )
+    );
     assert!(!private_dir.exists());
 }
 
@@ -2817,9 +2839,10 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
-    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
-    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache, the AWS client's further attempts and the
+    // bundled `ws` lookup of the native `bufferutil`; the literal pairs here are the oracle for the production constant.
     let switches = [
+        ("AWS_MAX_ATTEMPTS", "1"),
         ("JITI_FS_CACHE", "false"),
         ("NODE_DISABLE_COMPILE_CACHE", "1"),
         ("WS_NO_BUFFER_UTIL", "1"),
@@ -4200,6 +4223,64 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
 }
 
+/// What the transcript already holds of a stop or of an error that can be about the content is the run's end behind a
+/// child that exits with another status, also where its last line was cut. Pi's second provider gets no request then,
+/// though the text reads as a refused credential. Rejects the exit's own message and class, and a second send.
+fn an_end_for_the_content_outlives_the_childs_own_end_and_gets_no_second_provider() {
+    use host_runtime::model_execution::backend::{is_content_doubt, is_content_filter};
+
+    let mut stopped = opencode_success_lines("unkept text");
+    stopped[2]["part"]["reason"] = serde_json::json!("content-filter");
+    let (terminal, events) = run_opencode_exiting(&stopped, "2");
+    assert!(
+        is_content_filter(&failed(&terminal).message),
+        "{terminal:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, BackendEvent::AssistantText { .. }))
+    );
+    let (terminal, _) = run_opencode_exiting(&opencode_success_lines("unkept text"), "2");
+    assert_eq!(
+        failed(&terminal).message,
+        "opencode backend exited with status 2"
+    );
+
+    for (text, exit, doubted) in [
+        ("403: Made up: your input was flagged, try again", "0", true),
+        ("403: Made up: your input was flagged, try again", "2", true),
+        ("403: Made up: the key was refused", "0", false),
+    ] {
+        let setup = RunSetup::new();
+        let transcript = write_transcript(setup.scratch.path(), "t.ndjson", &pi_error_lines(text));
+        if exit != "0" {
+            let whole = fs::read_to_string(&transcript).expect("transcript");
+            fs::write(&transcript, whole + r#"{"type": "mess"#).expect("a cut line");
+        }
+        let envelope = [
+            (TRANSCRIPT_FILE_ENV, &*transcript.to_string_lossy()),
+            (EXIT_ENV, exit),
+            (STDERR_ENV, "503 overloaded"),
+        ];
+        let (terminal, events) = execute(
+            &pi_backend(&setup, &envelope, Vec::new(), None),
+            request(setup.project.path(), Harness::Pi, "openai/gpt-5", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(
+            is_content_doubt(&error.message),
+            doubted,
+            "{text} {exit} {error:?}"
+        );
+        assert_eq!(
+            events.contains(&BackendEvent::AttemptReplaced),
+            !doubted,
+            "{text} {exit}"
+        );
+    }
+}
+
 fn opencode_filter_passes_only_its_tally() {
     use host_runtime::model_execution::backend::is_content_filter;
     use serde_json::json;
@@ -4214,7 +4295,8 @@ fn opencode_filter_passes_only_its_tally() {
         ("1", false, 10, false, Some(tally)),
         ("0", true, 10, false, Some(tally)),
         ("1", true, 0, false, None),
-        ("1", true, 10, true, None),
+        // The stop is the end also where the connection was lost behind it, and its step was finished and counted.
+        ("1", true, 10, true, Some(tally)),
     ] {
         let mut lines = opencode_success_lines(UNKEPT);
         lines[2]["part"]["reason"] = json!("content-filter");
@@ -4232,11 +4314,7 @@ fn opencode_filter_passes_only_its_tally() {
         });
         let (terminal, events) = run_opencode_exiting(&lines, exit);
         let error = failed(&terminal);
-        if lost {
-            assert!(error.message.contains("connection"), "{error:?}");
-        } else {
-            assert!(is_content_filter(&error.message), "{error:?}");
-        }
+        assert!(is_content_filter(&error.message), "{error:?}");
         assert!(!error.message.contains(UNKEPT));
         assert_eq!(
             error.message.ends_with(" before it exited with status 1"),
@@ -7429,7 +7507,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         quick_limits(),
     )
     .with_aws_source(Some(aws.clone()));
-    let selected = |env: &BTreeMap<String, String>, call: usize| {
+    let selected = |env: &BTreeMap<String, String>, call: usize, attempts: Option<&str>| {
         assert_eq!(
             env.get("AWS_ACCESS_KEY_ID").map(String::as_str),
             Some(format!("ASIAROW{call}").as_str())
@@ -7455,9 +7533,12 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             "AWS_SESSION_TOKEN",
             "AWS_REGION",
         ];
+        // The Pi adapter's own switch, which selects nothing, stands in Pi's child alone.
+        assert_eq!(env.get("AWS_MAX_ATTEMPTS").map(String::as_str), attempts);
         assert!(
-            env.keys()
-                .all(|name| !name.starts_with("AWS_") || row.contains(&name.as_str())),
+            env.keys().all(|name| !name.starts_with("AWS_")
+                || row.contains(&name.as_str())
+                || name == "AWS_MAX_ATTEMPTS"),
             "the child receives the selected row and no profile, file, or cache selector: {env:?}"
         );
     };
@@ -7467,7 +7548,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         matches!(terminal, BackendTerminal::Completed { .. }),
         "{terminal:?}"
     );
-    selected(&setup.env(), 0);
+    selected(&setup.env(), 0, None);
 
     // The first row expires before the next run's deadline plus skew, so the next run
     // rotates to a fresh row.
@@ -7486,7 +7567,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         matches!(terminal, BackendTerminal::Completed { .. }),
         "{terminal:?}"
     );
-    selected(&setup.env(), 1);
+    selected(&setup.env(), 1, Some("1"));
     assert_eq!(
         script.calls.load(std::sync::atomic::Ordering::SeqCst),
         2,

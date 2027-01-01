@@ -28,7 +28,7 @@ use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
-use super::support::gateway_process::{ended, workspace_command};
+use super::support::gateway_process::{ended, private_dir, workspace_command};
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, envelope, retire_decision, state_kind,
 };
@@ -1370,7 +1370,7 @@ async fn an_export_is_read_while_eidnara_is_disabled() {
 /// erase.
 #[test]
 fn a_wrong_argument_of_export_is_a_usage_error() {
-    let state = tempfile::tempdir().expect("a data root");
+    let state = private_dir();
     let root = root_of(&state);
     let whole = ["--workspace", "zebrine", "--operator", "zebrine"];
     for (args, reason) in [
