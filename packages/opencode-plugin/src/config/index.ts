@@ -251,7 +251,7 @@ function loadConfigTextDetailed(
             readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
-        return failed;
+        return { ...failed, writtenText: rawText };
     }
 }
 
@@ -807,6 +807,13 @@ function parseRefusedTier(
 export interface UserTierLoad {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     admission: ConfigAdmission;
+    /**
+     * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
+     * object, and where no harness would start with it: for a key that it does not know, or a name that no route takes.
+     */
+    principal?: string | null | undefined;
+    /** Whether the name can become another one while the file stands as it is: it holds a token, or it could not be read. */
+    isFleeting?: boolean;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -859,9 +866,12 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     const optOutTiers = optOutTierOf(loaded);
+    let principal: string | null | undefined;
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
+        if (loaded && !loaded.outcome.startsWith("project-file-"))
+            principal = config.principal ?? null;
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});
         admission = {
@@ -874,5 +884,8 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
-    return { config, admission };
+    const isFleeting =
+        loaded?.outcome === "project-file-io-error" ||
+        /\{(?:env|file):/.test(loaded?.writtenText ?? "");
+    return { config, admission, principal, isFleeting };
 }

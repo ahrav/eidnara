@@ -853,7 +853,8 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const CAPTURE_ON =
+        "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     const REFUSED =
