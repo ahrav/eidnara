@@ -53,3 +53,15 @@ the tip's. It is for measurement and not for landing.
 
 The scripts name the seat's own paths (`/home/tsw/research/outside`, the scratch directory in `scratch-path`) and run
 under Bun 1.3.14 with the Node of line 24 first on the PATH.
+
+Added behind the first commit of these records:
+
+- The second commit that changes a file of the product, `345fdc0a40` (`docs/portable-contract.md`): the words for a
+  host that has to know whether the store still holds what it handed in, true of the tip as it stands.
+  `logs/docs-*.log` are the checks that ran with them in the tree.
+- `phase-d.sh`, `runs/lag-*.jsonl.gz`, `tables/lag.md`, `logs/lagstats.log`: the lag series of the fourth finding.
+- `series-novar.sh`, `times-novar.md`, `runs/novar-*.jsonl.gz`: the prototype's build without its variable against the
+  tip's on identical lines, two rounds.
+- `logs/limit5.log`, `runs/l5-tip.jsonl.gz`: the level index at limit 5. `logs/after.log`, `logs/after2.log`,
+  `runs/after*.jsonl.gz`: the Find behind each kind of read of the mark, at two sizes of the store.
+- `logs/audit.log`: the words of the index's report over every run file (`bun audit.ts`).

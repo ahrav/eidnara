@@ -1,34 +1,34 @@
    Compiling portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.52s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
      Running unittests src/lib.rs (target/debug/deps/portable_contract-e1d9d8d9dfe694b1)
 
 running 36 tests
 test client::tests::a_cancel_reaches_the_client_s_own_refusal ... ok
 test answer::tests::every_outcome_a_provider_encodes_decodes_back ... ok
+test client::tests::a_line_freed_once_its_time_has_passed_is_not_handed_over ... ok
 test client::tests::a_held_line_is_not_handed_over_behind_the_latch ... ok
 test client::tests::a_line_binds_an_unoffered_version_only_as_the_stable_members_say ... ok
-test client::tests::a_cancel_whose_wake_finds_the_slot_full_ends_the_wait_at_the_next_event ... ok
-test client::tests::a_line_freed_once_its_time_has_passed_is_not_handed_over ... ok
-test client::tests::a_line_read_once_its_wait_has_passed_is_late ... ok
 test client::tests::a_cancel_wins_over_an_end_and_the_end_is_kept ... ok
-test client::tests::a_line_with_no_wait_on_an_idle_writer_is_handed_over ... ok
+test client::tests::a_cancel_whose_wake_finds_the_slot_full_ends_the_wait_at_the_next_event ... ok
+test client::tests::a_line_read_once_its_wait_has_passed_is_late ... ok
 test client::tests::a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line ... ok
+test client::tests::a_line_with_no_wait_on_an_idle_writer_is_handed_over ... ok
 test client::tests::a_request_after_the_end_answers_closed_even_when_cancelled ... ok
 test client::tests::a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer ... ok
 test client::tests::a_request_reads_a_waiting_end_before_it_hands_over_its_line ... ok
 test client::tests::a_write_reported_while_idle_frees_the_writer ... ok
 test client::tests::a_write_pending_at_the_end_of_the_output_ends_the_gateway ... ok
-test client::tests::an_end_freed_once_its_wait_has_passed_is_not_handed_over ... ok
-test client::tests::an_end_or_a_bind_drops_behind_the_start_of_its_wait_and_ahead_of_its_line ... ok
-test client::tests::the_discard_alone_reports_an_end_latched_during_the_read_that_ends_the_line ... ok
-test client::tests::a_last_line_with_no_newline_shows_the_end_while_it_waits_on_the_full_slot ... ok
-test client::tests::an_answer_decoded_behind_a_cancel_is_dropped ... ok
 test client::tests::the_client_and_its_canceller_cross_threads ... ok
+test client::tests::an_end_freed_once_its_wait_has_passed_is_not_handed_over ... ok
+test client::tests::a_last_line_with_no_newline_shows_the_end_while_it_waits_on_the_full_slot ... ok
+test client::tests::the_discard_alone_reports_an_end_latched_during_the_read_that_ends_the_line ... ok
+test client::tests::an_end_or_a_bind_drops_behind_the_start_of_its_wait_and_ahead_of_its_line ... ok
+test client::tests::an_answer_decoded_behind_a_cancel_is_dropped ... ok
 test client::tests::a_thread_s_end_sets_the_latch_before_it_waits_on_the_full_slot ... ok
-test client::tests::the_latch_shows_an_end_that_waits_behind_the_full_slot ... ok
 test client::tests::the_reader_starts_no_line_behind_the_latch ... ok
-test client::tests::a_write_waits_for_its_own_deadline_and_the_grace ... ok
 test client::tests::the_writer_writes_no_line_it_takes_behind_the_latch ... ok
+test client::tests::the_latch_shows_an_end_that_waits_behind_the_full_slot ... ok
+test client::tests::a_write_waits_for_its_own_deadline_and_the_grace ... ok
 test client::tests::the_discard_reads_no_more_behind_a_latch_set_while_it_reads_the_line_s_end ... ok
 test client::tests::the_reader_sends_no_line_over_the_bound_and_resumes_after_its_newline ... ok
 test client::tests::a_line_with_its_newline_or_a_long_line_s_prefix_sets_no_latch ... ok
@@ -46,12 +46,12 @@ test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 running 13 tests
 test a_find_answer_costs_its_strings_once_and_the_growth_of_its_two_lists ... ok
-test a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list ... ok
 test an_answer_to_a_write_costs_its_request_id_and_the_key_of_the_pair_it_carries ... ok
-test an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone ... ok
+test a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list ... ok
 test leased_work_costs_each_of_its_strings_once_and_its_line_nothing_where_a_member_is_missing ... ok
-test a_read_the_client_refuses_costs_nothing_for_its_key ... ok
+test an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone ... ok
 test an_end_the_client_refuses_costs_nothing_for_its_source ... ok
+test a_read_the_client_refuses_costs_nothing_for_its_key ... ok
 test an_operation_or_retention_word_this_crate_does_not_know_costs_nothing ... ok
 test a_line_whose_root_is_no_object_costs_nothing ... ok
 test the_largest_read_answer_costs_each_of_its_strings_once_at_its_own_size ... ok
@@ -64,19 +64,19 @@ test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/answers.rs (target/debug/deps/answers-45fd2f986b852c9e)
 
 running 51 tests
-test a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members ... ok
-test a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list ... ok
 test a_capability_of_another_json_type_is_dropped_beside_a_valid_one ... ok
+test a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list ... ok
+test a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members ... ok
 test a_held_refusal_that_is_not_a_string_and_a_word_that_is_no_unicode_are_not_decoded ... ok
 test a_marker_object_is_no_gap_freshness_or_provenance_label ... ok
-test a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone ... ok
 test a_refusal_beside_a_whole_body_reads_as_a_refusal_in_either_order ... ok
+test a_line_that_holds_a_refusal_reads_from_its_id_word_and_versions_alone ... ok
 test a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_without_them ... ok
 test a_refusal_word_of_bind_alone_reads_as_unknown_on_find_and_read ... ok
 test a_report_that_leaves_out_its_gap_or_freshness_is_not_delivered ... ok
 test a_refusal_word_of_one_operation_reads_as_unknown_on_every_other_answer ... ok
-test a_refusal_is_read_whatever_the_members_it_does_not_read_hold ... ok
 test a_request_id_that_is_not_a_string_makes_the_line_undecodable ... ok
+test a_refusal_is_read_whatever_the_members_it_does_not_read_hold ... ok
 test a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value ... ok
 test a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds ... ok
 test a_word_is_read_from_the_value_on_the_line_and_never_from_an_object_that_names_one ... ok
@@ -86,13 +86,13 @@ test an_answer_object_that_repeats_a_defined_member_is_not_decoded ... ok
 test an_answer_object_written_as_a_json_array_is_no_object ... ok
 test a_word_that_is_not_a_string_is_no_word ... ok
 test an_escape_of_an_unpaired_surrogate_is_read_only_where_the_client_reads_it ... ok
+test a_provenance_with_a_name_of_no_value_does_not_decode ... ok
 test an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value ... ok
 test an_outcome_that_is_not_a_word_reads_as_unavailable ... ok
 test an_unknown_label_of_a_provenance_reads_as_disputed ... ok
-test a_provenance_with_a_name_of_no_value_does_not_decode ... ok
 test answers_without_a_request_id_or_a_label_encode_without_the_field ... ok
-test an_answer_that_lacks_a_member_its_body_requires_is_not_decoded ... ok
 test bind_answers_decode_and_encode_back ... ok
+test an_answer_that_lacks_a_member_its_body_requires_is_not_decoded ... ok
 test capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it ... ok
 test each_unknown_word_decodes_to_its_fallback ... ok
 test end_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown ... ok
@@ -101,9 +101,9 @@ test leased_work_decodes_to_its_five_members_and_encodes_back ... ok
 test nested_answer_objects_are_open_and_an_unknown_refusal_reads_as_not_retryable_everywhere ... ok
 test find_answers_decode_and_encode_back ... ok
 test an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone ... ok
-test the_chosen_version_is_the_highest_both_lists_hold ... ok
-test the_debug_form_of_a_bound_answer_holds_no_handle_and_no_workspace_id ... ok
 test reach_answers_decode_and_encode_back_and_every_other_word_reads_as_unknown ... ok
+test the_debug_form_of_a_bound_answer_holds_no_handle_and_no_workspace_id ... ok
+test the_chosen_version_is_the_highest_both_lists_hold ... ok
 test read_answers_decode_and_encode_back ... ok
 test the_variants_that_only_unknown_words_decode_to_are_never_encoded ... ok
 test unknown_fields_and_capabilities_are_ignored ... ok
@@ -135,33 +135,33 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 9 tests
 test closing_a_client_over_two_pipes_closes_its_writer ... ok
-test a_spawned_gateway_answers_through_its_pipes_and_its_exit_ends_the_client ... ok
-kill: sending signal to 295727 failed: No such process
+kill: sending signal to 458977 failed: No such process
 test dropping_the_client_stops_the_child ... ok
+test a_spawned_gateway_answers_through_its_pipes_and_its_exit_ends_the_client ... ok
 test closing_the_client_ends_the_child_s_input_and_reports_its_exit ... ok
-kill: sending signal to 295711 failed: No such process
+kill: sending signal to 458967 failed: No such process
 test closing_a_client_whose_gateway_had_ended_reports_no_status ... ok
-kill: sending signal to 295730 failed: No such process
+kill: sending signal to 458975 failed: No such process
 test closing_the_client_kills_a_child_that_outlives_its_input_at_the_wait_s_end ... ok
-kill: sending signal to 295707 failed: No such process
+kill: sending signal to 458964 failed: No such process
 test a_bind_with_no_answer_stops_the_child ... ok
 test closing_the_client_ends_the_input_behind_a_writer_that_waits_on_an_unread_answer ... ok
 test closing_the_client_with_no_bound_on_its_wait_reports_the_child_s_exit ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
 
      Running tests/expiry.rs (target/debug/deps/expiry-e1bf4c2b476a55f9)
 
 running 12 tests
 test a_carriage_return_before_the_line_feed_parses ... ok
+test an_unparsable_text_never_expires ... ok
 test an_expiry_line_among_the_others_and_a_summary_with_no_final_line_feed_parse ... ok
 test a_rendered_summary_with_every_label_parses_and_a_bad_line_after_its_expiry_still_fails ... ok
 test another_category_never_expires ... ok
-test no_expiry_line_never_expires ... ok
-test an_unparsable_text_never_expires ... ok
 test expired_at_the_instant_and_not_one_millisecond_before ... ok
-test the_category_constant_is_the_plugins_word ... ok
+test no_expiry_line_never_expires ... ok
 test optional_labels_blank_lines_and_untrimmed_labels_parse ... ok
+test the_category_constant_is_the_plugins_word ... ok
 test the_largest_expiry_and_leading_zeros_parse ... ok
 test trimming_removes_u_feff_and_keeps_u_0085 ... ok
 test trimming_removes_exactly_what_ecmascript_trims ... ok
@@ -171,51 +171,217 @@ test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/held.rs (target/debug/deps/held-12c33df5374e1049)
 
 running 35 tests
-test a_find_with_no_found_answer_leaves_no_earlier_finds_names ... ok
-test a_reach_out_of_bounds_is_refused_unsent_and_leaves_the_gateway_serving ... ok
-test a_key_at_another_revision_and_in_another_source_has_its_own_content ... ok
 test a_pair_the_latest_find_does_not_name_has_no_content_and_stays_held_for_a_later_find ... ok
+test a_key_at_another_revision_and_in_another_source_has_its_own_content ... ok
+test a_find_with_no_found_answer_leaves_no_earlier_finds_names ... ok
 test a_reach_and_an_end_are_written_on_a_binding_that_lists_neither ... ok
-test a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds ... ok
-test a_reach_or_end_pending_at_the_end_of_the_output_is_unavailable ... ok
 test a_cancelled_reach_or_end_is_unsent_and_ends_the_gateway ... ok
-test a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision ... ok
-test content_read_behind_the_latest_find_stands_beside_the_next_find_alone ... ok
-test an_end_out_of_bounds_is_refused_unsent_and_ends_the_gateway ... ok
-test a_reach_or_end_takes_the_answer_under_its_own_request_id_alone ... ok
-test an_end_of_a_source_that_no_end_may_name_is_refused_and_changes_nothing ... ok
-test content_of_a_host_record_is_never_held ... ok
-test every_read_of_a_held_pair_is_sent_and_a_changed_withdraws_nothing_where_a_missing_does ... ok
 test an_end_of_the_binding_withdraws_every_source_s_content ... ok
-test an_end_of_a_source_withdraws_that_source_s_content_for_the_binding_s_life ... ok
+test a_reach_out_of_bounds_is_refused_unsent_and_leaves_the_gateway_serving ... ok
 test held_content_stands_beside_the_latest_finds_result_under_its_label_alone ... ok
-test each_ended_source_stays_withdrawn_and_a_source_named_alike_stays_held ... ok
-test no_content_stands_behind_the_gateways_end ... ok
+test content_read_behind_the_latest_find_stands_beside_the_next_find_alone ... ok
+test a_reach_or_end_pending_at_the_end_of_the_output_is_unavailable ... ok
+test every_read_of_a_held_pair_is_sent_and_a_changed_withdraws_nothing_where_a_missing_does ... ok
+test a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds ... ok
+test an_end_of_a_source_withdraws_that_source_s_content_for_the_binding_s_life ... ok
+test an_end_out_of_bounds_is_refused_unsent_and_ends_the_gateway ... ok
 test more_ended_sources_than_a_bind_lists_leave_nothing_held ... ok
+test content_that_a_later_read_contradicts_stands_no_longer ... ok
+test content_of_a_host_record_is_never_held ... ok
+test no_content_stands_behind_the_gateways_end ... ok
+test each_ended_source_stays_withdrawn_and_a_source_named_alike_stays_held ... ok
+test a_reach_or_end_takes_the_answer_under_its_own_request_id_alone ... ok
+test a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway ... ok
+test an_end_of_a_source_that_no_end_may_name_is_refused_and_changes_nothing ... ok
+test a_bind_starts_a_new_holder ... ok
+test a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision ... ok
 test a_withdrawal_opens_no_emptied_holder ... ok
 test every_result_of_a_find_of_the_largest_limit_has_its_content ... ok
-test a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key ... ok
-test a_bind_starts_a_new_holder ... ok
-test a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway ... ok
 test a_denied_withdraws_what_is_held_of_the_source ... ok
 test held_content_stands_beside_a_result_of_a_source_reported_current_alone ... ok
-test content_that_a_later_read_contradicts_stands_no_longer ... ok
+test a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key ... ok
 test content_answered_at_another_revision_is_not_held ... ok
-test a_reach_ends_the_gateway_only_where_the_host_cannot_tell_its_effect ... ok
 test an_end_that_is_not_answered_ended_ends_the_gateway ... ok
 test a_reach_or_end_answered_behind_its_wait_has_no_grace ... ok
-test a_reach_or_end_that_waits_behind_an_unwritten_line_is_unsent_and_ends_the_gateway ... ok
+test a_reach_ends_the_gateway_only_where_the_host_cannot_tell_its_effect ... ok
 test a_record_past_the_bound_is_not_held ... ok
+test a_reach_or_end_that_waits_behind_an_unwritten_line_is_unsent_and_ends_the_gateway ... ok
 
-test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
 
      Running tests/lines.rs (target/debug/deps/lines-886fe6c6f494aaaa)
 
 running 8 tests
 test a_defined_string_that_is_no_unicode_text_fails_the_line_also_where_the_answer_takes_nothing_of_it ... ok
 test a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_within_their_bounds ... ok
-test a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alone ... ok
 test an_escaped_spelling_of_a_member_s_name_is_that_name ... ok
 test an_escaped_spelling_of_a_report_s_outcome_is_that_outcome ... ok
+test a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alone ... ok
 test a_value_passed_over_closes_each_list_and_object_it_opens_at_any_depth ... ok
 test a_text_reads_alike_at_every_length ... ok
+test a_line_with_one_byte_changed_decodes_only_where_it_is_still_json_on_one_line ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.54s
+
+     Running tests/lowering.rs (target/debug/deps/lowering-35d18d832444a7bf)
+
+running 3 tests
+test a_term_is_counted_in_either_letter_case_of_a_text_inside_and_outside_ascii ... ok
+test generated_texts_count_as_the_whole_lowering_counts_them ... ok
+test two_characters_outside_ascii_lower_into_ascii_and_no_other ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running tests/plugin_parity.rs (target/debug/deps/plugin_parity-ec7e775890655747)
+
+running 5 tests
+test the_plugin_s_copy_of_the_vectors_is_the_crate_s ... ok
+test the_term_vectors ... ok
+test the_search_vectors ... ok
+test the_expiry_vectors ... ok
+test the_term_class ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/ranking.rs (target/debug/deps/ranking-3bc2c3d2dced3e4f)
+
+running 18 tests
+test a_letter_with_a_diacritic_matches_in_both_cases ... ok
+test a_query_with_no_term_gives_no_result ... ok
+test a_term_is_at_least_two_utf16_units ... ok
+test a_scan_counts_a_row_within_every_clause_and_none_outside_one ... ok
+test a_term_of_a_script_with_no_case_matches ... ok
+test an_entry_s_place_depends_on_that_entry_alone ... ok
+test an_entry_with_no_term_is_no_result ... ok
+test counted_entries_rank_alike_and_a_count_of_zero_is_no_result ... ok
+test a_term_with_an_underscore_and_a_digit_stays_whole ... ok
+test equal_counts_order_by_recency_then_by_id_bytes ... ok
+test entries_equal_in_all_three_keys_keep_their_input_order ... ok
+test equal_input_gives_equal_order ... ok
+test lowering_follows_the_full_unicode_rules_as_javascript_does ... ok
+test more_matched_terms_outrank_a_newer_entry ... ok
+test terms_are_lowered_split_and_kept_once_in_first_seen_order ... ok
+test the_limit_cuts_after_the_order ... ok
+test the_recency_ordinal_orders_in_all_its_64_bits ... ok
+test vowel_signs_keep_a_word_whole_and_a_virama_splits_it ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/requests.rs (target/debug/deps/requests-1787f4a4cf4cbeb6)
+
+running 45 tests
+test a_line_that_is_not_utf8_is_refused_unread ... ok
+test a_count_of_answers_names_no_member_wherever_the_result_stands ... ok
+test a_false_statement_of_a_reach_entry_reads_as_absent ... ok
+test a_false_statement_reads_as_absent_and_maps_nothing ... ok
+test a_member_at_fault_is_named_behind_multi_byte_text_and_an_escaped_name ... ok
+test a_request_id_out_of_bounds_is_refused_and_not_echoed ... ok
+test a_work_and_a_result_decode_to_their_forms_and_encode_back ... ok
+test a_line_of_another_outer_form_is_told_from_one_that_is_no_json ... ok
+test an_offer_decodes_to_its_parts_in_their_order_and_encodes_back ... ok
+test an_end_is_closed_and_names_no_source_of_the_contracts_own ... ok
+test a_part_names_any_source_of_the_name_form_and_one_alone ... ok
+test each_form_of_a_write_decodes_to_its_members_and_encodes_back ... ok
+test candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes ... ok
+test key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands ... ok
+test the_request_id_is_read_past_an_unknown_deep_value_and_only_as_a_string ... ok
+test each_request_decodes_to_its_fields_and_encodes_back ... ok
+test a_write_of_a_reference_names_its_write_id_and_a_retire_its_order ... ok
+test find_and_read_hold_no_field_for_a_project_a_user_or_a_harness ... ok
+test a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused ... ok
+test white_space_and_a_carriage_return_before_the_line_feed_are_allowed ... ok
+test a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused ... ok
+test a_fault_inside_a_lists_entry_names_the_list_or_no_member ... ok
+test a_write_of_two_forms_or_of_none_is_refused ... ok
+test bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_it_names ... ok
+test a_reach_is_closed_and_each_of_its_entries_is_bounded ... ok
+test an_escape_of_a_surrogate_outside_a_pair_is_no_text ... ok
+test unknown_repeated_missing_and_misshapen_fields_are_refused ... ok
+test the_request_id_of_each_operation_is_bounded_and_read_back ... ok
+test bind_refuses_what_its_fields_do_not_allow ... ok
+test a_request_that_names_a_retention_class_is_refused ... ok
+test out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted ... ok
+test a_form_of_a_capture_in_any_other_request_is_refused ... ok
+test every_member_of_the_request_types_can_be_named ... ok
+test handles_and_source_names_are_bounded_in_each_request_that_holds_one ... ok
+test byte_bounds_count_the_decoded_text_and_escapes_decode ... ok
+test a_write_holds_no_member_that_names_an_authority ... ok
+test a_capture_holds_no_member_that_names_an_authority ... ok
+test each_member_at_fault_is_named_with_the_rule_it_broke ... ok
+test each_value_of_a_write_is_held_to_its_bound ... ok
+test each_value_of_an_offer_is_held_to_its_bound ... ok
+test each_value_of_a_result_is_held_to_its_bound ... ok
+test candidates_are_bounded_and_belong_to_a_requested_source ... ok
+test the_fault_of_a_line_whose_error_quotes_a_value_allocates_no_more_than_its_refusal ... ok
+test a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unread ... ok
+test a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit ... ok
+
+test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.75s
+
+     Running tests/term_matcher.rs (target/debug/deps/term_matcher-0966f59bff8eecd3)
+
+running 8 tests
+test a_query_with_no_term_matches_no_text ... ok
+test a_byte_that_ends_one_prefix_keeps_the_suffix_already_read ... ok
+test a_term_counts_once_however_often_it_occurs ... ok
+test a_text_is_lowered_as_the_reference_lowers_it ... ok
+test terms_that_end_at_one_byte_each_count ... ok
+test a_query_of_more_terms_than_the_contract_admits_counts_as_the_reference_counts ... ok
+test the_longest_query_of_the_contract_counts_as_the_reference_counts ... ok
+test generated_queries_and_texts_count_as_the_reference_counts ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.33s
+
+     Running tests/transport.rs (target/debug/deps/transport-b1bca5b258832159)
+
+running 40 tests
+test a_bind_line_that_holds_a_refusal_is_a_refusal ... ok
+test a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer ... ok
+test a_failed_write_ends_the_gateway ... ok
+test a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway ... ok
+test a_cancelled_bind_answers_no_answer_and_ends_the_gateway ... ok
+test a_binding_of_an_unoffered_version_is_read_from_its_version_ahead_of_the_rest ... ok
+test a_bind_answered_within_its_wait_is_delivered ... ok
+test a_bind_with_no_bound_on_its_wait_is_delivered ... ok
+test a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone ... ok
+test a_last_line_with_no_newline_at_the_end_of_the_output_is_delivered ... ok
+test a_line_of_an_unoffered_version_that_binds_no_request_of_the_bind_is_discarded ... ok
+test a_binding_of_any_offered_version_is_taken ... ok
+test a_truncated_last_line_is_not_delivered ... ok
+test an_answer_with_another_request_id_is_discarded_and_the_pending_request_runs_on ... ok
+test a_refusal_with_no_request_id_is_discarded_and_the_pending_request_runs_on ... ok
+test a_valid_refusal_of_a_bind_is_delivered_with_its_versions ... ok
+test a_line_over_the_bound_and_an_undecodable_line_are_not_delivered ... ok
+test a_writer_that_panics_ends_the_gateway ... ok
+test every_other_answer_of_a_write_fits_its_request ... ok
+test a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is_dropped ... ok
+test a_bind_answered_behind_its_wait_has_no_grace ... ok
+test a_reader_that_panics_ends_the_gateway ... ok
+test every_request_carries_a_request_id_of_its_own ... ok
+test an_end_seen_while_no_request_is_pending_writes_no_later_line ... ok
+test after_the_output_ends_the_pending_and_later_requests_answer_unavailable_and_the_end_is_reported_once ... ok
+test a_write_goes_out_under_the_clients_own_id_and_ends_with_the_output ... ok
+test an_unknown_field_is_ignored_and_an_unknown_outcome_reads_as_unavailable ... ok
+test an_answer_behind_a_cancel_is_dropped ... ok
+test every_other_answer_of_a_find_or_a_read_fits_its_request ... ok
+test a_line_at_the_bound_is_delivered_and_one_byte_over_it_is_not ... ok
+test a_find_answered_behind_the_deadline_and_the_grace_is_dropped ... ok
+test a_read_answered_behind_the_deadline_and_the_grace_is_dropped ... ok
+test a_request_the_contract_refuses_is_refused_by_the_client_and_not_written ... ok
+test an_answer_that_does_not_fit_its_request_is_discarded_and_the_pending_request_runs_on ... ok
+test an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on ... ok
+test an_unfit_answer_does_not_stretch_the_wait ... ok
+test stray_lines_do_not_stretch_the_wait ... ok
+test a_result_of_the_sixteenth_source_fits_by_the_word_of_its_own_report ... ok
+test a_line_the_gateway_does_not_read_bounds_each_call ... ok
+test a_gateway_behind_on_a_cancelled_request_keeps_serving ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.51s
+
+   Doc-tests portable_contract
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0

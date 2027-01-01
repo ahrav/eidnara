@@ -1,0 +1,11 @@
+Fri Jan  1 17:44:06 UTC 2027
+novar-1-tip-a: 1915 questions, 3830 Finds in 77.5 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-1-build-a: 1915 questions, 3830 Finds in 77.5 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-1-build-b: 1915 questions, 3830 Finds in 77.2 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-1-tip-b: 1915 questions, 3830 Finds in 74.2 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-2-tip-a: 1915 questions, 3830 Finds in 73.2 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-2-build-a: 1915 questions, 3830 Finds in 73.1 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-2-build-b: 1915 questions, 3830 Finds in 72.6 s on /data/tsw/tmp/h570.Nm0296/proto/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+novar-2-tip-b: 1915 questions, 3830 Finds in 75.4 s on /data/tsw/tmp/h570.Nm0296/tip-payload/payload/bin/eidnara-host {} as h570-rest in ws-h570, stated 2302
+Fri Jan  1 17:54:08 UTC 2027
+exit=0

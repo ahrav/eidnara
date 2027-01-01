@@ -1,4 +1,4 @@
-67 run files, 329382 Finds; road stated: 199160 Finds, 0 with a candidate among the results
-tip: {"complete, stale":191034,"partial, scan_bound, stale":468}
+88 run files, 369601 Finds; road stated: 229800 Finds, 0 with a candidate among the results
+tip: {"complete, stale":215933,"partial, scan_bound, stale":468}
 prototype with its variable: {"complete, stale":57450,"complete, current":64876,"partial, scan_bound, current":234}
-prototype without its variable: {"complete, stale":15320}
+prototype without its variable: {"complete, stale":30640}

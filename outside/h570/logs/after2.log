@@ -1,0 +1,14 @@
+about 12,000 references in the workspace (ws-h570, h570-rest):
+after12k-1-plain: plain@10 19.41 ms
+after12k-1-read: read@1 3.27 ms, plain@10 34.76 ms
+after12k-1-probe: probe@1 7.82 ms, plain@10 18.86 ms
+after12k-2-plain: plain@10 18.35 ms
+after12k-2-read: read@1 3.31 ms, plain@10 34.55 ms
+after12k-2-probe: probe@1 7.78 ms, plain@10 18.45 ms
+about 1,200 references in the workspace (ws-h570-del, h570-del, no memory):
+after1k-1-plain: plain@10 16.33 ms
+after1k-1-read: read@1 3.33 ms, plain@10 30.90 ms
+after1k-1-probe: probe@1 7.96 ms, plain@10 16.03 ms
+after1k-2-plain: plain@10 16.28 ms
+after1k-2-read: read@1 3.34 ms, plain@10 31.00 ms
+after1k-2-probe: probe@1 7.95 ms, plain@10 16.13 ms
