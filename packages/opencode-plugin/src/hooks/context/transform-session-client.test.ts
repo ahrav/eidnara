@@ -2869,6 +2869,43 @@ describe("a request that would pass the model's limit", () => {
             }
         });
 
+        // Rejects a record of the last form at the size that it had with the project's memory, which it went without: by
+        // that record the block that comes back would count as held, 27,404 and 27,405, where it adds 500 tokens.
+        it("counts the block anew where the request before was the last form, sent without it behind a busy daemon", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+            // 1,750 bytes with its tags, which are 500 tokens.
+            const memory = `\n\n<project-memory>\n${RULES.slice(0, 1_713)}\n</project-memory>`;
+            const cut: Partial<TransformPassSource> = {
+                textAhead: (value) => {
+                    const { id, text } = value as { id: string; text: string };
+                    return id === "eidnara:synthetic:memory" ? text : undefined;
+                },
+                withTextAhead: (value, text) => ({ ...(value as object), text }),
+            };
+            for (const [tokens, total] of [
+                [27_402, 27_904],
+                [27_403, 27_905],
+            ] as const) {
+                const host = japanese(COUNTED);
+                const request = gated(host, [`${HISTORY}${memory}`, busy, `${HISTORY}${memory}`]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                expect((await request(cut)).outcome).toEqual({
+                    kind: "declined",
+                    servedLastApplied: true,
+                });
+                expect(host.published.at(-1)?.[0]).toEqual({
+                    id: "eidnara:synthetic:memory",
+                    text: HISTORY,
+                });
+                goOn(host, 2, tokens);
+                const { outcome, branch } = await request();
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
         // Rejects a count that is left alone once a session has folds. By the charge both requests are over the limit.
         it("keeps the count in a session with summaries, where the request before is on record", async () => {
             for (const [tokens, total] of [
@@ -4250,7 +4287,7 @@ describe("a request that the daemon does not answer", () => {
             expect(await cut.send()).toEqual(said);
             expect(cut.told).toEqual(["absent", "unanswered"]);
         }
-        // A request that has the daemon's last answer once more can hold the memory block.
+        // A request that has the daemon's last answer once more goes without the memory block as well.
         const warm = lone(longHost(9), NOW, false);
         warm.looks.push(page);
         warm.passes.push(foldReply(null), lost);

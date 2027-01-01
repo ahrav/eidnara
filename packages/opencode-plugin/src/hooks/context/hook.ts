@@ -159,6 +159,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
+    LAST_FORM_NOTICE,
     NO_ANSWER_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
@@ -2058,8 +2059,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
         if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, NO_ANSWER_NOTICE);
         else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, NOT_UP_NOTICE);
-        // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
+        // A request on the last form lacks the project's memory alone: the refusal or the second in a row tells of it.
+        const isTold = outcome.kind === "declined" && (outcome.refusedFor || outcome.isLessAgain);
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !isTold)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
@@ -2089,6 +2091,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             reason:
                 | "overLimit"
                 | "isBareAgain"
+                | "isLessAgain"
                 | "sessionStateUnsupported"
                 | "sessionUnresolved"
                 | "refusedFor",
@@ -2104,7 +2107,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (outcome.overLimit)
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
         if (refused) tell("refusedFor", refusedNoticed, refused);
+        else if (outcome.isLessAgain) tell("isLessAgain", bareNoticed, LAST_FORM_NOTICE);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
+        // A last form is none of the requests as they are, of which the two notices below tell.
+        if (outcome.servedLastApplied) return;
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
         const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
         tell("sessionUnresolved", unresolvedNoticed, unresolved);

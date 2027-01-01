@@ -269,8 +269,7 @@ sessions, and a long session keeps working inside its context window where the h
   return to a long branch can bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
-  last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store
-  of a daemon that the harness starts does not open, for a reason that stays. A request whose text is well over what
+  last, with its summaries and without the project's memory. A request whose text is well over what
   the model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the
   daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
@@ -319,8 +318,10 @@ sessions, and a long session keeps working inside its context window where the h
   nothing is lost.
   A message that holds half of a character, as where a program cut an emoji in two, keeps Eidnara from taking in
   anything more of its session, and a notice says so. An OpenCode session that Eidnara can take in nothing more of, or
-  whose requests it cannot prepare, goes on with the summaries that it had and without the project's memory; one that
-  has no summary yet sends OpenCode's own messages. In OpenCode `/compact` can take the message out once enough stands
+  whose requests it cannot prepare, goes on in the form that Eidnara prepared last: with the project's documents and
+  the summaries that it had, also where it has no summary yet, and without the project's memory. Where no such form
+  can go out again, as right behind a start of OpenCode, OpenCode's own messages go out. In OpenCode `/compact` can
+  take the message out once enough stands
   behind it; OpenCode's own summary then takes the place of Eidnara's, and a search finds nothing in those any more.
   While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
   changed. In Pi `/tree` goes back to before it, and `/compact` can take it out once enough stands behind it.
@@ -400,12 +401,15 @@ sessions, and a long session keeps working inside its context window where the h
   `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. In OpenCode such a request goes out on the form that Eidnara prepared last, with its summaries and without
-  the project's memory, or as OpenCode made it where the session has no summary yet. In either harness a notice says
+  serves. In OpenCode such a request goes out on the form that Eidnara prepared last, with the project's documents and
+  its summaries, also where the session has no summary yet, and without the project's memory; where no such form can
+  go out again, as right behind a start of OpenCode, it goes out as OpenCode made it. In either harness a notice says
   once in each outage that a request went out without the project's memory, because the daemon was not up yet or gave
   no answer, and once more when it is back:
   behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
-  request that carries the memory again.
+  request that carries the memory again. Where the daemon answers and cannot prepare the request, OpenCode says at the
+  second such request in a row that the last two went out in the form that Eidnara prepared last, without the project's
+  memory, and its status shows that until a request is prepared again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
   session's latest, the agent has that memory at such a time and Pi's own compaction can read it, and the file keeps it
   also behind a later fold. Such a fold can also lack the newest summaries, so at such a time the agent does not have
@@ -1790,8 +1794,8 @@ Where the folder is gone, make an empty one at its old path first, as [Erasing o
 memory of its own, and `show` prints the root's state for such a folder.
 While it is archived a seeding statement, also one sent again, is refused with `admission_policy`.
 An archive takes the memory block out of what the daemon answers to a session's later requests, behind a start once it
-has read the archive. An open OpenCode session can send its last block until the daemon has answered it once, or you
-close OpenCode or leave that session. An archive takes nothing else: the session's stored history keeps the text, and
+has read the archive. While the daemon does not answer, an open OpenCode session sends no block of an earlier answer.
+An archive takes nothing else: the session's stored history keeps the text, and
 its summaries and its own `eidnara_search` can still state it, until that session is deleted as
 [Erasing one memory](#erasing-one-memory) says. Its notes stay.
 

@@ -501,6 +501,8 @@ export interface TransformSessionState {
      * message of the last one.
      */
     bare?: { readonly count: number; readonly newestId: string | undefined } | undefined;
+    /** The same row of requests that went out in the last form, without the project's memory that it had. */
+    less?: TransformSessionState["bare"];
     /**
      * How many requests in a row were refused for one cause, the newest message of the last one, and whether they are
      * enough to tell the user of it.
@@ -645,23 +647,26 @@ function measureInputLengths(
  * Takes the project's memory out of `values`, which begin with an applied output. The first message of the daemon's holds
  * a history, with the memory right behind it, so what is left ends with the history. What goes has escaped rows, so no
  * history opens in it and no other memory ends. `false` where the tags that are left say otherwise: a mask has taken the
- * end of the history or a tag of the memory along, or the message is that of a subagent of a session that Eidnara folds,
- * which holds the memory alone.
+ * end of the history or a tag of the memory along. A subagent's message, in a session that Eidnara folds, is the memory
+ * alone and goes as a whole: nothing of a subagent is folded, so its own messages stand behind it. Of the first values,
+ * only the applied output's count, as many as `lengths` has; where `textAhead` reads none there, none is the daemon's.
  */
-function cutMemory(source: TransformPassSource, values: unknown[]): boolean {
+function cutMemory(source: TransformPassSource, values: unknown[], lengths: number[]): boolean {
     const texts = values.slice(0, MESSAGES_AHEAD).map((value) => source.textAhead?.(value));
-    const at = texts.findIndex((text) => text !== undefined);
+    const at = texts.slice(0, lengths.length).findIndex((text) => text !== undefined);
     const m0 = texts[at];
     if (m0 === undefined) return source.textAhead !== undefined;
     if (isPlaceholder(m0)) return true;
     const text = withoutMemoryBlock(m0);
     const isWhole =
         text !== undefined &&
-        endsInHistory(text) &&
+        (text === "" || endsInHistory(text)) &&
         !/<session-history>|<\/project-memory>/.test(m0.slice(text.length, -1));
-    const cut = isWhole ? source.withTextAhead?.(values[at], text) : undefined;
-    if (cut === undefined) return false;
-    values[at] = cut;
+    const cut = isWhole && text ? source.withTextAhead?.(values[at], text) : undefined;
+    if (!isWhole || (text !== "" && cut === undefined)) return false;
+    values.splice(at, 1, ...(text === "" ? [] : [cut]));
+    const less = canonicalJsonLength(m0) - canonicalJsonLength(text);
+    lengths.splice(at, 1, ...(text === "" ? [] : [lengths[at] - less]));
     return true;
 }
 
@@ -1178,6 +1183,11 @@ export const BARE_NOTICE =
     "both again once they are available. `eidnara doctor` says whether Eidnara's daemon runs, and " +
     "Eidnara's log has the reason.";
 
+/** Shown once in a session whose pass was declined with `isLessAgain`. */
+export const LAST_FORM_NOTICE =
+    "Eidnara sent the last two requests in the form that it prepared last, without the project's memory. " +
+    "A later request can have it again once Eidnara's daemon answers. Eidnara's log has the reason.";
+
 const REFUSED_CAUSES = {
     half: "a message in it holds half of a character, as where a program cut an emoji in two",
     form: "something in it has a form that Eidnara does not read",
@@ -1331,6 +1341,8 @@ export type TransformPassOutcome =
            * known to have a summary, and nothing was said of it but `isNotUp` or `noAnswer`.
            */
           readonly isBareAgain?: true;
+          /** The last form went out a second time in a row without the project's memory that it had. */
+          readonly isLessAgain?: true;
           /** The session's requests are refused for this, and the next one will be as well. */
           readonly refusedFor?: RefusalCause;
           /**
@@ -2208,7 +2220,7 @@ export function createTransformSessionClient(
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
          * The project's memory of that time stays out of it, since no pass that failed can say which memories still hold.
-         * It is judged at the size that it had, so it goes out only where the whole of it would.
+         * It is judged as it goes out, without that memory, so the growth that the session keeps is the request's.
          */
         const serveLastApplied = (): boolean => {
             const failOpen = failOpenSource;
@@ -2222,6 +2234,7 @@ export function createTransformSessionClient(
                 const { prefix } = failOpen;
                 const from = failOpen.previous.rawCount - (applied.values.length - prefix);
                 const served = [...applied.values.slice(0, prefix), ...members.slice(from)];
+                const lengths = applied.lengths.slice(0, prefix);
                 const gated = failOpen.contextLimit !== undefined;
                 if (
                     !lease.reserve(
@@ -2237,6 +2250,7 @@ export function createTransformSessionClient(
                     failOpen.recheck("fail-open-count");
                     if (!capturedMessagesUnchanged(applied.values, applied.capture, prefix))
                         return false;
+                    if (!cutMemory(source, served, lengths)) return false;
                     const incoming =
                         failOpen.inputLengths ??
                         measureInputLengths(
@@ -2245,7 +2259,7 @@ export function createTransformSessionClient(
                             failOpen.captured.verified?.count ?? 0,
                         );
                     const invocation = judge(
-                        [...applied.lengths.slice(0, prefix), ...incoming.slice(from)],
+                        [...lengths, ...incoming.slice(from)],
                         incoming,
                         failOpen.contextLimit,
                         failOpen.servedBeforeWindow,
@@ -2273,7 +2287,7 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (!cutMemory(source, served)) return false;
+                if (!gated && !cutMemory(source, served, lengths)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -3279,6 +3293,7 @@ export function createTransformSessionClient(
                 state.consecutiveFailures = 0;
                 state.hasWaitedInVain = false;
                 state.bare = undefined;
+                state.less = undefined;
                 state.refused = undefined;
                 // Only now: until this one has gone out, the one before it stands.
                 state.tooLong = tooLong;
@@ -3506,6 +3521,14 @@ export function createTransformSessionClient(
                     if (count > 1)
                         deliveries.outcome = { ...deliveries.outcome, isBareAgain: true };
                 }
+                // The same row for the last form, where it went out without the project's memory that it had.
+                const held = failOpenSource?.previous.applied?.values ?? [];
+                const isLess = servedFrom === "last_applied" && textsAhead(held).some(endsInMemory);
+                const newest = isLess && host.length > 0 ? host.idAt(host.length - 1) : undefined;
+                const more = !state.less || state.less.newestId !== newest ? 1 : 0;
+                const again = isLess ? (state.less?.count ?? 0) + more : 0;
+                state.less = isLess ? { count: again, newestId: newest } : undefined;
+                if (again > 1) deliveries.outcome = { ...deliveries.outcome, isLessAgain: true };
             }
             // Only an answer of the daemon ends the row of refusals. A turn that is over, a summary call of the harness and a
             // failure that refuses nothing, as of a daemon that is not up or gave no answer, leave it as it was.

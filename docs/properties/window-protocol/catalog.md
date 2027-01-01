@@ -1338,7 +1338,9 @@ its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
 with the history, where a history opens or another memory ends inside the block,
 or where a text without the block does not end with the history, serve raw. A
-message that is a placeholder as a whole stays
+message that is a placeholder as a whole stays, and one that is the block alone,
+as in a subagent of a session that Eidnara folds, is left out. Only the reused
+values are read for it, and no message that came behind them
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#cutMemory`).
 The retained values stay as they are. Falsifier: reuse tapes from anchor A
 after the pass declares anchor B.
@@ -1364,7 +1366,10 @@ ${status} decline" (#884);
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
 "a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295),
-"sends no memory with the last form while the daemon ..." (#1324) and
+"sends no memory with the last form while the daemon ...", "sends a folding
+subagent's last form without its first message, which is the block alone" and
+"leaves a message without an id behind the last form as it is where it ..."
+(#1324) and
 "serves the last form where the look for the boundary fails with ..." (#2346) in
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
 behind a failed pass that the store could not be written by the engine's words

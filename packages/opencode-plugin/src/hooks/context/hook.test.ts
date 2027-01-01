@@ -9367,7 +9367,11 @@ describe("eidnara hook", () => {
                 const project_memory = { kind: "canonical" };
                 if (answer === "no memories")
                     return recipeResponse(body, window, { project_memory });
-                const output = [memoryBlock(sessionId), ...window];
+                // As the daemon serves a session of the user's own: the history, and the memory right behind it.
+                const served = structuredClone(history);
+                for (const part of served.parts)
+                    part.text += `\n\n${memoryBlock(sessionId).parts[0]?.text}`;
+                const output = [served, ...window];
                 if (answer === "served") return recipeResponse(body, output, { project_memory });
                 const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
                 return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
@@ -9399,6 +9403,8 @@ describe("eidnara hook", () => {
             );
             for (const sessionId of sessions) {
                 const messages = installOneRawMessage(sessionId);
+                /** Whether what the daemon served last has a history, which a failed request sends again. */
+                let hasHistory = false;
                 for (const [index, [next, told]] of requests.entries()) {
                     answer = next;
                     client.tui.showToast.mockClear();
@@ -9414,6 +9420,15 @@ describe("eidnara hook", () => {
                         .filter((message) => kept.includes(message));
                     const at = [name, sessionId, index, next];
                     expect([...at, said]).toEqual([...at, told]);
+                    // A failed request goes out in the last form, with its history and without the memory.
+                    const sent = JSON.stringify(output.messages);
+                    const tags = ["<session-history>", "<project-memory>"].map((tag) =>
+                        sent.includes(tag),
+                    );
+                    const isServedNow = /^served|store|^no memories/.test(next);
+                    // A summary moves the boundary, and what was served stands behind the one before.
+                    if (isServedNow) hasHistory = !/^no memories|summary$/.test(next);
+                    else expect([...at, tags]).toEqual([...at, [hasHistory, false]]);
                 }
             }
         }
@@ -10018,7 +10033,7 @@ describe("eidnara hook", () => {
                 [long, lost, false, false, 1],
                 [long.slice(0, 1), lost, false, true, 1],
                 [long, lost, false, false, 2],
-                [long, "the summaries", false, false, 2],
+                [long, "<session-history>\nthe summaries\n</session-history>", false, false, 2],
                 // Behind an edit what went out last cannot stand in.
                 [long.with(1, row("m-2", 61_000)), lost, false, false, 3],
             ] as const) {
@@ -14073,6 +14088,10 @@ describe("eidnara hook", () => {
         expect(causes).toStrictEqual([undefined, said("form"), undefined, undefined]);
     });
 
+    /** What a session reads at its second request in a row on the last form, where that form had the project's memory. */
+    const LAST_FORM =
+        "Eidnara sent the last two requests in the form that it prepared last, without the project's memory. A later request can have it again once Eidnara's daemon answers. Eidnara's log has the reason.";
+
     it("says behind a failed pass that the store could not be written by the engine's words alone, and sends no rule of before", async () => {
         useTempDataHome("hook-unwritten-");
         const UNWRITTEN =
@@ -14133,21 +14152,92 @@ describe("eidnara hook", () => {
                 stands: undefined,
             });
             isFailing = true;
-            for (const told of [[], [], [notice], [notice]])
+            // The second request in a row on the last form is told of that, and the third of the refusal.
+            for (const told of [[], [LAST_FORM], [LAST_FORM, notice], [LAST_FORM, notice]])
                 expect(await say()).toEqual({
                     sent: [ahead(HISTORY), ...messages],
                     told,
-                    stands: told[0],
+                    stands: told.at(-1),
                 });
             // A failed pass is sent once.
             expect(fake.calls.filter(({ method }) => method === "transform")).toHaveLength(5);
             isFailing = false;
             expect(await say()).toEqual({
                 sent: [ahead(whole), ...messages],
-                told: [notice],
+                told: [LAST_FORM, notice],
                 stands: undefined,
             });
         }
+    });
+
+    // Rejects silence where the daemon answers and the last form goes out without its memory, a notice at the first such
+    // request, and one where the last form held no memory.
+    it.each([
+        ["is busy with the session", () => ({ status: "session_busy" }), true],
+        ["has more than a frame takes", "transform_output_too_large", true],
+        ["does not know the session's state", "session_state_unsupported", true],
+        ["is busy, and the last form held no memory", () => ({ status: "session_busy" }), false],
+    ] as const)("tells at the second request in a row that the last form went without the memory: the daemon %s", async (what, failure, hasMemory) => {
+        useTempDataHome("hook-last-form-");
+        const sessionID = `ses-${what}`;
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
+        const memory = "\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+        const ahead = (text: string) => ({
+            info: { role: "user", sessionID },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        const whole = ahead(`${HISTORY}${hasMemory ? memory : ""}`);
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const liveSessionState = createLiveSessionState();
+        let isFailing = false;
+        const fake = createFakeModuleClient(({ body }) => {
+            if (isFailing && typeof failure === "string")
+                throw new HostCallError("terminal", "refused", failure);
+            if (isFailing) return failure();
+            const { native_messages } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [whole, ...native_messages]);
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        const messages = installOneRawMessage(sessionID);
+        const say = async () => {
+            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
+            messages.push({ info, parts: [{ type: "text", text: "a line" }] });
+            const output = { messages: [...messages] as unknown[] };
+            await hook["experimental.chat.messages.transform"]({}, output as never);
+            await Bun.sleep(0);
+            const toasts = client.tui.showToast.mock.calls as unknown as [
+                { body: { message: string } },
+            ][];
+            return {
+                sent: output.messages,
+                told: toasts.map(([{ body }]) => body.message),
+                stands: liveSessionState.standingNotices.get(sessionID),
+            };
+        };
+        expect(await say()).toEqual({ sent: [whole, ...messages], told: [], stands: undefined });
+        isFailing = true;
+        const told = hasMemory ? [LAST_FORM] : [];
+        expect(await say()).toEqual({
+            sent: [ahead(HISTORY), ...messages],
+            told: [],
+            stands: undefined,
+        });
+        for (const _ of [2, 3])
+            expect(await say()).toEqual({
+                sent: [ahead(HISTORY), ...messages],
+                told,
+                stands: told[0],
+            });
+        isFailing = false;
+        expect(await say()).toEqual({ sent: [whole, ...messages], told, stands: undefined });
+        // A served request ends the row, so the next failed one is the first of a row again.
+        isFailing = true;
+        expect(await say()).toMatchObject({ told, stands: undefined });
     });
 
     describe("a session whose summaries keep failing", () => {
