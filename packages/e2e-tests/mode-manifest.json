@@ -268,7 +268,7 @@
         {
             "path": "tests/permission-rule-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made; the plugin's log holds no text of the written memories",
             "contract_refs": [
                 "U5-PORT"
             ]
