@@ -1305,8 +1305,7 @@ fn decode_tool_result_message(
         },
         extras,
     );
-    let called_tools = called_tools(message).into_iter();
-    block.called_tools = called_tools.map(str::to_owned).collect();
+    block.called_tools = called_tools(message).into_iter().map(Into::into).collect();
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);

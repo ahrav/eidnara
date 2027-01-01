@@ -2946,8 +2946,9 @@ async fn a_handoff_is_charged_nothing_of_an_answer() {
                 rows[3]["message"]["content"][1]["text"] = big.clone();
                 rows[3]["message"]["content"][3]["arguments"] = json!({ "todos": big });
                 rows[4]["message"]["details"] = json!({ "todos": big });
-                let call = json!({ "name": "other", "arguments": { "todos": big }, "error": big });
-                rows[4]["message"]["nestedCalls"] = json!({ "calls": [call], "complete": true });
+                let call = json!({ "name": big, "arguments": { "todos": big }, "error": big });
+                rows[4]["message"]["nestedCalls"] =
+                    json!({ "calls": [call], "complete": true, "note": big });
             } else {
                 rows[2]["parts"][2]["text"] = big.clone();
                 rows[2]["parts"][5]["state"]["input"] = json!({ "command": big });

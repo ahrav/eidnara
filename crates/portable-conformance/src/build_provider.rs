@@ -11,18 +11,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
+    Answer, Author, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
     CONTRACT_VERSION_2, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, Coverage,
     DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, decode_answer, query_terms,
+    HOST_RECORDS_SOURCE, LeasedWork, MAX_LINE_BYTES, Operation, Part, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Request, SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
+    decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ancestry::{is_held_strictly, others_cannot_rename};
-use crate::case::{Grant, ReachEntry, of_contract, takes_form};
+use crate::case::{Grant, Quotation, ReachEntry, of_contract, takes_form};
 use crate::decoded::{StandIn, Unkept, compared};
 use crate::provider::{
     DELETES_NO_PROJECT, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
@@ -183,6 +184,7 @@ struct Store {
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
+    offered: Vec<Part>,
 }
 
 struct Kept {
@@ -518,6 +520,14 @@ impl BuildProvider {
             }
             (closed, stopped) => closed.and(stopped.map(drop)),
         }
+    }
+
+    /// The object id that this provider keeps of a setup statement's record under this pair, for a caller that files an event of the product on it; it asks
+    /// no daemon. Refused behind this provider's stop, on a data root no longer its own and for a pair it does not keep. A contract `write` moves nothing here, a
+    /// setup statement that fails can leave a pair out or keep one that is retired, and a case's pairs stand until the next `open` succeeds.
+    pub fn head_object_id(&self, key: &str, revision: u64) -> Result<&str, ProviderError> {
+        self.runs_its_own_daemon()?;
+        Ok(&self.kept(key, revision)?.head.object_id)
     }
 
     /// Stops the daemon where a stop is owed, and returns whether the host command's `stop` says that it ended a running
@@ -904,6 +914,58 @@ fn text(memory: &Memory) -> Value {
         "source_kind": memory.writer, "lineage": memory.lineage})
 }
 
+/// The output of a model that answers `answer` to an extraction which the daemon of this source leased, in the form that
+/// the piece's `system` asks for: one decision for each source of the `prompt`, with each entry of `answer` under the
+/// source that the part it names became, whether or not that one holds the quotation. Where the id names two parts of the
+/// piece, it is the one that holds the quotation. `offered` holds the parts that the
+/// case handed in. An entry of a part of `tool`, of which the daemon makes no source, is left out. A statement or a change
+/// reading, which the daemon leases first where the user's file turns one on, is an error, so a build of that
+/// configuration does not run the cases of `capture`.
+pub fn extraction(
+    work: &LeasedWork,
+    offered: &[Part],
+    answer: &[Quotation],
+) -> Result<String, ProviderError> {
+    #[derive(Deserialize)]
+    struct Prompt {
+        messages: Vec<Source>,
+    }
+    #[derive(Deserialize)]
+    struct Source {
+        id: String,
+        role: Author,
+        text: String,
+    }
+    let prompt: Prompt = serde_json::from_str(&work.prompt)
+        .map_err(|cause| failed("the leased work asks for no extraction", cause))?;
+    let sources = prompt.messages;
+    let mut memories = vec![Vec::new(); sources.len()];
+    for Quotation { id, quote, speaker } in answer {
+        let named: Vec<&Part> = offered.iter().filter(|part| part.id == *id).collect();
+        let is_named = |source: &Source| {
+            let is = |part: &&Part| part.by == source.role && part.text == source.text;
+            named.iter().any(is)
+        };
+        let mut places: Vec<usize> = (0..sources.len())
+            .filter(|at| is_named(&sources[*at]))
+            .collect();
+        if places.len() > 1 {
+            places.retain(|at| sources[*at].text.contains(quote));
+        }
+        match places[..] {
+            [place] => memories[place].push(json!({
+                "category": "CONFIG_VALUES", "content": quote, "quote": quote, "speaker": speaker,
+            })),
+            [] if named.iter().any(|part| part.by == Author::Tool) => {}
+            _ => return Err(error("a quotation names no one part of the piece")),
+        }
+    }
+    let decisions = (sources.iter().zip(memories))
+        .map(|(source, memories)| json!({"message_id": source.id, "memories": memories}));
+    let decisions: Vec<Value> = decisions.collect();
+    Ok(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
 fn with_grace(deadline_ms: u32) -> Duration {
     Duration::from_millis(u64::from(deadline_ms.min(DEADLINE_MS.1)) + u64::from(CLIENT_GRACE_MS))
 }
@@ -1210,6 +1272,7 @@ impl Provider for BuildProvider {
         gateway: &str,
         request: &SentCapture,
     ) -> Result<CaptureAnswer, ProviderError> {
+        self.store.offered.extend(request.parts());
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
@@ -1219,6 +1282,10 @@ impl Provider for BuildProvider {
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
         Ok(answer)
+    }
+
+    fn infer(&mut self, work: &LeasedWork, answer: &[Quotation]) -> Result<String, ProviderError> {
+        extraction(work, &self.store.offered, answer)
     }
 
     fn find(
@@ -1719,6 +1786,43 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    /// The part that a quotation names decides its source, in either order of the parts and whatever the source holds. Of two
+    /// that share the id it is the one that holds the words, and an error where that is not one. A part of `tool` has no
+    /// source, also where another part holds its words.
+    #[test]
+    fn a_quotation_stands_under_the_part_that_it_names() {
+        let offered = json!([
+            {"id": "typed", "by": "user", "text": "delta"},
+            {"id": "said", "by": "assistant", "text": "delta"},
+            {"id": "counted", "by": "tool", "text": "delta"},
+            {"id": "twice", "by": "user", "text": "alpha"},
+            {"id": "twice", "by": "user", "text": "gamma"},
+        ]);
+        let offered: Vec<Part> = serde_json::from_value(offered).unwrap();
+        let written = |of: &[usize], id: &str, quote: &str| {
+            let parts = of.iter().map(|at| &offered[*at]);
+            let source = |it: &Part| json!({"id": "s", "role": it.by, "text": it.text});
+            let sources: Vec<Value> = parts.map(source).collect();
+            let prompt = json!({"messages": sources}).to_string();
+            let work = json!({"work_id": "w", "system": "", "prompt": prompt, "max_output_tokens": 1, "lease_ms": 1});
+            let answer = json!([{"id": id, "quote": quote, "speaker": "user"}]);
+            let work = serde_json::from_value(work).unwrap();
+            let answer: Vec<Quotation> = serde_json::from_value(answer).unwrap();
+            let output = extraction(&work, &offered, &answer).ok()?;
+            let output: Value = serde_json::from_str(&output).unwrap();
+            let decisions = output["decisions"].as_array().unwrap().iter();
+            let counts = decisions.map(|of| of["memories"].as_array().unwrap().len());
+            Some(counts.collect::<Vec<_>>())
+        };
+        assert_eq!(written(&[0, 1], "said", "delta"), Some(vec![0, 1]));
+        assert_eq!(written(&[1, 0], "said", "delta"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "typed", "of another"), Some(vec![1, 0]));
+        assert_eq!(written(&[0, 1], "counted", "delta"), Some(vec![0, 0]));
+        assert_eq!(written(&[3, 4], "twice", "gamma"), Some(vec![0, 1]));
+        assert_eq!(written(&[3, 4], "twice", "a"), None);
+        assert_eq!(written(&[0], "said", "delta"), None);
+    }
 
     /// The marker is laid as a new file and through no link: a link at its path is refused, to a file, whose bytes stay,
     /// and to nothing, and a marker that stands as a regular file is taken as it is.

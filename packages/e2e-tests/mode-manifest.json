@@ -266,9 +266,33 @@
             ]
         },
         {
+            "path": "tests/permission-rule-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made; the plugin's log holds no text of the written memories",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/off-is-not-read-later-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what a person types while their own configuration file says no, in an OpenCode session that a new server goes on with once the file says yes, against the direct-host fixture that reads the same file: behind enabled false at the top and behind memory.auto_capture false the capture queue holds the second line and its answer alone, and with yes from the start both lines and both answers",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/off-is-not-read-later-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the same walk as off-is-not-read-later-opencode in the Pi process with the built extension, where a new process goes on with the session by its file",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -623,7 +647,7 @@
         {
             "path": "tests/transient-saved-copy-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed one does",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed, or with another tool alone, one does",
             "contract_refs": [
                 "U5-PORT"
             ]
