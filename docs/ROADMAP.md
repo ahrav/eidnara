@@ -386,8 +386,8 @@ under a heading that says that no model has sorted them yet and that they can ho
 A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
 revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
 versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-01 for the
-close of the campaign's cycle 116 on the same day, the newest cycle whose every ticket has landed and the third to
-close behind cycle 93, after 92 and 113, with `main` at 6925c2742 (D24, D135, D136, D138, D140).
+close of the campaign's cycle 116 on the same day, the newest cycle whose every ticket has landed, with `main` at
+6925c2742 (D24, D135, D136, D138, D140).
 
 What stands:
 
@@ -451,7 +451,8 @@ What `main` serves beyond that since f140f2182, at which cycle 93 closed, each w
     a session's start, and the plugins' lists of warnings and `eidnara doctor` say so for both harnesses (#2676). They
     also name an `eidnara.json` that stands unread beside an `eidnara.jsonc` (#2708).
   - A memory that the agent stores again in the same category and the same words is not stored twice: the answer is
-    `already stored` and names the one that stands (#2720).
+    `already stored` and names the one that stands. A rejected approach, and a memory whose words hold a value that
+    Eidnara masks, are stored at each call (#2720).
   - The files that a named person's message named are listed in her later sessions alone (#2732).
   - In OpenCode, an extraction that met no provider, or that OpenCode records as aborted, counts as none of the nine
     failures that give a message up (#2726, #2731).
@@ -477,8 +478,10 @@ What `main` serves beyond that since f140f2182, at which cycle 93 closed, each w
   - Two new probes of the first isolation case hold what the contract says an erase does not reach (#2699). Eleven
     probes are asked again in the deployment that the contract asks of a host. One of these askings, 5.17, runs only
     where a second system user is named, and a run of record needs one (#2729).
-  - On every pull request, two stores that differ in hidden records alone have to give the same answers (#2694). One
-    command shows a decision recorded in one harness, found and corrected in another behind a restart (#2704).
+  - Two stores that differ in hidden records alone have to give the same answers (#2694). The test runs in shard 2 of
+    the Rust tests: a pull request that changes none of those tests' inputs skips the shard, and for the campaign's
+    branches the landing gate runs it on the tree that lands. One command shows a decision recorded in one harness,
+    found and corrected in another behind a restart (#2704).
   - Tests, their fixtures and the shards of CI alone: #2695, #2697, #2700, #2701, #2703, #2705, #2710, #2712, #2716,
     #2717, #2718, #2719, #2724, #2725, #2730, #2733 and #2738. #2713 also names the licence of `@eidnara/shm-native`.
 

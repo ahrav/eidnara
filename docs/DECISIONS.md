@@ -3072,7 +3072,8 @@ serve versions 1 and 2 already.
 ### D138. What the portable memory interface campaign decided between the closes of its cycle 104 and its cycle 93
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
-  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on.
+  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on; its
+  words on a `retire` that names no order have given way to D140 since #2721.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
@@ -3166,9 +3167,11 @@ serve versions 1 and 2 already.
 ### D140. What the portable memory interface campaign decided since the close of its cycle 93
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 116 on the same day, the newest of the
-  three that closed since D138: 92, 113 and 116, in this order. `main` stood at 6925c2742. The campaign runs on. Two
-  entries were brought up to date by their own pull requests and are not repeated here: D78 by #2661, on a provider's
-  error that can be about the content of a request, and D133 by #2715 and #2741, on a session that was deleted in Pi.
+  three that closed since D138: 92, 113 and 116, in the order in which their last pull requests were merged (#2697,
+  #2676, #2723). `main` stood at 6925c2742. The campaign runs on. Three entries were brought up to date by their own
+  pull requests and are not repeated here: D10 by #2713, on where the install is described; D78 by #2661, on a
+  provider's error that can be about the content of a request; and D133 by #2715 and #2741, on a session that was
+  deleted in Pi.
 - Choice, beyond D24, D135, D136 and D138, each with its reason and its evidence:
   - **A memory that is imported under another workspace or project takes its key from the workspace that receives it
     and from its old id, and from nothing else (#2723).** The key is `mem_` or `dec_` and 32 digits of a digest over
@@ -3219,23 +3222,25 @@ serve versions 1 and 2 already.
     stands, no commit is sent, and the answer is `already stored` with that memory's id and its stored reason. A
     create that a model asks for again in a later turn carries a new call id, so no receipt answers it, and it stored
     the words a second time. The reason is not compared. Where the look could not compare, the memory is stored and
-    the answer says so, and a rejected approach is stored each time with no look. Evidence: the tests of "a create
-    asked again under another call id" in `packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts`.
+    the answer says so, and a rejected approach is stored each time with no look. A memory whose words hold a value
+    that Eidnara masks is stored again at each new call. Evidence: the tests of "a create asked again under another
+    call id" in `packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts`.
   - **The note of a file that a named person's message named follows the person (#2732).** It stands in her scope,
     with her name as its author, and a later session of hers alone lists the file. It was written for the whole
     project with no author, so the next session of another person was given her file as one that a message of the
     user named. A session that a route of another person has served records no file, since nobody can say there
-    whose a message is. No stored row moves: a note of an earlier build stays the project's. In a count over 37
-    recorded messages a made-up file was listed to another person, and to a session that names nobody, in 37 cases
-    without the change and in none with it, and to the same person in 37 either way. Evidence:
+    whose a message is. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
+    reports, over 37 recorded messages, a made-up file was listed to another person, and to a session that names
+    nobody, in 37 cases without the change and in none with it, and to the same person in 37 either way. Evidence:
     `crates/daemon/src/named_files_tests.rs#a_file_that_a_named_person_named_is_listed_in_her_sessions_alone` and
     `crates/daemon/src/named_files_tests.rs#a_session_that_a_named_person_used_records_nothing_for_the_project`.
   - **A run's report says what its zero of retention rests on (#2722).** It names the isolation probes that looked
-    for what an act leaves behind, 21 of them, each with its places among answers, rows, files and the client, and
-    says which of them a sentence of the contract settles. It gives two numbers of disclosures, those by a sentence
-    of the contract and those that depart from it, so that a zero never stands alone. A fault that either daemon's
-    record of a case holds counts: before, the build's `same` stood over the fixture daemon's `registered`, and the
-    fault was dropped unsaid. A failed isolation target leaves no gate object. Evidence:
+    for what an act leaves behind, 21 of them, says for each of four places, answers, rows, files and the client,
+    how many of them looked there, and says which of them a sentence of the contract settles. The places of each
+    single probe stand in its case's record (`retention_looks`). The report gives two numbers of disclosures, those
+    by a sentence of the contract and those that depart from it, so that a zero never stands alone. A fault that
+    either daemon's record of a case holds counts: before, the build's `same` stood over the fixture daemon's
+    `registered`, and the fault was dropped unsaid. A failed isolation target leaves no gate object. Evidence:
     `crates/eval-core/tests/compare_report.rs#the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where`,
     `crates/eval-core/tests/compare_report.rs#a_fault_that_either_record_of_a_case_holds_counts` and
     `crates/daemon/tests/portable_isolation/harness.rs#each_look_is_a_probe_of_its_case`.
@@ -3256,8 +3261,9 @@ serve versions 1 and 2 already.
     and `crates/daemon/tests/portable_gateway/captures.rs#the_source_of_a_part_is_decided_with_no_call`.
   - **An OpenCode session in a folder of a checkout goes by the checkout, unless Eidnara holds something for the
     folder (#2497).** OpenCode asks the daemon, ahead of a session's first call, whether the folder is in use: whether
-    a live memory, a captured message or a note stands under the folder's own key, or the folder's own settings file
-    turns memory or capture off. In such a folder the block,
+    a live memory, a captured message, a conditional note or a note of that session stands under the folder's own
+    key. A folder whose own settings file turns memory or capture off, or cannot be read, counts as in use with no
+    question to the daemon: OpenCode reads that file from the disk. In a folder in use the block,
     capture and the list go on by the folder, and nothing moves: a move would show a folder's rules to every session
     of the checkout, and one call is no proof that the person agreed to it. Without an answer the session has no
     root. A guess for the folder's key would keep a fresh folder apart for good, and one for the checkout would
@@ -3269,16 +3275,17 @@ serve versions 1 and 2 already.
     daemon compared: a list in the form that the README gives left a server's text in stored rows and in the requests
     to the summarizing model. The result is transient now where a name in its `nestedCalls` matches the list and, on
     a route that lists any tool, where that record is not complete or cannot be read. Such an output is left out
-    whole, so on such a route the output of a script with a call whose arguments are over 8 KiB is left out too.
-    Evidence:
+    whole. By #2714, Pi 1.10.0 marks a record as not complete for a call whose arguments are over 8 KiB, among other
+    causes, so on such a route the output of a script with such a call is left out too. Evidence:
     `crates/daemon/src/transient_tests.rs#a_listed_tool_behind_a_script_is_stored_in_no_row` and
     `crates/daemon/src/transient_tests.rs#a_script_whose_record_is_not_whole_is_kept_under_an_empty_list_alone`.
   - **In OpenCode, an `UnknownError` on an answer with no content is the provider's, and the queue's order changed
     with it (#2726).** OpenCode gives that name to a network's sign-in page, a host with no route and a name that
     does not resolve. Each ended `model_failed`, and the ninth such end gave the message up; they end
     `provider_unavailable` now, which counts toward none of the nine. With content on the answer the error stays the
-    model's. A message that never gets an answer could then keep a younger one from a try of its own, so of two
-    messages that each rested more than twice the one tried longest ago is handed out first. Evidence:
+    model's, unless its text is an error event that the provider sent inside a stream. A message that never gets an
+    answer could then keep a younger one from a try of its own, so of two messages that each rested more than twice
+    the one tried longest ago is handed out first. Evidence:
     `crates/daemon/src/memory_auto_delivery_tests.rs#of_two_messages_behind_the_others_the_one_tried_longest_ago_leads`
     and `crates/daemon/src/memory_auto_delivery_tests.rs#a_message_that_no_model_answers_rests_and_is_never_given_up`.
   - **An OpenCode plugin that is loaded and switched off notes a deleted session, and does nothing else (#2727).** It
