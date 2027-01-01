@@ -2703,6 +2703,9 @@ pub struct ModuleMeta {
     /// decreases after reclaim.
     #[serde(default)]
     pub last_usage: Option<ModuleUsage>,
+    /// `provider_timeouts_ms` of the session's latest pass where it set a limit, by the place of each provider that the daemon calls: the limits that the count of a chunk was kept under. A pass that brings other limits begins that count anew. `None` in an older row, which reads as no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_limits_ms: Option<[Option<u64>; 4]>,
     /// The most recent serializer profile observed on this durable conversation key.
     #[serde(default)]
     pub last_serializer_profile: String,

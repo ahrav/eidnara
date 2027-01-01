@@ -817,6 +817,7 @@ async fn a_project_has_one_run_at_a_time() {
         ("opencode", "other"),
         capture_config(),
     );
+    assert!(pass_on(&handler, OTHER_HARNESS, "other", None).await);
     let reply = next(&handler, OTHER_HARNESS, "other").await;
     assert_eq!(reply["state"], "ready", "{reply}");
     assert_eq!(

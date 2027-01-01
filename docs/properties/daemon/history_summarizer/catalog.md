@@ -854,6 +854,8 @@ classed transient: it counts once, as a failure and as a run over its time
 (`crates/daemon/src/history_summarizer.rs#chunk_fault`), so a chunk whose every try
 ends so reaches the placeholder
 (`crates/daemon/src/lib.rs#tries_that_the_harness_limit_ends_halve_the_part_at_once_and_count_to_the_note`).
+A pass that brings other limits than the session's last clears the count
+(`crates/daemon/src/transform.rs#apply_ingress_scalars`).
 The models behind
 it are asked without a `retry_key`, so nothing else of the firing counts, also
 where a restart comes between. Otherwise only the

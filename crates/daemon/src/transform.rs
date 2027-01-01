@@ -7753,6 +7753,12 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    // A count that was kept under other limits of the harness says nothing under these: a try that a limit ended can end otherwise. This commit stands ahead of every read of the count in its pass.
+    let limits = Some(req.provider_timeouts.0).filter(|limits| limits.iter().any(Option::is_some));
+    if meta.harness_limits_ms != limits {
+        meta.harness_limits_ms = limits;
+        meta.history_summarizer.chunk_retry = None;
+    }
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.

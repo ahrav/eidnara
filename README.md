@@ -2438,14 +2438,17 @@ If you set `provider.<id>.options.timeout` in OpenCode's configuration, that lim
 Eidnara makes to the provider itself: a summary, and a sorting of your statements. A summary may otherwise take ten
 minutes, and a sorting 90 seconds; where your limit is shorter, the daemon stops waiting at it and asks for the call to
 be cancelled. The provider can bill a call that ends so, and its answer is lost. Behind a summary that ended so, Eidnara
-asks the next model that you named, if there is one and the cancel is confirmed. Where no model gives a summary, the try
-counts as a failed one, the next try takes half as much until the fifth, and what [What it does](#what-it-does) says of
-eight such tries holds; `/eidnara-status` names the limit then. Give the provider more time if summaries fail for it,
-and start OpenCode again. A sorting that ended so asks no other model, and the daemon's log alone tells of it. While it
-runs, the daemon asks no second time about statements that such a sorting had sent; behind `eidnara daemon restart` a
-later sorting can take them up. A session's sorting begins behind its first request to a model, when the daemon knows
-your limits. `false` or no value sets no limit, and a limit of ten minutes or more changes nothing for a summary. In Pi
-there is no such limit.
+asks the next model that you named, if there is one and the cancel is confirmed, so that part of your conversation goes
+to that model's provider too, as it does where the first model fails. Where no model gives a summary, the try counts as
+a failed one, the next try takes half as much until the fifth, and what [What it does](#what-it-does) says of eight
+such tries holds; `/eidnara-status` names the limit then. Where your first message that is not summarized yet is longer
+than that half and others stand behind it, the model is shown that message with its end cut off and a mark, and the
+summary stands for the whole of it. Give the provider more time if summaries fail for it, and start OpenCode again: the
+next request begins the count anew. A sorting that ended so asks no other model, and the daemon's log alone tells of
+it. While it runs, the daemon asks no second time about statements that such a sorting had sent; behind
+`eidnara daemon restart` a later sorting can take them up. A session's sorting begins behind its first request to a
+model, when the daemon knows your limits. `false` or no value sets no limit, and a limit of ten minutes or more changes
+nothing for a summary. In Pi there is no such limit.
 
 A transient tool is one whose results Eidnara does not keep. List it in `retention.transient_tools` in your own file,
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that

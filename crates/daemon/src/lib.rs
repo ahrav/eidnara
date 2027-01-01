@@ -64443,6 +64443,46 @@ mod tests {
         assert_eq!(producer.prompts.lock().unwrap().len(), 8);
     }
 
+    /// The count of a part holds under the limits that the session's passes bring. Two tries end at a short limit and halve the part twice, the second pass keeping what the first counted. The person raises the limit, and the next pass drops what was counted under the old one: the model is asked with the whole part again, and the session folds by its summary.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_raised_limit_begins_the_count_of_a_part_anew() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_output.store(true, Ordering::SeqCst);
+        let config = DaemonConfig {
+            model_chain: vec!["anthropic/model".to_owned()],
+            ..default_test_config()
+        };
+        let (handler, store, _dir, _project) = handler_with_store(Arc::clone(&producer), config);
+        let limited = |limit: u64| {
+            let mut pass = kept_request(big_messages(), 45_000);
+            pass["provider_timeouts_ms"] = json!({"anthropic": limit, "openai": 7});
+            pass
+        };
+        let counted = || {
+            store
+                .load("ses")
+                .unwrap()
+                .meta
+                .history_summarizer
+                .chunk_retry
+        };
+        fire_request_and_settle(&handler, &store, &limited(1)).await;
+        let whole = counted().expect("the first try is counted").chunk_end;
+        fire_request_and_settle(&handler, &store, &limited(1)).await;
+        let kept = counted().expect("the second try is counted");
+        let halved = (kept.failures, kept.overruns, kept.chunk_end);
+        assert_eq!(halved, (2, 2, whole / 2));
+
+        producer.block_output.store(false, Ordering::SeqCst);
+        let summary = history_summarizer_output(1, whole, "under the raised limit");
+        producer.outputs.lock().unwrap().push_back(summary);
+        fire_request_and_settle(&handler, &store, &limited(500_000)).await;
+        let segments = store.load_history_segments("ses").unwrap();
+        let folded: Vec<_> = segments.iter().map(|segment| segment.end_message).collect();
+        assert_eq!((folded, counted()), (vec![whole as i64], None));
+        assert_eq!(producer.prompts.lock().unwrap().len(), 3);
+    }
+
     /// A handler of an OpenCode session whose summarizer is `chain`, of models that never answer.
     fn handler_of_silent_models(
         chain: &[&str],
