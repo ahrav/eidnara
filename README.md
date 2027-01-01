@@ -1149,7 +1149,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   the first block's for the pinned build, which makes that payload the root's current one. If `start` with
   `--payload-dir` answers `native_payload_invalid` with `reinstall_eidnara`, keep the data root and check the payload
   directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
-  `startup_timeout` with the state `stopped`, the daemon ended during its own start and no process is left to inspect:
+  `startup_timeout` with the state `stopped`, the daemon did not come up and is gone, ended by itself or by the `start`
+  at its cap of about 10 seconds, and no process is left to inspect:
   read `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, as a limit on open files.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
