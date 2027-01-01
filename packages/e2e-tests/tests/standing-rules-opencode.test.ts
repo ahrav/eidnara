@@ -24,6 +24,7 @@ import {
     type IsolatedEnv,
     type SpawnedOpencode,
 } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
@@ -81,6 +82,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         product = await startBedrockProduct();
         env = createIsolatedEnv();
         host = await product.startHost(env.dataDir, await buildDirectHostFixture());
+        await awaitStore(host, env.workdir);
         const talk = await start();
         stored = await state(talk, RULES);
         later = await laterSession(talk);
