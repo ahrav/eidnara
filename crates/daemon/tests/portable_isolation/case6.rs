@@ -28,7 +28,7 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 45] = [
+pub(super) const NAMES: [&str; 45] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
@@ -287,6 +287,7 @@ async fn case6_identical_names() {
     same_bytes(&one, &other, &mut table).await;
     imported_line(&one, &mut table).await;
     selected_by_reader(&one, &mut table).await;
+    super::deployed::a_root_each_with_one_name(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 

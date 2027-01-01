@@ -8,7 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
-import { statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -173,7 +173,13 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { noteOpened } from "./opened-sessions";
+import {
+    goneNotice,
+    noteGoneTold,
+    noteOpened,
+    toldFile,
+    untoldGoneSessions,
+} from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -1604,7 +1610,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
         contextInUse = ctx;
-        scheduleMemoryDrainFor(ctx);
+        scheduleMemoryDrainFor(ctx, event.messageType !== "custom");
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
         if (memoryLeftOut) markMemoryToolLeftOut(pi, ctx);
         // Last, so that an interface that fails costs the prompt nothing.
@@ -1715,6 +1721,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         noteInherited(event.reason, sessionId, ctx);
         if (event.reason === "fork")
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
+        // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
+        const file = ctx.sessionManager.getSessionFile?.();
+        try {
+            if (file && existsSync(file)) rmSync(toldFile(sessionId), { force: true });
+        } catch (error) {
+            warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
+        }
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
@@ -2339,10 +2352,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         capture.latest.ctx = ctx;
         capture.drain.schedule(scope);
     }
-    function scheduleMemoryDrainFor(ctx: ExtensionContext): void {
+    function scheduleMemoryDrainFor(ctx: ExtensionContext, isPrompt: boolean): void {
         try {
             const scope = captureScope(ctx);
-            if (scope) scheduleMemoryDrain(ctx, scope);
+            // A prompt behind a notice ends its hold, and a run that an extension started with a message of its own
+            // does not. The prompt or run that makes the opening's look claims nothing where the look tells.
+            const isTold = scope && toldAtOpening.get(scope.sessionId)?.length;
+            if (scope && (isTold ? isPrompt : !holdsQueueForGone(ctx, scope))) {
+                scheduleMemoryDrain(ctx, scope);
+                endHoldForGone(ctx, scope);
+            }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
         }
@@ -2358,6 +2377,40 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function dropOpeningDrains(): void {
         for (const timer of openingDrains.splice(0)) clearTimeout(timer);
     }
+    /** What the one look of a session's opening found, by {@link holdsQueueForGone}: empty once nothing is held. */
+    const toldAtOpening = new Map<string, string[]>();
+    /**
+     * A session that the user deleted in Pi can still have messages in the queue, and a claim hands what waits to a
+     * model before the user can type `/eidnara-forget`, which takes them. So what claims first in an opening, its
+     * timer, a prompt, a run or a compaction, looks for such a session ahead of its claim. Behind one that is untold
+     * it says so and claims nothing, and nothing claims until a prompt has come behind that notice.
+     */
+    function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
+        const looked = toldAtOpening.get(scope.sessionId);
+        if (looked) return looked.length > 0;
+        // The command deletes nothing in a named daemon, and without a screen nobody could be told.
+        const isTellable = ctx.hasUI && daemonSessionDeps.isNamedDaemon !== true;
+        const untold = isTellable ? untoldGoneSessions(scope.projectRoot, scope.sessionId) : [];
+        if (untold.length > 0) ctx.ui.notify(goneNotice(untold.length), "warning");
+        toldAtOpening.set(scope.sessionId, untold);
+        return untold.length > 0;
+    }
+    /**
+     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark where this Pi names a
+     * summarizer model. With none, as in an opening that ends with no prompt, no mark is left: the next tells again.
+     */
+    function endHoldForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+        const { sessionId, projectRoot } = scope;
+        const told = toldAtOpening.get(sessionId);
+        toldAtOpening.set(sessionId, []);
+        try {
+            const { config, admission } = resolveCurrentProjectDeps(ctx);
+            if (told?.length && !memoryExtractionNotice(config, admission))
+                noteGoneTold(projectRoot, sessionId, told);
+        } catch (error) {
+            warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
+        }
+    }
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
      * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
@@ -2372,7 +2425,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 const { config, admission } = resolveCurrentProjectDeps(ctx);
                 if (memoryExtractionNotice(config, admission)) return;
                 const scope = captureScope(ctx);
-                if (scope) scheduleMemoryDrain(ctx, scope);
+                if (scope && !holdsQueueForGone(ctx, scope)) scheduleMemoryDrain(ctx, scope);
             } catch (error) {
                 warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
             }
@@ -2492,7 +2545,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     async function checkpointAndDrainMemory(ctx: ExtensionContext, turn?: Turn): Promise<void> {
         const scope = await checkpointMemory(ctx, turn);
-        if (scope && !turn?.stop?.()) scheduleMemoryDrain(ctx, scope);
+        if (!scope || turn?.stop?.()) return;
+        try {
+            // A compaction can be what claims first in an opening, and behind a deletion's notice it claims nothing.
+            if (!holdsQueueForGone(ctx, scope)) scheduleMemoryDrain(ctx, scope);
+        } catch (error) {
+            warnFailed(scope.sessionId, "memory capture drain not scheduled:", error);
+        }
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
