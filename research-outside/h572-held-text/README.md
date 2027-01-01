@@ -4,12 +4,15 @@ Research of an outside seat of campaign eid-1, for the source's statement O4.3 (
 longer current reports the change, so a delayed search result is refreshed and never used as current"). It stands on
 the seat's own branch `eid-outside/eid-1/outside-h572-fields` and lands in no ticket's tree.
 
-**The question.** The contract reports a change at a Read of that very pair: `changed` or `missing`. A client may
-keep the content of a Read for the binding's life (client rules, "Content it holds from a Read of the binding may
-stand, for that binding's life alone"), and no later answer of the binding says that a pair it was answered `content`
-for has moved. So between two Reads of one pair the held text is used as current for as many requests as the host
-sends, and the contract's cure is a Read of every held pair before every use, each of which sends the whole text
-again. Other fields do not leave this to polling. A processor's cache is told by an invalidation when another core
+**The question.** The contract reports a change at a Read of that very pair: `changed` or `missing`. Of a text that a
+client holds from a Read it says one thing, in the client rules: it "may stand, for that binding's life alone, beside
+a later Find's result that names the same source, key and revision", and "it says what the pair names and not that
+the pair is still current". The contract crate's client keeps to that (`crates/portable-contract/src/held.rs`): it
+hands a held text out only beside such a result. No later answer of the binding says that a pair it was answered
+`content` for has moved. So a host that uses a Read's text later in any other way, and a model that holds it in its
+context through the tool mode, use it as current for as many requests as they send, and the contract's cure is a Read
+of every held pair before every use, each of which sends the whole text again. Other fields do not leave this to
+polling. A processor's cache is told by an invalidation when another core
 writes the line (MESI). AFS breaks a callback and NFS version 4 recalls a delegation. A database has
 `LISTEN`/`NOTIFY`. Web caching has piggyback server invalidation (Krishnamurthy and Wills, 1998): the server adds to
 its next reply the list of what changed among the things this client was given. The last one fits a contract whose
