@@ -1,13 +1,16 @@
 //! The host route of a review request: one prepared system text and prompt sent through the History Summarizer's producer factory to the host's model execution.
 //!
-//! The host runs the harness's child with the deployment's own credential source, so a review reaches the model the deployment already reaches, under the credentials the harness holds, whether they are keys, a profile, or a refreshed token. The request names its `provider/model` at dispatch and the host runs exactly that pair. The answer is the run's assistant text and whether the output cap cut it. Each request runs in a session of its own that is purged when the request ends, whatever its outcome.
+//! The host runs the harness's child with the deployment's own credential source, so a review reaches the model the deployment already reaches, under the credentials the harness holds, whether they are keys, a profile, or a refreshed token. The request names its `provider/model` at dispatch and the host runs exactly that pair. The answer is the run's assistant text and whether the output cap cut it. Each send runs in a session of its own that is purged when the send ends, whatever its outcome.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use host_runtime::model_execution::backend::PLAIN_SYSTEM_DIRECTIVE;
+use host_runtime::model_execution::backend::is_content_doubt;
+use host_runtime::model_execution::subprocess::is_connection_lost;
 use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
@@ -16,7 +19,7 @@ use super::broker::check_json;
 use super::model_request::{AssistantText, ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
-use crate::history_summarizer::HistorySummarizerProducerDriver;
+use crate::history_summarizer::{HistorySummarizerProducerDriver, start_effect_proven};
 use crate::history_summarizer_producer::{
     ErrorClass, HistorySummarizerProducerError, StatedAddresses,
 };
@@ -57,7 +60,7 @@ impl std::fmt::Debug for HostExecution {
     }
 }
 
-/// The child session of one request and the producer that can delete it. The session holds the prompt and the answer, so it is deleted when the request ends, whatever ends it. The deletion runs as a task of its own: it finishes after an attempt's deadline has passed and after a cancellation dropped the request, and the attempt's terminal never waits on it past the deadline.
+/// The child session of one send and the producer that can delete it. The session holds the prompt and the answer, so it is deleted when the send ends, whatever ends it. The deletion runs as a task of its own: it finishes after an attempt's deadline has passed and after a cancellation dropped the request, and the attempt's terminal never waits on it past the deadline.
 struct ChildSession {
     producer: Option<Box<dyn HistorySummarizerProducerDriver + Send>>,
     session: String,
@@ -105,11 +108,58 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
     (now + DELETION_WAIT).min(deadline.checked_sub(DELETION_MARGIN).unwrap_or(deadline))
 }
 
-/// A failed host request and whether a model can have seen it. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
+/// The waits behind the first and the second send that ended as [`SendError::Transient`]. A refusal of 13 seconds ends inside them with one of a memory review's four attempts left for its proposal.
+const RESEND_WAITS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(10)];
+
+/// How long to wait before the next send, behind a send that ended as [`SendError::Transient`] and `refusals` such sends ahead of it, with `left` of the refused send's deadline to go. `None` past the last of [`RESEND_WAITS`] and where the wait would not end inside that deadline.
+pub(super) fn resend_wait(refusals: usize, left: Duration) -> Option<Duration> {
+    let wait = *RESEND_WAITS.get(refusals)?;
+    (wait < left).then_some(wait)
+}
+
+/// The waits that a test's task asked for.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Waits {
+    /// Each wait at its production length, in order.
+    pub(crate) asked: std::sync::Mutex<Vec<Duration>>,
+    pub(crate) begun: tokio::sync::Notify,
+    /// Whether a wait does not end by itself.
+    pub(crate) endless: bool,
+    /// How far each wait moves the wall clock.
+    pub(crate) steps_ms: i64,
+}
+
+#[cfg(test)]
+tokio::task_local! {
+    pub(crate) static WAITS: Arc<Waits>;
+}
+
+/// Waits before a review's next send: a hundredth of the time in this crate's other tests.
+pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
+    #[cfg(test)]
+    let endless = WAITS.try_with(|waits| {
+        waits.asked.lock().unwrap().push(wait);
+        waits.begun.notify_one();
+        kernel::test_clock::step(waits.steps_ms);
+        waits.endless
+    });
+    #[cfg(test)]
+    let wait = match endless {
+        Ok(true) => Duration::from_secs(86_400),
+        _ => wait / 100,
+    };
+    tokio::time::sleep(wait)
+}
+
+/// A failed host request. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostFailure {
     pub error: SendError,
+    /// Whether the request left the daemon for a run, which bounds a caller's attempts.
     pub sent: bool,
+    /// Whether a model can have seen the request: it was sent, and nothing that the host said of it rules a model out.
+    pub reached: bool,
 }
 
 impl HostExecution {
@@ -209,7 +259,48 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
+    /// [`Self::complete_gated`], sent again behind a run that ended as [`SendError::Transient`], inside the same `deadline` and at most twice ([`resend_wait`]). For a request that has no attempt marker: a marker stands for one send. A further send carries the same bytes in a session of its own, named by the count of sends ahead of it. A request that fails behind a refused send was sent, also where its last send was not, and a model can have seen it where one can have seen any of its sends.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn complete_resending(
+        &self,
+        session: &str,
+        text: (&str, &str),
+        max_tokens: u32,
+        deadline: Instant,
+        allowance: ResponseAllowance,
+        accounting: &mut ResponseAccounting,
+        gate: &(dyn Fn() -> bool + Sync),
+    ) -> Result<HostAnswer, HostFailure> {
+        let (mut refusals, mut seen) = (0, false);
+        loop {
+            let named = match refusals {
+                0 => session.to_owned(),
+                _ => format!("{session}-{refusals}"),
+            };
+            let answered = self
+                .complete_gated(
+                    &named, text, max_tokens, deadline, allowance, accounting, gate,
+                )
+                .await;
+            let Err(failure) = answered else {
+                return answered;
+            };
+            seen |= failure.reached;
+            let left = deadline.saturating_duration_since(Instant::now());
+            let transient = failure.error == SendError::Transient;
+            let Some(wait) = resend_wait(refusals, left).filter(|_| transient) else {
+                return Err(HostFailure {
+                    sent: failure.sent || refusals > 0,
+                    reached: seen,
+                    ..failure
+                });
+            };
+            refusals += 1;
+            pause(wait).await;
+        }
+    }
+
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`], and so is a start whose route the host does not open; one whose route is still to open at `deadline` is an unsent [`SendError::Deadline`].
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn complete_gated(
         &self,
@@ -221,7 +312,11 @@ impl HostExecution {
         accounting: &mut ResponseAccounting,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<HostAnswer, HostFailure> {
-        let unsent = |error| HostFailure { error, sent: false };
+        let unsent = |error| HostFailure {
+            error,
+            sent: false,
+            reached: false,
+        };
         let remaining = || deadline.saturating_duration_since(Instant::now());
         if remaining().is_zero() {
             return Err(unsent(SendError::Deadline));
@@ -249,6 +344,7 @@ impl HostExecution {
         };
         // Why a send was held back: the caller's gate refused it, or the gate answered past the deadline, which leaves no time to send in.
         let (refused, late) = (AtomicBool::new(false), AtomicBool::new(false));
+        let sends = AtomicUsize::new(0);
         let send_gate = || {
             if !gate() {
                 refused.store(true, Ordering::Relaxed);
@@ -258,6 +354,7 @@ impl HostExecution {
                 late.store(true, Ordering::Relaxed);
                 return false;
             }
+            sends.fetch_add(1, Ordering::Relaxed);
             true
         };
         let pending = self
@@ -279,7 +376,11 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = !error.is_unsent();
+                let sends = sends.load(Ordering::Relaxed);
+                let sent = sends > 0 && !error.is_unsent();
+                // No send went out where the route did not open. A refusal of a repeated send says nothing of the first, and the host can cancel its answer to a send whose run it has begun.
+                let proven = start_effect_proven(&error) && error.code() != Some("host.cancelled");
+                let reached = sent && (sends > 1 || !proven);
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {
@@ -292,13 +393,16 @@ impl HostExecution {
                         SendError::NotReady
                     },
                     sent,
+                    reached,
                 });
             }
             Err(_) => {
+                let sent = sends.load(Ordering::Relaxed) > 0;
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: SendError::Deadline,
-                    sent: true,
+                    sent,
+                    reached: sent,
                 });
             }
         };
@@ -312,7 +416,11 @@ impl HostExecution {
             .await;
         let usage = child.usage.as_mut().and_then(AttachedCall::settle);
         child.end(deadline).await;
-        let sent = |error| HostFailure { error, sent: true };
+        let sent = |error| HostFailure {
+            error,
+            sent: true,
+            reached: true,
+        };
         // The provider ended the response itself without an answer, as a content filter does. The same request meets the same stop again, so the attempt reads as the model declining, which settles the review on this request.
         if let Err(HistorySummarizerProducerError::RunFailed { detail, .. }) = &output
             && host_runtime::model_execution::backend::is_provider_stop(detail)
@@ -328,14 +436,25 @@ impl HostExecution {
             });
         }
         let output = output.map_err(|error| {
-            let refused_credential = error
-                .classification()
-                .is_some_and(|classification| classification.class == ErrorClass::AuthRequired);
-            sent(match error {
+            let class = error.classification().map(|classified| classified.class);
+            let reached = !error.ran_no_model();
+            let failure = sent(match error {
                 HistorySummarizerProducerError::TimedOut => SendError::Deadline,
-                _ if refused_credential => SendError::AuthRequired,
+                HistorySummarizerProducerError::RunFailed { detail, .. }
+                    if is_content_doubt(&detail) =>
+                {
+                    SendError::ContentDoubt
+                }
+                _ if class == Some(ErrorClass::AuthRequired) => SendError::AuthRequired,
+                HistorySummarizerProducerError::RunFailed { detail, .. }
+                    if is_connection_lost(&detail) =>
+                {
+                    SendError::Transient
+                }
+                _ if class == Some(ErrorClass::Transient) => SendError::Transient,
                 _ => SendError::Transport,
-            })
+            });
+            HostFailure { reached, ..failure }
         })?;
         let bytes = output.text.len();
         // An answer from another model is told to the caller before its body is judged, with none of the body released, so the caller's model check closes review whatever the body holds.
@@ -497,6 +616,23 @@ fn number(text: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The waits are five and ten seconds, none stands behind a third refusal, and none leaves the next send no time.
+    #[test]
+    fn no_wait_passes_the_deadline_and_none_stands_behind_a_third_refusal() {
+        let seconds = Duration::from_secs;
+        let millisecond = Duration::from_millis(1);
+        for (refusals, left, wait) in [
+            (0, seconds(90), Some(seconds(5))),
+            (1, seconds(85), Some(seconds(10))),
+            (2, seconds(75), None),
+            (0, seconds(5) + millisecond, Some(seconds(5))),
+            (0, seconds(5), None),
+            (1, seconds(10), None),
+        ] {
+            assert_eq!(resend_wait(refusals, left), wait, "{refusals} {left:?}");
+        }
+    }
 
     /// Pairs of ids that name one model, and pairs that do not, whichever of the two was asked for.
     #[test]

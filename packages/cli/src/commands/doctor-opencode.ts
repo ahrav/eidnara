@@ -11,6 +11,7 @@ import {
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    fileUnderOwnHome,
     homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
@@ -26,6 +27,7 @@ import {
 import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import { triedMessagesText } from "@eidnara/opencode/shared/capture-queue";
 import {
     type ConflictResult,
     detectConflicts,
@@ -54,6 +56,7 @@ import {
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
 import { endWithoutFailure } from "../lib/doctor-end";
+import { DISABLED_KEEPS_OUT } from "../lib/eidnara-modes";
 import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
@@ -75,7 +78,7 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
-import { copiedRelease } from "../lib/runner-copy";
+import { copiedRelease, storeFromBeforeText } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
@@ -626,7 +629,8 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
-    if (loads) {
+    // The load can warn of a name in that last file, of which it takes no setting.
+    if (loads || fileUnderOwnHome()) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
@@ -719,6 +723,7 @@ export async function runDoctor(
         pass(
             "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
+        log.info(DISABLED_KEEPS_OUT);
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
         if (!disabling) {
@@ -864,6 +869,10 @@ export async function runDoctor(
     const noSummaries = summarizerFailureText(storage, loaded);
     if (noSummaries !== undefined) warn(noSummaries);
     if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
+    const tried = triedMessagesText(storage?.captureQueue);
+    if (tried !== undefined) warn(tried.doctor);
+    const store = storeFromBeforeText(loaded);
+    if (store !== undefined && storage?.status !== "fail") log.info(store);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

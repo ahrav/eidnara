@@ -383,9 +383,53 @@ under a heading that says that no model has sorted them yet and that they can ho
 
 ## The portable memory interface
 
-Any harness that can call a tool or a library reaches Eidnara's memory through a versioned public contract. The
-first milestone is a release that publishes the contract, shared fixtures, a reference client, conformance tests,
-and a pinned build that installs, through which a caller binds behind a trusted gateway and finds and reads
-existing memory (D24).
-What follows, in no set order: a tool-only harness and a native host, ranking over a host's own records, retention
-classes, explicit writes and corrections, scopes and sharing, optional capabilities, and an evaluation.
+A harness that can start a program and speak its lines, or that calls tools over the Model Context Protocol in the
+revision that the gateway serves (`2025-11-25`, on standard input and output), can reach Eidnara's memory through a
+versioned public contract, `docs/portable-contract.md`. This section was brought up to date on 2027-01-01 for the
+close of the campaign's cycle 93 on the same day, the newest cycle whose every ticket has landed, with `main` at
+f140f2182 (D24, D135, D136, D138).
+
+What stands:
+
+- Contract release 1, tag `contract-release-1`: Bind, Find and Read behind a trusted gateway, with shared case files, a
+  reference client, a conformance suite and a pinned build that installs.
+- The gateway's tool mode on `main`, which release 1 does not have: a harness that can only call tools reaches Find and
+  Read through it and, since #2080, `write` where its launch's binding takes one.
+- Version 2 beside version 1 on `main`: a host adds the memory of further workspaces to a binding (`reach`) and ends a
+  binding or a part of it (`end`); an answer says who can read a memory, and whom it applies to where the store
+  names one; a record that is one person's own is served to a binding of that person's name alone, and the name is no
+  password.
+- On `main`, through a gateway outside the tool mode: one Find ranks memory together with the records that a host
+  sends with it, and reports on each source apart. The pinned build of release 1 and the tool mode take no such records.
+  The example `live_question` asks one question over the memory and a service that changes meanwhile, and reads each
+  result again before it prints it.
+- On `main`, on a version 2 binding that lists `write` and `memory`: a caller records a memory, corrects one or retires
+  one. A memory recorded so is an assistant's statement: a search finds it, and Pi and OpenCode give it no line of its
+  own in the block that opens a session.
+- On `main`, on a version 2 binding that lists `capture`, `infer` and `memory`, through a gateway outside the tool mode:
+  a host hands in what its session said, runs the model that reads it and hands the output back. What is kept is kept
+  for the binding's principal alone.
+- On `main`, on a version 2 binding that lists `write`, `find` and `host_references`, through a gateway outside the tool
+  mode: a host hands in a key, a revision and a few fields of a record of its own once, and a later Find under the same
+  principal can name the record. The store is handed no more of the record than these.
+- On `main`: a user lists tools whose results are not to be kept. In Pi, a command that the user runs with `!` counts as
+  `bash` there.
+- On `main`: one memory can be erased, a project's memory deleted, and a workspace's memory written to a file and read
+  from it into another data root.
+- On `main`: `eidnara projects` shows, from a shell, up to 256 projects of a data root with the count of memories stored
+  and of captured texts that wait to be read in each. It prints no text of a memory.
+- On `main`: where the memory block of a session had taken back a rule stated in it, the block can say what became of
+  that rule once it has changed, also from another session.
+- A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a membership
+  that is revoked, and identical names against each other. The fifth case also revokes while a Find is at work, and the
+  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there.
+- A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
+
+What is in work: the member `outcome` of a `capture`'s `result`, which the document names and no build serves yet, and
+by which a host is to say that its model refused, was cancelled or failed (#2195); a `retire` of a host's reference that
+names the order up to which it retires (#2662); the last roads by which two projects or two people of one data root can
+meet, #2582 among them; and the report of the first comparison of record, with a support matrix behind it, before which
+no further feature is turned on by default. The first run of that comparison took place on 2026-12-31, in Pi 1.10.0, and
+its report follows.
+
+What waits: the contract's `select`, `summarize` and `edit`, which it names and of which it defines no request (#2126).

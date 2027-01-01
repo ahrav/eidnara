@@ -16,7 +16,7 @@ export function namedPerson(name: string | undefined, file: string): NamedPerson
 /** What a surface shows at most of a name or of the words that a person looks for. */
 export const MAX_SHOWN_WORDS_CHARS = 60;
 
-export function shownPersonName({ name }: NamedPerson): string {
+export function shownPersonName({ name }: Pick<NamedPerson, "name">): string {
     return shownPlainText(name, MAX_SHOWN_WORDS_CHARS);
 }
 
@@ -34,4 +34,19 @@ export function keptFor(row: { scope_id: string | null }): "person" | "project" 
 export function personLine(person: NamedPerson | undefined): string {
     if (person === undefined) return "Name: none";
     return `Name: ${shownPersonName(person)} (from ${shownFilePath(person.file)}, read at ${timeOf(person.readAtMs)})`;
+}
+
+/**
+ * {@link personLine} for a session of OpenCode, whose memory commands go over a route of their own: where `memory`, their
+ * client, reads under another name than `person`, a second line says so. No client stands for a session without them, and
+ * one stands also where the plugin reads memory as off, since the user's list and three marks go out there.
+ */
+export function sessionNameLines(
+    person: NamedPerson | undefined,
+    memory: { person(): NamedPerson | undefined } | undefined,
+): string {
+    const reader = memory ? memory.person() : person;
+    if (reader?.name === person?.name) return personLine(person);
+    const how = reader ? `as "${shownPersonName(reader)}"` : "under no name";
+    return `${personLine(person)}\nThe memory commands of this session read ${how}; restart the OpenCode server so that the session has one name.`;
 }
