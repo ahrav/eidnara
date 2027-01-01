@@ -1892,7 +1892,8 @@ this file.
 Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
 <file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its revisions. It keeps its key where the file is read in under the
-workspace that it was written from: the same id, or with `--directory` the project at the same path. Under any other
+workspace that it was written from: the same id with no `--directory` on either side, or with `--directory` a project
+whose root has the same real path, whatever id stands beside it. Under any other
 workspace, a clone of the project at another path among them, each memory gets a key of the workspace that receives it,
 the same at every run, and a key that a host saved for it ends there. A file that is written under the new id and read in
 under the old one brings each memory as a new record: read it into a workspace whose memory was deleted, or it holds each
