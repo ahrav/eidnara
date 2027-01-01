@@ -18,7 +18,8 @@ import {
     HermeticHostStack,
 } from "../src/rust-runner/hermetic-host";
 
-const active = detectRustModePrereqs().ok && detectPiPrereqs().ok;
+const prereqs = [detectRustModePrereqs(), detectPiPrereqs()];
+const active = prereqs.every(({ ok }) => ok);
 
 /** The user lists Pi's `ls`, in the daemon's file and in the plugin's. */
 const LISTED = { retention: { transient_tools: ["ls"] } };
@@ -129,3 +130,12 @@ describe.skipIf(!active)("a memory and a note of Pi's model beside a listed tool
         }
     }, 300_000);
 });
+
+describe.skipIf(active || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(
+    "a memory and a note of Pi's model beside a listed tool's result: prerequisites",
+    () => {
+        it("are present when EIDNARA_E2E_REQUIRE_PI=1", () => {
+            for (const { ok, skipReason } of prereqs) expect(ok, skipReason).toBe(true);
+        });
+    },
+);

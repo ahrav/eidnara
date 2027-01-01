@@ -6,22 +6,39 @@ import { isRecord } from "./record-type-guard";
  * tool's result can wait for its answer in what it was not shown.
  */
 export interface RequestShown {
-    /** The last message of the newest window that the daemon has answered for, as `<id>#<count of its parts>`. */
+    /** The last message of the newest window that the daemon has answered for and kept, as `<id>#<count of its parts>`. */
     readonly end: string | null;
-    /** The tool of each result behind that message in the request, {@link UNKNOWN} for one that this host cannot tell. */
+    /** The tool of each result behind that message, as far as the pass has read, and each that it called, {@link UNKNOWN} for one that this host cannot tell. */
     readonly results_behind: readonly string[];
+}
+
+/** What a write can name of one row of a request, as the row stood when it was read: the host can change its own objects later. */
+export interface RowShown {
+    /** The row as an end. `null` for a message that the daemon's bounds or a missing id leave without a name. */
+    readonly end: string | null;
+    /** The tools of the results in the row, and `null` for each tool of OpenCode that still runs there. */
+    readonly results: readonly (string | null)[];
 }
 
 /** The daemon takes it for a listed tool's name on every route that lists one. */
 const UNKNOWN = "";
+/** Stands for rows that nobody has read. */
+export const UNREAD: readonly RowShown[] = [{ end: null, results: [UNKNOWN] }];
 /** The daemon's bounds on the member. */
 const MAX_RESULTS_BEHIND = 1024;
 const MAX_STRING_BYTES = 256;
 
-/** By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi. */
-const kept = new Map<string, RequestShown>();
+/**
+ * By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi.
+ * `running` are the results of each message in which a tool still ran as the daemon was shown it, by the message as an end:
+ * the tool finishes there later, under the same id and count.
+ */
+const kept = new Map<string, { shown: RequestShown; running: Map<unknown, string> }>();
 
-const isShort = (text: string): boolean => Buffer.byteLength(text) <= MAX_STRING_BYTES;
+const isText = (value: unknown): value is string => typeof value === "string";
+/** The wire takes no half of a surrogate pair. */
+const isSendable = (text: string): boolean =>
+    Buffer.byteLength(text) <= MAX_STRING_BYTES && !/\p{Surrogate}/u.test(text);
 
 /** The tools that the tool of Pi's result `message` called, as the daemon reads them from Pi's record of a script's calls. */
 function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
@@ -30,32 +47,81 @@ function calledTools({ nestedCalls }: Record<string, unknown>): unknown[] {
     return complete === true && Array.isArray(calls) ? calls.map((call) => call?.name) : [UNKNOWN];
 }
 
-/** The tool of OpenCode's `part`. The daemon judges a subagent's report by what that session waits for, which this host cannot tell. */
-function toolOf(part: Record<string, unknown>): unknown {
-    const metadata = isRecord(part.state) ? part.state.metadata : undefined;
-    return part.tool === "task" && isRecord(metadata) && metadata.sessionId ? UNKNOWN : part.tool;
+/**
+ * The files to which Pi saved the whole output of `message`: the one of its record, or each that a notice in its text
+ * names, as the daemon reads one: `[... Full output: <path>]` or `[Full output: <path> (read ...)]`.
+ */
+function savedCopies({ fullOutputPath, details, content }: Record<string, unknown>): unknown[] {
+    const own = fullOutputPath ?? (isRecord(details) ? details.fullOutputPath : undefined);
+    if (own !== undefined) return [own];
+    const texts = Array.isArray(content) ? content.map((part) => part?.text).filter(isText) : [];
+    const notices = texts.join("\n").match(/^\[.*\]$/gm) ?? [];
+    // Another tool's output can hold anything, so no expression here looks for a line's parts in each place.
+    const named = notices.map((line) => line.slice(0, -1).split("Full output: ")[1]);
+    return named.map((path) => path?.replace(/ \(read.*$/, ""));
 }
 
-/** The tools of the results in `row`: a message of Pi that is one or that is the user's `!` line, or OpenCode's tool parts. */
-function resultsIn(row: unknown): string[] {
+/** What the rows so far say of the later ones: the files with saved results, as JSON has them, and the arguments of Pi's calls. */
+export class RowsSoFar {
+    readonly calls = new Map<unknown, unknown>();
+    private readonly saved: string[] = [];
+
+    /** The `tools` of a result, or one unknown where the `input` of its call names a saved one: whose that was, the daemon tells. */
+    named(tools: unknown[], input: unknown, copies: unknown[]): unknown[] {
+        const text = this.saved.length > 0 ? (JSON.stringify(input) ?? "") : "";
+        const isRead = this.saved.some((path) => text.includes(path));
+        const files = copies.filter((path) => isText(path) && /^\/./.test(path));
+        this.saved.push(...files.map((path) => JSON.stringify(path).slice(1, -1)));
+        return isRead ? [UNKNOWN] : tools;
+    }
+}
+
+/**
+ * The tool of OpenCode's `part` where that is one, `null` while it runs, by the fields that the daemon's codec reads. The
+ * daemon judges a subagent's report by what that session waits for, which this host cannot tell.
+ */
+function toolOf(part: unknown, soFar: RowsSoFar): unknown[] {
+    if (!isRecord(part) || part.type !== "tool") return [];
+    const state = isRecord(part.state) ? part.state : {};
+    const status = [state.status, part.status].find(isText);
+    if (status !== "completed" && status !== "error") return [null];
+    const tool = [part.tool, part.toolName, part.name].find(isText);
+    const metadata = isRecord(state.metadata) ? state.metadata : {};
+    const isReport = tool === "task" && metadata.sessionId;
+    return soFar.named([isReport ? UNKNOWN : tool], state.input, [metadata.outputPath]);
+}
+
+/** The tools of the results in `row`: OpenCode's tool parts, or a message of Pi that is a result or the user's `!` line. */
+function resultsIn(row: unknown, soFar: RowsSoFar): (string | null)[] {
     const { message, parts } = isRecord(row) ? row : {};
     let tools: unknown[] = [];
-    if (isRecord(message)) {
-        if (message.role === "toolResult") tools = [message.toolName, ...calledTools(message)];
-        else if (message.role === "bashExecution" && message.excludeFromContext !== true)
-            tools = ["bash"];
-    } else if (Array.isArray(parts))
-        tools = parts.filter((part) => part?.type === "tool").map(toolOf);
-    else tools = [UNKNOWN];
-    return tools.map((tool) => (typeof tool === "string" && isShort(tool) ? tool : UNKNOWN));
+    if (Array.isArray(parts)) tools = parts.flatMap((part) => toolOf(part, soFar));
+    else if (parts !== undefined || !isRecord(message)) tools = [UNKNOWN];
+    else if (message.role === "toolResult")
+        tools = soFar.named(
+            [message.toolName, ...calledTools(message)],
+            soFar.calls.get(message.toolCallId),
+            savedCopies(message),
+        );
+    else if (message.role === "bashExecution" && message.excludeFromContext !== true)
+        tools = soFar.named(["bash"], undefined, savedCopies(message));
+    else if (Array.isArray(message.content))
+        for (const part of message.content)
+            if (part?.type === "toolCall") soFar.calls.set(part.id, part.arguments);
+    const isName = (tool: unknown) => tool === null || (isText(tool) && isSendable(tool));
+    return tools.map((tool) => (isName(tool) ? (tool as string | null) : UNKNOWN));
 }
 
-/** `row` as an end. `null` for a message that the daemon's bounds or a missing id leave without a name. */
 function endAt(row: unknown): string | null {
     const { info, id, parts } = isRecord(row) ? row : {};
-    const own = isRecord(info) ? info.id : id;
-    const end = `${own}#${Array.isArray(parts) ? parts.length : 0}`;
-    return typeof own === "string" && isShort(end) ? end : null;
+    const own = isRecord(info) && isText(info.id) ? info.id : id;
+    const end = isText(own) ? `${own}#${Array.isArray(parts) ? parts.length : 0}` : null;
+    return end !== null && isSendable(end) ? end : null;
+}
+
+/** What a write can name of `rows`, which hold plain data and stand behind those that `soFar` has seen. */
+export function rowsShown(rows: readonly unknown[], soFar = new RowsSoFar()): RowShown[] {
+    return rows.map((row) => ({ end: endAt(row), results: resultsIn(row, soFar) }));
 }
 
 /**
@@ -63,35 +129,53 @@ function endAt(row: unknown): string | null {
  * last. Where the user lists no tool nothing is kept, so a write names nothing.
  */
 export function noteRequestBegun(sessionId: string, withholdsResults: boolean): void {
-    const end = kept.get(sessionId)?.end ?? null;
-    if (withholdsResults) kept.set(sessionId, { end, results_behind: [UNKNOWN] });
+    const { shown, running = new Map() } = kept.get(sessionId) ?? {};
+    const begun = { end: shown?.end ?? null, results_behind: [UNKNOWN] };
+    if (withholdsResults) kept.set(sessionId, { shown: begun, running });
     else kept.delete(sessionId);
 }
 
 /**
- * The pass of the request has captured `window`, and `behind` are the rows that follow it, `undefined` where nobody has
- * read them. As the daemon answers for the window, `isShown`, its last message becomes the end. The results behind the end
- * in the window are named, all of them where it is not there, and then those of `behind`.
+ * A request goes out that nobody reads: of `sessionId`, or of a session that cannot be told, so that each one kept here
+ * can be it. A session that had no request before has nothing here, and its write still names nothing.
  */
-export function noteRequestWindow(
+export function noteRequestUnread(sessionId?: string): void {
+    for (const id of sessionId === undefined ? [...kept.keys()] : [sessionId])
+        noteRequestBegun(id, kept.has(id));
+}
+
+/** The daemon has answered for `window`, whose last message is the end from now on. */
+export function noteRequestShown(sessionId: string, window: readonly RowShown[]): void {
+    const shown = { end: window.at(-1)?.end ?? null, results_behind: [UNKNOWN] };
+    const rows = window.filter(({ results }) => results.includes(null));
+    const running = new Map(rows.map((row) => [row.end, JSON.stringify(row.results)]));
+    if (kept.has(sessionId)) kept.set(sessionId, { shown, running });
+}
+
+/**
+ * The pass of the request has read `window` and then `behind`. Each result behind the end is named, all of them where the
+ * window does not hold it, and so are those of each message in which a tool has finished since the daemon was shown it.
+ */
+export function noteRequestBehind(
     sessionId: string,
-    window: readonly unknown[],
-    behind: readonly unknown[] | undefined,
-    isShown = false,
+    window: readonly RowShown[],
+    behind: readonly RowShown[],
 ): void {
-    const last = kept.get(sessionId);
-    if (!last) return;
-    const end = isShown ? endAt(window.at(-1)) : last.end;
-    const from = end === null ? 0 : window.findIndex((row) => endAt(row) === end) + 1;
-    // A row that is none reads as one unknown result.
-    const results = [...window.slice(from), ...(behind ?? [undefined])].flatMap(resultsIn);
-    const isTooMany = results.length > MAX_RESULTS_BEHIND;
-    kept.set(sessionId, { end, results_behind: isTooMany ? [UNKNOWN] : results });
+    const { shown, running } = kept.get(sessionId) ?? {};
+    if (!shown || !running) return;
+    const at = shown.end === null ? -1 : window.findIndex(({ end }) => end === shown.end);
+    const hasFinished = ({ end, results }: RowShown) =>
+        running.has(end) && running.get(end) !== JSON.stringify(results);
+    const isUnseen = (row: RowShown, index: number) => index > at || hasFinished(row);
+    const rows = [...window.filter(isUnseen), ...behind];
+    const names = rows.flatMap(({ results }) => results).filter(isText);
+    const results_behind = names.length > MAX_RESULTS_BEHIND ? [UNKNOWN] : names;
+    kept.set(sessionId, { shown: { end: shown.end, results_behind }, running });
 }
 
 /** What a write of `sessionId` carries. */
 export function requestShownOf(sessionId: string): RequestShown | undefined {
-    return kept.get(sessionId);
+    return kept.get(sessionId)?.shown;
 }
 
 export function forgetRequestShown(sessionId: string): void {

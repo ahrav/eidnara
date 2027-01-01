@@ -119,8 +119,8 @@ function keptWindow(body: Record<string, unknown>) {
     };
 }
 
-// Rejects an entry that loses the list on the way to the hook, a hook that begins no request, a door that names nothing,
-// and a plugin whose own check of the note's body refuses the member.
+// Rejects an entry that loses the list on the way to the hook, a hook that begins no request, a request that leaves ahead
+// of the hook and keeps what the one before it named, a door that names nothing, and a plugin whose own check of the note's body refuses the member.
 test.each([
     ["a tool is listed", ["vault"], true],
     ["the list cannot be read", "vault", true],
@@ -145,7 +145,9 @@ test.each([
             }
             if (call.method === "kernel.commit" || call.method === "eidnara_note") {
                 expect(isModuleCallBodyValid(call.method, body)).toBe(true);
-                written.push(body.request_shown ?? "nothing");
+                // As the wire has it, where a member without a value is none and `null` is one.
+                const sent = JSON.parse(JSON.stringify(body));
+                written.push("request_shown" in sent ? sent.request_shown : "nothing");
             }
             if (call.method === "eidnara_note")
                 return { content: [{ type: "text", text: "Noted." }] };
@@ -205,6 +207,17 @@ test.each([
         await send({}, { messages: [asked, answered] });
         const unshown = names ? { end: "msg_1#1", results_behind: ["vault"] } : "nothing";
         expect(await write()).toEqual([unshown, unshown]);
+        isAway = false;
+        // A request whose session cannot be told, and one whose array is none that the plugin reads.
+        const unread = names ? { end: "msg_2#2", results_behind: [""] } : "nothing";
+        const { sessionID: _, ...info } = asked.info;
+        for (const messages of [[{ ...asked, info }], new Proxy([asked], {})]) {
+            await send({}, { messages: [asked, answered] });
+            const shown = names ? { end: "msg_2#2", results_behind: [] } : "nothing";
+            expect(await write()).toEqual([shown, shown]);
+            await send({}, { messages });
+            expect(await write()).toEqual([unread, unread]);
+        }
     } finally {
         await (hooks.dispose as () => Promise<void>)();
     }

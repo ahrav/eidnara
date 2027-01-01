@@ -146,7 +146,11 @@ import {
     watchAddresses,
 } from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
-import { forgetRequestShown, noteRequestBegun } from "@eidnara/opencode/shared/request-shown";
+import {
+    forgetRequestShown,
+    noteRequestBegun,
+    noteRequestUnread,
+} from "@eidnara/opencode/shared/request-shown";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import {
     KEEPS_FAILING_NOTICE,
@@ -1435,6 +1439,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // it what it has not sent.
         offerTyped(sessionId, ctx);
         try {
+            noteRequestUnread(sessionId);
             const deps = resolveCurrentProjectDeps(ctx);
             noteRequestBegun(sessionId, deps.withholdsResults);
             const eidnaraFolds = isCompactionEnabled(deps.config);
@@ -2952,9 +2957,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (sessionId) {
                 releaseSessionResources(sessionId);
+                // A reload evaluates this module anew, so the names would be lost to it in any case.
+                forgetRequestShown(sessionId);
                 // A reload re-creates the extension for the same live session, and no `fork` start event follows to isolate it again, so its fork tokens must survive. Every other reason ends this runtime's use of the session.
                 if (event.reason !== "reload") forgetPiSessionKernelTokens(sessionId);
-                if (event.reason !== "reload") forgetRequestShown(sessionId);
             }
         } catch {
             // best-effort cleanup

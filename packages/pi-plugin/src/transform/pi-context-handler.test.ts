@@ -791,7 +791,9 @@ describe("Pi context handler under createAgentSession", () => {
                 }
                 if (input.method === "kernel.commit" || input.method === "eidnara_note") {
                     expect(isModuleCallBodyValid(input.method, body)).toBe(true);
-                    written.push(body.request_shown ?? "nothing");
+                    // As the wire has it, where a member without a value is none and `null` is one.
+                    const wire = JSON.parse(JSON.stringify(body));
+                    written.push("request_shown" in wire ? wire.request_shown : "nothing");
                 }
                 if (input.method === "eidnara_note")
                     return { content: [{ type: "text", text: "Noted." }] };

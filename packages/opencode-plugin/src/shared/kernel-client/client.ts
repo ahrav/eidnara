@@ -199,8 +199,6 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     assertedTaintClass?: string;
     /** `false` leaves the tokens of the receipt out of the token cache. */
     cacheTokens?: boolean;
-    /** Set by the client as the call begins: a later attempt still belongs to the step that made the call. */
-    requestShown?: RequestShown | undefined;
     /** {@link KernelTransportCall.expectedPerson} of the name that the commit was previewed under. Over a route of another name the commit is not sent, and the answer is `snapshot_diverged`, or `outcome_unknown` where an earlier send of it lost its answer. The read that fetches a missing token asks for no name. */
     expectedPerson?: KernelTransportCall["expectedPerson"];
 }
@@ -433,6 +431,11 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 
 export class KernelClient {
     private readonly options: KernelClientOptions;
+    /**
+     * What each commit and preview names of the request that its step answers: what stood as the client was made, unless a
+     * tool that waited ahead of that sets what stood as its call began.
+     */
+    requestShown: RequestShown | undefined;
     private readonly transport: KernelTransport;
     /** Whether memory is on for the session's project. */
     readonly enabled: boolean;
@@ -471,6 +474,7 @@ export class KernelClient {
         this.tokens = options.tokens ?? new TokenCache();
         this.defaultDeadlineMs = options.defaultDeadlineMs ?? DEFAULT_DEADLINE_MS;
         this.clock = options.clock;
+        this.requestShown = requestShownOf(options.sessionId);
         this.options = { ...options, tokens: this.tokens };
     }
 
@@ -856,7 +860,7 @@ export class KernelClient {
             operations: args.operations,
             source_kind: sourceKind,
             ...(preview ? { preview: true } : {}),
-            request_shown: args.requestShown,
+            request_shown: this.requestShown,
             ...(args.assertedSourceClass === undefined
                 ? {}
                 : { asserted_source_class: args.assertedSourceClass }),
@@ -985,7 +989,6 @@ export class KernelClient {
                 ? {}
                 : { tokens: input.tokens.map((token) => ({ ...token })) }),
             ...(input.expectedPerson && { expectedPerson: { ...input.expectedPerson } }),
-            requestShown: requestShownOf(this.sessionId),
         };
         // The key fields are hashed under the separator; a field carrying it is refused here so the derivation's `RangeError` never escapes into the tool.
         const producer = args.producer ?? this.producer;
@@ -1033,7 +1036,6 @@ export class KernelClient {
         const args: PreviewArgs = {
             ...input,
             operations: JSON.parse(JSON.stringify(input.operations)) as DispositionOperation[],
-            requestShown: requestShownOf(this.sessionId),
         };
         const producer = args.producer ?? this.producer;
         if (![producer, args.actor].every(isSeparatorFree)) {

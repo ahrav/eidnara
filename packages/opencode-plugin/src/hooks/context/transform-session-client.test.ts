@@ -550,6 +550,67 @@ describe("transform session client over plain data", () => {
             expect(await send()).toEqual({ end: "m3#0", results_behind: ["vault"] });
         });
 
+        it("takes an answer without a status for none", async () => {
+            const broken: Reply = (body) => {
+                const { status: _, ...reply } = foldReply(null)(body) as Record<string, unknown>;
+                return reply;
+            };
+            const { host, send } = session([foldReply(null), broken]);
+            await send();
+            host.values.push({ id: "m4", text: "message 4" });
+            expect((await send())?.end).toBe("m3#0");
+        });
+
+        // Rejects a client that knows the message again by its id and its count of parts alone.
+        it.each([
+            ["fails", lost],
+            [
+                "is handed through",
+                (body) => ({ ...(foldReply(null)(body) as object), action: "PASSTHROUGH" }),
+            ],
+        ] as [
+            string,
+            Reply,
+        ][])("names a tool that has finished in the shown end where the next pass %s", async (_, next) => {
+            const { host, send } = session([foldReply(null), next]);
+            const state = { status: "running" };
+            Object.assign(host.values[2] ?? {}, {
+                parts: [{ type: "tool", tool: "vault", state }],
+            });
+            expect(await send()).toEqual({ end: "m3#1", results_behind: [] });
+            state.status = "completed";
+            expect(await send()).toEqual({ end: "m3#1", results_behind: ["vault"] });
+        });
+
+        // Rejects a client that reads the host's own objects again behind a wait.
+        it("names the window as it was captured, whatever the host has made of it since", async () => {
+            let reads = 0;
+            const hasGrown: Reply = (body) => {
+                const [, second, last] = host.values;
+                Object.assign(last ?? {}, { parts: [{ type: "text" }] });
+                const get = () => {
+                    reads += 1;
+                    throw new Error("read");
+                };
+                Object.defineProperty(second, "message", { get, configurable: true });
+                return foldReply(null)(body);
+            };
+            const isRenamed: Reply = () => {
+                Object.assign(host.values[3] ?? {}, { message: { toolName: "read" } });
+                throw new Error("the answer was lost");
+            };
+            const { host, send } = session([hasGrown, foldReply(null), isRenamed]);
+            expect(await send()).toEqual({ end: "m3#0", results_behind: [""] });
+            expect(reads).toBe(0);
+            Object.defineProperty(host.values[1], "message", { value: undefined });
+            expect(await send()).toEqual({ end: "m3#1", results_behind: [] });
+            host.values.push(result("m4", "vault"));
+            // The last output would go out again, and the look at the host's array ahead of that finds it changed.
+            const published = host.published.length;
+            expect(await send()).toEqual({ end: "m3#1", results_behind: ["vault", ""] });
+            expect(host.published).toHaveLength(published);
+        });
+
         it("leaves what a newer request names to that request", async () => {
             const answer = Promise.withResolvers<never>();
             const sent = Promise.withResolvers<void>();
@@ -567,6 +628,31 @@ describe("transform session client over plain data", () => {
             noteRequestBegun("ses", true);
             admission.requestCancel("ses", "a newer request");
             await older;
+            expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [""] });
+        });
+
+        it("leaves the end to a newer request where the answer to an older one comes late", async () => {
+            const admission = new TransformCaptureAdmission();
+            const late: Reply = (body) => {
+                noteRequestBegun("ses", true);
+                admission.requestCancel("ses", "a newer request");
+                return foldReply(null)(body);
+            };
+            const { client: transport } = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [foldReply(null), late],
+            });
+            // This one gives no call up, so the answer arrives behind the cancel.
+            const moduleClient: RustModeModuleClient = {
+                call: ({ signal: _, ...request }) => transport.call(request),
+            };
+            const client = createTransformSessionClient({ moduleClient });
+            const host = plainHost(3);
+            for (const _ of ["the one before", "the older one"]) {
+                noteRequestBegun("ses", true);
+                await pass(client, admission, host);
+                host.values.push({ id: `m${host.values.length + 1}`, text: "made" });
+            }
             expect(requestShownOf("ses")).toEqual({ end: "m3#0", results_behind: [""] });
         });
     });
@@ -5129,6 +5215,24 @@ describe("transform session client over a host longer than the window cap", () =
             await client.run("ses", admitted.lease, from);
             expect(requestShownOf("ses")).toEqual(named);
         }
+    });
+
+    it("runs no accessor of a row behind a window that was cut, and names one unknown result for what it cannot read", async () => {
+        // Long enough that no look at the newest messages has read the one behind the window.
+        const host = plainHost(CAP_BLOCKS + HALF_CAP_BLOCKS);
+        for (const value of host.values) Object.assign(value, { message: { role: "assistant" } });
+        let reads = 0;
+        const get = () => {
+            reads += 1;
+            throw new Error("read");
+        };
+        Object.defineProperty(host.values[CAP_BLOCKS], "message", { get, enumerable: true });
+        const { send } = walk([null]);
+        noteRequestBegun("ses", true);
+        // Its outcome is that of a pass whose output goes out.
+        await send(sizedSource(host));
+        expect(requestShownOf("ses")).toEqual({ end: `m${CAP_BLOCKS}#0`, results_behind: [""] });
+        expect([host.published.length, reads]).toEqual([1, 0]);
     });
 
     it("holds no room for what it has only measured behind the window", async () => {

@@ -3,6 +3,14 @@ import {
     __wakePlaneTest,
     WAKE_PLANE_CAPABILITY,
 } from "@eidnara/opencode/features/context/conditional-notes/wake-plane";
+import {
+    forgetRequestShown,
+    noteRequestBegun,
+    noteRequestBehind,
+    noteRequestShown,
+    requestShownOf,
+    rowsShown,
+} from "@eidnara/opencode/shared/request-shown";
 
 import { fakeContext } from "../__tests__/test-utils";
 import type { PiRustNoteToolRequest, PiRustToolBackends } from "../rust-tool-backends";
@@ -68,8 +76,28 @@ describe("Pi eidnara_note", () => {
             limit: undefined,
             offset: undefined,
             noteId: undefined,
+            requestShown: undefined,
             signal,
         });
+    });
+
+    it("names what stood as its call began, whatever request begins while it waits", async () => {
+        noteRequestBegun(SESSION, true);
+        const before = requestShownOf(SESSION);
+        __wakePlaneTest.setCatalogProbe(async () => {
+            noteRequestShown(SESSION, rowsShown([{ id: "e1" }]));
+            noteRequestBehind(SESSION, [], []);
+            return [];
+        });
+        try {
+            const { requests, note } = recordingNote("Saved session note #1.");
+            const params = { action: "write", content: "body", surface_condition: "later" };
+            await callNote({ rustToolBackends: { note }, params });
+            expect(requests.map(({ requestShown }) => requestShown)).toEqual([before]);
+            expect(requestShownOf(SESSION)).toEqual({ end: "e1#0", results_behind: [] });
+        } finally {
+            forgetRequestShown(SESSION);
+        }
     });
 
     it("forwards conditioned writes uncompiled so Rust owns refusal and no-write semantics", async () => {

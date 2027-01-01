@@ -3,6 +3,7 @@ import { wakePlaneStatus } from "@eidnara/opencode/features/context/conditional-
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
 import { isRustAuthorityDrainingError } from "@eidnara/opencode/plugin/rust-tool-backends";
+import { requestShownOf } from "@eidnara/opencode/shared/request-shown";
 import { EIDNARA_NOTE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-note/constants";
 import type { EidnaraNoteArgs } from "@eidnara/opencode/tools/eidnara-note/types";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
@@ -164,6 +165,7 @@ export function createEidnaraNoteTool(
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
             // A string-only check would classify empty content as write and reject it.
             const action = args.action ?? (args.content?.trim() ? "write" : "read");
+            const requestShown = action === "read" ? undefined : requestShownOf(sessionId);
             const callId = toolCallId?.trim();
             if (action !== "read" && !callId) {
                 const outcome =
@@ -207,6 +209,7 @@ export function createEidnaraNoteTool(
                 limit: args.limit,
                 offset: args.offset,
                 noteId: args.note_id,
+                requestShown,
                 ...(signal ? { signal } : {}),
             };
             try {

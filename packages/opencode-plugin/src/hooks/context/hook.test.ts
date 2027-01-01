@@ -65,7 +65,7 @@ import {
     inTurn,
     type Turn,
 } from "../../shared/notice-turn";
-import { noteRequestWindow, requestShownOf } from "../../shared/request-shown";
+import { noteRequestShown, requestShownOf, rowsShown } from "../../shared/request-shown";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -405,6 +405,7 @@ function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
         rustModeModuleClient: createFakeModuleClient().client,
         // The terminal client's server, so that no hook test runs as an `opencode run`.
         processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
+        withholdsResults: false,
         ...overrides,
     };
 }
@@ -15622,7 +15623,7 @@ describe("rust-mode guidance fetch", () => {
                 await requests(BACK);
                 const written = writes(BACK);
                 // A newer request that begins while the note waits says nothing of the note's own.
-                noteRequestWindow(BACK, [{ id: "newer" }], [], true);
+                noteRequestShown(BACK, rowsShown([{ id: "newer" }]));
                 answer.resolve();
                 expect(await written).toBe("Noted.");
                 expect(named).toEqual([{ end: null, results_behind: [""] }]);

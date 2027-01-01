@@ -16,7 +16,15 @@ import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notic
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
 import { logFact, sessionLog } from "../../shared/logger";
 import type { NamedPerson } from "../../shared/named-person";
-import { noteRequestWindow, requestShownOf } from "../../shared/request-shown";
+import {
+    noteRequestBehind,
+    noteRequestShown,
+    type RowShown,
+    RowsSoFar,
+    requestShownOf,
+    rowsShown,
+    UNREAD,
+} from "../../shared/request-shown";
 import type { RefusedModels } from "../../shared/summarizer-failure";
 import {
     applyRecipe,
@@ -2149,6 +2157,9 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
+        /** What a write can name of `sentMembers`, as they were captured. */
+        let sentRows: readonly RowShown[] = [];
+        const soFar = new RowsSoFar();
         /** Whether the request can hold more than `sentMembers`. */
         let goesOn = true;
         /** What the last output stood for where it went out again, as the record of a request has it. */
@@ -2713,9 +2724,10 @@ export function createTransformSessionClient(
             if (!verified) messageWireBytes = inspect(0);
             const captured = verified ?? captureHistory(window, lease);
             inputCount = messageWireBytes.length;
-            // Later reads use the captured window; the live array is only rechecked against it, and read behind it for a write's names.
+            // Later reads use the captured window; the live array is only rechecked against it.
             const messages = captured.members;
             sentMembers = messages;
+            if (requestShownOf(sessionId)) sentRows = rowsShown(messages, soFar);
             goesOn = end < hostLength;
             const ids = new Set<unknown>();
             for (const message of messages) {
@@ -2973,8 +2985,8 @@ export function createTransformSessionClient(
             }
             // The daemon holds this end by now, whether or not the answer goes out. Of a window that it hands through it keeps
             // nothing.
-            if (isLatest && response.action !== "PASSTHROUGH")
-                noteRequestWindow(sessionId, messages, undefined, true);
+            if (isLatest && response.status === "ok" && response.action !== "PASSTHROUGH")
+                noteRequestShown(sessionId, sentRows);
             // A missing or malformed boundary says as little as no answer.
             const nextBoundary = parseBoundary(response.boundary);
             if (nextBoundary === undefined && response.boundary !== undefined)
@@ -3228,12 +3240,14 @@ export function createTransformSessionClient(
                 // Read ahead of the publication, which can write into the host's own array.
                 const isNamed = goesOn && requestShownOf(sessionId) !== undefined;
                 const behind = isNamed ? source.liveWindow(end, hostLength, hostLength) : [];
+                const isRead = inspectReferenceableMessages(behind, lease.aloneBytes).ok;
+                const rowsBehind = behind && isRead ? rowsShown(behind, soFar) : UNREAD;
                 // Publication and state promotion are synchronous from here to the lease release.
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
                 noteServed(invocation, nextBoundary);
-                noteRequestWindow(sessionId, messages, behind);
+                noteRequestBehind(sessionId, sentRows, rowsBehind);
                 const endId = source.idOf(messages.at(-1));
                 // A turn that was stopped while the daemon answered sends nothing.
                 let sentAs: SentRequest["window"];
@@ -3335,9 +3349,6 @@ export function createTransformSessionClient(
                     });
                 }
             }
-            // The request of a pass that a newer one took the place of is over.
-            if (!lease.signal.aborted)
-                noteRequestWindow(sessionId, sentMembers, goesOn ? undefined : []);
             servedFrom = "raw";
             materializeReason = "none";
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
@@ -3391,6 +3402,8 @@ export function createTransformSessionClient(
                 if (!rerun?.absent)
                     markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
             }
+            // Behind the last look at the host's array. The request of a pass that a newer one took the place of is over.
+            if (!lease.signal.aborted) noteRequestBehind(sessionId, sentRows, goesOn ? UNREAD : []);
             // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
             // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
             // call that took the place of this pass `sentUnchanged` tells.

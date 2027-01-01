@@ -9,6 +9,14 @@ import {
     type RustToolBackends,
     RustToolSessionDeletedError,
 } from "../../plugin/rust-tool-backends";
+import {
+    forgetRequestShown,
+    noteRequestBegun,
+    noteRequestBehind,
+    noteRequestShown,
+    requestShownOf,
+    rowsShown,
+} from "../../shared/request-shown";
 import { createEidnaraNoteTools } from "./tools";
 
 const toolContext = (callID: string | undefined = "call-ses-note") =>
@@ -98,6 +106,26 @@ describe("createEidnaraNoteTools", () => {
         );
         expect(requests[0]?.surfaceCondition).toBeUndefined();
         expect(result).toContain("create a scheduled wake instead; stored as a plain note");
+    });
+
+    it("names what stood as its call began, whatever request begins while it waits", async () => {
+        noteRequestBegun("ses-note", true);
+        const before = requestShownOf("ses-note");
+        __wakePlaneTest.setCatalogProbe(async () => {
+            noteRequestShown("ses-note", rowsShown([{ id: "e1" }]));
+            noteRequestBehind("ses-note", [], []);
+            return [];
+        });
+        try {
+            const { requests, note } = recordingNote("Saved session note #1.");
+            const tool = createEidnaraNoteTools({ rustToolBackends: { note } }).eidnara_note;
+            const write = { action: "write", content: "body", surface_condition: "later" } as const;
+            await tool.execute(write, toolContext());
+            expect(requests.map(({ requestShown }) => requestShown)).toEqual([before]);
+            expect(requestShownOf("ses-note")).toEqual({ end: "e1#0", results_behind: [] });
+        } finally {
+            forgetRequestShown("ses-note");
+        }
     });
 
     it("refuses wake-plane conditioned updates without transport", async () => {

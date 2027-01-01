@@ -1,15 +1,34 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import {
     forgetRequestShown,
     noteRequestBegun,
-    noteRequestWindow,
+    noteRequestBehind,
+    noteRequestShown,
+    noteRequestUnread,
+    RowsSoFar,
     requestShownOf,
+    rowsShown,
+    UNREAD,
 } from "./request-shown";
 
-/** A message of OpenCode with these parts; a tool part is written `tool:<name>`. */
+const parity: {
+    name: string;
+    harness: string;
+    shown: unknown[];
+    behind: unknown[];
+    end: string;
+    results_behind: string[];
+}[] = await Bun.file(join(import.meta.dir, "__fixtures__/request-shown-parity.json")).json();
+
+/** A message of OpenCode with these parts; a tool part is written `tool:<name>`, or `runs:<name>` ahead of its result. */
 function openCode(id: string, ...parts: string[]) {
-    const part = (kind: string) =>
-        kind.startsWith("tool:") ? { type: "tool", tool: kind.slice(5) } : { type: kind };
+    const part = (written: string) => {
+        const [kind, tool] = written.split(":");
+        if (tool === undefined) return { type: kind };
+        const status = kind === "runs" ? "running" : "completed";
+        return { type: "tool", tool, state: { status } };
+    };
     return { info: { id }, parts: parts.map(part) };
 }
 
@@ -23,13 +42,24 @@ function pi(id: string, tool?: unknown) {
 /** What a write names behind a pass that was served `window`, or that failed where `isShown` is false. */
 function named(window: unknown[], behind: unknown[] | undefined, isShown = true) {
     noteRequestBegun("ses", true);
-    noteRequestWindow("ses", window, behind, isShown);
+    const soFar = new RowsSoFar();
+    const rows = rowsShown(window, soFar);
+    if (isShown) noteRequestShown("ses", rows);
+    noteRequestBehind("ses", rows, behind ? rowsShown(behind, soFar) : UNREAD);
     return requestShownOf("ses");
 }
 
 afterEach(() => forgetRequestShown("ses"));
 
 describe("what a write names of the request that its step answers", () => {
+    // The daemon's test over the same rows holds that each result which waits is refused by these names
+    // (`transient_write_tests.rs`).
+    test.each(parity)("$harness: $name", ({ shown, behind, end, results_behind }) => {
+        expect(named(shown, behind)).toEqual({ end, results_behind });
+        named(shown, []);
+        expect(named([...shown, ...behind], [], false)).toEqual({ end, results_behind });
+    });
+
     test("each result behind a served window by its tool, of OpenCode and of Pi", () => {
         const behind = [openCode("msg_3", "step-start", "tool:github_search", "text", "tool:bash")];
         expect(named([openCode("msg_1"), openCode("msg_2", "text", "tool:read")], behind)).toEqual({
@@ -79,21 +109,60 @@ describe("what a write names of the request that its step answers", () => {
         ] as const) {
             const row = {
                 info: { id: "m2" },
-                parts: [{ type: "tool", tool, state: { metadata } }],
+                parts: [{ type: "tool", tool, state: { status: "completed", metadata } }],
             };
             expect(named([openCode("m1")], [row])?.results_behind).toEqual([name]);
         }
+    });
+
+    test("a saved file is found in Pi's notice and in no other text, and in time whatever a tool prints", () => {
+        const reads = (text: string, path: string) => {
+            const call = { type: "toolCall", id: "c2", name: "read", arguments: { path } };
+            const printed = { role: "toolResult", toolName: "ledger", content: [{ text }] };
+            const result = { role: "toolResult", toolName: "read", toolCallId: "c2" };
+            const rows = [printed, { role: "assistant", content: [call] }, result];
+            return named(
+                [pi("e1")],
+                rows.map((message, at) => ({ id: `e${at + 2}`, message })),
+            )?.results_behind.at(-1);
+        };
+        const file = "/made/saved/1";
+        expect(reads(`made\n[Full output: ${file} (read it whole)]\nmade`, file)).toBe("");
+        expect(reads(`[Showing lines 1-9 of 12. Full output: ${file}]`, file)).toBe("");
+        expect(reads(`[Showing lines 1-9 of 12. Full output: ${file}]`, "/made/other")).toBe(
+            "read",
+        );
+        expect(reads(`Full output: ${file}`, file)).toBe("read");
+        // No file's whole path: each call would name it.
+        for (const none of ["a", "/", ""])
+            expect(reads(`[Full output: ${none}]`, "/a")).toBe("read");
+        const begun = performance.now();
+        reads(`[${"Full output: a (read ".repeat(50_000)}`, file);
+        reads(`[${"Full output: a (read ".repeat(50_000)}]`, file);
+        expect(performance.now() - begun).toBeLessThan(1_000);
     });
 
     test("what cannot be read, told or sent within the daemon's bounds is one result without a name", () => {
         const behind = (rows: unknown[] | undefined) => named([pi("e1")], rows)?.results_behind;
         expect(behind(undefined)).toEqual([""]);
         expect(
-            behind([{ neither: true }, 7, { parts: [null, { type: "tool" }] }, pi("e2", 7)]),
-        ).toEqual(["", "", "", ""]);
+            behind([
+                { neither: true },
+                7,
+                { parts: [null, { type: "tool", state: { status: "error" } }] },
+                { parts: 7, message: { role: "toolResult", toolName: "read" } },
+                pi("e2", 7),
+            ]),
+        ).toEqual(["", "", "", "", ""]);
         // The bound is on bytes: 128 letters of two bytes each still fit.
         const [longest, longer] = ["é".repeat(128), `${"é".repeat(128)}t`];
         expect(behind([pi("e2", longest), pi("e3", longer)])).toEqual([longest, ""]);
+        // The wire takes no half of a surrogate pair, and a whole one it does.
+        expect(behind([pi("e2", "a\ud83d"), pi("e3", "\ude00"), pi("e4", "\u{1f600}")])).toEqual([
+            "",
+            "",
+            "\u{1f600}",
+        ]);
         const many = (count: number) => Array.from({ length: count }, () => pi("e2", "read"));
         expect(behind(many(1024))).toHaveLength(1024);
         expect(behind(many(1025))).toEqual([""]);
@@ -103,6 +172,38 @@ describe("what a write names of the request that its step answers", () => {
         expect(named([pi("e".repeat(254))], [])?.end).toBe(`${"e".repeat(254)}#0`);
         expect(named([pi("e".repeat(255))], [])?.end).toBeNull();
         expect(named([{ message: { role: "assistant" } }], [])?.end).toBeNull();
+        expect(named([pi("e\ud83d")], [])?.end).toBeNull();
+        // An object without a prototype has no text form.
+        expect(named([{ info: { id: Object.create(null) }, parts: [] }], [])?.end).toBeNull();
+    });
+
+    // The order of the daemon's `message_key` and `tool_name` and of its look at a row (`codec/opencode.rs`).
+    test("a row of OpenCode is read by the fields that the daemon reads", () => {
+        const part = { type: "tool", tool: 7, toolName: "vault", status: "completed" };
+        expect(named([{ info: {}, id: "m1", parts: [] }], [])?.end).toBe("m1#0");
+        expect(named([{ info: { id: 7 }, id: "m1", parts: [] }], [])?.end).toBe("m1#0");
+        const both = { id: "m2", message: { role: "assistant" }, parts: [part] };
+        for (const isShown of [true, false])
+            expect(
+                named(isShown ? [pi("e1")] : [both], isShown ? [both] : [], isShown)
+                    ?.results_behind,
+            ).toEqual(["vault"]);
+    });
+
+    test("a tool that finishes in a message that the daemon was shown is a result behind it, under the same id and count", () => {
+        const window = (tool: string) => [openCode("m1", tool), openCode("m2", tool, "text")];
+        // A tool that only runs brings nothing yet, in the window and behind it.
+        expect(named(window("runs:vault"), [openCode("m3", "runs:read")])?.results_behind).toEqual(
+            [],
+        );
+        expect(named(window("runs:vault"), [], false)).toEqual({ end: "m2#2", results_behind: [] });
+        for (const finished of ["tool:vault", "tool:"]) {
+            const name = finished.slice(5);
+            expect(named(window(finished), [], false)?.results_behind).toEqual([name, name]);
+        }
+        // Shown once, it stands at the end, and only what comes later is behind it.
+        named(window("tool:vault"), []);
+        expect(named(window("tool:vault"), [], false)?.results_behind).toEqual([]);
     });
 
     test("behind a failed pass the end stands, and each result behind it in the window is named", () => {
@@ -134,7 +235,27 @@ describe("what a write names of the request that its step answers", () => {
         expect(requestShownOf("ses")).toEqual({ end: "e1#0", results_behind: [""] });
         noteRequestBegun("ses", false);
         expect(requestShownOf("ses")).toBeUndefined();
-        noteRequestWindow("ses", [pi("e1")], [], true);
+        noteRequestShown("ses", rowsShown([pi("e1")]));
+        noteRequestBehind("ses", [], UNREAD);
         expect(requestShownOf("ses")).toBeUndefined();
+    });
+
+    test("a request that nobody reads leaves one unknown result, in each session where it can be of any", () => {
+        const sessions = ["ses", "ses-b", "ses-bare"];
+        try {
+            for (const session of ["ses", "ses-b"]) {
+                noteRequestBegun(session, true);
+                noteRequestShown(session, rowsShown([pi("e1")]));
+                noteRequestBehind(session, [], []);
+            }
+            const clean = { end: "e1#0", results_behind: [] };
+            const unread = { end: "e1#0", results_behind: [""] };
+            noteRequestUnread("ses");
+            expect(sessions.map(requestShownOf)).toEqual([unread, clean, undefined]);
+            noteRequestUnread();
+            expect(sessions.map(requestShownOf)).toEqual([unread, unread, undefined]);
+        } finally {
+            forgetRequestShown("ses-b");
+        }
     });
 });
