@@ -12,13 +12,13 @@ and belongs to no tree that a ticket lands.
 
 | Path | Holds |
 | --- | --- |
-| `result-table.md` | every cell, rows 1 to 74: what was done, the answer word for word, the count behind it, and the README's sentence that the cell holds or contradicts |
+| `result-table.md` | every cell, rows 1 to 76: what was done, the answer word for word, the count behind it, and the README's sentence that the cell holds or contradicts |
 | `records/*.txt` | the cells as the runs printed them, one file a part; `e2e-*.txt` are the runs of the tests in the real harnesses; `cc01-claude-code.txt` the walk in a real Claude Code 2.1.358, with the scripted model's side in `records/claude-peer/` (the system text left out, long texts cut at 400 characters) |
 | `logs/` | the build and install of the README's Install block, step by step, the checks of the prototypes, and the runs for the lead's question 1 (`17`, `18`, `19`) |
 | `rig/env.sh`, `rig/mcp.ts`, `rig/lines.ts` | the environment of every process of the seat, its client of the real tool mode (`eidnara-host gateway --tools`) in the place of a harness with tool access alone, and a host of the plain gateway |
 | `rig/tool.ts` | the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the mark, list and show of `/eidnara-memory-mark` over the plugins' client, taken from seat h383's rig |
 | `rig/claude-peer.ts` | a scripted model behind Anthropic's Messages API on this host alone, for Claude Code by `ANTHROPIC_BASE_URL`, after the second door of seat h245's `peer.ts`; no provider and no key of any account |
-| `rig/h507-*.test.ts` | five research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server; a correction typed in Pi of a typed rule and of a tool-written note, read from the tool mode; one name in both houses |
+| `rig/h507-*.test.ts` | six research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server, and with a permission rule for its write tool; a correction typed in Pi of a typed rule and of a tool-written note, read from the tool mode; one name in both houses |
 | `requests/` | the seat's requests as filed |
 
 In the tree, above `c3e239dc3e`:
@@ -34,7 +34,7 @@ In the tree, above `c3e239dc3e`:
 ## The findings, as filed with the lead
 
 1. A tool-only harness that corrects or retires a captured rule is refused in one sentence that names no cause and no
-   way on, where Pi's memory tool names both; in a real Claude Code 2.1.358 the model is not given that sentence
+   way on, where Pi's memory tool names both; in a real Claude Code 2.1.358 the model is not given that sentence (seat h245's finding of 29 December, seen here for `memory_write`)
    either. A captured sentence that is no statement of the user's own is archived by Pi's agent and refused to the
    tool-only harness's, also under one name in both houses. (`OUTSIDE-use-protected-record-says-no-cause`,
    `OUTSIDE-use-protected-record-prototype`, `OUTSIDE-use-one-name-both-houses`)
@@ -47,6 +47,10 @@ In the tree, above `c3e239dc3e`:
 4. A correction that the person types in Pi of a note that the tool-only harness wrote leaves that harness's kept pair
    at `missing`, where a typed correction of a typed rule answers `changed`; no text of the tool mode says to find
    again. (`OUTSIDE-use-typed-correction-of-a-tool-note-reads-missing`)
+5. The README says that under OpenCode a server whose launch lists `write` writes unasked and names no way to be asked;
+   OpenCode's own `permission` rule under the tool's published name asks. (`OUTSIDE-use-opencode-can-ask-before-memory-write`)
+6. A person whose only harness calls tools has no command that shows what its agent recorded, corrected or retired, short
+   of the operator's archive, export and restore. (`OUTSIDE-use-tool-only-person-cannot-see-what-was-written`)
 
 What held: every retried write took effect once, 188 of 188 that were admitted (by the tool mode, the plain gateway,
 `reference_writer`, a real OpenCode, a real Claude Code, and the plugins' memory tool on the same records), also behind a

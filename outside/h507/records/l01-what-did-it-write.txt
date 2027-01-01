@@ -1,0 +1,106 @@
+## L0 the installed daemon started again (the session's stop at 06:31 UTC ended it)
+Daemon start: running (started)
+Daemon status: running (healthy)
+## L1 a person whose only harness calls tools asks: what has its agent recorded? The commands that the install gives
+$ eidnara --help
+
+  Eidnara CLI
+  -----------
+
+  Commands:
+    setup            Interactive setup wizard
+    doctor           Check and fix configuration issues
+    daemon start     Start the managed eidnara-host
+    daemon stop      Stop the managed eidnara-host
+    daemon restart   Restart the managed eidnara-host as one transaction
+    daemon status    Show lifecycle and readiness state without mutation
+    daemon doctor    Run read-only lifecycle diagnostics
+    review list      List completed MemoryReviewer outcomes for a project
+    review show      Show the proposal a completed outcome selected
+    review outcome   Show a decision's unretired serves and the serves disputed after
+    review status    Show host-wide MemoryReviewer counters
+    `eidnara projects [--json]`: show up to 256 projects of this data root, with their stored memory counts and what waits in each, and say how many more were not shown. It reads only and sends nothing to a model.
+
+  Daemon output:
+    --json            Emit one eidnara.daemon/v1 JSON object
+
+  Doctor options:
+    doctor --force   Repair configuration conflicts
+    doctor --issue   Write a redacted report, and post it as a public issue if you say so
+
+  Harness selection:
+    --harness opencode    Target OpenCode only
+    --harness pi          Target Pi only
+    (default: auto-detect, prompt if multiple installed)
+
+  Usage:
+    eidnara setup
+        # add --dry-run to preview the wizard without writing any files
+    eidnara doctor
+    eidnara doctor --issue
+    eidnara daemon status --json
+    eidnara review list --project /path/to/project
+    eidnara review show <causal-identity> --json
+
+status: 0
+## L2 eidnara projects
+$ eidnara projects
+project:16a05cb479dac13dac0b995ecbc26e30c55176323ef490193f75fb47c0204ffe  (no path is kept for it)  memories stored: 3  waiting: none
+project:173d33164b92b572aad6596d1c1f068212fee3f227c90c5bb3660449d25535f4  (no path is kept for it)  memories stored: 2  waiting: none
+project:2b23fbc72103b3aef98b49acc41c698d547d18f02aac86f2348c3efe11b5dcf0  (no path is kept for it)  memories stored: 3  waiting: none
+project:30bf56f2b00028a1e0ad45ab84fcf5b3f728dbf4f5b94e990c3fda6f54637df6  (no path is kept for it)  memories stored: 1  waiting: none
+project:487a733d1d786670a3c151affeff9f58c319ce578ee64517fbc73306afddfe8f  (no path is kept for it)  memories stored: 3  waiting: none
+project:56751228cdda8cc9fe04d73369478dd323c90638452127f7be3752e12738b280  (no path is kept for it)  memories stored: 6  waiting: none
+project:6056659189cb66ad74a879f6a175375c5b5240c338a2a1201ec63484210fea30  (no path is kept for it)  memories stored: 2  waiting: none
+project:6c0bd2420f2572f6266e4b44fa0bd0c82a5abe8b1cad65fb5517d02d7ba206c0  (no path is kept for it)  memories stored: 20  waiting: none
+project:74ed630ea1ecf210a22e1bab468c020e1f60f988438555133e9264f967459c3f  (no path is kept for it)  memories stored: 20  waiting: none
+project:78f961951eb03f1f089c955d7f401621f12a988c88b08908b48d19e3fba23770  (no path is kept for it)  memories stored: 7  waiting: none
+project:7b79d4b1e03d124ed83ac34fbb127b424d4b96a25e755c58be5d63f1344372ca  (no path is kept for it)  memories stored: 20  waiting: none
+project:82e6a910f463c7fa31d2184fc69275840b885943b7e9d56d2d9b2d6aabac520a  (no path is kept for it)  memories stored: 1  waiting: none
+project:849f9c1f10b08a2a631083405c8f8202c205c998d79d6a2dec5443b9404d7670  (no path is kept for it)  memories stored: 2  waiting: none
+project:905a47dff453c9346e3f4254fafe3205a00d5702c851de0c72272dc8b6139295  (no path is kept for it)  memories stored: 1  waiting: none
+project:9faf74c19cdc500df523317dd4cc248598ecb43c749097d9d02bc2e4d7c40071  (no path is kept for it)  memories stored: 4  waiting: none
+project:a268a3c0196d1f9aaa7147f87e2998c0e6402df6e950a2d319bcd27703e8ed2c  (no path is kept for it)  memories stored: 2  waiting: none
+project:ad5c0371fb3132769baf324056dd22d0557dbf192b685670e9e1a0f9c729d99c  (no path is kept for it)  memories stored: 1  waiting: none
+project:b7707a0bf72b9bdb34077bcb5a6de5a5dac1033f78fd561279dd446acd29c5f6  (no path is kept for it)  memories stored: 40  waiting: none
+project:b89fcbdfaef9beb48743642df3233b1bd691e2d9ab29704cf02f6e4e1b9b835f  (no path is kept for it)  memories stored: 1  waiting: none
+project:c013ad6e69a0cd68bca69c5f91ce0b87d467d24d508e75a0b5b313421438458c  (no path is kept for it)  memories stored: 1  waiting: none
+project:cf91014e3d17956cd4b4af319c7154fbfc25bddafa8298922211bacf6485c1a7  (no path is kept for it)  memories stored: 2  waiting: none
+project:d454eca1acd3dbb6e5cdbadad08e5414cdb2e51ed8ffa348dcbf5d2c1ad4621c  (no path is kept for it)  memories stored: 1  waiting: none
+project:d8cb677e56c069bbbe4750aa532a1adfb64279958806fd0bee985bdd7cc87761  (no path is kept for it)  memories stored: 2  waiting: none
+project:e19feb2e5a2bd92add832ad6c9e08db81596aab6942a88327ff30eec2de34757  (no path is kept for it)  memories stored: 20  waiting: none
+project:e8d6a04293018a85f53f15f38ae9aa29e3ac107f8fcec9d04c412a2b78a92856  (no path is kept for it)  memories stored: 5  waiting: none
+project:ea2d22e986e6f78612bb55436e3f727a34ac23197e80ba33edff3de992933926  (no path is kept for it)  memories stored: 20  waiting: none
+project:fddca59842b78979d649f9ebf3e3dcba09b20a88fb27cbbf3e20703a388daff5  (no path is kept for it)  memories stored: 1  waiting: none
+status: 0
+## L3 the count of Claude Code's project
+$ eidnara-host workspace show --workspace ws-1 --directory /data/tsw/tmp/h507.J4b8k6/ccproj
+{"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}
+eidnara-host workspace: read; nothing was written; data root: /data/tsw/tmp/h507.J4b8k6/data
+status: 0
+## L4 an export of the open workspace
+$ eidnara-host workspace export --workspace ws-1 --directory /data/tsw/tmp/h507.J4b8k6/ccproj --operator me --to /data/tsw/tmp/h507.J4b8k6/ccproj-export.jsonl
+eidnara-host workspace: archive the workspace first; nothing was written; data root: /data/tsw/tmp/h507.J4b8k6/data
+status: 1
+ls: cannot access '/data/tsw/tmp/h507.J4b8k6/ccproj-export.jsonl': No such file or directory
+## L5 the way that the product's words lead to: archive, export, restore (the operator's three commands)
+$ eidnara-host workspace archive --workspace ws-1 --directory /data/tsw/tmp/h507.J4b8k6/ccproj --operator me
+{"state":"archived","at":"2027-01-01T07:25:01Z"}
+eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h507.J4b8k6/data
+status: 0
+$ eidnara-host workspace export --workspace ws-1 --directory /data/tsw/tmp/h507.J4b8k6/ccproj --operator me --to /data/tsw/tmp/h507.J4b8k6/ccproj-export.jsonl
+{"records":2,"revisions":3,"retired":1,"kept_for_one_person":0,"left_out":{"hidden":0,"disputed":0,"stale":0,"erased":0,"joined":0,"daemon_written":0},"state":"written"}
+eidnara-host workspace: the file holds this workspace's memories and nothing of another; keep it as you keep the data root; data root: /data/tsw/tmp/h507.J4b8k6/data
+status: 0
+$ eidnara-host workspace restore --workspace ws-1 --directory /data/tsw/tmp/h507.J4b8k6/ccproj --operator me
+{"state":"open"}
+eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h507.J4b8k6/data
+status: 0
+## L6 the file: 5 lines, 1437 bytes
+{"form":"eidnara-workspace-memory","version":1}
+{"object_id":"mem_135677f3e4e0f2765f7187b897649052","decision_id":"dec_135677f3e4e0f2765f7187b897649052","revision":1,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"The drawbridge is raised at six, says Claude Code.","rationale":"","state":"corrected","author":"principal:3b7367e46c87fd0179ea61552d4e5110393db01869e5b753049a6808e5e0284e"}
+{"object_id":"mem_f95ea441cdfb8d973beceb23f15c0710","decision_id":"dec_f95ea441cdfb8d973beceb23f15c0710","revision":1,"lineage":"memory_capture","source_kind":"assistant","category":"PROJECT_RULES","sensitivity":"normal","summary":"Always sound the horn before the drawbridge moves.","rationale":"{\"source\":\"memory_capture\",\"lead\":\"\",\"quote\":\"From now on always sound the horn before the drawbridge moves.\",\
+{"object_id":"mem_3f7b5ff4a2dd5a024f1fbd34148cfae8","decision_id":"dec_3f7b5ff4a2dd5a024f1fbd34148cfae8","replaces":"mem_135677f3e4e0f2765f7187b897649052","revision":2,"lineage":"eidnara_memory","source_kind":"assistant","category":"FACT","sensitivity":"normal","summary":"The drawbridge is raised at seven, says Claude Code.","rationale":"","state":"retired","author":"principal:3b7367e46c87fd0179ea61552d4e5110393db018
+{"lines":3,"sha256":"54eb43fa0caec5882f3234e3987fdcaf0b1ed1581fe3d029c6338300a399df70"}
+## L7 what the project holds by the store's count, and by the tool mode's Find for the one word that both records share
+count: {"memories":1,"kept_for_one_person":0,"state":"open","root":"/data/tsw/tmp/h507.J4b8k6/ccproj"}

@@ -1,0 +1,25 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/h507-opencode-asks-before-a-write.test.ts:
+h507 by-name putAnsweredOnce: {"tool":"tm_memory_write","asked":["tm_memory_write: *"],"status":"completed","given":"{\"request_id\":\"call-1\",\"outcome\":\"written\",\"key\":\"mem_1b830160c369493b22d4956db6bd1c54\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 by-name putRejected: {"tool":"tm_memory_write","asked":["tm_memory_write: *"],"status":"error","given":null}
+h507 by-name find: {"tool":"tm_memory_find","asked":[],"status":"completed","given":"{\"request_id\":\"call-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_1b830160c369493b22d4956db6bd1c54\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"me\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."}
+(pass) a real OpenCode asks before memory_write where its permission rule says so > rule by-name [7371.66ms]
+h507 by-pattern putAnsweredOnce: {"tool":"tm_memory_write","asked":["tm_memory_write: *"],"status":"completed","given":"{\"request_id\":\"call-1\",\"outcome\":\"written\",\"key\":\"mem_8808dac5666163f2cbd1a45abbf62e08\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 by-pattern putRejected: {"tool":"tm_memory_write","asked":["tm_memory_write: *"],"status":"error","given":null}
+h507 by-pattern find: {"tool":"tm_memory_find","asked":["tm_memory_find: *"],"status":"completed","given":"{\"request_id\":\"call-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_8808dac5666163f2cbd1a45abbf62e08\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"me\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."}
+(pass) a real OpenCode asks before memory_write where its permission rule says so > rule by-pattern [6864.38ms]
+h507 no-rule putAnsweredOnce: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-1\",\"outcome\":\"written\",\"key\":\"mem_cd3c0d489b9d4db8fe9f5470e7d5d967\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 no-rule putRejected: {"tool":"tm_memory_write","asked":[],"status":"completed","given":"{\"request_id\":\"call-2\",\"outcome\":\"written\",\"key\":\"mem_50339a280a070f986efb9d271ae3d527\",\"revision\":1}\n\nFor `memory`, the write took effect, now or when it was first sent. For a `put` or a `correct`, keep the key and revision and confirm with Read before relying on the pair as current; for a `retire` of `memory`, drop the key."}
+h507 no-rule find: {"tool":"tm_memory_find","asked":[],"status":"completed","given":"{\"request_id\":\"call-3\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_50339a280a070f986efb9d271ae3d527\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"me\"}},{\"source\":\"memory\",\"key\":\"mem_cd3c0d489b9d4db8fe9f5470e7d5d967\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"me\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nRead each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.\n\ninferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."}
+(pass) a real OpenCode asks before memory_write where its permission rule says so > rule no-rule [6788.82ms]
+
+ 3 pass
+ 0 fail
+ 3 expect() calls
+Ran 3 tests across 1 file. [21.40s]
+
+real	0m21.413s
+user	0m19.510s
+sys	0m7.753s
+exit 0
