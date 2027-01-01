@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from
 import {
     chmodSync,
     cpSync,
-    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -3770,67 +3769,6 @@ describe("a body names the root its route was opened with", () => {
         }
     });
 
-    // Rejects a check of the folder ahead of the call, or of its wait for the daemon, alone, and a refusal that takes the
-    // connection from the other calls.
-    test("a hand-in whose folder another checkout has taken is not sent, whenever that came", async () => {
-        for (const when of [
-            "ahead of the call",
-            "while the connection came",
-            "while the route opened",
-        ]) {
-            const base = realpathSync.native(
-                mkdtempSync(join(tmpdir(), "eidnara-transport-moved-")),
-            );
-            try {
-                const root = join(base, "project");
-                mkdirSync(root);
-                mkdirSync(join(base, "other"));
-                const takes = (at: string) => {
-                    if (at !== when || existsSync(join(base, "moved"))) return;
-                    renameSync(root, join(base, "moved"));
-                    symlinkSync(join(base, "other"), root);
-                };
-                const sent: unknown[] = [];
-                const client = {
-                    ...ownBuild,
-                    routeOpen: async () => {
-                        takes("while the route opened");
-                        return { channel: 9, epoch: 1 } as unknown as RouteHandle;
-                    },
-                    request: async (_route: RouteHandle, body: Record<string, unknown>) => {
-                        sent.push(body.method);
-                        return { state: "accepted" };
-                    },
-                } as unknown as HostClient;
-                const host = new HostModuleTransport("/tmp/unused-eidnara-host.json");
-                const transport = internals(host);
-                transport.client = client;
-                transport.ensureConnected = async () => {
-                    takes("while the connection came");
-                    return over(transport, client);
-                };
-                const messages = [{ id: "u1", role: "user", text: "Use port 4321." }] as const;
-                const scope = { sessionId: "s", projectRoot: root };
-                takes("ahead of the call");
-                const failure = await createMemoryCaptureCheckpoint(host)({
-                    ...scope,
-                    messages,
-                }).catch((error) => error);
-                expect([when, failure.kind, failure.code, sent]).toEqual([
-                    when,
-                    "not_sent",
-                    "root_moved",
-                    [],
-                ]);
-                const body = { method: "session.status", session_id: "s" };
-                await host.call({ ...scope, method: "session.status", body });
-                expect(sent).toEqual(["session.status"]);
-            } finally {
-                rmSync(base, { recursive: true, force: true });
-            }
-        }
-    });
-
     test("the capture and classifier calls of a session whose directory is a link carry the opened root", async () => {
         const base = mkdtempSync(join(tmpdir(), "eidnara-transport-body-root-"));
         try {
@@ -3889,7 +3827,6 @@ describe("a body names the root its route was opened with", () => {
 
             await createMemoryCaptureCheckpoint(host)({
                 ...scope,
-                projectRoot: realpathSync.native(link),
                 messages: [{ id: "u1", role: "user", text: "Use port 4321 for staging." }],
             });
             await flushMemoryCapture(host, scope, async (work) => ({

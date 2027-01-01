@@ -1,10 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { inspectPluginConfig, sessionOwnFile } from "../../config";
-import {
-    goesByHome,
-    resolveProjectRootDirectory,
-    settledRoot,
-} from "../../features/context/project-identity";
+import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
 import { physical } from "../../shared/session-deletions";
@@ -189,9 +185,6 @@ async function firstRootOf(
     if (typeof parents === "string") return parents;
     const root = rootOf(deps, directory);
     const folder = physical(directory);
-    // The root would be a guess, and stays the session's for as long as the process runs.
-    if (!settledRoot(directory, root))
-        return { cause: new Error("the session's folder cannot be read"), at: performance.now() };
     if (root === folder || !deps.isFolderUsed) return root;
     const asksFor = deps.waitsFor ?? held?.asksFor;
     try {

@@ -11,10 +11,6 @@ import { type PiTyped, piTypedRecord } from "@eidnara/opencode/shared/memory-cap
 
 type Replacement = ContextEditEntry["replacement"];
 
-/** The type of the custom entry that names a project by its root's path, or a folder that could not be read: the one in which
- * the later entries of the branch were typed, or the one `entry` that it names. */
-export const ROOT_RECORD = "eidnara-root";
-
 export interface PiBranchReader {
     getLeafId(): string | null | undefined;
     getEntry(id: string): SessionEntry | undefined;
@@ -66,12 +62,6 @@ export class PiBranchIndex {
     /** Per user entry id, what the product's records naming it say was typed. */
     private readonly typed = new EntryRecords<PiTyped>();
 
-    /** The projects that the branch's entries name, in branch order. */
-    private places: { index: number; root: string; entry?: string }[] = [];
-
-    /** Per project, the last entry of the branch whose messages the daemon has taken, as far as they were typed there. */
-    readonly stored = new Map<string, string>();
-
     private promptRevision = Symbol();
 
     /** A cached replay survives ordinary appends, but not a different branch, patch, edit or compaction. */
@@ -103,8 +93,6 @@ export class PiBranchIndex {
                 this.replacements.push(this.ids.length, entry.targetId, entry.replacement);
             const typed = piTypedRecord(entry);
             if (typed) this.typed.push(this.ids.length, typed.entry, typed);
-            if (entry.type === "custom" && entry.customType === ROOT_RECORD)
-                this.places.push({ ...Object(entry.data), index: this.ids.length });
             if (
                 entry.type === "compaction" ||
                 entry.type === "context_edit" ||
@@ -127,20 +115,6 @@ export class PiBranchIndex {
 
     indexOf(id: string): number | undefined {
         return this.positions.get(id);
-    }
-
-    /** The project in which entry `id` was typed: the one named for it, else the latest one named by then, and the first one
-     * for an entry ahead of that, which an earlier version stored. `undefined` where the branch names none. */
-    rootOf(id = this.ids.at(-1)): string | undefined {
-        const index = this.positions.get(id ?? "") ?? -1;
-        const place = this.places
-            .filter((each) => (each.entry ? each.entry === id : each.index <= index))
-            .at(-1);
-        return (place ?? this.places[0])?.root;
-    }
-
-    roots(): string[] {
-        return [...new Set(this.places.map(({ root }) => root))];
     }
 
     latestCompaction(): number | undefined {
@@ -183,6 +157,5 @@ export class PiBranchIndex {
         while ((this.compactions.at(-1) ?? -1) >= length) this.compactions.pop();
         this.replacements.truncate(length);
         this.typed.truncate(length);
-        this.places = this.places.filter(({ index }) => index < length);
     }
 }
