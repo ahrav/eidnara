@@ -1796,7 +1796,7 @@ fn leave_commands_out(
     built.typed_lines = shorter.typed_lines;
 }
 
-/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So each such line that the cut takes stands behind the cut, where all of them take at most half of the budget; a longer one is cut as any text is.
+/// The text the prompt presents for `built` under `token_budget`. Truncation cuts the joined text after the fact, so every alias whose marker and presented bytes do not both survive in the text is withdrawn from the chunk: a citation can only name bytes the model saw whole. What a person typed into a tool ends its run, where a cut at the text's end would take it from a message that the fold still covers. So each such line that the cut takes stands behind the cut, where the text fits the budget with them; lines that do not are cut as any text is.
 pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: usize) -> String {
     let mut truncated = truncate_history_summarizer_input_if_needed(&built.text, token_budget);
     if truncated != built.text {
@@ -1810,10 +1810,7 @@ pub fn presented_input(built: &mut HistorySummarizerBuiltChunk, token_budget: us
             .unwrap_or(&head);
         let cut = typed.iter().filter(|line| !kept.contains(line.as_str()));
         let with_answers = format!("{head}{}", cut.cloned().collect::<String>());
-        if with_answers.len() > head.len()
-            && room >= token_budget / 2
-            && estimate_tokens(&with_answers) <= token_budget
-        {
+        if with_answers.len() > head.len() && estimate_tokens(&with_answers) <= token_budget {
             truncated = with_answers;
         }
         // Marker brackets are escaped out of native text, so the marker followed by the presented bytes occurs in the rendered input exactly when the model saw that part whole. Aliases are issued in rendering order, so one cursor that moves forward finds each.

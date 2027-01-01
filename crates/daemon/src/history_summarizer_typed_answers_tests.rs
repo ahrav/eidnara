@@ -394,7 +394,7 @@ fn no_chunk_ends_between_a_tools_line_and_its_answers() {
 
 /// The prompt's last cut takes the end of a text that is over the budget, and what was typed into a message ends its run.
 /// The answer's line stands behind the cut, so a fold that covers the message shows the model the answer, and its marker
-/// can still be cited. An answer of more than half the budget is cut as any text is. A cut that keeps a prefix alone
+/// can still be cited. An answer that the budget has no room for is cut as any text is. A cut that keeps a prefix alone
 /// shows nothing of the answer of a message that it covers.
 #[test]
 fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
@@ -404,7 +404,7 @@ fn the_last_cut_keeps_what_was_typed_into_a_long_message() {
         (read["tool"], read["state"]["output"]) = (json!("read"), json!("word ".repeat(300)));
         read
     };
-    for (answer, kept) in [(RULE, &["s2"][..]), (&"squash ".repeat(300), &[])] {
+    for (answer, kept) in [(RULE, &["s2"][..]), (&"squash ".repeat(2_000), &[])] {
         let parts = json!([policy(&[answer]), read(2), read(3), read(4)]);
         let messages: Vec<_> = session_of("assistant", parts)
             .into_iter()

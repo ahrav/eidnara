@@ -325,7 +325,7 @@ whether it is shown whole. The answers stand behind the tool's line on a line of
 ordinal, `[N] U: «sK»… / «sL»…`: each behind a marker of its own, cleaned as a typed message is, the N-th of them for
 the mark of that number. An answer of which cleaning leaves nothing has no mark and stays in the output, and a tool's own
 text that spells a mark is rewritten. No chunk ends between the two lines, and where the prompt's last cut takes the
-answers' line, that line stands behind the cut, unless the answers take more than half of the budget. An option that the
+answers' line, that line stands behind the cut, unless the text does not fit the budget with it. An option that the
 person chose stays in the tool's output, and so does an answer whose record is not whole. Where the route's list names
 `question`, the result shows neither the output nor the answer; where the result is withheld for another reason, the
 tool's line says so and the answers stand on their line all the same.
