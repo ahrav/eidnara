@@ -3172,7 +3172,8 @@ artifact names the domain, the source kind `named_file_recorder`, or the verifie
 leaves the element a pass composes when its file does, and a pass that serves the m0 of an earlier pass serves that
 pass's element. The search projection publishes none of the records, so `eidnara_search` ranks none, and a `kernel.read`
 page returns them with `domain_id` `named-files`. A pass reads the newest records under the read's row and byte bounds,
-counts the ones the recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
+counts the ones the recorder wrote that are kept for its route's principal, or for the project on a route that names
+none, leaves out the reading session's own, groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
 to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is
