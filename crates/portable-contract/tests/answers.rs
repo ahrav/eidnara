@@ -167,6 +167,7 @@ fn find_answers_decode_and_encode_back() {
                     revision: 3,
                     label: None,
                     provenance: None,
+                    recency: None,
                 },
                 FindResult {
                     source: "memory".to_owned(),
@@ -174,6 +175,7 @@ fn find_answers_decode_and_encode_back() {
                     revision: 0,
                     label: Some(Label::Inferred),
                     provenance: None,
+                    recency: None,
                 },
             ],
             sources: vec![
@@ -331,6 +333,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     revision: 1,
                     label: None,
                     provenance: None,
+                    recency: None,
                 }],
                 sources: vec![SourceReport {
                     source: "memory".to_owned(),
@@ -2101,6 +2104,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 revision: 4,
                 label: Some(Label::Outdated),
                 provenance: None,
+                recency: None,
             }],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),
@@ -2725,4 +2729,47 @@ fn each_line_reads_as_the_contracts_tables_and_its_rules_on_members_give_it() {
     let label = format!(r#""scope":"workspace","label":"{}""#, "x".repeat(65));
     let disputed = Some(r#""scope":"workspace","label":"disputed""#);
     reads(CONTENT, r#""scope":"workspace""#, &label, disputed);
+}
+
+/// A result's `recency` decodes as a place of 1 to 32 and is encoded back, and every other value reads as an absent
+/// member, which states no order, while the line still decodes with the result's other members. Rejects a client that
+/// drops a result, or the whole line, over a `recency` it cannot read, and one that takes 0, 33, a string or a
+/// fraction for a place. The expected values are the bounds of the contract's own table, 1 to 32.
+#[test]
+fn a_results_recency_is_a_place_of_1_to_32_and_any_other_value_reads_as_absent() {
+    let line = |recency: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k-1","revision":3{recency}}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
+        )
+    };
+    let recency_of = |answer: FindAnswer| {
+        let FindBody::Found { results, .. } = answer.body else {
+            panic!("{answer:?} is a found answer")
+        };
+        assert_eq!(results.len(), 1, "the result stands whatever its recency");
+        assert_eq!((results[0].key.as_str(), results[0].revision), ("k-1", 3));
+        results[0].recency
+    };
+    for place in [1, 2, 32] {
+        let answer: FindAnswer = round_trip(&line(&format!(r#","recency":{place}"#)));
+        assert_eq!(recency_of(answer), Some(place));
+    }
+    assert_eq!(recency_of(round_trip(&line(""))), None);
+    for other in [
+        "0",
+        "33",
+        "-1",
+        "2.0",
+        "2.5",
+        "1e1",
+        "4294967297",
+        r#""2""#,
+        "null",
+        "true",
+        "[2]",
+        r#"{"place":2}"#,
+    ] {
+        let answer: FindAnswer = decoded(&line(&format!(r#","recency":{other}"#)));
+        assert_eq!(recency_of(answer), None, "{other}");
+    }
 }

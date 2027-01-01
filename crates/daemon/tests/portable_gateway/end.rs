@@ -16,7 +16,7 @@ use super::captures::{capture_of, work};
 use super::process::started;
 use super::reach::{
     AtClose, AtOpen, Bound, HOST, Workspaces, bind_of, complete, find_over, found, lines, reach_of,
-    without_id, word,
+    without_id, without_recency, word,
 };
 use super::scripted::{json_lines, read_request};
 use super::support::gateway_process;
@@ -104,7 +104,10 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
         &[("alias_a", "a-2"), ("alias_a", "a-1")],
         sources.map(complete).to_vec(),
     );
-    assert_eq!(without_id(answers[0].clone(), "f-1"), whole);
+    assert_eq!(
+        without_recency(without_id(answers[0].clone(), "f-1")),
+        whole
+    );
     assert_eq!(answers[1], answered("ended"));
     let other = Workspaces::default();
     other.write("ws-own", 1, "own", "alpha");
@@ -113,7 +116,10 @@ async fn behind_an_end_of_an_alias_the_gateway_answers_as_one_that_never_reached
     never.reach(&entries[1..]).await;
     let expected = never.find(&sources, "alpha", 2).await;
     assert_eq!(expected["results"][0]["key"], "own", "{expected}");
-    assert_eq!(without_id(answers[2].clone(), "f-1"), expected);
+    assert_eq!(
+        without_recency(without_id(answers[2].clone(), "f-1")),
+        expected
+    );
     let denied = json!({"request_id": "r-1", "outcome": "denied"});
     assert_eq!(answers[3..5], [denied.clone(), denied]);
     assert_eq!(answers[5..], [answered("ended"), answered("ended")]);

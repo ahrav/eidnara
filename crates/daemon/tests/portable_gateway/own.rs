@@ -311,7 +311,10 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
             "revision": revision,
             "label": "inferred",
         });
-        let stated = with(result.clone(), &json!({"provenance": expected}));
+        let stated = with(
+            result.clone(),
+            &json!({"provenance": expected, "recency": 1}),
+        );
         let provenance = |attribution: &Value| {
             let shared = json!({
                 "source_kind": "assistant",
@@ -362,9 +365,84 @@ async fn a_result_and_a_read_answer_the_three_stored_values() {
         "revision": 2,
         "label": "inferred",
         "provenance": {"scope": "workspace", "author": "bob"},
+        "recency": 1,
     }]);
     assert_eq!(found["results"], by_bob);
     for reader in [hers, bob, earlier] {
+        reader.gateway.close().await;
+    }
+}
+
+/// A version 2 result of memory carries `recency`, its place by the order of writing among the results of its own
+/// answer, and a version 1 result carries none. Three notes are written one after another, and the first holds the
+/// most of the query's words, so it ranks first and was written first. Worked by hand: the answer of three holds the
+/// places 3, 1 and 2, the answer cut at two holds 2 and 1, and once the first note is corrected it is the one written
+/// last. Rejects a build that answers a position in the store or a place among the records that matched in place of
+/// one among the answer's own results, one that takes the rank for the order of writing, and one that counts a
+/// corrected record by its first writing.
+#[tokio::test]
+async fn a_version_2_result_carries_its_place_by_the_order_of_writing() {
+    let daemon = Daemon::start().await;
+    let mut written = Vec::new();
+    for (name, text) in [
+        ("first", "the lantern hangs at the north gate"),
+        ("second", "a lantern for the cellar"),
+        ("third", "the lantern of the tower"),
+    ] {
+        let memory = state(
+            &daemon,
+            "alice",
+            &note(name, text, "alice"),
+            SeedStanding::Authored,
+        )
+        .await;
+        written.push(memory.expect("the note is written"));
+    }
+    let placed = |found: &Value| -> Vec<(String, Value)> {
+        let results = found["results"].as_array().expect("a found answer");
+        let placed = |result: &Value| {
+            (
+                result["key"].as_str().unwrap().to_owned(),
+                result["recency"].clone(),
+            )
+        };
+        results.iter().map(placed).collect()
+    };
+    let key = |at: usize| written[at].object_id.clone();
+    let hers = Reader::bound(&daemon, "alice", 2).await;
+    let earlier = Reader::bound(&daemon, "alice", 1).await;
+    let found = decoded(&hers.find("lantern north gate", 4).await);
+    assert_eq!(
+        placed(&found),
+        [(key(0), json!(3)), (key(2), json!(1)), (key(1), json!(2))]
+    );
+    let found = decoded(&hers.find("lantern north gate", 2).await);
+    assert_eq!(placed(&found), [(key(0), json!(2)), (key(2), json!(1))]);
+    let found = decoded(&earlier.find("lantern north gate", 4).await);
+    assert_eq!(
+        placed(&found),
+        [
+            (key(0), Value::Null),
+            (key(2), Value::Null),
+            (key(1), Value::Null)
+        ]
+    );
+    let correct = SeedStatement::Correct {
+        predecessor: &written[0],
+        memory: SeedMemory::tool(
+            "DECISION",
+            "the lantern hangs at the north gate, by the well",
+        ),
+        writer: "alice",
+    };
+    let moved = state(&daemon, "alice", &correct, SeedStanding::Authored).await;
+    moved.expect("her correction is written");
+    let found = decoded(&hers.find("lantern north gate", 4).await);
+    assert_eq!(
+        placed(&found),
+        [(key(0), json!(1)), (key(2), json!(2)), (key(1), json!(3))]
+    );
+    for reader in [hers, earlier] {
         reader.gateway.close().await;
     }
 }

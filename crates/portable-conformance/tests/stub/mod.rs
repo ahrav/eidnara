@@ -777,6 +777,7 @@ impl Provider for Stub {
                             revision,
                             label,
                             provenance: None,
+                            recency: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -1102,6 +1103,7 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     provenance: None,
+                    recency: None,
                     key: row.key.clone(),
                     revision: match self.fault {
                         Some(

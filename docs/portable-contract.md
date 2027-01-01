@@ -716,10 +716,21 @@ Each result is an object:
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
 | `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
 | `provenance` | object | the members `scope`, `author` and `applies_to` of Read's `provenance`, by the rules given there, and none of its others | under version 2 alone |
+| `recency` | integer | 1 to 32: the result's place by the order of writing among this answer's results of memory, as the paragraph on `recency` gives | under version 2 alone, for a result of memory |
 
 A result of `host_records` carries no `provenance`, also under version 2, since the provider keeps nothing of a
 candidate and states nothing of it. A result of `host_references` carries the key and the revision as handed in, no
 `label` and no `provenance`.
+
+`recency` says how a result of memory stands, by the order of writing, to the other results of memory in the same
+answer. The result whose revision was written last has 1, the one written next before it has 2, and so on with no
+number left out; results whose revisions one act wrote have the same number. So of two results of one answer, the one
+with the lower `recency` holds the revision that was written later. A correction writes its record's revision anew, so
+a corrected record counts by its correction. The numbers count the answer's own results alone, those of every source of
+memory together: they name no position in a store, they say nothing of a record that is no result, and a result that
+the rule of one state leaves out leaves no gap in them. `recency` gives no time, and it is no part of the ranking: a
+result's place in the list says nothing of when it was written. A result of `host_records` or of `host_references`
+carries none, and a client reads a `recency` that is no integer of 1 to 32 as an absent one, which states no order.
 
 Each source report is an object:
 
@@ -972,7 +983,7 @@ A Read does not carry what the next table lists. No member of its answer is for 
 | --- | --- |
 | Who spoke the words | The answer names the kind of writer that recorded the memory and no speaker; naming a principal for the write does not identify the speaker either. |
 | Whether the user approved the record | An absent `label` means that the record is served without a caution; it does not certify the user's approval. |
-| When the record was written and its place among other records | The revision gives neither a writing time nor a position in the store. |
+| When the record was written and its place among other records | The revision gives neither a writing time nor a position in the store. Under version 2 a Find's result carries `recency`, its place by the order of writing among the results of its own answer; no answer gives a time. |
 | Earlier texts of a corrected record and the records merged into it | A `changed` answer points to the current key and revision; it does not give earlier texts or a list of merged records. |
 | Who set a stale mark and when | The `outdated` label says the store holds the record as stale, not who marked it or when. |
 | The session and message that supplied the words | A Read can quote the words without identifying the capture's session or message in a field of its own. |
@@ -1252,6 +1263,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `outdated` | label | The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it. |
 | `disputed` | label | The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute. |
 | an unknown label | label | Read it as `disputed`. |
+| `recency` | Find result | Of two results of memory in one answer, the one with the lower number was written later. Where two results say different things of one subject, that one holds what was written last. It does not say that the earlier one was replaced, that the later one is right, or that no later record stands outside the answer. A result without it states no order. |
 | `unsupported_version` | Bind | Bind again with a version from the answer's `versions` that the host supports, or stop. |
 | `malformed_request` | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Fix the request; the same line is refused again. For a `reach` that is well formed, look for two source names that reach one memory. For an `end` that is well formed, the build does not serve `end`: end the gateway instead. |
 | `directory_unresolved` | Bind, `reach` | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |

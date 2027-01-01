@@ -9,9 +9,9 @@ use serde_json::{Map, Value};
 use crate::json::{self, Reader, Text};
 use crate::request::{present, word_ok};
 use crate::{
-    CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES, MAX_WORK_SYSTEM_BYTES,
-    NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES,
+    CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MAX_WORK_PROMPT_BYTES,
+    MAX_WORK_SYSTEM_BYTES, NAME_BYTES, Operation, WORD_BYTES, WORK_ID_BYTES,
 };
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
@@ -235,6 +235,18 @@ fn revision(line: &mut Reader) -> Option<Option<u64>> {
     Some(revision.filter(|revision| *revision <= MAX_REVISION))
 }
 
+/// A result's place by the order of writing, which is one of a Find's limits; `None` for every other number.
+fn place(place: u64) -> Option<u32> {
+    let place = u32::try_from(place).ok()?;
+    (LIMIT.0..=LIMIT.1).contains(&place).then_some(place)
+}
+
+/// Reads the value of a result's `recency`; `None` within stands for a value that is no place, which reads as an absent
+/// member does: the result then states no order, and an absent member says nothing else.
+fn recency(line: &mut Reader) -> Option<Option<u32>> {
+    Some(line.raw()?.parse().ok().and_then(place))
+}
+
 impl Sealed for BindAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut version, mut handle) = (None, None, None);
@@ -397,8 +409,15 @@ impl Sealed for FindAnswer {
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision) = (None, None, None);
-    let (mut label, mut provenance) = (None, None);
-    let members = ["source", "key", "revision", "label", "provenance"];
+    let (mut label, mut provenance, mut recency) = (None, None, None);
+    let members = [
+        "source",
+        "key",
+        "revision",
+        "label",
+        "provenance",
+        "recency",
+    ];
     line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?.filter(is_name),
@@ -409,6 +428,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
                 let names = ["scope", "author", "applies_to"];
                 provenance = Some(strings(line, names, [ANY_LENGTH, NAME_BYTES, NAME_BYTES])?);
             }
+            5 => recency = self::recency(line)?,
             _ => return None,
         }
         Some(())
@@ -431,6 +451,7 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
         revision,
         label,
         provenance,
+        recency,
     }))
 }
 
@@ -995,6 +1016,16 @@ pub struct FindResult {
         deserialize_with = "present"
     )]
     pub provenance: Option<Attribution>,
+    /// Under version 2, the result's place among this answer's results of memory by the order in which their revisions
+    /// were written: 1 for the one written last, and one place for results that one act wrote. It counts the answer's own
+    /// results alone, so it names no position in a store. A version 1 binding is sent none, and neither is a result of
+    /// `host_records` or of `host_references`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "placed"
+    )]
+    pub recency: Option<u32>,
 }
 
 /// What a Find did with one requested source.
@@ -1436,6 +1467,11 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
     let word = String::deserialize(deserializer)?;
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
+}
+
+/// Decodes a result's `recency` from any value: a place where it is one, and an absent member for every other.
+fn placed<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u32>, D::Error> {
+    Ok(Value::deserialize(deserializer)?.as_u64().and_then(place))
 }
 
 fn bind_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {

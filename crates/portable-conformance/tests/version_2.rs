@@ -4363,6 +4363,7 @@ impl Provider for Faulty {
                         revision: entry.revision,
                         label: None,
                         provenance: None,
+                        recency: None,
                     })
                     .collect();
                 results.extend(left_out);

@@ -478,7 +478,8 @@ impl Fixture {
         self.find_at(request, self.double.clock.now()).await
     }
 
-    /// A Find received at `at` on the gateway's clock.
+    /// A Find received at `at` on the gateway's clock, less each result's `recency`, which the tests of this double that
+    /// hold an answer whole do not state; `super::reach::without_recency` names the tests that hold it.
     async fn find_at(&self, request: &FindRequest, at: Instant) -> Value {
         let received = Received {
             at,
@@ -487,7 +488,7 @@ impl Fixture {
         let answer: FindAnswer = self.gateway.find(request, received).await;
         let left = self.double.script.lock().unwrap().steps.len();
         assert_eq!(left, 0, "every scripted call was made");
-        serde_json::to_value(&answer).unwrap()
+        super::reach::without_recency(serde_json::to_value(&answer).unwrap())
     }
 }
 

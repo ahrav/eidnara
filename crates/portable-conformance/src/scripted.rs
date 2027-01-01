@@ -1317,29 +1317,43 @@ impl Provider for ScriptedProvider {
                 id,
             })
             .collect();
-        let results = rank(&request.query, request.limit as usize, &entries)
+        let ranked = rank(&request.query, request.limit as usize, &entries);
+        // The number of the write that made each result of memory of a version 2 binding, for its place by writing order.
+        let mut written: Vec<Option<u64>> = Vec::with_capacity(ranked.len());
+        let mut results: Vec<FindResult> = ranked
             .into_iter()
             .map(|position| {
                 let Some(&(place, row)) = scanned.get(position) else {
                     let (_, entry) = candidates[position - scanned.len()];
+                    written.push(None);
                     return FindResult {
                         source: entry.source.clone(),
                         key: entry.key.clone(),
                         revision: entry.revision,
                         label: None,
                         provenance: None,
+                        recency: None,
                     };
                 };
                 let record = (self.store.rows.iter()).find(|record| record.key == row.key);
+                written.push(of_version_2.then_some(row.written));
                 FindResult {
                     source: request.sources[place].clone(),
                     key: row.key.clone(),
                     revision: row.revision,
                     label: Some(record.unwrap_or(row).label()),
                     provenance: binding.and_then(Binding::reader).map(|_| row.attribution()),
+                    recency: None,
                 }
             })
             .collect();
+        // A result's `recency`: 1 for the write made last among the answer's own results of memory, with no gap.
+        let writes: std::collections::BTreeSet<u64> = written.iter().flatten().copied().collect();
+        for (result, write) in results.iter_mut().zip(&written) {
+            if let Some(write) = write {
+                result.recency = u32::try_from(writes.range(*write..).count()).ok();
+            }
+        }
         let body = FindBody::Found { results, sources };
         Ok(FindAnswer {
             request_id: Some(request.request_id.clone()),

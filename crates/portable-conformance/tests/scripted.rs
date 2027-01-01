@@ -1259,6 +1259,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 revision: stored.revision,
                 label: Some(*label),
                 provenance: None,
+                recency: None,
             })
             .collect();
         assert_eq!(
@@ -1339,6 +1340,7 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             revision: stored.revision,
             label: Some(label),
             provenance: None,
+            recency: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1430,6 +1432,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             revision: stored.revision,
             label: Some(Label::Inferred),
             provenance: None,
+            recency: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -2014,6 +2017,7 @@ impl Provider for Broken {
                     revision: *revision,
                     label: Some(Label::Inferred),
                     provenance: None,
+                    recency: None,
                 }));
             }
             if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
@@ -2067,6 +2071,7 @@ impl Provider for Broken {
                         revision,
                         label,
                         provenance: None,
+                        recency: None,
                     };
                     match results.last_mut() {
                         Some(last) if !inserts => *last = kept,
@@ -2904,6 +2909,7 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             revision: 7,
             label: None,
             provenance: None,
+            recency: None,
         }],
         sources: reports(&[(hosted, COMPLETE)]),
     };

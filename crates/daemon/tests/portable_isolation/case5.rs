@@ -107,7 +107,7 @@ async fn case5_a_revoked_membership() {
     let served = serde_json::from_str(&left.remove(1)).expect("an answer line is JSON");
     assert_content(&served, "c-text", rota.revision, said);
     let result = json!({"source": "memory", "key": rota.object_id, "revision": rota.revision, "label": "inferred",
-        "provenance": {"scope": "workspace", "author": "bob"}});
+        "provenance": {"scope": "workspace", "author": "bob"}, "recency": 1});
     let report = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     for (id, line) in ids.iter().zip(&left) {
         let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");

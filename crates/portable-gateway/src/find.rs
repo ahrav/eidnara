@@ -579,6 +579,7 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 revision: sent[position].revision,
                 label: None,
                 provenance: None,
+                recency: None,
             };
             Ranked::Candidate(counted[position].matched, result)
         })
@@ -861,6 +862,8 @@ pub(crate) async fn search<D: Daemon>(
         }
     };
     let mut places: Vec<Option<FindResult>> = list.into_iter().enumerate().map(place).collect();
+    // The creating commit of the ranked revision of each memory among the results, for the places by writing order.
+    let mut written: Vec<Option<u64>> = vec![None; places.len()];
     let mut behind = waiting.iter().filter(|kept| !kept.is_empty()).count();
     let mut longest = Duration::ZERO;
     // The sources whose rows were confirmed while time was left, each beside the state that its heads were read at.
@@ -920,15 +923,18 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         for keyed in keyed {
+            written[keyed.rank] = query.orders_by_key.then_some(keyed.memory.recency);
             places[keyed.rank] = Some(FindResult {
                 source: source.name.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
                 label: keyed.caution,
                 provenance: keyed.memory.attribution,
+                recency: None,
             });
         }
     }
+    place_by_writing(&mut places, &written);
     let coverages = reports.into_iter().map(|report| match report {
         Report::Decided(coverage) => coverage,
         Report::Open(gap) => coverage(gap, false),
@@ -937,6 +943,23 @@ pub(crate) async fn search<D: Daemon>(
         coverages: coverages.collect(),
         results: places.into_iter().flatten().collect(),
         of_candidates,
+    }
+}
+
+/// Gives each result of memory in `places` its `recency`: its place among the answer's own results of memory by the
+/// commit that created the revision it names, which `written` holds beside it, 1 for the newest commit. Results of one
+/// commit share a place and the places have no gap, so a result says how it stands to the others of its answer and
+/// nothing of a record that is no result: no commit sequence and no count of what lies between two of them. A result
+/// that `written` holds no commit for, a candidate's and every one of a version 1 binding, gets none.
+fn place_by_writing(places: &mut [Option<FindResult>], written: &[Option<u64>]) {
+    let commits = places.iter().zip(written);
+    let commits = commits.filter_map(|(place, commit)| place.as_ref().and(*commit));
+    let commits: std::collections::BTreeSet<u64> = commits.collect();
+    for (place, commit) in places.iter_mut().zip(written) {
+        if let (Some(result), Some(commit)) = (place, commit) {
+            // At most as many commits as a Find's largest limit stand among the results.
+            result.recency = u32::try_from(commits.range(*commit..).count()).ok();
+        }
     }
 }
 
@@ -1618,5 +1641,30 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// The places by writing order count the answer's own results of memory, 1 for the newest commit, with one place for
+    /// the results of one commit and no gap: worked by hand for the commits 40, 90, 40 and 7, beside a candidate, which
+    /// has no commit, and a place that the answer leaves empty, whose commit is the newest of all. Rejects a build that
+    /// answers the commit numbers, one that counts a result that was left out, and one that numbers equal commits apart.
+    #[test]
+    fn the_places_by_writing_count_the_answers_own_results_of_memory_with_no_gap() {
+        let result = |key: &str| {
+            Some(FindResult {
+                source: "memory".to_owned(),
+                key: key.to_owned(),
+                revision: 1,
+                label: None,
+                provenance: None,
+                recency: None,
+            })
+        };
+        let mut places = ["a", "b", "c", "candidate"].map(result).to_vec();
+        places.extend([None, result("d")]);
+        let written = [Some(40), Some(90), Some(40), None, Some(95), Some(7)];
+        place_by_writing(&mut places, &written);
+        let placed = |place: &Option<FindResult>| place.as_ref().and_then(|result| result.recency);
+        let placed: Vec<Option<u32>> = places.iter().map(placed).collect();
+        assert_eq!(placed, [Some(2), Some(1), Some(2), None, None, Some(3)]);
     }
 }

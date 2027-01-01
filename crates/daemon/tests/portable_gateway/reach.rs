@@ -488,6 +488,11 @@ impl Bound {
     }
 
     pub(super) async fn find(&self, sources: &[&str], query: &str, limit: u32) -> Value {
+        without_recency(self.find_placed(sources, query, limit).await)
+    }
+
+    /// The answer to a Find as it stands, each result of memory with its `recency`.
+    async fn find_placed(&self, sources: &[&str], query: &str, limit: u32) -> Value {
         let received = Received {
             at: self.began + self.double.store().elapsed,
             unix_ms: 1_000_000,
@@ -527,6 +532,19 @@ pub(super) fn without_id(mut answer: Value, id: &str) -> Value {
         answer.as_object_mut().unwrap().remove("request_id"),
         Some(json!(id))
     );
+    answer
+}
+
+/// `answer` less the `recency` of each of its results. The tests of these doubles that hold a found answer whole state
+/// the members a result had ahead of that one; [`the_places_by_writing_run_across_the_sources_of_one_find`] holds it on
+/// the doubles, and `a_version_2_result_carries_its_place_by_the_order_of_writing` on the fixture daemon.
+pub(super) fn without_recency(mut answer: Value) -> Value {
+    let results = answer.get_mut("results").and_then(Value::as_array_mut);
+    for result in results.into_iter().flatten() {
+        if let Some(result) = result.as_object_mut() {
+            result.remove("recency");
+        }
+    }
     answer
 }
 
@@ -901,6 +919,49 @@ async fn a_route_lost_alone_is_its_sources_loss_and_a_lost_connection_the_gatewa
         let outcomes = [&answers[0]["outcome"], &answers[1]["outcome"]];
         assert_eq!(outcomes, ["unavailable", "content"], "{kind}");
     }
+}
+
+/// The places by the order of writing run across the sources of one Find, and a candidate has none. Two workspaces hold
+/// three records of one term, written at the commits 3, 5 and 7, the first and the last in one workspace. Worked by
+/// hand: the newest stands first and has the place 1, the one of the other workspace 2, the oldest 3; cut at two, the
+/// places are 1 and 2; and beside a candidate of the host's that holds more terms, the candidate stands first with no
+/// place and the three keep theirs. Rejects a build that places each source's results apart, which would answer 1, 1
+/// and 2, and one that gives a host's record a place.
+#[tokio::test]
+async fn the_places_by_writing_run_across_the_sources_of_one_find() {
+    let double = Workspaces::default();
+    double.write("w-a", 3, "a-old", "alpha");
+    double.write("w-b", 5, "b-mid", "alpha");
+    double.write("w-a", 7, "a-new", "alpha");
+    let entries = [("a", "w-a"), ("b", "w-b")];
+    let mut bound = Bound::reached(&double, &entries).await;
+    let placed = |answer: &Value| -> Vec<(String, String, Value)> {
+        let results = answer["results"].as_array().expect("a found answer");
+        let member = |result: &Value, name: &str| result[name].as_str().unwrap().to_owned();
+        let placed = |result| {
+            (
+                member(result, "source"),
+                member(result, "key"),
+                result["recency"].clone(),
+            )
+        };
+        results.iter().map(placed).collect()
+    };
+    let of = |source: &str, key: &str, place: Value| (source.to_owned(), key.to_owned(), place);
+    let three = [
+        of("a", "a-new", json!(1)),
+        of("b", "b-mid", json!(2)),
+        of("a", "a-old", json!(3)),
+    ];
+    let answer = bound.find_placed(&["a", "b"], "alpha", 3).await;
+    assert_eq!(placed(&answer), three);
+    let answer = bound.find_placed(&["a", "b"], "alpha", 2).await;
+    assert_eq!(placed(&answer), three[..2]);
+    bound.candidates = vec![candidate("host-1", "alpha bravo")];
+    let answer = bound.find_placed(&["a", "b", HOST], "alpha bravo", 4).await;
+    let mut beside = vec![of(HOST, "host-1", Value::Null)];
+    beside.extend(three);
+    assert_eq!(placed(&answer), beside);
 }
 
 /// SC2: one Find over four reached workspaces answers one list, cut once: by the count of terms, then the recency, then
@@ -1708,7 +1769,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
             find.deadline_ms = 5000;
             let answer = decoded(&super::find(gateway, &find).await);
             assert_eq!(
-                without_id(answer, "f-1"),
+                without_recency(without_id(answer, "f-1")),
                 found(&expected, order.map(complete).to_vec())
             );
         }
@@ -1733,7 +1794,7 @@ async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
     let mut find = find_over(&handle, &["team", "other"], "plugin", 4);
     find.deadline_ms = 5000;
     let found = decoded(&super::find(&gateway, &find).await);
-    let mut answers = vec![without_id(found, "f-1")];
+    let mut answers = vec![without_recency(without_id(found, "f-1"))];
     for (source, key) in [("team", KEPT), ("other", UNMAPPED)] {
         let mut read = read_request(&handle, key, 1, 5000);
         (read.source, read.request_id) = (source.to_owned(), format!("r-{source}"));
