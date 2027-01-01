@@ -319,6 +319,38 @@ mod tests {
         }
     }
 
+    /// The record of a file that is kept for one person begins the list for that person alone, also where her read has
+    /// filled the kept lists.
+    #[test]
+    fn a_persons_record_of_a_file_begins_no_other_readers_list() {
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(store_dir.path()).unwrap();
+        let project = ProjectBinding::new(std::path::Path::new("/work/app"));
+        let read_by = |who| project.clone().read_by(who);
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let hers = read_by(Some("alice"));
+        crate::named_files::record(&store, &hers, "session", "seen.txt", 1, by).unwrap();
+        let at = store.capture_commit_read_target().unwrap();
+        let kept = KeptLists::default();
+        for kept in [None, Some(&kept)] {
+            let begins = |who| {
+                oldest_row(&store, &read_by(who), at, kept)
+                    .unwrap()
+                    .is_some()
+            };
+            let [hers, his, nobodys] = [Some("alice"), Some("bob"), None].map(begins);
+            assert_eq!((hers, his, nobodys), (true, false, false));
+        }
+        // Her read filled both lists, and is answered from them.
+        assert_eq!(kept.replays(), 0);
+        assert!(
+            oldest_row(&store, &hers, at, Some(&kept))
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(kept.replays(), 2);
+    }
+
     #[test]
     fn changed_docs_lists_only_root_files_when_openat2_is_refused() {
         use crate::confined_path::with_test_openat2;

@@ -74,7 +74,7 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { deleteDaemonSession } from "../../shared/session-deletions";
+import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -15790,6 +15790,19 @@ describe("rust-mode guidance fetch", () => {
                     "session.delete ses-newer",
                     "memory.capture.next ses-next",
                 ]);
+            });
+
+            // Rejects a note of a plugin that was off which the next start does not take for its own, and so drains first.
+            it("is sent ahead of the first drain of its project where a plugin that was off noted it", async () => {
+                const { home, turnEnds, sent, noted } = laterProcess({ store: "managed-default" });
+                mkdirSync(join(home, "eidnara", "context"), { recursive: true });
+                noteDeletion("managed-default", "ses-gone", new Set([join(home, "repo")]));
+                expect(noted()).toBe(1);
+                await turnEnds("ses-next");
+                const asked = sent();
+                expect(asked[0]).toBe("session.delete ses-gone");
+                expect(asked).toContain("memory.capture.next ses-next");
+                expect(noted()).toBe(0);
             });
 
             // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.
