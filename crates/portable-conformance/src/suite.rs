@@ -1788,7 +1788,10 @@ impl Run<'_> {
         if let Some(earlier) = &find.expect.equal_to
             && state.finds[earlier] != answer.body
         {
-            return Err(format!("the answer differs from the answer of {earlier:?}"));
+            let differs = difference(&state.finds[earlier], &answer.body);
+            return Err(format!(
+                "the answer differs from the answer of {earlier:?}: {differs}"
+            ));
         }
         if any_lost {
             return Err("a Find of an unavailable store finds no memory and reads none".into());
@@ -1865,6 +1868,29 @@ impl Run<'_> {
         }
         Ok(opens)
     }
+}
+
+/// What of a Find's answer differs from the answer of the earlier Find it is held equal to: its results, its reports, or
+/// the whole where one of the two is refused.
+fn difference(earlier: &FindBody, body: &FindBody) -> String {
+    let (
+        FindBody::Found { results, sources },
+        FindBody::Found {
+            results: were,
+            sources: reported,
+        },
+    ) = (body, earlier)
+    else {
+        return format!("it is {body:?}, not {earlier:?}");
+    };
+    let mut parts = Vec::new();
+    if results != were {
+        parts.push(format!("its results are {results:?}, not {were:?}"));
+    }
+    if sources != reported {
+        parts.push(format!("its reports are {sources:?}, not {reported:?}"));
+    }
+    parts.join(", and ")
 }
 
 /// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer, as

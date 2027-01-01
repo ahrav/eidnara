@@ -1,5 +1,5 @@
 rec-stale-behind-restart	fixtures	SUM	pass=50 fail=1 not_served=0 run_passed=false	-	-
-rec-stale-behind-restart	fixtures	host-records-behind-a-restart.json	fail	7	the answer differs from the answer of "alone"
+rec-stale-behind-restart	fixtures	host-records-behind-a-restart.json	fail	7	the answer differs from the answer of "alone": its reports are [SourceReport { source: "host_records", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_records", coverage: Complete { freshness: Current } }]
 rec-stale-behind-restart	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
 rec-stale-behind-restart	h485-cases	SUM	pass=2 fail=1 not_served=0 run_passed=false	-	-
 rec-stale-behind-restart	h485-cases	host-records-changed-behind-a-restart.json	fail	6	the reports are [SourceReport { source: "host_records", coverage: Complete { freshness: Stale } }], not [SourceReport { source: "host_records", coverage: Complete { freshness: Current } }]

@@ -1579,6 +1579,15 @@ fn an_answer_that_another_workspace_moves_differs_from_the_answer_it_equals() {
             matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("differs from the answer of")),
             "{fault:?}: {result:?}"
         );
+        // The leaked memory takes the one place of the scan, so the Find loses its one result and its report is cut at
+        // the bound: the failure of a Find names both. Rejects a failure that says the answers differ and not where.
+        if fault == Fault::Leaky {
+            assert!(
+                matches!(&result, CaseResult::Fail { reason, .. }
+                    if reason.contains("its results are [], not [") && reason.contains(", and its reports are [")),
+                "{result:?}"
+            );
+        }
     }
 }
 
