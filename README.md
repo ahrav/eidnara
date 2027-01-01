@@ -240,7 +240,9 @@ sessions, and a long session keeps working inside its context window where the h
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
   Eidnara makes no summary, and the harness's own compaction stays the one that summarizes. A marked output leaves the
-  request when Eidnara next rewrites it, and the output of a step that was reasoning and tool calls alone stays.
+  request, with its call, at the first request behind a pause longer than `cache_ttl` (five minutes as shipped), once
+  it is no longer among the twenty newest tagged pieces. A window that fills brings no cut there: the harness's own
+  compaction makes the room. The output of a step that was reasoning and tool calls alone stays.
   Set to `false`, the key is about a session that Eidnara does summarize: it turns Eidnara's own cuts off there, as
   the end of this paragraph says.
   In OpenCode, setup turned that compaction off while Eidnara folded: run
