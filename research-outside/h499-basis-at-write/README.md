@@ -16,11 +16,17 @@ read at, and checks them in the transaction that applies the operations (`check_
 but the one of its receipt look-up. The seat measures the gap on the default branch's tip and prototypes the tokens
 handed through the contract.
 
-**The builds.** x86_64 Linux (`uname -m`), 96 cores. Both with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build
---release -p daemon --bin eidnara-host --locked`: the release profile with debug assertions on, which takes a
-development payload (the one `crates/daemon/tests/portable_build.rs` starts). The tip is `afc17cd30a`; the prototype is
-this branch's head. One daemon a data root; every gateway is the process `eidnara-host gateway`, bound at version 2. No
-model and no harness take part, and no production payload was built.
+**The builds.** x86_64 Linux (`uname -m`), 96 cores. Two kinds, each of the tip `afc17cd30a` and of this branch's code
+(`f2af1207d3`, which the later commits leave as it is but for tests). (1) `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
+cargo build --release -p daemon --bin eidnara-host --locked`: the release profile with debug assertions on, which takes
+a development payload (the one `crates/daemon/tests/portable_build.rs` starts); evidence `*-tip*` and `*-proto*`. (2)
+The plain release build on a production payload (`bun scripts/build-host-payload.ts --release --out <dir> --launcher
+<binary> --addon <addon> --inputs-dir target/host-inputs`), started with `--payload-dir` and the manifest's digest;
+evidence `*-prod-tip*` and `*-prod-proto*`. The eight locked inputs of (2) came from the repository's release
+`eidnara-2026.12.29` (`gh release download`, the file `eidnara-host-linux-x64-gnu-0.1.0.tgz`, checked against its
+`SHA256SUMS`; its `payload/` files copied to `target/host-inputs/<sha256>` and checked against the lock, 8 of 8), and
+not by `inputs:fetch`; the addon is that release's. One daemon a data root; every gateway is the process
+`eidnara-host gateway`, bound at version 2. No model call and no harness take part.
 
 **The prototype** (`crates/portable-contract`, `crates/portable-gateway`).
 
@@ -56,7 +62,8 @@ model and no harness take part, and no production payload was built.
 - `edges.ts`: the edges of the member as answer lines.
 - `contract-words.md`: the words the contract would take for the member, with the seat's own choices marked as rulings.
 - `smoke.ts`: the first run of the rig.
-- `evidence/`: `*-tip*` from the tip's build, `*-proto*` from the prototype's.
+- `evidence/`: `*-tip*` from the tip's build and `*-proto*` from the prototype's, `*-prod-*` from the plain release
+  builds on production payloads, `*-seed1*` and `*-seed2*` from two more draws of the instants.
 
 **To run it again.**
 
@@ -75,11 +82,14 @@ bun edges.ts evidence/edges-proto.json
 ```
 
 On the tip, `use-race.ts` and `skew.ts` run in the mode `rules` alone and `cost.ts` leaves the prototype's column out.
+With `H499_PAYLOAD_DIR` and `H499_PAYLOAD_DIGEST` the rig starts a production payload.
 
 **Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md` and
-`OUTSIDE-explore-result-table.md`: one host, one daemon, a development payload, stores of a few thousand records; the
+`OUTSIDE-explore-result-table.md` and `OUTSIDE-explore-result-table-2.md`: one host, one daemon, stores of a few
+thousand records; the
 share of races lost follows the seat's own draw of instants and says nothing of a real host's rate; a `changed` answer
 does not say which pair of the basis it is for; a correction and a mark that land exactly between the reading of the
 basis and the commit are run in the gateway's test over the fixture daemon
 (`crates/daemon/tests/portable_gateway/write_effects.rs`), since the rig's races do not tell that moment from the one
-ahead of the reading; a merge and a fold were not run; the contract document and the conformance suite are unchanged.
+ahead of the reading; a merge of two records into a third was not run; the contract document and the conformance suite
+are unchanged.

@@ -1,0 +1,45 @@
+{
+ "host": "/data/tsw/tmp/h499.9AiLas/bin/eidnara-host-proto-plain",
+ "races": 3000,
+ "behind": {
+  "changed_to_new_pair": 3000,
+  "content_at_old_revision": 0,
+  "other": 0
+ },
+ "under_way": {
+  "sent_behind_the_ack": 262,
+  "content_at_old_revision": 2677,
+  "changed_to_new_pair": 323,
+  "other": 0
+ },
+ "new_pair": {
+  "content_with_corrected_text": 3000,
+  "other": 0
+ },
+ "monotone_breaks": 0,
+ "correct_ms": {
+  "p50": 11.659553000004962,
+  "p95": 28.256883000001835,
+  "max": 61.21679700000095
+ },
+ "read_behind_ms": {
+  "p50": 0.8640019999947981,
+  "p95": 1.2105119999978342,
+  "max": 2.4789139999993495
+ },
+ "correct_p50_by_250_races": [
+  4.438528000000133,
+  4.7222490000003745,
+  5.421231000000262,
+  13.237753999999768,
+  11.90932199999952,
+  11.855530999997427,
+  11.911293000001024,
+  11.80084199999692,
+  11.973423999999795,
+  12.013511999997718,
+  12.208861999999499,
+  12.097952999996778
+ ],
+ "failures": []
+}

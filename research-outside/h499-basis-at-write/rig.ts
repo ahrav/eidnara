@@ -7,7 +7,9 @@
 //
 // The build is `eidnara-host` made with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon
 // --bin eidnara-host --locked`: the release profile's optimization with debug assertions on, which takes a
-// development payload (what `crates/daemon/tests/portable_build.rs` starts). No model and no harness take part.
+// development payload (what `crates/daemon/tests/portable_build.rs` starts). With `H499_PAYLOAD_DIR` and
+// `H499_PAYLOAD_DIGEST` the rig starts the production payload they name, which a plain release build takes. No model
+// call and no harness take part.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync, writeFileSync, chmodSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -52,7 +54,9 @@ export function startDaemon(name: string): string {
     if (Buffer.byteLength(root) > 84) throw new Error(`the data root's path is over 84 bytes: ${root}`);
     for (const dir of [join(SCRATCH, "home"), join(SCRATCH, "config")]) mkdirSync(dir, { recursive: true });
     mkdirSync(root, { mode: 0o700 });
-    const started = host(root, ["start", "--payload-dir", payloadDir()]);
+    const [dir, digest] = [process.env.H499_PAYLOAD_DIR, process.env.H499_PAYLOAD_DIGEST];
+    const payload = dir && digest ? [dir, "--payload-manifest-digest", digest] : [payloadDir()];
+    const started = host(root, ["start", "--payload-dir", ...payload]);
     if (started.status !== 0) throw new Error(`start failed: ${started.out} ${started.err}`);
     return root;
 }
