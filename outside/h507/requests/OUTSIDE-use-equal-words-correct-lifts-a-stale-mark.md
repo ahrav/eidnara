@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h507 (use, usability; statement O5.1), build of the default branch at `c3e239dc3e`, installed by the README's Install block, daemon started with `eidnara daemon start`, x86_64 Linux, 1 January 2027, cells run 06:13 to 06:19 UTC. Records: `mk01-marks.txt`, `mk02-marks-in-pi.txt`, `mk03-equal-words.txt`, `logs/15-equal-words-test-at-the-tip.log` (under `outside/h507/` on the branch `eid-outside/eid-1/outside-h507-usability`). The failing test is commit `4f364bff70` on that branch.
+Seat h507 (use, usability; statement O5.1), build of the default branch at `c3e239dc3e`, installed by the README's Install block, daemon started with `eidnara daemon start`, x86_64 Linux, 1 January 2027, cells run 06:13 to 06:15 UTC. Records: `mk01-marks.txt`, `mk02-marks-in-pi.txt`, `mk03-equal-words.txt`, `logs/15-equal-words-test-at-the-tip.log` (under `outside/h507/` on the branch `eid-outside/eid-1/outside-h507-usability`). The failing test is commit `4f364bff70` on that branch.
 
 **What a person meets.** One project, one daemon. Two notes stand in its memory, one that a harness with tool access alone wrote with `memory_write`, one that Pi's memory tool wrote. The person marks both stale in Pi (`/eidnara-memory-mark mark_stale <id>`): "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. ..." Pi's list then reads `stale, not in block` for both, and the tool mode serves both with `"label":"outdated"`. Then an agent saves each note again with the words it has, as an agent does that is asked to "update the memory":
 

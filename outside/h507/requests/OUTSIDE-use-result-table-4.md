@@ -1,4 +1,4 @@
-OUTSIDE use: result table, part 4 (later cells: a typed correction read from the tool-only harness, the second prototype, an erase, the plain gateway, a project's switch, a person's marks)
+OUTSIDE use: result table, part 4 (later cells: typed corrections read from the tool-only harness, the second prototype, an erase and a delete, the plain gateway, a project's switch, a person's marks)
 
 ## What I need
 
@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead, part 4, behind `OU
 
 ## What I have
 
-### 9. Later cells (records `e2e-typed-correction-reaches-tool-run1`, `c07`, `e01`, `g01`, `po01`)
+### 9. Later cells (records `e2e-typed-correction-reaches-tool-run1`, `c07`, `e01`, `g01`, `po01`, `mk01` to `mk03`, `dm01`, `e2e-typed-correction-of-a-tool-note-run1`)
 
 | # | Cell | Answers | count | Holds |
 | --- | --- | --- | --- | --- |
@@ -17,6 +17,8 @@ Nothing. This is an outside seat's result table for the lead, part 4, behind `OU
 | 65 | a project whose own `.eidnara/eidnara.jsonc` turns memory off; the README's second launch, a put twice; then the file with memory on and `auto_capture` off, a new launch, the same put twice | tools 3; `denied` twice; then `written`, one key, and Find: 1 | 0, then 1 | once; the project's switch holds for an explicit write through the tool mode, and capture's switch does not touch it |
 | 66 | the person's marks in Pi against the tool-only agent (records `mk01`, `mk02`): the tool-only harness writes two notes; the person marks one stale and rejects the other (`/eidnara-memory-mark`); the tool-only harness: Find, Read, a correct of the stale one with other words, twice; a correct of the rejected one; its put again; its words under a new `write_id` | stale: Find and Read `"label":"outdated"` ("Use it as history, and look for the current fact"); correct: `written` revision 2 twice, then `"label":"inferred"`, and Pi lists it without "stale"; rejected: Read `missing`, correct `missing`, its put again `written` with the old pair, the new `write_id` `written`, a new key, listed again in Pi | 2, then 3 | once. The description's sentence on `outdated` holds. With other words the mark comes off in Pi too (its `revise` `applied`), which the repository's own test holds; the rejected words are written again by Pi's memory tool as well (`create`, `applied`): seat h383's finding, unchanged at this tip and now open through `memory_write` too |
 | 67 | the same with the words that the note has (record `mk03`): two notes, one of each writer, both marked stale by the person; Pi's memory tool revises each with its own words; the tool-only harness corrects each with its own words, one of them twice | Pi: `{"action":"revise","outcome":"unchanged",...,"note":"... already reads as this call asks; nothing was written."}` 2 of 2; tool: `written`, revision 2, 3 of 3 sends; Find: both `"label":"inferred"` where both were `"label":"outdated"`; Pi's list: neither says "stale" | 2 | not met: a call that changes no word takes the person's mark off through the tool mode, and is refused for that reason in Pi. Finding `OUTSIDE-use-equal-words-correct-lifts-a-stale-mark`, failing test `4f364bff70` (`left: "inferred"`, `right: "outdated"`) |
+| 68 | the operator deletes a workspace's memory (`workspace delete-memory`) behind a put (record `dm01`); the put again under its `write_id`, twice; the same words under a new one | delete: `pending` twice ("run the same command again in a few seconds"), then `{"joined":[],"state":"done"}`; the put again: `{"refusal":"write_id_reused"}` twice; Find: no result; the new `write_id`: `written`, a new key | 0, then 1 | as the contract states of an erase: the write's own `write_id` stores nothing anew |
+| 69 | a note that the tool-only harness wrote, corrected by a sentence that the person types in a real Pi session (record `e2e-typed-correction-of-a-tool-note-run1`; one run, fixture daemon) | Read of the kept pair: `{"outcome":"missing",...}`, "Drop the key stored for that source; ..."; Find for the old word: no result; Find for the new word: another key, revision 1, no label; the note's put again: `written` with the pair that reads `missing` | 1 | the correction takes effect; the harness that wrote the note cannot follow it from its pair, where row 61 reads `changed`. Finding `OUTSIDE-use-typed-correction-of-a-tool-note-reads-missing` |
 
-Of the writes in these rows, 8 more were sent again under their `write_id`: those of rows 64, 65, 66 (two) and 67 (one) took effect once; the
-two of row 63 took effect once and were refused `write_id_reused` behind the erase.
+Of the writes in these rows, 9 more were sent again under their `write_id`: those of rows 64, 65, 66 (two), 67 (one) and 69 took effect once; the
+two of row 63 and the one of row 68 took effect once and were refused `write_id_reused` behind the erase and the delete.

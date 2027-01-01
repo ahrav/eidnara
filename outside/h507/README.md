@@ -16,7 +16,7 @@ belongs to this branch. This directory is a seat's measurement and belongs to no
 | `logs/` | the build and install of the README's Install block, step by step, and the checks of the prototype |
 | `rig/env.sh`, `rig/mcp.ts` | the environment of every process of the seat, and its client of the real tool mode (`eidnara-host gateway --tools`), in the place of a harness with tool access alone |
 | `rig/tool.ts` | the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the mark, list and show of `/eidnara-memory-mark` over the plugins' client, taken from seat h383's rig |
-| `rig/h507-*.test.ts` | three research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server; a correction typed in Pi, read from the tool mode |
+| `rig/h507-*.test.ts` | four research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server; a correction typed in Pi of a typed rule and of a tool-written note, read from the tool mode |
 | `rig/lines.ts` | a host of the plain gateway, for the contract's lines |
 | `requests/` | the seat's requests as filed |
 
@@ -40,6 +40,9 @@ In the tree, four commits above `c3e239dc3e`:
    (`OUTSIDE-use-revise-of-a-tool-record-names-seven-categories`, `OUTSIDE-use-foreign-category-prototype`)
 3. A `correct` that changes no word takes a person's stale mark off through the tool mode, where Pi's and OpenCode's
    memory tool write nothing and say `unchanged`. (`OUTSIDE-use-equal-words-correct-lifts-a-stale-mark`)
+4. A correction that the person types in Pi of a note that the tool-only harness wrote leaves that harness's kept pair
+   at `missing`, where a typed correction of a typed rule answers `changed`; no text of the tool mode says to find
+   again. (`OUTSIDE-use-typed-correction-of-a-tool-note-reads-missing`)
 
 What held: every retried write took effect once (173 of 173 admitted, by the tool mode, by `reference_writer`, in a real
 OpenCode, against the plugins' memory tool), also behind a dropped answer, a stopped daemon, an archive, a deadline of
