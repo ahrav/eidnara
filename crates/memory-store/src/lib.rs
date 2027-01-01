@@ -175,7 +175,7 @@ pub struct MessageOrigin {
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
 /// unknown envelope fields are discarded on decode and every edit but one of
-/// [`WireBlock::not_typed`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`] or
+/// [`WireBlock::not_typed`], [`WireBlock::is_added`], [`WireBlock::typed_line_bytes`], [`WireBlock::called_tools`] or
 /// [`WireBlock::shell_output`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
@@ -243,6 +243,9 @@ pub struct WireBlock {
     /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
     #[serde(skip)]
     pub not_typed: bool,
+    /// The text is what the harness or an extension added to the conversation, and no person typed it or asked for it: a part of OpenCode's that is synthetic or has another plugin's marker, or a Pi row from another entry than a message. It says less than [`WireBlock::not_typed`], which a prompt that a run was started with has as well. The codec that decodes the row sets it. Like that mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub is_added: bool,
     /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
     #[serde(skip)]
     pub typed_line_bytes: usize,
@@ -260,6 +263,7 @@ impl PartialEq for WireBlock {
             kind,
             provider_extras,
             not_typed: _,
+            is_added: _,
             typed_line_bytes: _,
             called_tools: _,
             shell_output: _,
@@ -280,6 +284,7 @@ impl WireBlock {
             kind,
             provider_extras,
             not_typed: false,
+            is_added: false,
             typed_line_bytes: 0,
             called_tools: Box::default(),
             shell_output: None,

@@ -270,6 +270,20 @@ pub(crate) fn clean_user_text(text: &str) -> String {
     clean_user_text_cow(text).trim().to_string()
 }
 
+/// `text` cleaned as [`clean_user_text`] cleans it, in three pieces: what stands ahead of `range`, in it and behind it. A reminder
+/// that reaches over an end of `range` goes from each.
+pub(crate) fn clean_user_text_around(text: &str, range: std::ops::Range<usize>) -> [String; 3] {
+    let reminders = reminder_ranges(text);
+    [0..range.start, range.clone(), range.end..text.len()].map(|piece| {
+        let (mut kept, mut from) = (String::new(), piece.start);
+        for reminder in &reminders {
+            kept.push_str(&text[from..reminder.start.clamp(from, piece.end)]);
+            from = reminder.end.clamp(from, piece.end);
+        }
+        clean_user_text(&(kept + &text[from..piece.end]))
+    })
+}
+
 /// What it drops, [`presented_prose`] skips; the two change together.
 pub(crate) fn clean_user_text_cow(text: &str) -> std::borrow::Cow<'_, str> {
     let without_reminders = replaced_reminders(text, "");
@@ -708,7 +722,7 @@ const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 /// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and the
 /// count of bytes at its start that were typed: the whole text, or the typed line where an adapter
 /// marks the block, which is judged as if nothing stood behind it. A message with another role
-/// than `user`, or with a reserved id, has no such range.
+/// than `user`, or with a reserved id, has no such range. The id is read so of every harness: in doubt a text has none.
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,

@@ -1461,8 +1461,8 @@ fn text_parts<'a>(
                 let shown = block.shown_text(message.blocks.iter().copied());
                 // A shell line's command is the user's own, whatever it holds.
                 let cleaned = if message.role == "user" && !block.transient {
-                    match not_typed_range(message, block).filter(|_| marks) {
-                        Some(range) => with_a_mark(&shown, range),
+                    match marks.then(|| not_typed_range(message, block)).flatten() {
+                        Some(range) => with_a_mark(text, range),
                         None => clean_user_text(&shown),
                     }
                 } else {
@@ -1487,39 +1487,39 @@ fn text_parts<'a>(
 }
 
 /// Where the text of `block`, of a message under the user's role, holds what nobody typed: by the record of its origin, never by its words.
-/// The words of another part can only withhold an attachment's mark. It is not asked of a withheld block, whose shown text is another. A prompt that a run was started with, the body of a command and a comment have such a record too, and are what a person asked for.
+/// It is not asked of a withheld block, whose shown text is another. What a run was started with, the body of a command and a comment are
+/// what a person asked for, and have no such range.
 fn not_typed_range(message: &FlatMessage<'_>, block: &FlatBlock) -> Option<std::ops::Range<usize>> {
     if let Some(output) = &block.wire.shell_output {
         return block.text().get(output.clone()).map(|_| output.clone());
     }
-    // An OpenCode message of synthetic parts alone is `HarnessMeta::synthetic` and in no chunk. So where each block reads as synthetic, the
-    // row is a Pi prompt that nobody typed, or its other parts gave no block.
-    let is_synthetic = |block: &&FlatBlock| crate::harness_sources::reads_as_synthetic(&block.wire);
-    // A prompt that a person types in the form of an attachment has the plugin's record of one too, so that record counts beside typed
-    // words alone.
-    let is_typed = |block: &&FlatBlock| {
-        let text = block.text();
-        !text.trim().is_empty() && is_typed_text(&block.wire, text) && !is_synthetic(block)
+    let is_attached = |part: &FlatBlock| crate::chunk_text::is_attached_by_an_editor(&part.wire);
+    // A prompt that a person types in the form of an attachment has the plugin's record of one too, so that record counts beside a
+    // prompt alone. A text that reads as injected is none, and neither is a comment on a line, so that in doubt the words have
+    // no mark.
+    let is_a_prompt = |part: &&FlatBlock| {
+        let text = part.text();
+        let metadata = crate::chunk_text::opencode_metadata(&part.wire);
+        let is_a_comment =
+            metadata.is_some_and(|metadata| metadata.get("opencodeComment").is_some());
+        let is_another = part.wire.is_added || is_attached(part) || is_a_comment;
+        !is_another && !text.trim().is_empty() && !crate::transform::is_system_injected_text(text)
     };
-    let is_not_typed = crate::codec::pi::is_reserved_id(message.mid)
-        || crate::chunk_text::has_marker_kind(crate::chunk_text::opencode_metadata(&block.wire))
-        || (crate::chunk_text::is_attached_by_an_editor(&block.wire)
-            && message.blocks.iter().any(is_typed))
-        || (is_synthetic(&block) && !message.blocks.iter().all(is_synthetic));
-    is_not_typed.then(|| 0..block.text().len())
+    let needs_mark =
+        block.wire.is_added || (is_attached(block) && message.blocks.iter().any(is_a_prompt));
+    needs_mark.then(|| 0..block.text().len())
 }
 
 /// The user's `text`, cleaned, with a mark around what nobody typed. That is quoted as a tool's output is, so it cannot end
-/// its mark. Each piece is cleaned by itself, so no tag in one takes words out of another.
+/// its mark.
 fn with_a_mark(text: &str, not_typed: std::ops::Range<usize>) -> String {
-    let (ahead, behind) = (&text[..not_typed.start], &text[not_typed.end..]);
-    let mut mark: String = (clean_user_text(&text[not_typed]).chars())
-        .map(crate::tool_outcome::rewrite_character)
-        .collect();
-    if !mark.is_empty() {
-        mark = format!("[not typed: \"{mark}\"]");
+    let [ahead, inside, behind] = crate::chunk_text::clean_user_text_around(text, not_typed);
+    if inside.is_empty() {
+        return format!("{ahead} {behind}");
     }
-    [clean_user_text(ahead), mark, clean_user_text(behind)].join(" ")
+    let rewritten = inside.chars().map(crate::tool_outcome::rewrite_character);
+    let quoted: String = rewritten.collect();
+    format!("{ahead} [not typed: \"{quoted}\"] {behind}")
 }
 
 fn media_placeholder(media: &crate::wire::MediaBlock) -> String {

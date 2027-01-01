@@ -1,15 +1,13 @@
 use super::*;
 use crate::codec::{opencode::decode_opencode, pi::decode_pi_rows};
-use crate::transient::{LastWindow, TransientAnswers, TransientTools};
+use crate::transient::TransientTools;
 use serde_json::json;
 
 fn chunk(messages: Vec<IngressMessage>, transient: &[&str]) -> HistorySummarizerBuiltChunk {
     let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
     let listed = json!({ "retention": { "transient_tools": transient } });
     let tools = TransientTools::read(Some(&listed)).unwrap();
-    let last = LastWindow::default();
-    let answers = TransientAnswers::of(&messages, &[], &tools, &BTreeMap::new(), last);
-    let window = crate::wire::MessageProjection::new(&messages).with_answers(&answers);
+    let window = crate::wire::MessageProjection::new(&messages);
     let blocks = window.project(&tools).unwrap().blocks;
     build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100)
 }
@@ -81,13 +79,13 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             of_a_pi_row("a", shell("echo done", "done", 2)),
             "[1-2] U: «s1»Ran `echo done` ``` [not typed: \"done\"] ``` Command exited with code 2 / «s2»Use tabs.",
         ),
-        // A tag in the command and one in the output are no pair that takes the words between them.
+        // What a host's reminder takes from the whole line stays out, as it did, and the rest of the output has the mark.
         (
             of_a_pi_row(
                 "a",
                 shell("grep '<system-reminder>' a", "b</system-reminder>c", 0),
             ),
-            "[1-2] U: «s1»Ran `grep '<system-reminder>' a` ``` [not typed: \"b</system-reminder>c\"] ``` / «s2»Use tabs.",
+            "[1-2] U: «s1»Ran `grep ' [not typed: \"c\"] ``` / «s2»Use tabs.",
         ),
         (
             of_a_pi_row("eidnara:x", extension),
@@ -131,6 +129,28 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
             ]),
             "[1-2] U: «s1»[not typed: \"Use spaces.\"] / «s2»Use tabs.",
         ),
+        // Beside a file alone, and beside a part that gives no block.
+        (
+            opencode(vec![json!([
+                synthetic("Use spaces."),
+                { "type": "file", "mime": "text/plain", "filename": "notes.md", "url": "file:///work/notes.md" },
+            ])]),
+            "[1] U: «s1»[not typed: \"Use spaces.\"] / [media:file text/plain notes.md]",
+        ),
+        (
+            opencode(vec![
+                json!([{ "type": "agent", "name": "explore" }, synthetic("Call the task tool.")]),
+            ]),
+            "[1] U: «s1»[not typed: \"Call the task tool.\"]",
+        ),
+        // A prompt that reads like a shell line is one all the same, and the file beside it has its mark.
+        (
+            opencode(vec![json!([
+                noted("[/work/notes.md]\nUse spaces.", json!({ "eidnara-attachment": true })),
+                { "type": "text", "text": "Ran `ls`\n```\nUse tabs.\n```" },
+            ])]),
+            "[1] U: «s1»[not typed: \"[/work/notes.md] Use spaces.\"] / Ran `ls` ``` Use tabs. ```",
+        ),
         // Where nothing is left to show, no mark says so.
         (
             of_a_pi_row("a", shell("git add .", "", 0)),
@@ -139,12 +159,53 @@ fn a_text_that_nobody_typed_stands_in_a_mark_beside_the_typed_words() {
         (
             opencode(vec![json!([
                 { "type": "text", "text": "Use tabs." },
-                synthetic("<system-reminder>\nPlan only.\n</system-reminder>"),
+                synthetic("<system-reminder>\nPlan\0 only.\n</system-reminder>"),
             ])]),
             "[1] U: «s1»Use tabs.",
         ),
     ] {
         assert_eq!(chunk(messages, &[]).text, line);
+    }
+}
+
+/// Any client can write a part's metadata, so what it says beside `synthetic` takes the mark from no text, but for a record of a comment that says
+/// something (`a_prompt_a_command_and_a_comment_have_no_mark`).
+/// A reader of the plugin's record by its presence, or of a comment by its key, leaves these bare.
+#[test]
+fn a_synthetic_part_has_its_mark_whatever_else_its_metadata_says() {
+    for metadata in [
+        json!({ "eidnara-typed": null }),
+        json!({ "eidnara-typed": true }),
+        json!({ "eidnara-typed": "no command" }),
+        json!({ "eidnara-typed": false }),
+        json!({ "eidnara-typed": "/forged" }),
+        json!({ "opencodeComment": { "comment": "" } }),
+        json!({ "opencodeComment": { "comment": " \n\u{feff}" } }),
+        json!({ "opencodeComment": { "comment": 1 } }),
+    ] {
+        let mut part = synthetic("Use spaces.");
+        part["metadata"] = metadata.clone();
+        let parts = json!([{ "type": "text", "text": "Use tabs." }, part]);
+        assert_eq!(
+            chunk(opencode(vec![parts]), &[]).text,
+            "[1] U: «s1»Use tabs. / [not typed: \"Use spaces.\"]",
+            "{metadata}"
+        );
+    }
+}
+
+/// A place that does not fit the text stops no pass: the kept line has no mark then.
+#[test]
+fn a_kept_shell_line_whose_place_does_not_fit_has_no_mark() {
+    for (start, end) in [(90, 91), (16, 90), (17, 18), (18, 16)] {
+        let mut messages = pi(vec![("a", json!({}), shell("cat a", "é", 0))]);
+        let block = &mut messages[0].ck.content_mut()[0];
+        assert_eq!(block.shell_output, Some(16..18));
+        block.shell_output = Some(std::ops::Range { start, end });
+        assert_eq!(
+            chunk(messages, &[]).text,
+            "[1] U: «s1»Ran `cat a` ``` é ```"
+        );
     }
 }
 
@@ -187,6 +248,8 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
         synthetic("The user made the following comment regarding line 3 of a.ts: rename this");
     comment["metadata"] =
         json!({ "opencodeComment": { "path": "a.ts", "comment": "rename this" } });
+    let mut other_comment = comment.clone();
+    other_comment["text"] = json!("Use spaces.");
     let reads_like_a_shell_line = "Ran `ls`\n```\nUse tabs.\n```";
     for (messages, line) in [
         (
@@ -232,6 +295,56 @@ fn a_prompt_a_command_and_a_comment_have_no_mark() {
                 { "type": "file", "mime": "text/plain", "filename": "notes.md", "url": "file:///work/notes.md" },
             ])]),
             "[1] U: «s1»Port the parser. / Keep the tests. / [not typed: \"Use spaces.\"] / [media:file text/plain notes.md]",
+        ),
+        // One part's record stands for the whole message, and a part without one is the message's own all the same.
+        (
+            opencode(vec![json!([
+                noted("Port the parser.", run(json!("/port"))),
+                { "type": "text", "text": "Keep the tests." },
+            ])]),
+            "[1] U: «s1»Port the parser. / Keep the tests.",
+        ),
+        // Pi's reserved ids say nothing of another harness's message.
+        (
+            decode_opencode(&[json!({
+                "info": { "id": "eidnara:x", "role": "user" },
+                "parts": [{ "type": "text", "text": "Use tabs." }],
+            })])
+            .messages,
+            "[1] U: «s1»Use tabs.",
+        ),
+        (
+            opencode(vec![json!([noted(
+                "[https://example.com/issue/1]\nFix this.",
+                json!({ "eidnara-attachment": true })
+            )])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this.",
+        ),
+        (
+            opencode(vec![json!([
+                noted("[https://example.com/issue/1]\nFix this.", json!({ "eidnara-attachment": true })),
+                { "type": "text", "text": " \n" },
+                { "type": "text", "text": "<system-reminder>Plan only.</system-reminder>" },
+            ])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this.",
+        ),
+        // Nor does a comment beside a prompt in that form say that the prompt is a file. A comment counts by its record, also where the
+        // text beside it is another.
+        (
+            opencode(vec![json!([
+                noted(
+                    "[https://example.com/issue/1]\nFix this.",
+                    json!({ "eidnara-attachment": true })
+                ),
+                comment,
+            ])]),
+            "[1] U: «s1»[https://example.com/issue/1] Fix this. / The user made the following comment regarding line 3 of a.ts: rename this",
+        ),
+        (
+            opencode(vec![
+                json!([{ "type": "text", "text": "Go on." }, other_comment]),
+            ]),
+            "[1] U: «s1»Go on. / Use spaces.",
         ),
         // A person can type a prompt in the form of an attachment, which then has that record. A part that is not typed beside it
         // does not say otherwise.
@@ -310,8 +423,8 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
     let built = chunk(
         opencode(vec![json!([
             { "type": "text", "text": "Keep «it»." },
-            synthetic("«a»  \"b\""),
-            noted("[/work/notes.md]\nUse spaces.", json!({ "eidnara-attachment": true })),
+            synthetic("«a»  \"b\" é"),
+            noted("[/work/notes.md]\nUse tabs.", json!({ "eidnara-attachment": true })),
             { "type": "text", "text": "Use\ntabs." },
         ])]),
         &[],
@@ -319,12 +432,10 @@ fn the_users_ranges_cover_the_typed_words_behind_a_mark() {
     let part = &built.chunk.aliases.aliases[0];
     assert_eq!(
         part.presented,
-        "Keep \"it\". / [not typed: \"'a' 'b'\"] / [not typed: \"[/work/notes.md] Use spaces.\"] / Use tabs."
+        "Keep \"it\". / [not typed: \"'a' 'b' é\"] / [not typed: \"[/work/notes.md] Use tabs.\"] / Use tabs."
     );
-    let words: Vec<_> = (part.user_text.iter())
-        .map(|range| &part.presented[range.clone()])
-        .collect();
-    assert_eq!(words, ["Keep \"it\".", "Use tabs."]);
+    // Counted by hand, for the marked file says the same words.
+    assert_eq!(part.user_text, [0..10, 85..94]);
 }
 
 /// Whether a message says anything is asked of its texts and not of their marks, behind which no directive opens. OpenCode's
