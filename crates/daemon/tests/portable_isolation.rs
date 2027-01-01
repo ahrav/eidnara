@@ -45,7 +45,7 @@
 //! list turn with the row.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
-//! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:
+//! for a case 0 that the registry does not have and a case 4 built by hand, and the failure reports that they provoke:
 //!
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`

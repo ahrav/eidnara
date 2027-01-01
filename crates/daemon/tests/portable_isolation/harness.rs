@@ -1705,8 +1705,8 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
 }
 
 /// The record that a table writes holds each probe with its report: a registered one with the class of its row, one
-/// that did not run with its reason, and a ruled one with its word, where a record that says `same` for it fails. The
-/// evaluator's reader takes it. A second record of the case and daemon is refused.
+/// that did not run with its reason, also where a sentence rules it, and a ruled one with its word, where a record that
+/// says `same` for it fails. The evaluator's reader takes it. A second record of the case and daemon is refused.
 #[test]
 fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
     let rows = registry(
@@ -1725,6 +1725,8 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.report(name, Report::Same, String::new());
     }
     table.not_run("1.8", "an invented reason");
+    // A reader takes `ruled` as run, so a ruled probe that did not run says that it did not.
+    table.not_run("4.7", "another invented reason");
     table.finished = true;
     let directory = private_dir();
     table.write_record(directory.path(), &rows);
@@ -1745,6 +1747,7 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
             "1.8": {"not_run": "an invented reason"},
             "2.5": {"ruled": "nobody"},
             "3.3": {"ruled": "served"},
+            "4.7": {"not_run": "another invented reason"},
             "6.2": {"ruled": "told"},
         },
     });
@@ -1946,10 +1949,11 @@ fn a_row_with_no_probe_is_a_fault() {
 
 /// An entry of the table of rulings that no probe holds is a fault of its case, since the counts line counts it: here
 /// one of the three ruled probes of case 4. A ruled probe that did not run holds its entry, and is a fault by that
-/// alone where its daemon does not leave it out.
+/// alone where its daemon does not leave it out. The case's last step fails by the entry, and not only by the probe
+/// that did not run.
 #[test]
 fn a_ruling_with_no_probe_is_a_fault() {
-    let mut table = Table::new("4", "a shared project");
+    let mut table = Table::new("4", "a table built by hand, which 4.7 does not report to");
     table.report("4.5", Report::Same, String::new());
     table.not_run("4.6", "a reason");
     let not_run = "4.6 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
@@ -1958,6 +1962,8 @@ fn a_ruling_with_no_probe_is_a_fault() {
     // A row that the registry has for the case is another fault here.
     held.retain(|fault| !fault.contains("has a row"));
     assert_eq!(held, [not_run, unheld]);
+    let last = failure(|| table.finish_into(&["4.5", "4.6"], None));
+    assert!(last.contains(unheld), "{last}");
 }
 
 #[test]
@@ -2104,6 +2110,40 @@ fn the_registry_counts_its_rows_by_class() {
         .collect();
     let (ruled, named) = ruled_lines();
     println!("isolation-counts {} {ruled}\n{named}", figures.join(" "));
+}
+
+/// The run prints the figure of the ruled probes as the last of its counts line, behind one figure for each class, and
+/// the line of their names as the next line: this test runs the test that prints them as a process and reads what it
+/// wrote. `the_ruled_lines_are_of_the_tables_probes` holds the figure and the names to the table of rulings. Rejects a
+/// counts line that ends with the figure of the last class, and a run that prints no line of names.
+#[test]
+fn the_run_prints_the_ruled_figure_and_the_names_behind_its_counts() {
+    let own = std::env::current_exe().expect("this test's program");
+    let mut child = std::process::Command::new(own);
+    child.args([
+        "harness::the_registry_counts_its_rows_by_class",
+        "--exact",
+        "--nocapture",
+    ]);
+    let ended = child.output().expect("the child runs");
+    assert!(ended.status.success(), "{ended:?}");
+    let printed = String::from_utf8(ended.stdout).expect("the child prints text");
+    // With one test thread the test's name stands ahead of the counts line, on the same line.
+    let from = printed.find("isolation-counts ");
+    let mut lines = printed[from.expect("a counts line")..].lines();
+    let counts: Vec<&str> = lines.next().expect("a line").split(' ').collect();
+    let (ruled, named) = ruled_lines();
+    let classes = CLASSES.map(|class| format!("{class}="));
+    let [line, figures @ .., last] = &counts[..] else {
+        panic!("{printed}");
+    };
+    assert_eq!((*line, *last), ("isolation-counts", &*ruled), "{printed}");
+    assert_eq!(figures.len(), classes.len(), "{printed}");
+    for (figure, class) in figures.iter().zip(&classes) {
+        let count = figure.strip_prefix(&**class).unwrap_or("");
+        assert!(count.parse::<usize>().is_ok(), "{printed}");
+    }
+    assert_eq!(lines.next(), Some(&*named), "{printed}");
 }
 
 /// Whether [`DAEMON_VARIABLE`] chooses a real build.
