@@ -123,7 +123,11 @@ fn asked(args: &[OsString]) -> Option<Asked<'_>> {
         }
         ("retire", [write_id, key, revision, command @ ..]) => {
             let (key, revision) = (text(key)?, number(revision)?);
-            let form = WriteForm::Retire(RetireForm { key, revision });
+            let form = WriteForm::Retire(RetireForm {
+                key,
+                revision,
+                order: None,
+            });
             let write_id = text(write_id)?;
             (Act::Write { write_id, form }, command)
         }

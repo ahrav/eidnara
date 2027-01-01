@@ -704,7 +704,7 @@ jobs:
       matrix:
         # Each shard compiles only the binaries it runs: linking the
         # integration tests is most of the build. The step `Tests` of
-        # `eval-campaign` runs the letters that the second pattern here leaves
+        # `eval-campaign` runs the letters that the two patterns here leave
         # to it, since that job builds the same library for its campaigns.
         # Every test binary runs in exactly one of the three, including one
         # that a later change adds: `scripts/ci-test-split.test.ts` holds this.
@@ -713,7 +713,7 @@ jobs:
         # times.
         include:
           - shard: 1
-            targets: --lib --bins --examples --benches --test '[a-e]*'
+            targets: --lib --bins --examples --benches --test '[a-eqr]*'
           - shard: 2
             targets: --test '[!a-el-r]*'
     env:
@@ -849,7 +849,7 @@ jobs:
           needs.changes.outputs.gated != 'true') }}
         run: >
           cargo +1.98 nextest run --profile ci --workspace
-          --all-features --locked --test '[l-r]*'
+          --all-features --locked --test '[l-p]*'
 
       - name: Kernel storage-exhaustion staging cells
         # Shard 2 runs these, and the landing gate has no such step.
@@ -950,7 +950,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The letters are those of `test-shards` and `eval-campaign`.
+        # Keep q and r here. The first stable job also runs Clippy.
         include:
           - shard: 2
             targets: --test '[!a-el-r]*'

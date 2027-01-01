@@ -238,7 +238,7 @@ export interface StatusDetail extends SidebarSnapshot {
     captureStatus?: string;
     /** What `sessionNameLines` says of the persons whose names the session's routes were opened with; one that does not stand yet counts with the name that it would be opened with now. Behind it `newNameLine`, where the user's file tells another name than the route's, or none, and not where the file cannot tell. That name is for display alone: nothing logs or stores it. */
     personLine?: string;
-    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    /** What `folderNotice` says of the session's directory, and behind it what `youngCheckoutNotice` says of its checkout, which it does not of a session of two roots. Absent where neither says anything, and where OpenCode has not named the directory. */
     checkoutNotice?: string;
 }
 

@@ -1320,15 +1320,16 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     const goneNotice = (which: string, them: string) =>
-        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
+        `Pi has no file any more of ${which} of this project. Messages of ${them} can still wait to be read for memory. This opening reads none that wait, and your next message lets a model read them where one is named for it. To delete first what Eidnara stored of ${them}, with what waits, run /eidnara-forget.`;
 
     /** With `notedBy`, that name noted the sessions, and each that is opened goes by `mira`, where `ada` is configured. */
-    type Behind = { named?: boolean; stay?: boolean; notedBy?: string };
+    type Behind = { named?: boolean; stay?: boolean; modelLater?: boolean; notedBy?: string };
 
     /**
      * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
      * `stay`. `open` starts a session there and lets both of its opening times pass, or none where it is `early`. `quit`
-     * ends the runtime as where Pi is quit, and loads the extension anew over the same files.
+     * ends the runtime as where Pi is quit, and loads the extension anew over the same files. Where `modelLater`, the
+     * configuration names a summarizer model from the first `quit` on.
      */
     type Opened = ReturnType<typeof captureContext>;
     async function behindDeletion(
@@ -1341,7 +1342,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 quit: () => Promise<void>;
             },
         ) => Promise<void>,
-        { named = false, stay = false, notedBy }: Behind = {},
+        { named = false, stay = false, modelLater = false, notedBy }: Behind = {},
     ): Promise<void> {
         const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
         tempRoots.push(folder);
@@ -1352,7 +1353,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             ...(named ? { host } : {}),
             ...(notedBy ? { principal: "ada" } : {}),
         };
-        const runtime = await openingRuntime(config, ({ method }) =>
+        const runtime = await openingRuntime(modelLater ? undefined : config, ({ method }) =>
             method === "session.delete"
                 ? { ok: true }
                 : { state: method === "memory.capture" ? "accepted" : "ready" },
@@ -1547,6 +1548,48 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(state()).toEqual([1, true, 1]);
         });
+    });
+
+    // Rejects a mark written with no summarizer model named: the prompt behind the notice read no text there, and the
+    // opening behind the model's naming would read what waits of the deleted session with no word.
+    it("tells with no summarizer model, marks nothing, and holds and tells once one is named", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open, quit }) => {
+                const first = await open("first-behind-it");
+                for (const sent of [0, 1]) {
+                    await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+                    await __test.settleMemoryCapture();
+                    expect(drains()).toBe(sent);
+                }
+                expect(existsSync(toldFile("deleted-in-pi", undefined))).toBe(false);
+                expect(first.ui.notify).toHaveBeenCalledTimes(1);
+                await quit();
+                const second = await open("second-behind-it");
+                expect(drains()).toBe(1);
+                expect(second.ui.notify).toHaveBeenCalledTimes(1);
+            },
+            { modelLater: true },
+        );
+    });
+
+    // Rejects a look that asks for a summarizer model: Pi holds the configuration of its start and the daemon reads the
+    // file as it stands, so a prompt behind the model's naming would claim with no word.
+    it("tells ahead of any claim where a summarizer model is named while Pi is open", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open }) => {
+                const opened = await open("first-behind-it");
+                const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+                mkdirSync(configDir, { recursive: true });
+                writeFileSync(join(configDir, "eidnara.jsonc"), JSON.stringify(SUMMARIZER));
+                await handler("before_agent_start")({ systemPromptOptions: {} }, opened);
+                await __test.settleMemoryCapture();
+                expect(opened.ui.notify).toHaveBeenCalledTimes(1);
+                expect(drains()).toBe(0);
+            },
+            { modelLater: true },
+        );
     });
 
     // Rejects a mark that a turn's end alone takes: a session that is back, closed with no turn and deleted again handed

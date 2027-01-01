@@ -117,7 +117,8 @@ repository.
 
 - State: in force.
 - Choice: the packages are not published to the npm registry in this MVP. `bun run smoke:tarballs` is the install
-  check, and the README on branch `docs/readme` documents the build and the tarballs.
+  check, and the README documents the build and the tarballs under "Install". From `eidnara-2026.12.29` on, each
+  release's page holds the five packages.
 - Reason: no npm account or organisation for the `@eidnara` scope exists on the maintainer's host, and creating one
   needs the owner. The long-horizon comparison installs from a pinned commit.
 
@@ -2867,8 +2868,8 @@ serve versions 1 and 2 already.
 - A claim would hand what waits of such a session to a model before the command can be typed. So with a screen and no
   named daemon, what claims first in an opening, its timer, a prompt, a run or a compaction, looks first. Behind an
   untold one it says so and claims nothing, and nothing is read until a prompt has come behind that notice; that prompt
-  marks the sessions told of, for the name it goes by. A run that an extension starts with a message of its own (type
-  `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes that
+  marks the sessions told of, for the name it goes by, where a summarizer model is named. A run that an extension starts
+  with a message of its own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes that
   name's mark with the notes, and so does an opening or a turn's end of a session that has its file again (#1324, the
   cases of a session that was deleted in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
 - Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
