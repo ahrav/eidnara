@@ -925,6 +925,7 @@ mod tests {
     fn a_refer_of_a_seventeenth_field_is_out_of_range_ahead_of_its_line() {
         for (count, is_in_range) in [(16, true), (17, false)] {
             let request = Request::Write(WriteRequest {
+                basis: Vec::new(),
                 request_id: "w".into(),
                 handle: "h".into(),
                 source: "host_references".into(),

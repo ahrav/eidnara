@@ -6,20 +6,26 @@
 //! record is protected:
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
+//!
+//! A write that names a `basis` (the prototype of the outside seat h499) asks for its receipt first, reads the head of each
+//! pair of the basis as a Read does, and sends those heads as the mutation tokens of its one commit: the daemon checks them
+//! in the transaction that applies the operation, so the write takes effect only while every pair of its basis is current.
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use portable_contract::{
-    CorrectForm, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal, Scope,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    BasisPair, CorrectForm, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal,
+    Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Value, json};
 
 use crate::AVAILABLE;
 use crate::find::{Budget, Clock, Met, Source, decoded};
 use crate::identity::tagged_digest;
-use crate::read::judged;
-use crate::route::{Commit, Daemon, Rows};
+use crate::read::{all_current, judged};
+use crate::route::{Commit, Daemon, Rows, Token};
 use crate::seed::{Intent, PRODUCER, SOURCE_KIND, SeedMemory, confirms, decision, rejection};
 
 /// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
@@ -63,7 +69,10 @@ pub(crate) async fn write<D: Daemon>(
         writer,
         budget: &budget,
         key: operation_key(writer.root, writer.principal, &request.write_id),
-        digest: request_digest(&request.form),
+        digest: request_digest(&request.form, &request.basis),
+        basis: &request.basis,
+        tokens: Mutex::default(),
+        conflicted: AtomicBool::new(false),
     };
     sending.answer(&request.form).await.unwrap_or(unavailable)
 }
@@ -74,9 +83,13 @@ fn operation_key(root: &str, principal: &str, write_id: &str) -> String {
 }
 
 /// The digest by which the daemon tells a write sent again from another under its `write_id`: over the members of the
-/// contract alone, and nothing that the gateway read from the store.
-fn request_digest(form: &WriteForm) -> String {
+/// contract alone, and nothing that the gateway read from the store. A write with no basis keeps the digest it had before
+/// the member stood; one with a basis adds each of its pairs, so the same `write_id` under another basis is another write.
+fn request_digest(form: &WriteForm, basis: &[BasisPair]) -> String {
     let revision;
+    let revisions: Vec<String> = (basis.iter())
+        .map(|pair| pair.revision.to_string())
+        .collect();
     let mut parts = match form {
         WriteForm::Put(_) => vec!["put"],
         WriteForm::Correct(correct) => {
@@ -95,6 +108,12 @@ fn request_digest(form: &WriteForm) -> String {
     {
         parts.extend([&*content.category, &content.summary, &content.rationale]);
     }
+    if !basis.is_empty() {
+        parts.push("basis");
+        for (pair, revision) in basis.iter().zip(&revisions) {
+            parts.extend([&*pair.key, &**revision]);
+        }
+    }
     tagged_digest(REQUEST_TAG, &parts)
 }
 
@@ -105,6 +124,12 @@ struct Sending<'a, D: Daemon> {
     budget: &'a Budget<'a>,
     key: String,
     digest: String,
+    /// The pairs that the write names as what it was made from.
+    basis: &'a [BasisPair],
+    /// The heads of the basis as the last reading of them gave them: each commit but a look-up sends them.
+    tokens: Mutex<Vec<Token>>,
+    /// Whether the daemon refused a commit that carried tokens as a conflict: a head of the basis moved behind its reading.
+    conflicted: AtomicBool,
 }
 
 /// What a `correct`, with its content, or a `retire` changes: the record of the pair that the caller read.
@@ -162,6 +187,93 @@ impl<D: Daemon> Sending<'_, D> {
         if !self.memory_is_on().await? {
             return Some(WriteBody::Answered(WriteOutcome::Denied));
         }
+        if self.basis.is_empty() || matches!(form, WriteForm::Refer(_)) {
+            return self.once(form).await;
+        }
+        // A write sent again is answered from its receipt ahead of its basis, as `written` comes ahead of `changed`.
+        if let Some(earlier) = self.receipt(form).await? {
+            return Some(earlier);
+        }
+        // Twice at most: a conflict that leaves every pair of the basis current is a mark on one of its records, which
+        // is no part of a pair, and the write goes once more over the heads as they were read behind it.
+        for _ in 0..2 {
+            let tokens = match self.held().await? {
+                Ok(tokens) => tokens,
+                Err(moved) => return Some(WriteBody::Answered(moved)),
+            };
+            *self.tokens.lock().ok()? = tokens;
+            self.conflicted.store(false, Ordering::Relaxed);
+            let answer = self.once(form).await;
+            if !self.conflicted.load(Ordering::Relaxed) {
+                return answer;
+            }
+        }
+        None
+    }
+
+    /// The heads of the basis, each as a Read of its pair reads it, or what a Read answers for the first pair of the
+    /// basis that it does not answer with `content`: `changed` with the pair that stands, or `missing`. Where every pair is
+    /// current, one lookup of their keys and one read of their heads say so; otherwise each pair is judged as a Read of it.
+    async fn held(&self) -> Option<Result<Vec<Token>, WriteOutcome>> {
+        let source = &self.writer.source;
+        let pairs: Vec<(&str, u64)> = (self.basis.iter())
+            .map(|pair| (&*pair.key, pair.revision))
+            .collect();
+        if let Some(current) = all_current(self.daemon, source, self.budget, &pairs).await {
+            let token = |(object_id, known_as_of)| Token {
+                object_id,
+                known_as_of,
+            };
+            return Some(Ok(current.into_iter().map(token).collect()));
+        }
+        let mut tokens = Vec::with_capacity(pairs.len());
+        for pair in pairs {
+            let (outcome, object_id, known_as_of) =
+                judged(self.daemon, source, self.budget, pair).await?;
+            match outcome {
+                ReadOutcome::Content { .. } => tokens.push(Token {
+                    object_id,
+                    known_as_of,
+                }),
+                ReadOutcome::Changed { key, revision } => {
+                    return Some(Err(WriteOutcome::Changed { key, revision }));
+                }
+                ReadOutcome::Missing => return Some(Err(WriteOutcome::Missing)),
+                _ => return None,
+            }
+        }
+        Some(Ok(tokens))
+    }
+
+    /// The answer where the daemon holds a receipt of this write, `Some(None)` where it holds none.
+    async fn receipt(&self, form: &WriteForm) -> Option<Option<WriteBody>> {
+        let (key, revision, content) = match form {
+            WriteForm::Put(PutForm { content }) => {
+                let memory = tool_memory(content);
+                let (spec, new) = decision(&self.key, &memory, 1, false);
+                let operation = json!({"op": "insert_decision", "spec": spec});
+                let written = written(&new.object_id, new.revision);
+                let object_id = Some(&*new.object_id);
+                let said = self.commit(operation, SOURCE_KIND, object_id, true, written);
+                return match said.await? {
+                    Ok(answer) => Some(Some(answer)),
+                    Err(reason) => (reason == "invalid:not_found").then_some(None),
+                };
+            }
+            WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
+            WriteForm::Retire(it) => (&it.key, it.revision, None),
+            WriteForm::Refer(_) => return Some(None),
+        };
+        self.earlier(Change {
+            key,
+            revision,
+            content,
+        })
+        .await
+    }
+
+    /// The write as one with no basis goes, over the tokens that stand.
+    async fn once(&self, form: &WriteForm) -> Option<WriteBody> {
         let (key, revision, content) = match form {
             WriteForm::Put(PutForm { content }) => return self.put(content).await,
             WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
@@ -220,7 +332,7 @@ impl<D: Daemon> Sending<'_, D> {
         if let Some(earlier) = self.earlier(change).await? {
             return Some(earlier);
         }
-        let (mut outcome, head) = read().await?;
+        let (mut outcome, head, _) = read().await?;
         let mut is_protected = false;
         if let ReadOutcome::Content { provenance, .. } = &outcome {
             let is_unkept = change.content.is_some()
@@ -311,6 +423,10 @@ impl<D: Daemon> Sending<'_, D> {
         written: WriteBody,
     ) -> Option<Result<WriteBody, String>> {
         let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
+        let tokens = match is_look_up {
+            true => Vec::new(),
+            false => self.tokens.lock().ok()?.clone(),
+        };
         let commit = Commit {
             intent: Intent {
                 producer: PRODUCER,
@@ -322,6 +438,7 @@ impl<D: Daemon> Sending<'_, D> {
             source_kind,
             operation,
             is_look_up,
+            tokens: &tokens,
         };
         let source = &self.writer.source;
         let sent = self.daemon.commit(source.route, commit, left);
@@ -331,7 +448,14 @@ impl<D: Daemon> Sending<'_, D> {
         match rejection(&answer) {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
-            Some((kind, reason)) => Some(Err(format!("{kind}:{reason}"))),
+            Some((kind, reason)) => {
+                // The daemon answers a conflict for a token alone: an object of the basis was replaced, retired or
+                // changed behind the snapshot that its head was read at.
+                if kind == "conflict" && !tokens.is_empty() {
+                    self.conflicted.store(true, Ordering::Relaxed);
+                }
+                Some(Err(format!("{kind}:{reason}")))
+            }
             None => (is_told && confirms(&answer, object_id)).then_some(Ok(written)),
         }
     }
@@ -385,7 +509,7 @@ mod tests {
                 "817cc8b6a2f5593f47d005f45ed3a2ef411a1586859b0ee542585b5606b212fb",
             ),
         ] {
-            assert_eq!(request_digest(&form), digest, "{form:?}");
+            assert_eq!(request_digest(&form, &[]), digest, "{form:?}");
         }
     }
 }

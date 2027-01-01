@@ -692,6 +692,7 @@ async fn each_call_of_a_write_is_given_what_is_left_of_its_deadline() {
         source_kind: "assistant",
         operation: insert_decision("late", "a late kite", json!({})),
         is_look_up: false,
+        tokens: &[],
     };
     let tip = daemon.tip().await;
     let answer = wire.commit(&route.unwrap(), late, Duration::ZERO).await;
@@ -860,6 +861,7 @@ async fn a_commit_whose_limit_its_encoding_spends_is_not_sent() {
         source_kind: "assistant",
         operation,
         is_look_up: false,
+        tokens: &[],
     };
     let commits = || {
         let sent = host.script.requests.lock().unwrap();

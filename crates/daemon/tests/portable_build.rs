@@ -3381,6 +3381,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 false => WriteForm::Retire(pair),
             };
             let write = sent(WriteRequest {
+                basis: Vec::new(),
                 request_id: "r".to_owned(),
                 handle: "h-1".to_owned(),
                 source: "memory".to_owned(),

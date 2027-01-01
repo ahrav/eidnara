@@ -385,6 +385,94 @@ async fn a_write_sent_again_answers_as_the_first_did_whatever_became_of_its_reco
     assert_eq!(daemon.tip().await, tip + 1);
 }
 
+/// The prototype of the outside seat h499. A `write` that names a basis takes effect only while each pair of it is
+/// current: behind a correction of one of them a `put`, a `correct` and a `retire` answer `changed` with the pair that
+/// stands, wherever the list names the old pair, and commit nothing, and over the pair that stands each is written. A
+/// retired record and a key never written in a basis answer `missing`. The write's own pair is judged as it was: a
+/// `correct` of an old pair over a current basis answers `changed` with its own record's pair. A write sent again is
+/// answered from its receipt also once its basis has moved, and its `write_id` over another basis, or over none, is
+/// another write. A mark on a record of the basis is no part of a pair and stops no write. The expected answers are
+/// this comment's, worked from the pairs that the writes ahead of each answered.
+#[tokio::test]
+async fn a_write_over_a_basis_takes_effect_only_while_each_pair_of_it_is_current() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let over = |pairs: &[&Pair], mut form: Value| {
+        let pair = |(key, revision): &&Pair| json!({"key": key, "revision": revision});
+        form["basis"] = Value::Array(pairs.iter().map(pair).collect());
+        form
+    };
+    let first = pair_of(&writer.write("a", put("a velvet harbor")).await);
+    let second = pair_of(&writer.write("b", put("a woollen quay")).await);
+    let both = over(&[&first, &second], put("a copper pier"));
+    let made = pair_of(&writer.write("c", both.clone()).await);
+    assert_eq!(writer.found("pier").await, [&*made.0]);
+
+    let other = Writer::bound(&daemon, "p-1", "s-2").await;
+    let stands = next(&first);
+    let corrected = other.write("a2", correct(&first, "a velvet wharf"));
+    assert_eq!(corrected.await, named("written", &stands));
+    let tip = daemon.tip().await;
+    for (write_id, form) in [
+        ("d", put("an iron pier")),
+        ("e", correct(&second, "an iron quay")),
+        ("f", retire(&made)),
+    ] {
+        for basis in [[&first, &second], [&second, &first]] {
+            let answer = writer.write(write_id, over(&basis, form.clone())).await;
+            assert_eq!(answer, named("changed", &stands), "{write_id}");
+        }
+    }
+    // The write's own pair, over a basis that is current.
+    let own = over(&[&stands], correct(&first, "an iron harbor"));
+    assert_eq!(writer.write("g", own).await, named("changed", &stands));
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a write that was told `changed` wrote"
+    );
+    assert_eq!(writer.found("iron").await, [""; 0]);
+
+    // The first write, sent again behind the correction of its basis, and its `write_id` over another basis and none.
+    assert_eq!(writer.write("c", both).await, named("written", &made));
+    for form in [
+        over(&[&stands, &second], put("a copper pier")),
+        put("a copper pier"),
+    ] {
+        assert_eq!(writer.write("c", form).await, refused("write_id_reused"));
+    }
+    assert_eq!(daemon.tip().await, tip);
+
+    // Over the pairs that stand, behind a person's mark on one of them.
+    let mark = vec![disposition(&second.0, "mark_stale")];
+    daemon.commit(Path::new(ALPHA_ROOT), "mark", mark).await;
+    assert_eq!(
+        writer.read(&second).await["provenance"]["label"],
+        "outdated"
+    );
+    let current = [&stands, &second];
+    let put_over = over(&current, put("an iron pier"));
+    let pier = pair_of(&writer.write("d2", put_over).await);
+    let correct_over = over(&current, correct(&second, "an iron quay"));
+    let quay = writer.write("e2", correct_over).await;
+    assert_eq!(quay, named("written", &next(&second)));
+    let retire_over = over(&[&stands, &next(&second)], retire(&made));
+    assert_eq!(
+        writer.write("f2", retire_over).await,
+        named("written", &made)
+    );
+    assert_eq!(daemon.tip().await, tip + 4);
+    assert_eq!(writer.found("pier").await, [&*pier.0]);
+
+    // A record that was retired, and a key never written.
+    let unwritten = ("unwritten".to_owned(), 1);
+    for gone in [&made, &unwritten] {
+        let answer = writer.write("h", over(&[&stands, gone], put("a tin pier")));
+        assert_eq!(answer.await, said("missing"));
+    }
+    assert_eq!(daemon.tip().await, tip + 4);
+}
+
 /// A write that took effect is answered so also once its record is protected, where a new change of the pair is refused
 /// and commits nothing.
 #[tokio::test]

@@ -373,6 +373,7 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
     ];
     for (form, expected) in write_forms().iter().zip(expected) {
         let request = Request::Write(WriteRequest {
+            basis: Vec::new(),
             request_id: "r-1".to_owned(),
             handle: "h".to_owned(),
             source: "memory".to_owned(),
@@ -394,6 +395,60 @@ fn each_form_of_a_write_decodes_to_its_members_and_encodes_back() {
     ] {
         refused_with_id(&write(&form));
     }
+}
+
+/// The basis of a `write` (the prototype of the outside seat h499): 1 to 16 pairs of `memory`, each a key and a revision
+/// within a pair's bounds and no pair twice, beside a `put`, a `correct` or a `retire`. The decoded request holds the
+/// pairs in the line's order and encodes back to the line. An empty list, a seventeenth pair, a pair named twice, a
+/// further member of a pair, a revision or a key out of its bounds and a basis beside a `refer` are refused; the
+/// expected values are the bounds as this comment states them, and not what the decoder gives.
+#[test]
+fn the_basis_of_a_write_decodes_within_its_bounds_alone() {
+    let [put, correct, retire, refer] = write_forms();
+    let pair = |at: usize| format!(r#"{{"key":"k{at}","revision":{at}}}"#);
+    let basis = |pairs: usize| {
+        let pairs: Vec<String> = (0..pairs).map(pair).collect();
+        format!(r#""basis":[{}]"#, pairs.join(","))
+    };
+    for form in [&put, &correct, &retire] {
+        for pairs in [1, 2, 16] {
+            let Request::Write(request) = decoded(&write(&format!("{},{form}", basis(pairs))))
+            else {
+                panic!("a `write` decodes to a `write`");
+            };
+            let named: Vec<(String, u64)> = (request.basis.iter())
+                .map(|pair| (pair.key.clone(), pair.revision))
+                .collect();
+            let expected: Vec<(String, u64)> =
+                (0..pairs).map(|at| (format!("k{at}"), at as u64)).collect();
+            assert_eq!(named, expected);
+        }
+    }
+    let Request::Write(plain) = decoded(&write(&put)) else {
+        panic!("a `write` decodes to a `write`");
+    };
+    assert!(plain.basis.is_empty());
+    let long_key = "k".repeat(513);
+    for members in [
+        format!(r#""basis":[],{put}"#),
+        format!("{},{put}", basis(17)),
+        format!(r#""basis":[{0},{0}],{put}"#, pair(1)),
+        format!(r#""basis":[{{"key":"k","revision":1,"label":"inferred"}}],{put}"#),
+        format!(r#""basis":[{{"key":"k"}}],{put}"#),
+        format!(r#""basis":[{{"key":"k","revision":9007199254740992}}],{put}"#),
+        format!(r#""basis":[{{"key":"","revision":1}}],{put}"#),
+        format!(r#""basis":[{{"key":"{long_key}","revision":1}}],{put}"#),
+        format!(r#""basis":null,{put}"#),
+        format!(r#""basis":{},{put}"#, pair(1)),
+        format!("{},{refer}", basis(1)),
+    ] {
+        refused_with_id(&write(&members));
+    }
+    faults(
+        &write(&format!(r#""basis":[{0},{0}],{put}"#, pair(1))),
+        "out_of_range",
+        Some("basis"),
+    );
 }
 
 /// A `write` holds one form. A second one, also the same one twice or one that is `null`, and none are refused, and the

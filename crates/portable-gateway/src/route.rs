@@ -316,6 +316,17 @@ pub struct Commit<'a> {
     /// decision nor an observation can have, so the daemon refuses such a commit ahead of its operation with
     /// `invalid:not_found`, whatever the store holds, and answers it only where its key is spent.
     pub is_look_up: bool,
+    /// The heads that the write was made from, as its `basis` names them: the daemon takes the operation only while none
+    /// of them was replaced, retired or changed behind the snapshot it was read at, inside the commit's own transaction.
+    /// A look-up sends none of them.
+    pub tokens: &'a [Token],
+}
+
+/// A mutation token of `kernel.commit`: an object as a read at `known_as_of` served it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub object_id: String,
+    pub known_as_of: u64,
 }
 
 /// A step of the daemon's capture queue on one route.
@@ -551,6 +562,9 @@ impl Daemon for Wire {
         body["deadline_ms"] = json!(limit.as_millis() as u64);
         if commit.is_look_up {
             body["tokens"] = json!([{"object_id": "", "known_as_of": 0}]);
+        } else if !commit.tokens.is_empty() {
+            let token = |token: &Token| json!({"object_id": token.object_id, "known_as_of": token.known_as_of});
+            body["tokens"] = Value::Array(commit.tokens.iter().map(token).collect());
         }
         route.call(&body, limit).await
     }

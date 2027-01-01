@@ -1103,6 +1103,7 @@ impl Run<'_> {
             }
             WriteStep::Again(again) => {
                 let request = WriteRequest {
+                    basis: Vec::new(),
                     request_id,
                     handle: state.handle(&again.gateway),
                     ..state.writes[&again.again].0.clone()

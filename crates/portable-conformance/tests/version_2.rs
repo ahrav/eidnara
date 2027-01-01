@@ -1711,6 +1711,7 @@ fn a_write_sent_again_arrives_as_the_first_but_for_the_request_id_and_the_handle
     assert_eq!(ids.len(), 4);
     for (_, write) in sent {
         let first = WriteRequest {
+            basis: Vec::new(),
             request_id: write.request_id.clone(),
             handle: write.handle.clone(),
             ..sent[0].1.clone()

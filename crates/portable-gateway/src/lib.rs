@@ -255,7 +255,7 @@ pub use memory_file::{Revision, RevisionState};
 pub use route::HARNESS;
 pub use route::{
     BUSY_WINDOW, Best, CallFailed, CaptureStep, Cause, Commit, Daemon, HandedIn, Matching,
-    NextPage, Route, Rows, Unreachable, Wire,
+    NextPage, Route, Rows, Token, Unreachable, Wire,
 };
 pub use seed::{
     FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,

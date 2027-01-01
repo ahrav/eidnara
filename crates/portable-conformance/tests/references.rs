@@ -218,6 +218,7 @@ impl Faulty {
     ) -> Result<WriteBody, ProviderError> {
         let source = SOURCE.to_owned();
         let request = WriteRequest {
+            basis: Vec::new(),
             source,
             form,
             ..sent.clone()

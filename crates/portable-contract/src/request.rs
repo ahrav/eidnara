@@ -245,8 +245,24 @@ pub struct WriteRequest {
     /// `write_id` identifies the write across requests, and for `host_references` is correlation alone.
     pub write_id: String,
     pub deadline_ms: u32,
+    /// The pairs of `memory` that the caller made the write from, as its Reads answered them: the prototype of the
+    /// outside seat h499. A write takes effect only while each of them is current; otherwise it answers `changed` with
+    /// the pair that stands for the first of them that is not, or `missing`. Empty where the caller names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub basis: Vec<BasisPair>,
     #[serde(flatten)]
     pub form: WriteForm,
+}
+
+/// The most pairs a `write` names as its basis. The provider reads the head of each ahead of its commit.
+pub const MAX_BASIS_PAIRS: usize = 16;
+
+/// A key and a revision of `memory` that a `write` was made from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BasisPair {
+    pub key: String,
+    pub revision: u64,
 }
 
 /// What a `write` does: its line holds one member of these names and no second.
@@ -433,6 +449,8 @@ struct WriteMembers {
     source: String,
     write_id: String,
     deadline_ms: u32,
+    #[serde(default, deserialize_with = "bounded::<MAX_BASIS_PAIRS, _, _>")]
+    basis: Vec<BasisPair>,
     #[serde(default, deserialize_with = "present")]
     put: Option<PutForm>,
     #[serde(default, deserialize_with = "present")]
@@ -463,6 +481,7 @@ impl TryFrom<WriteMembers> for WriteRequest {
             source: members.source,
             write_id: members.write_id,
             deadline_ms: members.deadline_ms,
+            basis: members.basis,
             form,
         })
     }
@@ -641,7 +660,7 @@ impl Fault {
 }
 
 /// The members of the seven request tables.
-const MEMBERS: [&str; 25] = [
+const MEMBERS: [&str; 26] = [
     "request_id",
     "versions",
     "workspace",
@@ -660,6 +679,7 @@ const MEMBERS: [&str; 25] = [
     "key",
     "revision",
     "write_id",
+    "basis",
     "put",
     "correct",
     "retire",
@@ -984,11 +1004,24 @@ impl WriteRequest {
             Some("write_id")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
+        } else if !self.basis_in_range() {
+            Some("basis")
         } else if !self.form.in_range() {
             Some(self.form.word())
         } else {
             None
         }
+    }
+
+    /// A basis holds pairs of `memory` within a pair's bounds, no pair twice, and stands beside no `refer`, whose
+    /// source holds no record that a Read answers.
+    fn basis_in_range(&self) -> bool {
+        let pair_ok =
+            |pair: &BasisPair| bytes_within(&pair.key, KEY_BYTES) && pair.revision <= MAX_REVISION;
+        self.basis.is_empty()
+            || (distinct_within(&self.basis, MAX_BASIS_PAIRS)
+                && self.basis.iter().all(pair_ok)
+                && !matches!(self.form, WriteForm::Refer(_)))
     }
 }
 

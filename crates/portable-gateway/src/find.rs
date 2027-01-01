@@ -164,7 +164,7 @@ pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 #[derive(Deserialize)]
 pub(crate) struct Page {
     state: State,
-    known_as_of: u64,
+    pub(crate) known_as_of: u64,
     pub(crate) rows: Vec<Row>,
     pub(crate) truncated: bool,
     /// The position a truncated page of a scan answers to read on from.

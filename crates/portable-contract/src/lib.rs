@@ -62,10 +62,11 @@ pub use rank::{
     matched_terms, query_terms, rank, rank_counted,
 };
 pub use request::{
-    Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
-    FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
-    ReadRequest, ReferForm, Request, ResultForm, RetireForm, Rule, WorkForm, WriteForm,
-    WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    Author, BasisPair, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm,
+    EndRequest, Fault, FindRequest, MAX_BASIS_PAIRS, Malformed, OfferForm, Operation, Part,
+    PutForm, ReachRequest, ReachSource, ReadRequest, ReferForm, Request, ResultForm, RetireForm,
+    Rule, WorkForm, WriteForm, WriteRequest, decode_request, decode_request_or_fault,
+    request_fault,
 };
 
 /// The contract version that release 1 states and serves.

@@ -3354,6 +3354,7 @@ impl WriteCall {
             }
         };
         WriteRequest {
+            basis: Vec::new(),
             request_id,
             handle,
             source: self.source.clone(),

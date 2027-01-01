@@ -1551,6 +1551,7 @@ mod tests {
         form: WriteForm,
     ) -> WriteBody {
         let request = WriteRequest {
+            basis: Vec::new(),
             request_id: "w".into(),
             handle: handle.into(),
             source: source.into(),
@@ -2057,6 +2058,7 @@ mod tests {
             rationale: String::new(),
         };
         let request = WriteRequest {
+            basis: Vec::new(),
             request_id: "w".into(),
             handle: handle.clone(),
             source: MEMORY_SOURCE.into(),

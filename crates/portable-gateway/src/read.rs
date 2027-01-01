@@ -28,14 +28,15 @@ pub(crate) async fn read<D: Daemon>(
     };
     judged(daemon, source, &budget, (&request.key, request.revision))
         .await
-        .map(|(outcome, _)| outcome)
+        .map(|(outcome, _, _)| outcome)
         .filter(|_| !budget.left().is_zero())
         .unwrap_or(ReadOutcome::Unavailable)
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a
-/// [`write`](crate::write) names to the daemon. Beside another outcome the id says nothing.
-pub(crate) type Judged = (ReadOutcome, String);
+/// [`write`](crate::write) names to the daemon, and the snapshot that the head's read was served at, which a write
+/// with a basis hands on as the token's. Beside another outcome the id and the snapshot say nothing.
+pub(crate) type Judged = (ReadOutcome, String, u64);
 
 /// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
@@ -53,12 +54,12 @@ pub(crate) async fn judged<D: Daemon>(
     budget: &Budget<'_>,
     pair: (&str, u64),
 ) -> Option<Judged> {
-    const MISSING: Judged = (ReadOutcome::Missing, String::new());
+    const MISSING: Judged = (ReadOutcome::Missing, String::new(), 0);
     let Resolved::Head(head) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
     };
-    if let Some(row) = head_row(daemon, source, budget, &head.id).await? {
-        return at_revision(pair, source, head, row);
+    if let Some((row, as_of)) = head_row(daemon, source, budget, &head.id).await? {
+        return at_revision(pair, source, head, row, as_of);
     }
     let Resolved::Head(moved) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
@@ -66,8 +67,8 @@ pub(crate) async fn judged<D: Daemon>(
     if moved.id == head.id {
         return Some(MISSING);
     }
-    if let Some(row) = head_row(daemon, source, budget, &moved.id).await? {
-        return at_revision(pair, source, moved, row);
+    if let Some((row, as_of)) = head_row(daemon, source, budget, &moved.id).await? {
+        return at_revision(pair, source, moved, row, as_of);
     }
     let Resolved::Head(again) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
@@ -75,7 +76,8 @@ pub(crate) async fn judged<D: Daemon>(
     (again.id == moved.id).then_some(MISSING)
 }
 
-/// `head_row` reads `head_id` at the tip. `Some(None)` means a complete page holds no row. Read answers
+/// `head_row` reads `head_id` at the tip, and gives beside the row the snapshot that the page was served at.
+/// `Some(None)` means a complete page holds no row. Read answers
 /// `unavailable` on an outer `None`: the read failed, outlasted the budget or lost the daemon, its answer holds no
 /// page, a truncated page holds no row, or the page holds what a read of one id cannot give, a row of another id
 /// or more than one row, and so is no evidence of the head.
@@ -84,7 +86,7 @@ async fn head_row<D: Daemon>(
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
     head_id: &str,
-) -> Option<Option<Row>> {
+) -> Option<Option<(Row, u64)>> {
     let heads = [head_id];
     let page = page(
         daemon,
@@ -98,9 +100,10 @@ async fn head_row<D: Daemon>(
     .await
     .ok()??;
     let is_whole = page.is_whole();
+    let as_of = page.known_as_of;
     let mut rows = page.rows.into_iter();
     match (rows.next(), rows.next()) {
-        (Some(row), None) if row.object.object_id == head_id => Some(Some(row)),
+        (Some(row), None) if row.object.object_id == head_id => Some(Some((row, as_of))),
         (None, _) if is_whole => Some(None),
         _ => None,
     }
@@ -116,11 +119,12 @@ fn at_revision<R>(
     source: &Source<'_, R>,
     head: Head,
     row: Row,
+    as_of: u64,
 ) -> Option<Judged> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
     let head_id = head.id.clone();
     (row.object.source_revision == head.revision && !unworded)
-        .then(|| (compare(pair, source, head, row), head_id))
+        .then(|| (compare(pair, source, head, row), head_id, as_of))
 }
 
 /// What one lookup of a key gives.
@@ -150,7 +154,12 @@ async fn resolve<D: Daemon>(
     key: &str,
 ) -> Option<Resolved> {
     let mut chains = lookup(daemon, source, budget, &[key]).await.ok()??;
-    match chains.pop()? {
+    resolved(chains.pop()?)
+}
+
+/// What a lookup's entry for a key gives; `None` where Read answers `unavailable`.
+fn resolved(chain: Chain) -> Option<Resolved> {
+    match chain {
         Chain::Resolved {
             head_id,
             head_first_id,
@@ -171,6 +180,50 @@ async fn resolve<D: Daemon>(
         Chain::Unresolved | Chain::Unknown => None,
         Chain::Resolved { .. } | Chain::Absent => Some(Resolved::Missing),
     }
+}
+
+/// The heads of `pairs`, each with the snapshot it was read at, where one lookup of their keys and one read of their
+/// heads show that a Read of each pair answers `content`: every key leads to a live head, the one whole page holds each
+/// head's row once, and [`at_revision`] answers `content` for each. `None` says nothing of the pairs: a call failed, or
+/// one of them reads otherwise or cannot be judged from the two calls, and the caller judges each pair by [`judged`].
+pub(crate) async fn all_current<D: Daemon>(
+    daemon: &D,
+    source: &Source<'_, D::Route>,
+    budget: &Budget<'_>,
+    pairs: &[(&str, u64)],
+) -> Option<Vec<(String, u64)>> {
+    let keys: Vec<&str> = pairs.iter().map(|pair| pair.0).collect();
+    let chains = lookup(daemon, source, budget, &keys).await.ok()??;
+    let mut heads = Vec::with_capacity(chains.len());
+    for chain in chains {
+        let Resolved::Head(head) = resolved(chain)? else {
+            return None;
+        };
+        heads.push(head);
+    }
+    let ids: Vec<&str> = heads.iter().map(|head| &*head.id).collect();
+    let rows = Rows::Objects {
+        ids: &ids,
+        as_of: None,
+    };
+    let page = page(daemon, source, budget, rows).await.ok()??;
+    if !page.is_whole() || page.rows.len() != heads.len() {
+        return None;
+    }
+    let as_of = page.known_as_of;
+    let mut rows = page.rows;
+    let mut current = Vec::with_capacity(heads.len());
+    for (pair, head) in pairs.iter().zip(heads) {
+        let at = (rows.iter()).position(|row| row.object.object_id == head.id)?;
+        let row = rows.swap_remove(at);
+        let (ReadOutcome::Content { .. }, id, as_of) =
+            at_revision(*pair, source, head, row, as_of)?
+        else {
+            return None;
+        };
+        current.push((id, as_of));
+    }
+    Some(current)
 }
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
