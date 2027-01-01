@@ -88,6 +88,8 @@ planted-write-ungated	  count	answers: read unavailable	4
 planted-write-ungated	  count	answers: write malformed_request	221
 planted-write-ungated	  count	gateway exits: 0	104
 planted-write-ungated	  count	gateway processes	104
+planted-write-ungated	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+planted-write-ungated	  count	lines that decode and the gateway refused as malformed: write	221
 planted-write-ungated	  count	lines the client wrote	697
 planted-write-ungated	  count	lines the gateway wrote	697
 planted-write-ungated	  count	lines written while an earlier line had no answer	221

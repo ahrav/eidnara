@@ -89,6 +89,7 @@ planted-reuse-id	  count	answers: read missing	57
 planted-reuse-id	  count	answers: read unavailable	4
 planted-reuse-id	  count	gateway exits: 0	104
 planted-reuse-id	  count	gateway processes	104
+planted-reuse-id	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 planted-reuse-id	  count	lines the client wrote	476
 planted-reuse-id	  count	lines the gateway wrote	476
 planted-reuse-id	  count	requests with no answer at the end of the trace	0

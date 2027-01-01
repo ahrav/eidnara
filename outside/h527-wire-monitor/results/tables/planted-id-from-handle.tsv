@@ -39,6 +39,7 @@ planted-id-from-handle	  count	answers: read missing	57
 planted-id-from-handle	  count	answers: read unavailable	4
 planted-id-from-handle	  count	gateway exits: 0	104
 planted-id-from-handle	  count	gateway processes	104
+planted-id-from-handle	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 planted-id-from-handle	  count	lines the client wrote	476
 planted-id-from-handle	  count	lines the gateway wrote	476
 planted-id-from-handle	  count	request ids of a version 1 client that hold a handle, a query or a workspace id	354

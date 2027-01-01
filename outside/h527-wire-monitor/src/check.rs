@@ -151,6 +151,8 @@ struct Asked {
     /// The line without its request id: two lines with one key are one request sent twice.
     key: String,
     answered: bool,
+    /// Whether the contract crate's decoding takes the line.
+    decodes: bool,
     /// How many `changed` answers lead to this Read.
     follows: u32,
 }
@@ -240,7 +242,8 @@ fn process(name: &str, records: &[Record], shared: &mut Shared, findings: &mut F
                 findings.count("lines the client wrote");
                 findings.instance("R1 line-decodes");
                 let whole = record.length <= MOST_OF_A_LINE;
-                if !whole || decode_request(&record.payload).is_err() {
+                let decodes = whole && decode_request(&record.payload).is_ok();
+                if !decodes {
                     let why = if whole {
                         "the contract's decoding refuses it"
                     } else {
@@ -549,6 +552,7 @@ fn process(name: &str, records: &[Record], shared: &mut Shared, findings: &mut F
                     body,
                     key,
                     answered: false,
+                    decodes,
                     follows,
                 });
             }
@@ -582,6 +586,23 @@ fn process(name: &str, records: &[Record], shared: &mut Shared, findings: &mut F
                 let bound = binding.version.is_some();
                 let word = refusal.or(outcome).unwrap_or("(an answer with no word)");
                 findings.count(format!("answers: {} {word}", one.operation));
+                // The checker's own control: the crate's decoding beside the gateway's word for the same line.
+                match (one.decodes, refusal == Some("malformed_request")) {
+                    (false, false) => findings
+                        .count("lines that the decoding refuses and the gateway did not refuse"),
+                    (true, true) => {
+                        let with = if one.body.contains_key("candidates") {
+                            " with `candidates`"
+                        } else {
+                            ""
+                        };
+                        findings.count(format!(
+                            "lines that decode and the gateway refused as malformed: {}{with}",
+                            one.operation
+                        ));
+                    }
+                    _ => {}
+                }
                 match (one.operation.as_str(), refusal, outcome) {
                     ("bind", None, _) => {
                         findings.instance("R5 version-offered");

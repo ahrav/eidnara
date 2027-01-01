@@ -163,6 +163,7 @@ v2-indep-h325	  count	answers: write write_id_reused	15
 v2-indep-h325	  count	answers: write written	59
 v2-indep-h325	  count	gateway exits: 0	200
 v2-indep-h325	  count	gateway processes	213
+v2-indep-h325	  count	lines that decode and the gateway refused as malformed: reach	4
 v2-indep-h325	  count	lines the client wrote	978
 v2-indep-h325	  count	lines the gateway wrote	978
 v2-indep-h325	  count	requests with no answer at the end of the trace	0

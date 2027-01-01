@@ -38,6 +38,7 @@ indep-h325	  count	answers: read missing	57
 indep-h325	  count	answers: read unavailable	4
 indep-h325	  count	gateway exits: 0	104
 indep-h325	  count	gateway processes	104
+indep-h325	  count	lines that decode and the gateway refused as malformed: find with `candidates`	1
 indep-h325	  count	lines the client wrote	475
 indep-h325	  count	lines the gateway wrote	475
 indep-h325	  count	requests with no answer at the end of the trace	0

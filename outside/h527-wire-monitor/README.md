@@ -93,7 +93,8 @@ program beside the run at the interface.
 `wiretap inject <fault> -- <gateway command>` is a client's fault on its gateway's side, for the measurement alone: it
 stands between a client and its gateway, so that the two together are a client with one fault in what it writes, and
 leaves the answers as the gateway gave them. `planted/host.sh` holds small hosts that are no filter, each with one
-fault. `gateways/always-changed.sh` is a scripted gateway that answers every Read `changed`, or binds a version that
+fault. `gateways/write-unavailable.sh` answers a `write` `unavailable` or not at all. `gateways/always-changed.sh` is a
+scripted gateway that answers every Read `changed`, or binds a version that
 was not offered, or refuses a version.
 
 ## Limits

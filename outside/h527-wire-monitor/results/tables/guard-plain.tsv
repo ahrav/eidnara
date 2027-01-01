@@ -1,0 +1,22 @@
+guard-plain	R1 line-decodes	instances 2	broken 0
+guard-plain	R2 request-id-once	instances 2	broken 0
+guard-plain	R3 id-holds-no-named-value	instances 2	broken 0
+guard-plain	R4 gated-operation	instances 1	broken 0
+guard-plain	R5 version-offered	instances 1	broken 0
+guard-plain	R6 changed-followed-at-most-thrice	instances 0	broken 0
+guard-plain	R7 write-again-unchanged	instances 0	broken 0
+guard-plain	R8 handle-of-its-own-gateway	instances 0	broken 0
+guard-plain	A1 bind-first	instances 1	broken 0
+guard-plain	A2 no-resend-behind-a-final-word	instances 0	broken 0
+guard-plain	A3 resend-waits-for-the-answer	instances 0	broken 0
+guard-plain	A4 one-reach	instances 0	broken 0
+guard-plain	A5 bind-behind-unsupported-version	instances 1	broken 0
+guard-plain	  count	answers: bind (an answer with no word)	1
+guard-plain	  count	answers: write written	1
+guard-plain	  count	gateway exits: 0	1
+guard-plain	  count	gateway processes	1
+guard-plain	  count	lines the client wrote	2
+guard-plain	  count	lines the gateway wrote	2
+guard-plain	  count	requests with no answer at the end of the trace	0
+guard-plain	  count	requests: bind	1
+guard-plain	  count	requests: write	1

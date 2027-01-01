@@ -65,6 +65,7 @@ indep-h414	  count	answers: read missing	57
 indep-h414	  count	answers: read unavailable	4
 indep-h414	  count	gateway exits: 0	104
 indep-h414	  count	gateway processes	104
+indep-h414	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 indep-h414	  count	lines the client wrote	496
 indep-h414	  count	lines the gateway wrote	496
 indep-h414	  count	requests with no answer at the end of the trace	0

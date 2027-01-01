@@ -39,6 +39,7 @@ ref-scripted	  count	answers: read missing	57
 ref-scripted	  count	answers: read unavailable	4
 ref-scripted	  count	gateway exits: 0	104
 ref-scripted	  count	gateway processes	104
+ref-scripted	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 ref-scripted	  count	lines the client wrote	476
 ref-scripted	  count	lines the gateway wrote	476
 ref-scripted	  count	requests with no answer at the end of the trace	0

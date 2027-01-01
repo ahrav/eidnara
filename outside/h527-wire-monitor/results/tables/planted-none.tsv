@@ -39,6 +39,7 @@ planted-none	  count	answers: read missing	57
 planted-none	  count	answers: read unavailable	4
 planted-none	  count	gateway exits: 0	104
 planted-none	  count	gateway processes	104
+planted-none	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 planted-none	  count	lines the client wrote	476
 planted-none	  count	lines the gateway wrote	476
 planted-none	  count	requests with no answer at the end of the trace	0

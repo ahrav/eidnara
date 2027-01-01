@@ -110,6 +110,13 @@ the walk of h325 each wrote no line behind that answer (R5 0/1 each); the walk o
 With `SERVED_VERSIONS="1 2"` the gateway refuses a Bind that offers version 9 with `unsupported_version` and
 `"versions":[1,2]`; the planted host `other-versions` sent the same Bind again (A5 1/2).
 
+`gateways/write-unavailable.sh` answers a `write` `unavailable` twice and then `written`. `reference_writer put` sent
+three `write`s under one `write_id` with one form and content (R7 0/2), each under a new request id (R2 0/4) and each
+once the line before had its answer (no line was written while another had none), and printed the three answers. With
+`SILENT=1` the gateway gives the `write` no answer: the example ended after 5.266 s, the deadline of 5,000 ms and the
+grace, said "the write's outcome is unknown: it may stand", and wrote nothing more to that gateway (one `write`, which
+had no answer at the end of the trace). That is the row `unavailable` as the contract gives it.
+
 ## 5. Planted faults on the real gateway of the tip
 
 | Planted | what the build answered | the checker |
@@ -199,6 +206,18 @@ What the prototype leaves open: an id built from a part of a value or from its d
 does not hold (a Read's content); the cost of the comparison on a Find with 1,024 candidates, which was not measured;
 the tool mode's log, which was not looked at; and the README's sentence on the log's line, which would say that the
 id is left out in this case.
+
+## 8. The checker's own control
+
+R1 rests on the contract crate's `decode_request` as the default branch holds it. Beside each verdict the checker
+counts where the gateway's own word for the same line differs. In every table: 0 lines that the decoding refuses and
+the gateway did not refuse. Lines that decode and that a gateway refused with `malformed_request` are of three kinds,
+each one that the contract gives a provider: a Find with `candidates` that no capability takes (2 in each run of the
+release set), a `reach` that names one memory twice (4 in each run of version 2's cases), and a `write` on a provider
+that serves version 1 alone (the 221 planted ones). On the pinned build of release 1 with `env` in the client's place
+(`suite-through ... release -- env wiretap record ... --`: pass 39, not served 12, cases that differ 0) all 399 lines of
+the suite reached the real gateway, the 20 refused ones among them, and the two verdicts agreed on each but the two
+Finds with `candidates`.
 
 ## What these runs leave open
 

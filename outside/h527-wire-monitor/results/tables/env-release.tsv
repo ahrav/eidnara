@@ -1,0 +1,74 @@
+env-release	R1 line-decodes	instances 399	broken 20
+env-release	    01798802156713662526-193661.trace:4: the contract's decoding refuses it
+env-release	    01798802156713662526-193661.trace:6: the contract's decoding refuses it
+env-release	    01798802156713662526-193661.trace:8: the contract's decoding refuses it
+env-release	    01798802156713662526-193661.trace:10: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:4: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:6: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:8: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:10: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:12: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:16: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:18: the contract's decoding refuses it
+env-release	    01798802156725161250-193677.trace:20: the contract's decoding refuses it
+env-release	    01798802157490394867-193846.trace:8: the contract's decoding refuses it
+env-release	    01798802157506024569-193865.trace:2: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:4: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:6: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:8: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:10: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:12: the contract's decoding refuses it
+env-release	    01798802159458579506-195158.trace:14: the contract's decoding refuses it
+env-release	R2 request-id-once	instances 399	broken 0
+env-release	R3 id-holds-no-named-value	instances 0	broken 0
+env-release	R4 gated-operation	instances 2	broken 2
+env-release	    01798802156713662526-193661.trace:2: `candidates` for a source whose capability takes none
+env-release	    01798802156725161250-193677.trace:14: `candidates` for a source whose capability takes none
+env-release	R5 version-offered	instances 89	broken 0
+env-release	R6 changed-followed-at-most-thrice	instances 7	broken 0
+env-release	R7 write-again-unchanged	instances 0	broken 0
+env-release	R8 handle-of-its-own-gateway	instances 97	broken 0
+env-release	A1 bind-first	instances 296	broken 15
+env-release	    01798802156713662526-193661.trace:2: a `find` ahead of a bound answer
+env-release	    01798802156713662526-193661.trace:4: a `find` ahead of a bound answer
+env-release	    01798802156713662526-193661.trace:6: a `read` ahead of a bound answer
+env-release	    01798802156713662526-193661.trace:8: a `find` ahead of a bound answer
+env-release	    01798802156713662526-193661.trace:10: a `read` ahead of a bound answer
+env-release	    01798802157620305040-193893.trace:4: a `find` ahead of a bound answer
+env-release	    01798802157620305040-193893.trace:6: a `read` ahead of a bound answer
+env-release	    01798802157716251531-193964.trace:2: a `find` ahead of a bound answer
+env-release	    01798802157716251531-193964.trace:4: a `read` ahead of a bound answer
+env-release	    01798802157771579095-194040.trace:2: a `read` ahead of a bound answer
+env-release	    01798802159233833748-195003.trace:4: a `read` ahead of a bound answer
+env-release	    01798802166428611355-198219.trace:4: a `read` ahead of a bound answer
+env-release	    01798802167179768730-198441.trace:2: a `find` ahead of a bound answer
+env-release	    01798802167179768730-198441.trace:4: a `find` ahead of a bound answer
+env-release	    01798802167179768730-198441.trace:6: a `read` ahead of a bound answer
+env-release	A2 no-resend-behind-a-final-word	instances 45	broken 0
+env-release	A3 resend-waits-for-the-answer	instances 0	broken 0
+env-release	A4 one-reach	instances 0	broken 0
+env-release	A5 bind-behind-unsupported-version	instances 103	broken 0
+env-release	  count	Reads that follow a `changed`	5
+env-release	  count	answers: bind (an answer with no word)	89
+env-release	  count	answers: bind already_bound	3
+env-release	  count	answers: bind daemon_unreachable	5
+env-release	  count	answers: bind directory_unresolved	2
+env-release	  count	answers: bind malformed_request	2
+env-release	  count	answers: bind unsupported_version	2
+env-release	  count	answers: find (an answer with no word)	155
+env-release	  count	answers: find malformed_request	12
+env-release	  count	answers: read changed	7
+env-release	  count	answers: read content	45
+env-release	  count	answers: read denied	18
+env-release	  count	answers: read malformed_request	8
+env-release	  count	answers: read missing	47
+env-release	  count	answers: read unavailable	4
+env-release	  count	gateway exits: 0	98
+env-release	  count	gateway processes	98
+env-release	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+env-release	  count	lines the client wrote	399
+env-release	  count	lines the gateway wrote	399
+env-release	  count	requests with no answer at the end of the trace	0
+env-release	  count	requests: bind	103
+env-release	  count	requests: find	167
+env-release	  count	requests: read	129

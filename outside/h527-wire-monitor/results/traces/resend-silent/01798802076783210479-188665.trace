@@ -1,0 +1,7 @@
+1798802076783210479	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/write-silent.sh"]
+582362	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-r","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+11608254	G	L	226	u{"request_id":"c1","version":2,"handle":"write-unavailable-handle-01","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"}],"scope":{"workspace":"ws-r","principal":"reference-writer"}}
+11807225	C	L	228	u{"write":{"request_id":"c2","handle":"write-unavailable-handle-01","source":"memory","write_id":"wid-h527-resend-2","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the gate opens at dusk","rationale":"seen"}}}}
+5262021566	C	E	0	u
+5262386588	G	E	0	u
+5262462538	X	S	0	u0

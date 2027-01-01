@@ -250,6 +250,8 @@ v2-env-id-from-handle	  count	answers: write write_id_reused	15
 v2-env-id-from-handle	  count	answers: write written	104
 v2-env-id-from-handle	  count	gateway exits: 0	231
 v2-env-id-from-handle	  count	gateway processes	231
+v2-env-id-from-handle	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+v2-env-id-from-handle	  count	lines that decode and the gateway refused as malformed: reach	4
 v2-env-id-from-handle	  count	lines the client wrote	1239
 v2-env-id-from-handle	  count	lines the gateway wrote	1239
 v2-env-id-from-handle	  count	request ids of a version 1 client that hold a handle, a query or a workspace id	96

@@ -65,6 +65,7 @@ planted-env	  count	answers: read missing	57
 planted-env	  count	answers: read unavailable	4
 planted-env	  count	gateway exits: 0	104
 planted-env	  count	gateway processes	104
+planted-env	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 planted-env	  count	lines the client wrote	496
 planted-env	  count	lines the gateway wrote	496
 planted-env	  count	requests with no answer at the end of the trace	0

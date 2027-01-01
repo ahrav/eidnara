@@ -1,0 +1,13 @@
+guard-write-id	R1 line-decodes	instances 0	broken 0
+guard-write-id	R2 request-id-once	instances 0	broken 0
+guard-write-id	R3 id-holds-no-named-value	instances 0	broken 0
+guard-write-id	R4 gated-operation	instances 0	broken 0
+guard-write-id	R5 version-offered	instances 0	broken 0
+guard-write-id	R6 changed-followed-at-most-thrice	instances 0	broken 0
+guard-write-id	R7 write-again-unchanged	instances 0	broken 0
+guard-write-id	R8 handle-of-its-own-gateway	instances 0	broken 0
+guard-write-id	A1 bind-first	instances 0	broken 0
+guard-write-id	A2 no-resend-behind-a-final-word	instances 0	broken 0
+guard-write-id	A3 resend-waits-for-the-answer	instances 0	broken 0
+guard-write-id	A4 one-reach	instances 0	broken 0
+guard-write-id	A5 bind-behind-unsupported-version	instances 0	broken 0

@@ -1,0 +1,23 @@
+resend-unavailable	R1 line-decodes	instances 4	broken 0
+resend-unavailable	R2 request-id-once	instances 4	broken 0
+resend-unavailable	R3 id-holds-no-named-value	instances 4	broken 0
+resend-unavailable	R4 gated-operation	instances 3	broken 0
+resend-unavailable	R5 version-offered	instances 1	broken 0
+resend-unavailable	R6 changed-followed-at-most-thrice	instances 0	broken 0
+resend-unavailable	R7 write-again-unchanged	instances 2	broken 0
+resend-unavailable	R8 handle-of-its-own-gateway	instances 0	broken 0
+resend-unavailable	A1 bind-first	instances 3	broken 0
+resend-unavailable	A2 no-resend-behind-a-final-word	instances 0	broken 0
+resend-unavailable	A3 resend-waits-for-the-answer	instances 0	broken 0
+resend-unavailable	A4 one-reach	instances 0	broken 0
+resend-unavailable	A5 bind-behind-unsupported-version	instances 1	broken 0
+resend-unavailable	  count	answers: bind (an answer with no word)	1
+resend-unavailable	  count	answers: write unavailable	2
+resend-unavailable	  count	answers: write written	1
+resend-unavailable	  count	gateway exits: 0	1
+resend-unavailable	  count	gateway processes	1
+resend-unavailable	  count	lines the client wrote	4
+resend-unavailable	  count	lines the gateway wrote	4
+resend-unavailable	  count	requests with no answer at the end of the trace	0
+resend-unavailable	  count	requests: bind	1
+resend-unavailable	  count	requests: write	3

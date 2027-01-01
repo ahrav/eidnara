@@ -1,0 +1,12 @@
+1798802076007111141	H	A	1	u["/data/tsw/checkout/outside/h527-wire-monitor/gateways/write-unavailable.sh"]
+604952	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-r","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+9388777	G	L	226	u{"request_id":"c1","version":2,"handle":"write-unavailable-handle-01","capabilities":[{"source":"memory","operations":["find","read","write"],"retention":"durable"}],"scope":{"workspace":"ws-r","principal":"reference-writer"}}
+9581537	C	L	228	u{"write":{"request_id":"c2","handle":"write-unavailable-handle-01","source":"memory","write_id":"wid-h527-resend-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the gate opens at dawn","rationale":"seen"}}}}
+12366938	G	L	43	u{"request_id":"c2","outcome":"unavailable"}
+262696778	C	L	228	u{"write":{"request_id":"c3","handle":"write-unavailable-handle-01","source":"memory","write_id":"wid-h527-resend-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the gate opens at dawn","rationale":"seen"}}}}
+265944631	G	L	43	u{"request_id":"c3","outcome":"unavailable"}
+766261999	C	L	228	u{"write":{"request_id":"c4","handle":"write-unavailable-handle-01","source":"memory","write_id":"wid-h527-resend-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the gate opens at dawn","rationale":"seen"}}}}
+769479511	G	L	64	u{"request_id":"c4","outcome":"written","key":"k-9","revision":1}
+769622182	C	E	0	u
+769835353	G	E	0	u
+769873933	X	S	0	u0

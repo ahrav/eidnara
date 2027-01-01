@@ -1,0 +1,23 @@
+guard-handle	R1 line-decodes	instances 2	broken 0
+guard-handle	R2 request-id-once	instances 2	broken 0
+guard-handle	R3 id-holds-no-named-value	instances 2	broken 1
+guard-handle	    01798801749932254581-142535.trace:4: the request id holds a handle
+guard-handle	R4 gated-operation	instances 1	broken 0
+guard-handle	R5 version-offered	instances 1	broken 0
+guard-handle	R6 changed-followed-at-most-thrice	instances 0	broken 0
+guard-handle	R7 write-again-unchanged	instances 0	broken 0
+guard-handle	R8 handle-of-its-own-gateway	instances 0	broken 0
+guard-handle	A1 bind-first	instances 1	broken 0
+guard-handle	A2 no-resend-behind-a-final-word	instances 0	broken 0
+guard-handle	A3 resend-waits-for-the-answer	instances 0	broken 0
+guard-handle	A4 one-reach	instances 0	broken 0
+guard-handle	A5 bind-behind-unsupported-version	instances 1	broken 0
+guard-handle	  count	answers: bind (an answer with no word)	1
+guard-handle	  count	answers: write written	1
+guard-handle	  count	gateway exits: 0	1
+guard-handle	  count	gateway processes	1
+guard-handle	  count	lines the client wrote	2
+guard-handle	  count	lines the gateway wrote	2
+guard-handle	  count	requests with no answer at the end of the trace	0
+guard-handle	  count	requests: bind	1
+guard-handle	  count	requests: write	1

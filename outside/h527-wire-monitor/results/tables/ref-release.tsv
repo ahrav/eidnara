@@ -39,6 +39,7 @@ ref-release	  count	answers: read missing	47
 ref-release	  count	answers: read unavailable	4
 ref-release	  count	gateway exits: 0	98
 ref-release	  count	gateway processes	98
+ref-release	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
 ref-release	  count	lines the client wrote	379
 ref-release	  count	lines the gateway wrote	379
 ref-release	  count	requests with no answer at the end of the trace	0

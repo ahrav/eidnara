@@ -1,0 +1,21 @@
+resend-silent	R1 line-decodes	instances 2	broken 0
+resend-silent	R2 request-id-once	instances 2	broken 0
+resend-silent	R3 id-holds-no-named-value	instances 2	broken 0
+resend-silent	R4 gated-operation	instances 1	broken 0
+resend-silent	R5 version-offered	instances 1	broken 0
+resend-silent	R6 changed-followed-at-most-thrice	instances 0	broken 0
+resend-silent	R7 write-again-unchanged	instances 0	broken 0
+resend-silent	R8 handle-of-its-own-gateway	instances 0	broken 0
+resend-silent	A1 bind-first	instances 1	broken 0
+resend-silent	A2 no-resend-behind-a-final-word	instances 0	broken 0
+resend-silent	A3 resend-waits-for-the-answer	instances 0	broken 0
+resend-silent	A4 one-reach	instances 0	broken 0
+resend-silent	A5 bind-behind-unsupported-version	instances 1	broken 0
+resend-silent	  count	answers: bind (an answer with no word)	1
+resend-silent	  count	gateway exits: 0	1
+resend-silent	  count	gateway processes	1
+resend-silent	  count	lines the client wrote	2
+resend-silent	  count	lines the gateway wrote	1
+resend-silent	  count	requests with no answer at the end of the trace	1
+resend-silent	  count	requests: bind	1
+resend-silent	  count	requests: write	1

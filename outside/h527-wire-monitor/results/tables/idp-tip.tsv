@@ -1,0 +1,22 @@
+idp-tip	R1 line-decodes	instances 2	broken 0
+idp-tip	R2 request-id-once	instances 2	broken 0
+idp-tip	R3 id-holds-no-named-value	instances 2	broken 0
+idp-tip	R4 gated-operation	instances 1	broken 0
+idp-tip	R5 version-offered	instances 1	broken 0
+idp-tip	R6 changed-followed-at-most-thrice	instances 0	broken 0
+idp-tip	R7 write-again-unchanged	instances 0	broken 0
+idp-tip	R8 handle-of-its-own-gateway	instances 0	broken 0
+idp-tip	A1 bind-first	instances 1	broken 0
+idp-tip	A2 no-resend-behind-a-final-word	instances 0	broken 0
+idp-tip	A3 resend-waits-for-the-answer	instances 0	broken 0
+idp-tip	A4 one-reach	instances 0	broken 0
+idp-tip	A5 bind-behind-unsupported-version	instances 1	broken 0
+idp-tip	  count	answers: bind (an answer with no word)	1
+idp-tip	  count	answers: capture accepted	1
+idp-tip	  count	gateway exits: 0	1
+idp-tip	  count	gateway processes	1
+idp-tip	  count	lines the client wrote	2
+idp-tip	  count	lines the gateway wrote	2
+idp-tip	  count	requests with no answer at the end of the trace	0
+idp-tip	  count	requests: bind	1
+idp-tip	  count	requests: capture	1
