@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { createdId } from "../src/memory-tool-results";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { RustTestHarness } from "../src/rust-harness";
+import { RustPassCursor } from "../src/rust-pass-cursor";
 import { DEFAULT_SCRIPTED_TOOL_USAGE, publishedToolName } from "../src/scripted-tool-call";
 
 const prereqs = RustTestHarness.detectPrereqs();
@@ -90,7 +91,7 @@ async function memoryCall(
     };
 }
 
-/** Five writes of the agent in one session of a real OpenCode that runs under `openCodeConfigExtra`. */
+/** Five writes of the agent in one session of a real OpenCode that runs under `openCodeConfigExtra`; the plugin's log holds no word of what they wrote. */
 async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise<CallOutcome[]> {
     const h = await RustTestHarness.create({ openCodeConfigExtra });
     try {
@@ -119,6 +120,11 @@ async function fiveWrites(openCodeConfigExtra: Record<string, unknown>): Promise
             { action: "archive", objectId: createdId((revised.applied ? revised : first).output) },
             "once",
         );
+        // The plugin writes its log on a timer, and a settled read holds what the five turns logged: each turn's pass at the least.
+        const logged = await RustPassCursor.settle(h);
+        expect(logged.start).toBeGreaterThanOrEqual(5);
+        const log = h.diagnosticLog();
+        expect([A, B].filter((text) => log.includes(text))).toEqual([]);
         return [first, again, other, revised, archived];
     } finally {
         await h.dispose();

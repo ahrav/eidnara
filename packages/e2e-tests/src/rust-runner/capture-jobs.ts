@@ -5,6 +5,7 @@ import { join } from "node:path";
 /** One row of the daemon's capture queue: a message's text under its role. */
 export interface CaptureJob {
     session_id: string;
+    message_id: string;
     role: string;
     text: string;
 }
@@ -24,13 +25,16 @@ export function captureJobs(dataDir: string): CaptureJob[] {
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
             )
             .get();
-        if (!table) return [];
-        return db
-            .query<CaptureJob, []>(
-                "SELECT session_id, role, text FROM memory_capture_jobs ORDER BY rowid",
-            )
-            .all();
+        return table ? jobsIn(db) : [];
     } finally {
         db.close();
     }
 }
+
+/** The rows that the open `store` holds in its capture queue. */
+export const jobsIn = (store: Database): CaptureJob[] =>
+    store
+        .query<CaptureJob, []>(
+            "SELECT session_id, message_id, role, text FROM memory_capture_jobs ORDER BY rowid",
+        )
+        .all();

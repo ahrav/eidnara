@@ -784,6 +784,7 @@ describe("eval:compare", () => {
             expect(await command(more, { live: breaking(change), start })).toBe(2);
             expect(started.map(({ argv }) => argv[1])).toEqual(["compare-score", "compare-score"]);
             expect(heard).toEqual(["eval:compare: an invented end"]);
+            expect(console.error).toHaveBeenLastCalledWith("eval:compare: an invented end");
         }
     });
 
@@ -831,6 +832,19 @@ describe("eval:compare", () => {
         expect(heard.at(-1)).toContain("an earlier run");
         expect(started).toEqual([]);
         expect(readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8")).toBe(record);
+    });
+
+    it("ends the run at an arm whose record's name is taken, and leaves what stands there", async () => {
+        const taken = join(out, "records/outside-fresh-none.jsonl");
+        // The first scoring starts behind the manifest, where the directory of the records stands.
+        const start = (of: Start) => {
+            if (started.length === 0) writeFileSync(taken, "Of another run.");
+            return planting(of);
+        };
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual([expect.stringContaining(taken)]);
+        expect(readFileSync(taken, "utf8")).toBe("Of another run.");
+        expect(readdirSync(join(out, "records")).length).toBe(2);
     });
 
     it("refuses a directory that is taken, a fixture that does not run and a place that is no checkout, ahead of its request", async () => {

@@ -11,6 +11,7 @@ import {
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    fileUnderOwnHome,
     homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
@@ -628,7 +629,8 @@ export async function runDoctor(
     }
     const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
     if (ownOff !== undefined) log.info(ownOff);
-    if (loads) {
+    // The load can warn of a name in that last file, of which it takes no setting.
+    if (loads || fileUnderOwnHome()) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
