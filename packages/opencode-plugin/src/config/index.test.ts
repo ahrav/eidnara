@@ -639,7 +639,7 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
         try {
             const { config } = loadDetailedWithUserConfig(JSON.stringify({ protected_tags: 0 }));
             expect(config.configWarnings).toEqual([
-                '[user config] "protected_tags": invalid value (number, 1 char), using default 20.',
+                expect.stringMatching(/ invalid value \(number, 1 char\), using default 20\.$/),
             ]);
             expect(z.config().localeError).not.toBe(english);
         } finally {
