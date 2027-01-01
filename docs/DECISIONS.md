@@ -2987,7 +2987,12 @@ serve versions 1 and 2 already.
 ### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
-  decead2c2. The campaign runs on.
+  decead2c2. The campaign runs on. Its words on a summary's run behind a session that somebody left are narrowed since
+  #1324: the run goes on for 120 seconds behind the close of the session's last route and is cancelled then, where no
+  route of the session stands, and the next pass begins it again. 120 seconds, since a harness that is still there waits
+  90 seconds at most for the daemon and so has named its session again inside them, as has one that was started again
+  or whose connection was lost, and since a call with nobody there then holds a provider for two minutes and no longer
+  for the eleven of the run's own limit.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
