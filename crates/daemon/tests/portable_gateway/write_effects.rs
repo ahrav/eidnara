@@ -1197,3 +1197,85 @@ async fn an_object_under_a_writes_operation_key_decides_nothing_of_the_write() {
     assert_eq!(missing, said("missing"));
     assert_eq!(daemon.tip().await, tip);
 }
+
+/// Outside seat h583 (explore, fields), 1 January 2027: what a `put` of a rejected approach answers whose
+/// `Expires at` line holds an ordinary mistake, and what a Find and a Read of the same binding then give. It prints
+/// one line a case and asserts only its two controls; it stands on the seat's own branch, and no ticket lands it.
+#[tokio::test]
+async fn h583_a_put_of_a_rejected_approach_with_a_mistaken_expiry_line() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let ninety_days = 90 * 24 * 60 * 60 * 1000;
+    let cases: Vec<(&str, &str, String)> = vec![
+        (
+            "ctlms",
+            "milliseconds, 90 days out",
+            format!("Expires at: {}", now_ms + ninety_days),
+        ),
+        ("ctlnone", "no line", String::new()),
+        (
+            "seconds",
+            "seconds, 90 days out",
+            format!("Expires at: {}", (now_ms + ninety_days) / 1000),
+        ),
+        (
+            "past",
+            "milliseconds, a minute ago",
+            format!("Expires at: {}", now_ms - 60_000),
+        ),
+        ("date", "a date", "Expires at: 2027-04-01".to_owned()),
+        (
+            "instant",
+            "an ISO instant",
+            "Expires at: 2027-04-01T00:00:00Z".to_owned(),
+        ),
+        (
+            "case",
+            "the label in another case",
+            format!("Expires At: {}", now_ms - 60_000),
+        ),
+        (
+            "twice",
+            "two lines",
+            format!(
+                "Expires at: {}\nExpires at: {}",
+                now_ms - 60_000,
+                now_ms + ninety_days
+            ),
+        ),
+        ("words", "words", "Expires at: in 90 days".to_owned()),
+        (
+            "blankreason",
+            "a passed line beside a blank required label",
+            format!("Expires at: {}", now_ms - 60_000),
+        ),
+    ];
+    for (word, what, line) in &cases {
+        let reason = if *word == "blankreason" {
+            ""
+        } else {
+            "a lost wake-up"
+        };
+        let summary = format!(
+            "Trigger: the quartz{word} suite hangs\nRejected strategy: raise its timeout\nRejection reason: {reason}\n{line}"
+        );
+        let form = json!({"put": {"content": {"category": "REJECTED_APPROACH", "summary": summary, "rationale": ""}}});
+        let answer = writer.write(&format!("h583-{word}"), form).await;
+        let pair = pair_of(&answer);
+        let found = writer.found(&format!("quartz{word}")).await;
+        let read = writer.read(&pair).await;
+        println!(
+            "H583 {word} ({what}): line={line:?} write={} find_names_it={} read={}",
+            answer["outcome"],
+            found.contains(&pair.0),
+            read["outcome"],
+        );
+        if word.starts_with("ctl") {
+            assert_eq!(found, [pair.0.clone()], "{word}");
+        }
+    }
+}

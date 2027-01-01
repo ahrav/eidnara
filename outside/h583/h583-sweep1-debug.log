@@ -1,0 +1,63 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.14s
+     Running tests/query_route.rs (target/debug/deps/query_route-bbc25c71c50219c4)
+
+running 1 test
+2027-01-01T20:25:00Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:00Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:01Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=0 before: entries=4 live=["live-1", "live-2"] truncated=false degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=3215 us_median=3238 us_max=12248
+H583 E=0 at: entries=4 live=["live-1", "live-2"] truncated=false degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=3214 us_median=3228 us_max=3246
+2027-01-01T20:25:01Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:01Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:01Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=40 before: entries=32 live=[] truncated=true degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=13553 us_median=13620 us_max=22061
+H583 E=40 at: entries=4 live=["live-1", "live-2"] truncated=false degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=15218 us_median=15318 us_max=20117
+2027-01-01T20:25:01Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:01Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:01Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=96 before: entries=32 live=[] truncated=true degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=21009 us_median=21063 us_max=28040
+H583 E=96 at: entries=4 live=["live-1", "live-2"] truncated=false degraded=false kind="fused" statuses=[Undeclared, Complete, Undeclared] us_min=32088 us_median=32143 us_max=36417
+2027-01-01T20:25:02Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:02Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:02Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=126 before: entries=32 live=[] truncated=true degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=23224 us_median=23307 us_max=30368
+H583 E=126 at: entries=2 live=["live-2"] truncated=false degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=38710 us_median=38790 us_max=43033
+2027-01-01T20:25:03Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:03Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:03Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=127 before: entries=32 live=[] truncated=true degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=24249 us_median=24290 us_max=31408
+H583 E=127 at: entries=1 live=["live-2"] truncated=false degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=39785 us_median=39840 us_max=44085
+2027-01-01T20:25:04Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:04Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:05Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=128 before: entries=32 live=[] truncated=true degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=22693 us_median=22751 us_max=29749
+H583 E=128 at: entries=0 live=[] truncated=false degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=38160 us_median=38192 us_max=42509
+2027-01-01T20:25:05Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:06Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:06Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=129 before: entries=32 live=[] truncated=true degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=22710 us_median=22730 us_max=29888
+H583 E=129 at: entries=0 live=[] truncated=false degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=38173 us_median=38198 us_max=42431
+2027-01-01T20:25:07Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:07Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:07Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+H583 E=160 before: entries=32 live=[] truncated=true degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=23937 us_median=23947 us_max=31173
+H583 E=160 at: entries=0 live=[] truncated=false degraded=true kind="fused" statuses=[Undeclared, Incomplete { reason: "accepted_bound", also: [] }, Undeclared] us_min=39530 us_median=39552 us_max=43821
+2027-01-01T20:25:08Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T20:25:08Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T20:25:08Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+
+thread 'h583_expired_sweep_prints_what_a_search_answers' (13494) panicked at crates/daemon/tests/support/kernel_daemon.rs:348:17:
+kernel route answered invalid_params: kernel.commit carries at most 256 operations
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test h583_expired_sweep_prints_what_a_search_answers ... FAILED
+
+failures:
+
+failures:
+    h583_expired_sweep_prints_what_a_search_answers
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 27 filtered out; finished in 7.41s
+
+error: test failed, to rerun pass `-p daemon --test query_route`
+exit=101

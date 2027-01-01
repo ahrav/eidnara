@@ -1,0 +1,72 @@
+bun test v1.3.14 (0d9b296a)
+
+src/tools/eidnara-memory/h583-born-expired.test.ts:
+H583 an expiry given in seconds: expiresAt=1811808000
+  create answered: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_b65f7f3bfadfac18508aea49f2f8a210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+  rows that stand in the store: 1
+  stored last line: Expires at: 1811808000
+  served by list, search and counters now: false
+  get answered: {"action":"get","knownAsOf":1,"memories":[],"missingObjectIds":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+58 |             const read = await call("get", { objectIds: [objectId] }, "call-2").catch(String);
+59 |             console.log(
+60 |                 `H583 ${name}: expiresAt=${expiresAt}\n  create answered: ${answer}\n  rows that stand in the store: ${kernel.liveRows().length}\n  stored last line: ${summary.split("\n").at(-1)}\n  served by list, search and counters now: ${served}\n  get answered: ${read}`,
+61 |             );
+62 |             // What the seat holds for right: nothing is stored, or the answer to the create tells the agent.
+63 |             expect(row === undefined || /expir|already|past|will not|no list|no search/i.test(answer)).toBe(true);
+                                                                                                            ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/opencode-plugin/src/tools/eidnara-memory/h583-born-expired.test.ts:63:104)
+(fail) h583: a rejected approach that is stored already expired > an expiry given in seconds is refused, or its answer says that no list and no search will show it [9.34ms]
+H583 an expiry a minute in the past: expiresAt=1798835590857
+  create answered: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_b65f7f3bfadfac18508aea49f2f8a210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+  rows that stand in the store: 1
+  stored last line: Expires at: 1798835590857
+  served by list, search and counters now: false
+  get answered: {"action":"get","knownAsOf":1,"memories":[],"missingObjectIds":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+58 |             const read = await call("get", { objectIds: [objectId] }, "call-2").catch(String);
+59 |             console.log(
+60 |                 `H583 ${name}: expiresAt=${expiresAt}\n  create answered: ${answer}\n  rows that stand in the store: ${kernel.liveRows().length}\n  stored last line: ${summary.split("\n").at(-1)}\n  served by list, search and counters now: ${served}\n  get answered: ${read}`,
+61 |             );
+62 |             // What the seat holds for right: nothing is stored, or the answer to the create tells the agent.
+63 |             expect(row === undefined || /expir|already|past|will not|no list|no search/i.test(answer)).toBe(true);
+                                                                                                            ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/opencode-plugin/src/tools/eidnara-memory/h583-born-expired.test.ts:63:104)
+(fail) h583: a rejected approach that is stored already expired > an expiry a minute in the past is refused, or its answer says that no list and no search will show it [0.50ms]
+H583 an expiry of 1: expiresAt=1
+  create answered: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_b65f7f3bfadfac18508aea49f2f8a210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+  rows that stand in the store: 1
+  stored last line: Expires at: 1
+  served by list, search and counters now: false
+  get answered: {"action":"get","knownAsOf":1,"memories":[],"missingObjectIds":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+58 |             const read = await call("get", { objectIds: [objectId] }, "call-2").catch(String);
+59 |             console.log(
+60 |                 `H583 ${name}: expiresAt=${expiresAt}\n  create answered: ${answer}\n  rows that stand in the store: ${kernel.liveRows().length}\n  stored last line: ${summary.split("\n").at(-1)}\n  served by list, search and counters now: ${served}\n  get answered: ${read}`,
+61 |             );
+62 |             // What the seat holds for right: nothing is stored, or the answer to the create tells the agent.
+63 |             expect(row === undefined || /expir|already|past|will not|no list|no search/i.test(answer)).toBe(true);
+                                                                                                            ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/data/tsw/checkout/packages/opencode-plugin/src/tools/eidnara-memory/h583-born-expired.test.ts:63:104)
+(fail) h583: a rejected approach that is stored already expired > an expiry of 1 is refused, or its answer says that no list and no search will show it [0.42ms]
+H583 control: create answered: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_b65f7f3bfadfac18508aea49f2f8a210","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_b65f7f3bfadfac18508aea49f2f8a210"]}
+  stored last line: Expires at: 1806624000000
+(pass) h583: a rejected approach that is stored already expired > control: an expiry left out is stored 90 days out and served [0.44ms]
+
+ 1 pass
+ 3 fail
+ 4 expect() calls
+Ran 4 tests across 1 file. [476.00ms]
+exit=1

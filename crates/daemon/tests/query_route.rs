@@ -1319,3 +1319,108 @@ async fn served_claims_report_their_causal_class_without_changing_the_ranking() 
     );
     fixture.daemon.shutdown().await;
 }
+
+// Outside seat h583 (explore, fields), 1 January 2027: the expiry rule at the lexical lane's cut. These two tests are
+// the seat's evidence on its own branch; no ticket lands them.
+
+/// `H583_SWEEP` as a list of counts, or the seat's own list.
+fn h583_sweep() -> Vec<usize> {
+    std::env::var("H583_SWEEP").ok().map_or_else(
+        || vec![0, 40, 96, 124, 125, 126, 127, 128, 129, 160, 250],
+        |list| list.split(',').map(|n| n.parse().unwrap()).collect(),
+    )
+}
+
+/// A fixture of `count` rejected approaches that expire at `NOW_MS` beside the two live memories of
+/// `forty_expired_records_hide_neither_live_one_at_the_production_limits`.
+async fn h583_fixture(count: usize) -> Fixture {
+    let text = rejected_approach(NOW_MS);
+    let expired: Vec<String> = (0..count).map(|n| format!("expired-{n:03}")).collect();
+    let mut extra: Vec<(&str, &str, &str)> = expired
+        .iter()
+        .map(|object| (object.as_str(), "REJECTED_APPROACH", text.as_str()))
+        .collect();
+    extra.push((
+        "live-1",
+        "PROJECT_RULES",
+        "The gateway retries a zeta call once.",
+    ));
+    extra.push(("live-2", "NAMING", "A zeta handler ends in Handler."));
+    Fixture::build_with(&extra).await
+}
+
+/// Prints, for each count of the sweep, what the search `zeta` answers a millisecond before the approaches expire
+/// (`before`), at the instant they have (`at`), and at that instant with the lexical lane and the fused union each
+/// wider by the count (`wider`), the seat's stand-in for a lane that accepts rows until as many as its bound have not
+/// expired. The first two run at the production limits. `H583_RUNS` is the number of runs of each, 7 where it is
+/// unset. It asserts nothing: its lines are the table.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h583_expired_sweep_prints_what_a_search_answers() {
+    let runs: usize = std::env::var("H583_RUNS").map_or(7, |n| n.parse().unwrap());
+    let production = QueryRouteLimits::production();
+    for count in h583_sweep() {
+        let fixture = h583_fixture(count).await;
+        let mut wider = QueryRouteLimits::production();
+        wider.lexical_accepted = NonZeroUsize::new(wider.lexical_accepted.get() + count).unwrap();
+        wider.fused_union = NonZeroUsize::new(wider.fused_union.get() + count).unwrap();
+        for (label, now_ms, limits) in [
+            ("before", NOW_MS - 1, &production),
+            ("at", NOW_MS, &production),
+            ("wider", NOW_MS, &wider),
+        ] {
+            let mut micros = Vec::new();
+            let mut last = None;
+            for _ in 0..runs {
+                let (_token, budget) = request_budget(10_000);
+                let start = std::time::Instant::now();
+                let outcome = fixture.run_at(now_ms, limits, budget.shared(), "zeta", |_| {});
+                micros.push(start.elapsed().as_micros());
+                last = Some(outcome);
+            }
+            micros.sort_unstable();
+            match last.unwrap() {
+                Ok(outcome) => {
+                    let named = decisions(&outcome.body);
+                    let live: Vec<&str> = ["live-1", "live-2"]
+                        .into_iter()
+                        .filter(|object| named.contains(object))
+                        .collect();
+                    println!(
+                        "H583 E={count} {label}: entries={} live={live:?} truncated={} degraded={} kind={} statuses={:?} runs={runs} us_min={} us_median={} us_max={}",
+                        outcome.body["entries"].as_array().unwrap().len(),
+                        outcome.body["truncated"],
+                        outcome.body["degraded"],
+                        outcome.body["kind"],
+                        outcome.statuses,
+                        micros[0],
+                        micros[runs / 2],
+                        micros[runs - 1],
+                    );
+                }
+                Err(failure) => println!("H583 E={count} {label}: failure={failure:?}"),
+            }
+        }
+        fixture.daemon.shutdown().await;
+    }
+}
+
+/// The sentence of `an_expired_rejected_approach_takes_no_result_row_from_a_live_record` ("an expired memory never
+/// takes a place a live one would hold ... and so does the route"), held where the lexical lane accepts its rows: as
+/// many expired approaches as `lexical_accepted` rank ahead of two live memories. At the tip `4660e6fa98` this fails:
+/// the answer holds no entry.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn h583_as_many_expired_records_as_the_lexical_lane_accepts_hide_no_live_one() {
+    let production = QueryRouteLimits::production();
+    let fixture = h583_fixture(production.lexical_accepted.get()).await;
+    let (_token, budget) = request_budget(10_000);
+    let answer = fixture
+        .run_at(NOW_MS, &production, budget.shared(), "zeta", |_| {})
+        .unwrap()
+        .body;
+    assert_eq!(
+        decisions(&answer),
+        BTreeSet::from(["live-1", "live-2"]),
+        "{answer}"
+    );
+    fixture.daemon.shutdown().await;
+}
