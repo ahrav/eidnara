@@ -2453,11 +2453,13 @@ fn memory_project() -> ProjectScope {
     ProjectScope::new(&"e".repeat(64)).unwrap()
 }
 
-/// Waits for a slice of the running daemon's owner at whose start its selected family pins, certifies its inventory, and proves the canonical object `object` under that certificate, and holds the slice there: no claim source commits and no catch-up moves the family behind the proof until the daemon ends.
+/// Waits for a slice of the running daemon's owner at whose start its selected family pins, has a source hold that the daemon's own lease captured, certifies its inventory, and proves the canonical object `object` under that certificate, and holds the slice there: no claim source commits and no catch-up moves the family behind the proof until the next call on the same daemon or the daemon's end. A family of an earlier lease is passed over, though it proves the object where no commit came behind its checkpoint: the first slice behind a restart asks for its replacement, which is another file, so a reader of the old one would see no catch-up.
 async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader, ExactProof) {
     let (kernel, object) = (daemon.store(), object.to_owned());
     let certified = move |owner: &SearchLifecycleOwner| {
         let reader = owner.pin(&slice_budget()).ok()?;
+        let capture = reader.handoff().replacement_capture.as_deref();
+        capture.filter(|capture| capture.lease_epoch == kernel.lease_epoch())?;
         let certificate = reader
             .completeness_certificate(&kernel, &slice_budget())
             .ok()?;
