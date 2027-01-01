@@ -250,6 +250,26 @@ over 5 alternating runs each. The same build against itself spread by 0.3 micros
 about 13 microseconds a round. An answer of the real gateway took 570 microseconds (a Find on the pinned build) to
 10,602 (a Bind on the tip) in the logs under `results/logs/`.
 
+## 10. The two clauses of O1.6 that name the core and a supported harness
+
+Sections 1 to 6 ran on builds of `8b7de089e4` as it stands, and on the pinned build: no file of the core was changed
+for any client (the guard of section 7 came behind them and is a prototype).
+
+Over every trace of this seat, 15,378 lines that clients wrote and 15,377 that gateways wrote
+(`awk` over `traces/*/*.trace` of the research archive): the only client lines that hold a member `harness` are the
+suite's own refused lines of `authority.json`, 4 in a run, in the runs of the programs that hand them on (`env`, the
+filters of h414 and h501), and each was refused. No answer names a harness; the word stands once in a run of version
+2's cases, in the text of a case's memory. The gateway binds each of its routes under the product's own name `cli`
+(`crates/portable-gateway/src/route.rs`, `HARNESS`), which no client sends and no answer returns.
+
+What the hosts of section 3 left in the store, read back through the contract (`Bind` of version 2, Find, Read): the
+statement that h501's chat host handed to `capture` reads
+`"summary":"User stated: From now on, always write dates as day, month, year in this project."` with
+`"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"principal","author":"ada","applies_to":"ada"}`,
+and a `put` of `reference_writer` reads
+`"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"reference-writer"}`.
+The author is the principal that the host named in its Bind; no member says Pi, OpenCode or another harness.
+
 ## What these runs leave open
 
 - One host, one run of each row but the seven alternating runs of section 1's timing. The builds are debug builds;
