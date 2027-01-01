@@ -912,6 +912,7 @@ fn cache_state_meta_is_stored_byte_identical_when_clean_and_scanned_to_every_nes
         vec![memory_store::BlockIdentity {
             kind_tag: kind_tag.to_string(),
             byte_fingerprint: "fp".to_string(),
+            ..Default::default()
         }]
     };
 
