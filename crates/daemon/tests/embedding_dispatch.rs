@@ -1860,9 +1860,9 @@ fn a_pass_behind_the_end_of_its_runtime_charges_no_row() {
         ..bounds()
     };
 
-    // A thread that outlives its runtime still holds the runtime's handle, as a blocking slice of the supervisor does.
+    // A thread that outlives its runtime still holds the runtime's handle, as a blocking slice of the supervisor does. The drop waits until the runtime's workers have stopped.
     let handle = runtime.handle().clone();
-    runtime.shutdown_timeout(Duration::from_secs(5));
+    drop(runtime);
     let _context = handle.enter();
     let (end, events) = pass(&corpus, &projection, &local_embeddings, &one_attempt, NOW);
 
