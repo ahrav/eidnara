@@ -337,6 +337,11 @@ mod tests {
         assert_eq!(block, bare);
         let bare = wire_block_retained_bytes(&bare);
         assert_eq!(wire_block_retained_bytes(&block), bare + 2 * 24 + 5 + 6);
+        block.given_file = Some(Box::new(0..1));
+        assert_eq!(
+            wire_block_retained_bytes(&block),
+            bare + 2 * 24 + 5 + 6 + 16
+        );
     }
 
     #[test]

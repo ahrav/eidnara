@@ -30862,7 +30862,7 @@ pub(crate) mod tests {
         let reversed = std::ops::Range { start: 20, end: 13 };
         for place in [40..99, 13..99, 16..20, reversed] {
             let mut line = shell_line("line", 1, "ls", "größe");
-            line.ck.content_mut()[0].shell_output = Some(place);
+            line.ck.content_mut()[0].shell_output = Some(Box::new(place));
             let messages = [Arc::new(line)];
             let projection = wire::MessageProjection::new(&messages)
                 .project(&listed("bash"))
@@ -30874,10 +30874,34 @@ pub(crate) mod tests {
         }
     }
 
-    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.
+    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none,
+    /// and neither do those of a file that they gave, while the words typed beside it do.
     #[test]
     fn a_transient_shell_line_at_the_end_of_the_window_asks_for_no_hint() {
-        for (tools, hints) in [(listed("vault"), 1), (listed("bash"), 0)] {
+        let given = |lines: &str, typed: &str| {
+            let text = format!("<file name=\"/w/notes.md\">\n{lines}\n</file>\n{typed}");
+            let row = json!({ "id": "line", "message": { "role": "user", "content": text, "timestamp": 4 } });
+            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]);
+            decoded.unwrap().messages.remove(0)
+        };
+        let named = |lines: &str, typed: &str| {
+            let text = |text: &str, is_own: bool| json!({ "type": "text", "text": text, "synthetic": is_own });
+            let line = "Called the Read tool with the following input: {\"filePath\":\"/w/a\"}";
+            let parts = [text(typed, false), text(line, true), text(lines, true)];
+            let row = json!({ "info": { "id": "line", "role": "user" }, "parts": parts });
+            crate::codec::decode_opencode(&[row]).messages.remove(0)
+        };
+        let words = "granite whistle umbrella";
+        for (message, tools, hints) in [
+            (shell_line("line", 4, "ls", words), listed("vault"), 1),
+            (shell_line("line", 4, "ls", words), listed("bash"), 0),
+            (given(words, "count all coins"), listed("vault"), 1),
+            (given(words, "count all coins"), listed("read"), 0),
+            (given("ten", words), listed("read"), 1),
+            (named(words, "count all coins"), listed("vault"), 1),
+            (named(words, "count all coins"), listed("read"), 0),
+            (named("ten", words), listed("read"), 1),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let s = store(dir.path());
             // Words that more than half of the folds hold choose none.
@@ -30892,13 +30916,18 @@ pub(crate) mod tests {
                 item("b", 2, "two"),
                 item("c", 3, "three"),
             ];
-            messages.push(shell_line("line", 4, "ls", "granite whistle umbrella"));
-            let request = active_opencode_req("ses", "cfg0", messages);
+            messages.push(IngressMessage {
+                ordinal: 4,
+                ..message
+            });
+            let mut request = active_opencode_req("ses", "cfg0", messages);
+            request.auto_search_score_threshold = 0.1;
             let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
             ctx.transient_tools = &tools;
             transform(&s, &request, &ctx).unwrap();
             let served = transform(&s, &request, &ctx).unwrap();
-            let stored = s.load_user_hints("ses").unwrap();
+            let mut stored = s.load_user_hints("ses").unwrap();
+            stored.retain(|hint| !hint.hint_text.is_empty());
             assert_eq!(stored.len(), hints, "{stored:?}");
             assert!(stored.iter().all(|hint| hint.hint_text.contains("granite")));
             let served =

@@ -1644,6 +1644,53 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// One letter a part: OpenCode's line on a read `L`, another text of its own `o`, a typed text in the words of that line
+    /// `t`, and a file by its path `f` or with what it holds `d`. A `+` stands behind what is a given file's. A picture that
+    /// is pasted behind a file is none.
+    #[test]
+    fn what_was_read_of_a_given_file_stands_right_behind_its_line() {
+        for letters in [
+            "t L o+ f",
+            "L d+",
+            "L o+ d+",
+            "L o+ f d",
+            "L o+ d+ d",
+            "L d+ L o+ f",
+            "L L+ o",
+            "t o d",
+            "o o d",
+        ] {
+            let part = |letter: &str| match &letter[..1] {
+                "f" => json!({ "type": "file", "mime": "image/png", "url": "file:///w/a" }),
+                "d" => {
+                    json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
+                }
+                "o" => json!({ "type": "text", "text": "1: ten", "synthetic": true }),
+                kind => {
+                    json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": kind == "L" })
+                }
+            };
+            let parts: Vec<_> = letters.split(' ').map(part).collect();
+            for role in ["user", "assistant"] {
+                let message = json!({ "info": { "id": "m", "role": role }, "parts": parts });
+                let message = decode_opencode(&[message]).messages.remove(0);
+                let marks = message
+                    .ck
+                    .content()
+                    .iter()
+                    .map(|block| block.given_file.is_some());
+                let given = letters
+                    .split(' ')
+                    .map(|letter| role == "user" && letter.ends_with('+'));
+                assert_eq!(
+                    marks.collect::<Vec<_>>(),
+                    given.collect::<Vec<_>>(),
+                    "{role} {letters}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_attach_sidecar_is_the_full_decode_sidecar() {
         let parity: Value = serde_json::from_str(PARITY_FIXTURE).unwrap();

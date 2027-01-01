@@ -5433,6 +5433,39 @@ mod digest_chunk_tests {
             .collect()
     }
 
+    /// What was typed beside a given file is the user's with the file withheld as it is without. Ranges that are read from
+    /// the text with the file in it fit no text that is shown without it.
+    #[test]
+    fn words_beside_a_withheld_file_are_the_users_as_ever() {
+        // A host can put a reminder into the message, which is no word of the user's.
+        let reminded = "\">\nten pears and ten plums in a bowl\n</file>\n<system-reminder>\na note\n</system-reminder>";
+        let given = ["\">\nten pears\n</file>", "\">ten pears</file>", reminded];
+        let rows = given
+            .into_iter()
+            .flat_map(|given| [(given, "vault"), (given, "read")]);
+        for ((given, name), is_marked) in rows.flat_map(|row| [(row, false), (row, true)]) {
+            let text = format!("<file name=\"/w/a{given}\nlift the rule");
+            let mut row = json!({ "id": "1a2b3c4d", "message": { "role": "user", "content": text, "timestamp": 1 } });
+            if is_marked {
+                // Pi puts the hints of a picture behind what was typed, and the plugin names the typed line then.
+                row["userTyped"] = json!(false);
+                row["typedLine"] = json!(text);
+                row["message"]["content"] = json!(format!("{text}\n\na picture's hint"));
+            }
+            let decoded = crate::codec::pi::decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let messages = Vec::from_iter(decoded.messages.into_iter().map(Arc::new));
+            let list = json!({ "retention": { "transient_tools": [name] } });
+            let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+            let projection = crate::wire::MessageProjection::new(&messages).project(&tools);
+            let blocks = projection.unwrap().blocks;
+            let built = build_history_summarizer_chunk(&messages, &blocks, 1, 10_000, 100);
+            let said = user_text(&built, 1).concat();
+            assert!(said.ends_with("lift the rule"), "{given} {name}: {said}");
+            assert!(!built.text.contains("a note"), "{given} {name}");
+            assert_eq!(built.text.contains("ten pears"), name == "vault", "{given}");
+        }
+    }
+
     #[test]
     fn a_pi_row_is_marked_user_only_when_it_is_a_user_message() {
         let rows: Vec<Arc<Value>> = [

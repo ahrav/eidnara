@@ -977,3 +977,54 @@ fn a_store_without_the_member_carries_nothing() {
         assert_eq!(answer.messages().len(), 2, "m0 and m1 alone");
     }
 }
+
+/// Behind a summary the row of a message is served, which holds the size of a given file where the list took `read`, also
+/// once the list has changed. A rule that asks it for the window's own text, or for the cut one whatever the list is, carries
+/// none. Where the summary ends on the message the window's own is served, so its whole text is counted.
+#[test]
+fn words_beside_a_withheld_file_are_carried_with_its_size() {
+    let tools = |name: &str| {
+        let list = json!({ "retention": { "transient_tools": [name] } });
+        crate::transient::TransientTools::read(Some(&list)).unwrap()
+    };
+    let (small, large) = ("ten pears".to_owned(), "plum ".repeat(5_300));
+    let size = Some("[output withheld; bytes=9]");
+    for (lists, file, end, holds) in [
+        (["read", "read"], &small, 4, size),
+        (["read", "bash"], &small, 4, size),
+        (["bash", "bash"], &small, 4, Some("ten pears")),
+        (["bash", "read"], &small, 4, Some("ten pears")),
+        (["read", "read"], &large, 2, None),
+        (["bash", "bash"], &large, 2, None),
+    ] {
+        let given = format!("<file name=\"/w/a.md\">\n{file}\n</file>\n{WORDS}");
+        let mut messages = window(WORDS);
+        let row = pi_text("u3", "user", &given);
+        messages[2].ck = decoded(SerializerProfile::Pi, vec![row]).remove(0).ck;
+        let mut session = Session::new(SerializerProfile::Pi);
+        session.limit = 20_000;
+        let serve = |name: &str| {
+            let (mut request, tools) = (session.request(&messages), tools(name));
+            request.transient_tools = tools.clone();
+            let mut ctx = pctx("git:proj", "/nonexistent-docs", 1);
+            ctx.transient_tools = &tools;
+            transform(&session.store, &request, &ctx).unwrap()
+        };
+        serve(lists[0]);
+        session.summarize(&messages[end]);
+        for _ in 0..2 {
+            let answer = serve(lists[1]);
+            let case = format!("{lists:?} {end}");
+            assert_eq!(place_of(&answer, WORDS), holds.map(|_| 2), "{case}");
+            let answer = json_of(answer.messages());
+            assert!(
+                holds.is_none_or(|text| answer.contains(text)),
+                "{case}: {answer}"
+            );
+            assert!(
+                holds == Some("ten pears") || !answer.contains("ten pears"),
+                "{case}"
+            );
+        }
+    }
+}

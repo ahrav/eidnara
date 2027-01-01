@@ -2406,7 +2406,7 @@ mod tests {
             "cancelled": false, "truncated": false, "timestamp": 1 }),
         ]);
         let mut block = decoded.messages[0].ck.content()[0].clone();
-        assert_eq!(block.shell_output, Some(13..15));
+        assert_eq!(block.shell_output.as_deref(), Some(&(13..15)));
         let mut json = serde_json::to_value(&block).unwrap();
         assert_eq!(
             json.as_object().unwrap().keys().collect::<Vec<_>>(),
@@ -2417,6 +2417,57 @@ mod tests {
         assert_eq!((&read.shell_output, &read), (&None, &block));
         block.kind_mut();
         assert_eq!(block.shell_output, None);
+    }
+
+    /// Of each text, as Pi 1.10.0 writes the files ahead of what was typed, what stands in the place is between the brackets
+    /// here. The first line that is `</file>` alone ends a text file, and the line that opens a picture's block can end it. A `~`
+    /// stands ahead of a text that goes on behind its end.
+    #[test]
+    fn the_place_of_given_files_ends_ahead_of_what_was_typed() {
+        for marked in [
+            "<file name=\"/a\">\n[one\ntwo\n]\n</file>\ncount",
+            "<file name=\"/a\">\n[one\r\n</file>\r\ntwo\r]\n</file>\ncount",
+            "<file name=\"/a\">[]\n</file>\ncount",
+            "<file name=\"/a\">\n[one]\n</file>",
+            "<file name=\"/a\">\n[one </file>]\n</file>\ncount </file>\n</file>",
+            "<file name=\"/a\">\n[one]\n</file>\ntwo\n</file>\ncount",
+            "<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo]\n</file>\ncount",
+            "<file name=\"/a\">\n[one]\n</file>\ncount\n<file name=\"/b\">\ntwo\n</file>",
+            "<file name=\"/a\">\n[one]\n</file>\n<file name=\"/b\"> is\nmine",
+            "<file name=\"/p\">[]</file>\ncount\n</file>",
+            "<file name=\"/p\">[hint\nhint]</file>\ncount\n</file>",
+            "<file name=\"/p\">[</file>\n<file name=\"/a\">\none]\n</file>\ncount",
+            "<file name=\"/a\">\n[one\n</file>\n<file name=\"/p\">]</file>\ncount",
+            "<file name=\"/a\">\none </file> two",
+            "<file name=\"/a\">",
+            " <file name=\"/a\">\none\n</file>",
+            "<file name=\"a\">\none\n</file>",
+            "~<file name=\"/a\">\n[one </file> two]",
+            "~<file name=\"/a\">\n[one]\n</file>\ncount",
+            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\">\ntwo\n]",
+            "~count",
+        ] {
+            let (marked, goes_on) = (marked.trim_start_matches('~'), marked.starts_with('~'));
+            let text = marked.replace(['[', ']'], "");
+            let ends = marked.find('[').zip(marked.find(']'));
+            let place = ends.map(|(from, to)| from..to - 1);
+            assert_eq!(given_files_place(&text, goes_on), place, "{marked}");
+        }
+    }
+
+    /// A text in the form of a given file is one in a message of the user's alone.
+    #[test]
+    fn only_a_users_message_holds_a_given_file() {
+        let list = json!({ "retention": { "transient_tools": ["read"] } });
+        let tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+        for (role, id) in [("user", "1a2b3c4d"), ("custom", "eidnara:custom:1")] {
+            let content = json!([{ "type": "text", "text": "<file name=\"/a\">\none\n</file>" }]);
+            let row = json!({ "id": id, "message": { "role": role, "content": content } });
+            let is_cut = tools.without_results(&row).is_some();
+            let decoded = decode_pi_rows(&[Arc::new(row)]).unwrap();
+            let is_given = decoded.messages[0].ck.content()[0].given_file.is_some();
+            assert_eq!([is_given, is_cut], [role == "user"; 2], "{role}");
+        }
     }
 
     #[test]

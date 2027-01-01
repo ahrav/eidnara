@@ -3252,3 +3252,87 @@ async fn a_stored_report_keeps_its_class_when_its_subagent_goes_on() {
         assert_eq!(is_withheld(), withheld[1], "{case}, later");
     }
 }
+
+/// A file that the person gave with a message of Pi stands in the text that the plugin offers for memory. Where the list
+/// takes `read`, the queue holds the size of what was read of it and none of it, and what was typed: ahead of a pass and
+/// behind one, and behind a restart that offers it again, also where the plugin offers the message in parts, of which one
+/// that lies within the file is not queued. Words that only begin as such a file does are typed, and so is all that OpenCode
+/// offers. A rule that takes the message for an answer queues none of it, and one that finds the place in a part alone keeps
+/// the next part's lines.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() {
+    const OPENS: &str = "<file name=\"/w/notes.md\">\n";
+    const TYPED: &str = "\n</file>\ncount the coins";
+    // The parts of a text, as `captureFragments` of the plugin makes them.
+    let parts = |text: &str| -> Vec<Value> {
+        let source = crate::sha256_hex(b"u1");
+        let cut = |from: usize, to: usize| &text[from.min(text.len())..to.min(text.len())];
+        let part = |start: usize| {
+            let (end, ahead) = (start + 16_384, start.saturating_sub(65_536));
+            json!({ "id": format!("{source}:{start}"), "role": "user", "text": cut(start, end),
+                "lead": cut(ahead, start), "tail": cut(end, end + 65_536) })
+        };
+        (0..text.len()).step_by(16_384).map(part).collect()
+    };
+    let size = |bytes: usize| format!("[output withheld; bytes={bytes}]");
+    let line = "granite whistle borrows a slow umbrella\n";
+    let (long, longer) = (line.repeat(512), line.repeat(2_500));
+    let short = format!("{OPENS}ten{TYPED}");
+    let whole = || vec![json!({ "id": "u1", "role": "user", "text": short })];
+    let first = OPENS.to_owned() + &size(16_384 - OPENS.len());
+    let second = size(OPENS.len() + long.len() - 16_384) + TYPED;
+    let kept = OPENS.to_owned() + &size(3) + TYPED;
+    let unclosed = OPENS.to_owned() + &long;
+    let (ahead, behind) = unclosed.split_at(16_384);
+    let halves = vec![ahead.to_owned(), behind.to_owned()];
+    let in_two = parts(&format!("{OPENS}{long}{TYPED}"));
+    // A tail that is within three bytes of its bound can go on behind it.
+    let id = format!("{}:0", crate::sha256_hex(b"u1"));
+    let (open, full) = (OPENS.to_owned() + "ten", OPENS.to_owned() + &size(3));
+    let tailed = |bytes: usize| {
+        vec![json!({ "id": id, "role": "user", "text": open, "tail": "x".repeat(bytes) })]
+    };
+    let in_seven = parts(&format!("{OPENS}{longer}{TYPED}"));
+    for (harness, tool, offered, queue) in [
+        ("pi", "read", whole(), vec![kept]),
+        ("pi", "bash", whole(), vec![short.clone()]),
+        ("opencode", "read", whole(), vec![short.clone()]),
+        ("pi", "read", in_two, vec![first.clone(), second]),
+        ("pi", "read", in_seven[..5].to_vec(), vec![first]),
+        ("pi", "read", tailed(65_533), vec![full]),
+        ("pi", "read", tailed(65_532), vec![open.clone()]),
+        ("pi", "read", parts(&unclosed), halves),
+    ] {
+        for is_behind in [false, true] {
+            let case = format!("{harness} {tool} {} {is_behind}", offered.len());
+            let (handler, store, dir, project) = bound(Arc::default(), harness, &[tool]).await;
+            if is_behind {
+                let mut typed = vec![json!({ "type": "text", "text": short })];
+                if harness == "opencode" {
+                    typed.extend(transient_tests::read_parts("/w/a", "1: ten"));
+                }
+                let said = json!({ "role": "user", "content": typed, "timestamp": AT_MS });
+                let row = match harness {
+                    "pi" => pi_row("u1", said),
+                    _ => opencode_row("u1", "user", AT_MS, json!(typed)),
+                };
+                pass(&handler, request(harness, &[row], 0, 1_000)).await;
+            }
+            let offer = async |handler: &Handler| {
+                let mut jobs = 0;
+                for part in &offered {
+                    jobs += offer(handler, json!([part])).await;
+                }
+                jobs
+            };
+            let texts = || Vec::from_iter(queued(&dir).iter().map(|id| text_of(&dir, id)));
+            assert_eq!(offer(&handler).await, queue.len(), "{case}");
+            assert_eq!(texts(), queue, "{case}");
+            drop((handler, store));
+            let (handler, _store) = fold_authority_handler_tests::restarted(&dir).await;
+            bind(&handler, 7, &project, harness, &[tool]);
+            assert_eq!(offer(&handler).await, queue.len(), "{case}");
+            assert_eq!(texts(), queue, "{case}");
+        }
+    }
+}
