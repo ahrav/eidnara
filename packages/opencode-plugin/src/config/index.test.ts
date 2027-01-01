@@ -4,6 +4,7 @@ import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 
 import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
@@ -630,6 +631,20 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
         expect(result.sources.userConfig).toBe("schema-recovery");
         expect(result.recoveredTopLevelKeys).toEqual(["smart_drops"]);
         expect(result.config.configWarnings).toHaveLength(1);
+    });
+
+    it("tells a stock issue in English where the process's shared Zod locale is another", () => {
+        const english = z.config().localeError;
+        z.config(z.locales.fr());
+        try {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ protected_tags: 0 }));
+            expect(config.configWarnings).toEqual([
+                expect.stringMatching(/ invalid value \(number, 1 char\), using default 20\.$/),
+            ]);
+            expect(z.config().localeError).not.toBe(english);
+        } finally {
+            z.config({ localeError: english });
+        }
     });
 
     it("attributes a merged recovery caused by a project value to the project source", () => {
