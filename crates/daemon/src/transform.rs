@@ -5785,10 +5785,11 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            // A shell line of the user's needs no row to be known again, as an answer does.
+            // A shell line of the user's needs no row to be known again, as an answer or a block that lost a line does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
-                    || !req.transient_answers.is_an_answer(&message.mid))
+                    || !(req.transient_answers.is_an_answer(&message.mid)
+                        || req.transient_answers.repeated_words(&message.mid).is_some()))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -9239,14 +9240,12 @@ fn sel_item_from_flat<'a>(
     block: &'a FlatBlock,
     tag_tokens_by_block: &HashMap<&str, usize>,
 ) -> SelItem<'a> {
+    let is_cut = block.is_kept_in_part();
     let kind = match block.wire.kind() {
         wire::BlockKind::ToolCall { name, input, .. } => SelKind::ToolCall {
             name: name.clone(),
             // What is made of it is stored and served, so a cut input is none: the model would read the mark of the cut.
-            input: Cow::Borrowed(match block.is_kept_in_part() {
-                true => &Value::Null,
-                false => input,
-            }),
+            input: Cow::Borrowed(if is_cut { &Value::Null } else { input }),
         },
         wire::BlockKind::ToolResult { tool_name, .. } => SelKind::ToolResult {
             tool_name: tool_name.clone(),
@@ -10050,12 +10049,12 @@ fn newest_active_tag_block_ids(
             {
                 return false;
             }
-            let Some((kind, source)) = taggable_text(block, block.kept_wire()) else {
+            let Some((kind, source)) = taggable_source(block) else {
                 return false;
             };
             // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
-            // A transient result is compared by its kind alone.
-            let is_of_this_text = block.transient
+            // A block that is kept in part is compared by its kind alone.
+            let is_of_this_text = block.is_kept_in_part()
                 || if row.source_bytes.is_empty() && row.token_count > 0 {
                     crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
                 } else {
@@ -13022,7 +13021,7 @@ fn new_frozen_strip_units(
                     if existing_keys.contains(key.as_str())
                         || crate::chunk_text::is_attached_by_an_editor(block)
                         || req.transient_answers.hold(&message.mid, block_index)
-                        || req.transient_answers.repeated_words(&message.mid).is_some()
+                        || req.transient_answers.is_cut(&message.mid, block_index)
                     {
                         continue;
                     }
@@ -25983,6 +25982,12 @@ pub(crate) mod tests {
                 tools.matches("vault"),
                 "{rows:?}"
             );
+            // So is one that lost a line, whose row can hold another cut of it.
+            let mut projection = projection;
+            let other = (*projection.blocks[1].wire).clone();
+            projection.blocks[1].cut = Some(Box::new(other));
+            let protected = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 9);
+            assert!(protected.contains("a#1"), "{rows:?}");
         }
     }
 

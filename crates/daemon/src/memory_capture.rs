@@ -64,7 +64,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::repeated_lines;
+use crate::repeated_lines::Lines;
 use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
@@ -2635,8 +2635,8 @@ impl CaptureCheckpoint {
                 }
                 enqueued += 1;
                 let (whole, range) = (&fragment.source.text, fragment.range.clone());
-                let (ahead, behind) = (&whole[..range.start], &whole[range.end..]);
-                let parts = [ahead, &whole[range.clone()], behind];
+                let words = fragment.repeated.as_ref();
+                let cut = words.map(|words| Lines::of_words(words).cut(whole, range.clone()));
                 match store.enqueue_memory_capture_fragment(
                     CaptureSource {
                         project: &project,
@@ -2644,7 +2644,7 @@ impl CaptureCheckpoint {
                         session_id: &session,
                         message_id: &fragment.id,
                         role: &fragment.role,
-                        text: &repeated_lines::kept(fragment.repeated.as_ref(), parts),
+                        text: cut.as_deref().unwrap_or(&whole[range.clone()]),
                     },
                     BesideFragment::of(whole, range),
                     fragment.said_at_ms,
@@ -2779,6 +2779,7 @@ impl HandlerCore {
                     refused = true;
                     break;
                 };
+                let repeated = request.transient_answers.repeated_words(&message.mid);
                 fragments.extend(unseen.into_iter().map(|(id, range, digest, charge)| {
                     PendingFragment {
                         id,
@@ -2786,9 +2787,7 @@ impl HandlerCore {
                         source: Arc::clone(&source),
                         range,
                         said_at_ms: message.ck.meta.created_at_ms,
-                        repeated: (request.transient_answers)
-                            .repeated_words(&message.mid)
-                            .cloned(),
+                        repeated: repeated.cloned(),
                         digest,
                         _charge: charge,
                     }

@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::repeated_lines::block_without;
 use crate::transient::{REPEATS, TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 
 pub use memory_store::{
@@ -487,15 +488,14 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
-            let cut = (ingress.answers).without_repeats(&msg.mid, index, &flat.wire);
-            flat.cut = cut.map(Box::new);
+            let words = ingress.answers.repeated_words(&msg.mid);
+            let words = words.filter(|_| ingress.answers.is_cut(&msg.mid, index));
+            flat.cut = words.map(|words| Box::new(block_without(words, &flat.wire)));
+            let word = words.map(|_| REPEATS.to_owned());
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
-                    byte_fingerprint: match flat.cut {
-                        Some(_) => REPEATS.to_owned(),
-                        None => flat.kept_digest(),
-                    },
+                    byte_fingerprint: word.unwrap_or_else(|| flat.kept_digest()),
                 });
             }
             builder.blocks.push(flat);

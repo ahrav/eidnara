@@ -61,7 +61,7 @@ use super::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
-use crate::repeated_lines;
+use crate::repeated_lines::Lines;
 use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
 use crate::transient::{TransientAnswers, TransientTools};
@@ -243,13 +243,11 @@ struct Candidate<'a> {
     called_at_ms: Option<i64>,
     /// The result is a transient one or is withheld as one, or the call stands in the answer to one, so its command is of what that withholds.
     is_withheld: bool,
-    repeated: Repeated<'a>,
+    /// What the output repeats of a transient result. A command that repeats such a line counts as withheld: two that differ in the line alone would be one command here.
+    repeated: Option<&'a Arc<[String]>>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
-
-/// The words that the command, and then the result, repeat of a transient result.
-type Repeated<'a> = [Option<&'a Arc<[String]>>; 2];
 
 /// A command result that is read, as its fields stand in the window.
 struct Readable<'a> {
@@ -259,7 +257,7 @@ struct Readable<'a> {
     command: &'a str,
     /// The text of a result the harness marked.
     marked: Option<&'a str>,
-    repeated: Repeated<'a>,
+    repeated: Option<&'a Arc<[String]>>,
     called_at_ms: Option<i64>,
     at_ms: i64,
 }
@@ -1374,7 +1372,6 @@ struct Waiting<'a> {
     command: &'a str,
     called_at_ms: Option<i64>,
     is_withheld: bool,
-    repeated: Option<&'a Arc<[String]>>,
 }
 
 /// The tool turn under way while a window's results are paired.
@@ -1476,8 +1473,8 @@ fn command_results<'a>(
                             tool,
                             command,
                             called_at_ms: message.ck.meta.created_at_ms,
-                            is_withheld: answers.include(&message.mid),
-                            repeated: answers.repeated_words(&message.mid),
+                            is_withheld: answers.include(&message.mid)
+                                || answers.is_cut(&message.mid, index),
                         };
                         turn.calls.insert(id, waiting);
                     }
@@ -1501,7 +1498,7 @@ fn command_results<'a>(
                             is_withheld: waiting.is_withheld
                                 || tools.marks(block)
                                 || answers.hold(&message.mid, index),
-                            repeated: [waiting.repeated, answers.repeated_words(&message.mid)],
+                            repeated: answers.repeated_words(&message.mid),
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1687,14 +1684,16 @@ impl Readable<'_> {
     }
 
     fn copied(&self) -> Input {
-        let [by_command, by_result] = self.repeated;
-        let kept = |words, text| repeated_lines::kept(words, ["", text, ""]).into_owned();
+        let kept = |text: &str| match self.repeated {
+            Some(words) => Lines::of_words(words).cut(text, 0..text.len()),
+            None => text.to_owned(),
+        };
         Input {
             entry: self.entry.to_owned(),
             call: self.call.to_owned(),
             tool: self.tool.to_owned(),
-            command: kept(by_command, self.command),
-            marked: self.marked.map(|text| kept(by_result, text)),
+            command: self.command.to_owned(),
+            marked: self.marked.map(kept),
             called_at_ms: self.called_at_ms,
             at_ms: self.at_ms,
         }
@@ -2485,7 +2484,7 @@ mod tests {
             output: &output,
             called_at_ms: Some(900),
             is_withheld: false,
-            repeated: Repeated::default(),
+            repeated: None,
             at_ms: Some(1_000),
         };
         let readable = candidate
@@ -4369,7 +4368,7 @@ mod tests {
             output: &output,
             called_at_ms: Some(900),
             is_withheld: false,
-            repeated: Repeated::default(),
+            repeated: None,
             at_ms,
         };
         let of = |at_ms| candidate("entry-1", "call-1", "bash", at_ms).readable(OBSERVED);
@@ -4434,7 +4433,7 @@ mod tests {
                 output: &output,
                 called_at_ms: Some(900),
                 is_withheld: false,
-                repeated: Repeated::default(),
+                repeated: None,
                 at_ms: Some(1_000),
             };
             let readable = candidate.readable(OBSERVED).unwrap();
@@ -4472,7 +4471,7 @@ mod tests {
                 output,
                 called_at_ms: Some(900),
                 is_withheld: false,
-                repeated: Repeated::default(),
+                repeated: None,
                 at_ms: Some(1_000),
             };
             assert_eq!(candidate.readable(OBSERVED).is_some(), read);

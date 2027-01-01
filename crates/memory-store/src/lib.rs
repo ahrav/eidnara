@@ -2198,7 +2198,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and says nothing of the content.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and of what the model answered to one, and `transient-line` for that of a block that repeats a line of such a result. Neither says anything of the content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -5891,8 +5891,8 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
 
-/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
-/// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
+/// Deletes the rows of a session whose folds are reset, but for those that hold a fixed word: by them a later pass knows a
+/// transient answer, or a block that lost a line, whose result has left the window. Each other message is stored anew by the pass that next shows it, and
 /// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
 /// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
 fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
@@ -5901,7 +5901,7 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+              WHERE json_extract(value, '$.byte_fingerprint') IN ('transient', 'transient-line'))",
         params![session_id],
     )?;
     tx.execute(
@@ -10400,7 +10400,7 @@ impl MemoryStore {
     }
 
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
-    /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
+    /// either, or no row. A row that holds a fixed word of what is withheld is no content: a session that the harness folds has
     /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
     /// reads the three, so no commit stands between them.
     pub fn load_meta_if_no_content(
@@ -10412,7 +10412,7 @@ impl MemoryStore {
                 "SELECT meta FROM cache_state WHERE session_id = ?1
                     AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1
                         AND NOT EXISTS (SELECT 1 FROM json_each(identities)
-                            WHERE json_extract(value, '$.byte_fingerprint') = 'transient'))
+                            WHERE json_extract(value, '$.byte_fingerprint') IN ('transient', 'transient-line')))
                     AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
             )?
             .query_row(params![session_id], |row| row.get::<_, String>(0))

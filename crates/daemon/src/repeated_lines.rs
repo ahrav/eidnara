@@ -4,11 +4,10 @@
 //! A reader that keeps such a text keeps [`CUT_LINE`] in the place of the line, and the words around it. The cut is made
 //! at each reader: the daemon's copy of the window stays whole, since the rows that the model is served are made of it.
 
-use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use memory_store::{OutputKind, ResultBlockKind};
 use serde_json::Value;
@@ -31,13 +30,13 @@ pub(crate) type Looked = HashMap<u64, Vec<(usize, Range<usize>)>>;
 pub(crate) struct Look<'w> {
     /// What the session's last pass found. A block that stands here is not searched again.
     known: &'w Looked,
-    /// Whether the window holds each result that a pass has seen ahead of its blocks.
+    /// Whether the window begins as the last pass saw it, so that no compaction has taken a result.
     is_whole: bool,
     pub(crate) found: Looked,
-    /// The listed results so far whose lines are not in `lines` yet. They are taken apart for the first block that is new.
+    /// The listed results so far.
     pub(crate) ahead: Vec<&'w WireBlock>,
-    /// The beginnings of the lines, by their first [`LEAST_BYTES`], and whether a line goes on behind its beginning.
-    lines: HashMap<&'w [u8], BTreeMap<&'w [u8], bool>>,
+    /// The lines of so many of them. They are taken apart for the first block that is new.
+    lines: (usize, Lines<'w>),
 }
 
 impl<'w> Look<'w> {
@@ -47,7 +46,7 @@ impl<'w> Look<'w> {
             is_whole,
             found: Looked::new(),
             ahead: Vec::new(),
-            lines: HashMap::new(),
+            lines: (0, Lines::of(std::iter::empty())),
         }
     }
 
@@ -57,29 +56,26 @@ impl<'w> Look<'w> {
     pub(crate) fn cuts(
         &mut self,
         place: (&str, usize),
-        block: &'w WireBlock,
+        block: &WireBlock,
         was_cut: bool,
         words: &mut Vec<String>,
     ) -> bool {
         static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
-        let has_lines = !self.ahead.is_empty() || !self.lines.is_empty();
-        if !has_lines && self.known.is_empty() && !was_cut {
+        if self.ahead.is_empty() && self.known.is_empty() && !was_cut {
             return false;
         }
         let texts = texts_of(block);
-        let whole = texts.iter().map(|text| 0..text.len()).enumerate();
-        let whole: Vec<_> = whole
-            .filter(|(_, text)| text.len() >= LEAST_BYTES)
-            .collect();
+        let long = texts.iter().enumerate();
+        let long = long.filter(|(_, text)| text.len() >= LEAST_BYTES);
+        let whole: Vec<_> = long.map(|(at, text)| (at, 0..text.len())).collect();
         if whole.is_empty() {
             return false;
         }
         let key = KEYS.hash_one((place, &texts));
-        let is_known = !was_cut || self.is_whole;
         let mut places = match self.known.get(&key) {
             Some(places) => places.clone(),
-            None if is_known => self.search(&texts),
-            None => Vec::new(),
+            None if was_cut && !self.is_whole => Vec::new(),
+            None => self.search(&texts),
         };
         if was_cut && places.is_empty() {
             places = whole;
@@ -91,37 +87,144 @@ impl<'w> Look<'w> {
         cuts
     }
 
+    /// Whether `row`, one of Pi whose content is a text and of which the codec makes no block, repeats a line.
+    pub(crate) fn finds(&mut self, row: Option<&Value>) -> bool {
+        let text = row.and_then(|row| row.pointer("/message/content")?.as_str());
+        text.is_some_and(|text| !self.search(&[text]).is_empty())
+    }
+
     fn search(&mut self, texts: &[&str]) -> Vec<(usize, Range<usize>)> {
-        for line in self.ahead.drain(..).flat_map(texts_of).flat_map(str::lines) {
-            let line = line.trim();
-            if line.len() >= LEAST_BYTES {
-                let beginning = &line.as_bytes()[..line.floor_char_boundary(MOST_BYTES)];
-                let lines = self.lines.entry(&beginning[..LEAST_BYTES]).or_default();
-                *lines.entry(beginning).or_default() |= beginning.len() < line.len();
-            }
+        if self.lines.0 < self.ahead.len() {
+            let lines = self.ahead.iter().flat_map(|result| texts_of(result));
+            let lines = lines.flat_map(str::lines).map(str::trim);
+            let lines = lines.filter(|line| line.len() >= LEAST_BYTES).map(|line| {
+                let beginning = &line[..line.floor_char_boundary(MOST_BYTES)];
+                (beginning, beginning.len() < line.len())
+            });
+            self.lines = (self.ahead.len(), Lines::of(lines));
         }
-        let mut places: Vec<(usize, Range<usize>)> = Vec::new();
-        for (number, text) in texts.iter().enumerate() {
-            let mut line_end = 0;
-            for (at, head) in text.as_bytes().windows(LEAST_BYTES).enumerate() {
-                let Some((line, goes_on)) = (self.lines.get(head))
-                    .and_then(|lines| longest_at_start(lines, &text.as_bytes()[at..]))
-                else {
-                    continue;
-                };
-                if goes_on && line_end <= at {
-                    line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
-                }
-                let end = if goes_on { line_end } else { at + line };
-                match places.last_mut() {
-                    Some((of, place)) if *of == number && at < place.end => {
-                        place.end = place.end.max(end);
-                    }
-                    _ => places.push((number, at..end)),
-                }
+        let found = texts.iter().enumerate().flat_map(|(number, text)| {
+            let places = self.lines.1.places_in(text).into_iter();
+            places.map(move |place| (number, place))
+        });
+        found.collect()
+    }
+}
+
+/// Lines to find in a text. Each is known by its bytes, and one that `goes_on` by its beginning alone.
+pub(crate) struct Lines<'l> {
+    /// In their order, each with the place behind that of the longest one that it begins with, or 0.
+    sorted: Vec<(&'l [u8], bool, usize)>,
+    /// Where those stand that share their first [`LEAST_BYTES`].
+    heads: HashMap<&'l [u8], Range<usize>>,
+    /// By [`mark_of`], whether a line begins so. It spares most places of a text the look into `heads`.
+    marks: Vec<bool>,
+}
+
+/// A hash of the first bytes of `text`, which has [`LEAST_BYTES`] or more.
+fn mark_of(text: &[u8]) -> usize {
+    let first = u64::from_le_bytes(text[..8].try_into().expect("eight bytes"));
+    (first.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as usize
+}
+
+impl<'l> Lines<'l> {
+    fn of(lines: impl Iterator<Item = (&'l str, bool)>) -> Self {
+        let lines = lines.map(|(line, goes_on)| (line.as_bytes(), goes_on, 0));
+        let mut sorted: Vec<_> = lines.collect();
+        // Of two that are equal the one that goes on comes first, and stays.
+        sorted.sort_unstable_by(|a, b| a.0.cmp(b.0).then(b.1.cmp(&a.1)));
+        sorted.dedup_by_key(|line| line.0);
+        let (mut heads, mut marks) = (HashMap::<_, Range<usize>>::new(), vec![false; 1 << 16]);
+        let mut shorter: Vec<usize> = Vec::new();
+        for at in 0..sorted.len() {
+            let line = sorted[at].0;
+            let is_no_part = |one: &usize| !line.starts_with(sorted[*one].0);
+            while shorter.last().is_some_and(is_no_part) {
+                shorter.pop();
+            }
+            sorted[at].2 = shorter.last().map_or(0, |one| one + 1);
+            shorter.push(at);
+            heads.entry(&line[..LEAST_BYTES]).or_insert(at..at).end = at + 1;
+            marks[mark_of(line)] = true;
+        }
+        Self {
+            sorted,
+            heads,
+            marks,
+        }
+    }
+
+    /// What `words` cuts out of a text.
+    pub(crate) fn of_words(words: &'l [String]) -> Self {
+        Self::of(words.iter().map(|word| (word.as_str(), false)))
+    }
+
+    /// The places in `text` where a line stands, in their order, those that overlap as one.
+    fn places_in(&self, text: &str) -> Vec<Range<usize>> {
+        let (mut places, mut line_end) = (Vec::<Range<usize>>::new(), 0);
+        for (at, head) in text.as_bytes().windows(LEAST_BYTES).enumerate() {
+            let is_marked = self.marks[mark_of(head)];
+            let Some(alike) = is_marked.then(|| self.heads.get(head)).flatten() else {
+                continue;
+            };
+            let Some((line, goes_on)) = self.longest_of(alike, &text.as_bytes()[at..]) else {
+                continue;
+            };
+            if goes_on && line_end <= at {
+                line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
+            }
+            let end = if goes_on { line_end } else { at + line };
+            match places.last_mut().filter(|place| at < place.end) {
+                Some(place) => place.end = place.end.max(end),
+                None => places.push(at..end),
             }
         }
         places
+    }
+
+    /// The length of the longest line `alike` with which `text` begins, and whether it goes on. The greatest that is no
+    /// greater than `text` begins with each such line.
+    fn longest_of(&self, alike: &Range<usize>, text: &[u8]) -> Option<(usize, bool)> {
+        let lines = &self.sorted[alike.clone()];
+        let mut behind = alike.start + lines.partition_point(|line| line.0 <= text);
+        if behind == alike.start {
+            return None;
+        }
+        let greatest = self.sorted[behind - 1].0;
+        let shared = greatest.iter().zip(text);
+        let shared = shared.take_while(|(a, b)| a == b).count();
+        while behind > 0 {
+            let (line, goes_on, shorter) = self.sorted[behind - 1];
+            if line.len() <= shared {
+                return Some((line.len(), goes_on));
+            }
+            behind = shorter;
+        }
+        None
+    }
+
+    /// The part `at` of `text` as a reader keeps it, with [`CUT_LINE`] in the place of each line, or of its part there.
+    pub(crate) fn cut(&self, text: &str, at: Range<usize>) -> String {
+        let (mut kept, mut behind) = (String::new(), at.start);
+        for place in self.places_in(text) {
+            let (from, to) = (place.start.max(at.start), place.end.min(at.end));
+            if from < to {
+                kept += &text[behind..from];
+                kept += CUT_LINE;
+                behind = to;
+            }
+        }
+        kept + &text[behind..at.end]
+    }
+
+    /// Cuts the lines out of each text in `value`.
+    pub(crate) fn cut_out_of(&self, value: &mut Value) {
+        match value {
+            Value::String(text) => *text = self.cut(text, 0..text.len()),
+            Value::Array(items) => items.iter_mut().for_each(|item| self.cut_out_of(item)),
+            Value::Object(fields) => fields.values_mut().for_each(|value| self.cut_out_of(value)),
+            _ => {}
+        }
     }
 }
 
@@ -130,19 +233,6 @@ pub(crate) fn heap_bytes(looked: &Looked) -> usize {
     let places = looked.values().map(Vec::capacity).sum::<usize>();
     2 * looked.len() * size_of::<(u64, Vec<(usize, Range<usize>)>)>()
         + places * size_of::<(usize, Range<usize>)>()
-}
-
-/// The length of the longest of `lines` with which `text` begins, and whether that line goes on. The greatest line that
-/// is no greater than `text` is it, or shares with `text` what a shorter one can be.
-fn longest_at_start(lines: &BTreeMap<&[u8], bool>, mut text: &[u8]) -> Option<(usize, bool)> {
-    loop {
-        let (line, goes_on) = lines.range(..=text).next_back()?;
-        let shared = line.iter().zip(text).take_while(|(a, b)| a == b).count();
-        if shared == line.len() {
-            return Some((shared, *goes_on));
-        }
-        text = &text[..shared];
-    }
 }
 
 /// Adds each string of `value`, at any depth, to `texts`.
@@ -183,47 +273,9 @@ pub(crate) fn texts_of(block: &WireBlock) -> Vec<&str> {
     texts
 }
 
-/// `text` as a reader keeps it, with [`CUT_LINE`] in the place of each of `words`. A word can run over an edge into the `lead`
-/// ahead of it or the `tail` behind it, where `text` is a part of a longer one.
-pub(crate) fn kept<'t>(
-    words: Option<&Arc<[String]>>,
-    [lead, text, tail]: [&'t str; 3],
-) -> Cow<'t, str> {
-    let Some(words) = words else {
-        return Cow::Borrowed(text);
-    };
-    let whole = [lead, text, tail].concat();
-    let (start, end) = (lead.len(), lead.len() + text.len());
-    let found = words
-        .iter()
-        .flat_map(|word| whole.match_indices(word.as_str()));
-    let mut places: Vec<_> = found.map(|(at, word)| (at, at + word.len())).collect();
-    places.retain(|(from, to)| *from < end && start < *to);
-    places.sort_unstable();
-    let (mut kept, mut at) = (String::new(), start);
-    for (from, to) in places {
-        if from >= at || at == start {
-            kept += whole.get(at..from).unwrap_or_default();
-            kept += CUT_LINE;
-        }
-        at = at.max(to.min(end));
-    }
-    Cow::Owned(kept + &whole[at..end])
-}
-
-/// Cuts `words` out of each text in `value`.
-pub(crate) fn cut_out(words: &Arc<[String]>, value: &mut Value) {
-    match value {
-        Value::String(text) => *text = kept(Some(words), ["", text, ""]).into_owned(),
-        Value::Array(items) => items.iter_mut().for_each(|item| cut_out(words, item)),
-        Value::Object(fields) => fields.values_mut().for_each(|value| cut_out(words, value)),
-        _ => {}
-    }
-}
-
 /// `block` as a reader keeps it, without `words`.
-pub(crate) fn block_without(words: &Arc<[String]>, block: &WireBlock) -> WireBlock {
+pub(crate) fn block_without(words: &[String], block: &WireBlock) -> WireBlock {
     let mut kind = serde_json::to_value(block.kind()).expect("a block is JSON");
-    cut_out(words, &mut kind);
+    Lines::of_words(words).cut_out_of(&mut kind);
     WireBlock::bare(serde_json::from_value(kind).expect("a cut text is a text"))
 }

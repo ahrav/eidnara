@@ -31,7 +31,7 @@ use serde_json::Value;
 use crate::codec;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
-use crate::repeated_lines::{self, Look, Looked, strings};
+use crate::repeated_lines::{self, Lines, Look, Looked, strings};
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
@@ -319,7 +319,7 @@ impl TransientAnswers {
             let said = if is_line { &[] } else { stored };
             let mut withheld = withheld_before(content, said);
             // The blocks that repeat a line of a transient result, and the words of those lines.
-            let (mut repeating, mut words) = (BTreeSet::new(), Vec::new());
+            let (mut cut, mut words) = (BTreeSet::new(), Vec::new());
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -327,7 +327,10 @@ impl TransientAnswers {
             if is_withheld && bare.contains(&message.mid) {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
-            } else if content.is_empty() && stored.iter().any(is_of_an_answer) {
+            } else if content.is_empty()
+                && (stored.iter().any(is_of_an_answer)
+                    || (bare.contains(&message.mid) && look.finds(row)))
+            {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
             }
             for (index, block) in content.iter().enumerate() {
@@ -374,25 +377,27 @@ impl TransientAnswers {
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let brings_one = names_one
-                        || (is_known && was_stored_as(TRANSIENT_DIGEST, content, stored, index))
+                        || (is_known && was_kept_as(TRANSIENT_DIGEST, content, stored, index))
                         || (is_new && report.is_some_and(waits))
                         || (is_new && saved_results(&texts).any(is_of_another));
-                    // A `question` holds what the person typed, and the output of a command that she ran is hers.
-                    let can_repeat = is_known && !brings_one && tool_name != QUESTION_TOOL;
                     if is_known && !brings_one {
                         kept_copies.extend(saved_copies(row, part));
-                    } else if report.is_some() {
-                        copies.extend(saved_results(&repeated_lines::texts_of(block)));
-                    }
-                    if can_repeat && !commands.contains(&message.mid) {
-                        let was_cut = was_stored_as(REPEATS, content, stored, index);
-                        if look.cuts((&message.mid, index), block, was_cut, &mut words) {
-                            repeating.insert(index);
+                        let was_cut = was_kept_as(REPEATS, content, stored, index);
+                        // A `question` holds what the person typed, and the output of a command that she ran is hers.
+                        if tool_name != QUESTION_TOOL
+                            && !commands.contains(&message.mid)
+                            && look.cuts((&message.mid, index), block, was_cut, &mut words)
+                        {
+                            cut.insert(index);
+                        }
+                    } else {
+                        copies.extend(saved_copies(row, part));
+                        if report.is_some() {
+                            copies.extend(saved_results(&repeated_lines::texts_of(block)));
                         }
                     }
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
-                        copies.extend(saved_copies(row, part));
                     }
                     if brings_one && !is_of_an_answer {
                         let calls = bringing.entry(message.mid.clone()).or_default();
@@ -401,7 +406,6 @@ impl TransientAnswers {
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
                         look.ahead.push(block);
-                        copies.extend(saved_copies(row, part));
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
                             (is_withheld, says) = (true, false);
@@ -418,10 +422,10 @@ impl TransientAnswers {
                 if is_withheld {
                     withheld.insert(index);
                 }
-                let was_cut = was_stored_as(REPEATS, content, stored, index);
+                let was_cut = was_kept_as(REPEATS, content, stored, index);
                 let can_repeat = is_the_models && !withheld.contains(&index);
                 if can_repeat && look.cuts((&message.mid, index), block, was_cut, &mut words) {
-                    repeating.insert(index);
+                    cut.insert(index);
                 }
                 if let BlockKind::ToolCall { id, name, .. } = kind
                     && repeats_its_call(name)
@@ -445,8 +449,10 @@ impl TransientAnswers {
             if !withheld.is_empty() {
                 blocks.insert(message.mid.clone(), withheld);
             }
-            if !repeating.is_empty() {
-                repeats.insert(message.mid.clone(), (repeating, words.into()));
+            if !cut.is_empty() {
+                words.sort_unstable();
+                words.dedup();
+                repeats.insert(message.mid.clone(), (cut, words.into()));
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
         }
@@ -527,13 +533,14 @@ impl TransientAnswers {
                 continue;
             };
             if let Some(words) = self.repeated_words(&mid) {
+                let lines = Lines::of_words(words);
                 let row = Arc::make_mut(row);
                 for said in ["/parts", "/message/content"] {
                     let parts = row.pointer_mut(said).and_then(Value::as_array_mut);
                     // The part of a `question` holds what the person typed.
                     let parts = parts.into_iter().flatten();
                     for part in parts.filter(|part| part["tool"] != QUESTION_TOOL) {
-                        repeated_lines::cut_out(words, part);
+                        lines.cut_out_of(part);
                     }
                 }
             }
@@ -597,8 +604,11 @@ impl TransientAnswers {
         };
         let calls = self.bringing.values().flat_map(BTreeMap::values);
         let ids = self.bringing.keys().chain(calls.clone());
+        let words = self.repeats.values().flat_map(|(_, words)| words.iter());
         5 * ARC_ALLOCATION_OVERHEAD_BYTES
-            + self.look_bytes()
+            + btree_map_allocation_bytes::<String, Repeats>(self.repeats.len())
+            + words.map(|word| 32 + word.len()).sum::<usize>()
+            + repeated_lines::heap_bytes(&self.looked)
             + btree_map_allocation_bytes::<String, BTreeMap<usize, String>>(self.bringing.len())
             + btree_map_allocation_bytes::<usize, String>(calls.count())
             + ids.map(String::capacity).sum::<usize>()
@@ -611,14 +621,6 @@ impl TransientAnswers {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.blocks.is_empty() && self.repeats.is_empty()
-    }
-
-    /// The heap bytes of what the look found.
-    pub(crate) fn look_bytes(&self) -> usize {
-        let words = self.repeats.values().flat_map(|(_, words)| words.iter());
-        btree_map_allocation_bytes::<String, Repeats>(self.repeats.len())
-            + words.map(|word| 32 + word.len()).sum::<usize>()
-            + repeated_lines::heap_bytes(&self.looked)
     }
 
     /// The ids of the messages that hold something withheld.
@@ -636,15 +638,9 @@ impl TransientAnswers {
         self.repeats.get(mid).map(|(_, words)| words)
     }
 
-    /// `block`, the one at `index` of the message `mid`, as a reader keeps it, where it repeats such a line.
-    pub(crate) fn without_repeats(
-        &self,
-        mid: &str,
-        index: usize,
-        block: &WireBlock,
-    ) -> Option<WireBlock> {
-        let (blocks, words) = self.repeats.get(mid)?;
-        (blocks.contains(&index)).then(|| repeated_lines::block_without(words, block))
+    /// Whether the block at `index` of the message `mid` repeats such a line.
+    pub(crate) fn is_cut(&self, mid: &str, index: usize) -> bool {
+        (self.repeats.get(mid)).is_some_and(|(blocks, _)| blocks.contains(&index))
     }
 
     /// Whether the block at `index` of the message `mid` is withheld.
@@ -677,7 +673,7 @@ fn is_compacted(messages: &[Arc<IngressMessage>]) -> bool {
 }
 
 impl<'a> LastWindow<'a> {
-    /// Whether nothing that stood ahead of `messages` has left the window since the session began.
+    /// Whether `messages` begin as the last pass saw them, and not behind a compaction of the harness.
     fn sees_the_first_of(&self, messages: &[Arc<IngressMessage>]) -> bool {
         let first = messages.first().map(|message| id_digest(&message.mid));
         let is_first = |first: String| self.first.is_some_and(|one| first.starts_with(one));
@@ -784,12 +780,7 @@ pub(crate) fn is_a_word(stored: &BlockIdentity) -> bool {
 }
 
 /// Whether a pass has `stored` the block at `index` of `content` as `word`. Where a block was taken out or put in since, it is one that the word of any of its kind there can be of.
-fn was_stored_as(
-    word: &str,
-    content: &[WireBlock],
-    stored: &[BlockIdentity],
-    index: usize,
-) -> bool {
+fn was_kept_as(word: &str, content: &[WireBlock], stored: &[BlockIdentity], index: usize) -> bool {
     let kind = content[index].kind().tag();
     let is_one = |at: &BlockIdentity| at.kind_tag == kind && at.byte_fingerprint == word;
     match line_up(content, stored) {

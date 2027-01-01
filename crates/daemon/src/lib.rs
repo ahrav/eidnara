@@ -11246,7 +11246,7 @@ impl HandlerCore {
             let answers = answers.and_then(|meta| {
                 let hold = self.route_hold(channel).unwrap_or_default();
                 let shown = memory_capture::lock_hold(&hold).shown();
-                TransientAnswers::in_window(&store, &parsed, meta, shown.looked())
+                TransientAnswers::in_window(&store, &parsed, meta, &shown.looked)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
@@ -28575,6 +28575,11 @@ mod tests {
         config: DaemonConfig,
     ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
         let (handler, store, dir, project) = handler_with_store(state, config);
+        open_kernel(&handler, &dir).await;
+        (handler, store, dir, project)
+    }
+
+    async fn open_kernel(handler: &Handler, dir: &tempfile::TempDir) {
         let root = dir.path().join("kernel");
         handler.kernel.set_expected(true);
         handler
@@ -28582,7 +28587,6 @@ mod tests {
             .open(root, StoreOpenPolicy::default(), handler.cancel.clone())
             .await;
         assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
-        (handler, store, dir, project)
     }
 
     #[tokio::test]

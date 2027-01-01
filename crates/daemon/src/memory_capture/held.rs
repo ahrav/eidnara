@@ -14,6 +14,7 @@ use host_runtime::wire::ByteBudget;
 
 use super::*;
 use crate::harness_sources::QUESTION_ANSWER_ID;
+use crate::repeated_lines::{self, Lines};
 use crate::tool_vocabulary::QUESTION_TOOL;
 
 /// The most that one route holds, in fragments and in the bytes of their texts and of what stands beside them.
@@ -46,6 +47,10 @@ impl Offered {
     ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
         let words = keys_of(&self.message.id).find_map(|key| shown.repeated.get(&key));
         let (lead, tail) = (&self.beside.lead, &self.beside.tail);
+        let cut = words.map(|words| {
+            let whole = format!("{lead}{}{tail}", self.message.text);
+            Lines::of_words(words).cut(&whole, lead.len()..whole.len() - tail.len())
+        });
         store.enqueue_memory_capture_fragment(
             CaptureSource {
                 project: &self.queue.project,
@@ -56,7 +61,7 @@ impl Offered {
                     CaptureRole::User => "user",
                     CaptureRole::Assistant => "assistant",
                 },
-                text: &repeated_lines::kept(words, [lead, &self.message.text, tail]),
+                text: cut.as_ref().unwrap_or(&self.message.text),
             },
             BesideFragment { lead, tail },
             self.beside.said_at_ms,
@@ -101,7 +106,7 @@ pub(crate) struct Shown {
     /// The words of such lines in the messages of the window, by the same keys.
     repeated: HashMap<u128, Arc<[String]>>,
     /// What the pass's look for them found.
-    looked: Arc<crate::repeated_lines::Looked>,
+    pub(crate) looked: Arc<repeated_lines::Looked>,
     /// When the oldest message of the window was made. No later pass shows one from before it.
     from_ms: Option<i64>,
     _charge: Option<ByteCharge>,
@@ -128,7 +133,16 @@ impl Shown {
     ) -> Self {
         let answers = &request.transient_answers;
         let entries = request.messages.len() + earlier.is_transient.len().min(MAX_KEPT_CLASSES);
-        let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>() + answers.look_bytes();
+        // Of a tool's own message no fragment is offered.
+        let said = request.messages.iter();
+        let said = said.filter(|message| message.ck.role == "assistant");
+        let said = said.map(|message| &message.mid);
+        let said = said.filter_map(|mid| Some((mid, answers.repeated_words(mid)?)));
+        let said: BTreeMap<_, _> = said.collect();
+        let words = said.values().flat_map(|words| words.iter());
+        let bytes = entries * 2 * std::mem::size_of::<(u128, bool)>()
+            + words.map(|word| 32 + word.len()).sum::<usize>()
+            + repeated_lines::heap_bytes(&answers.looked);
         let Some(charge) = budget.try_charge(bytes) else {
             return Self::default();
         };
@@ -138,10 +152,12 @@ impl Shown {
         let mut repeated = HashMap::new();
         for message in &request.messages {
             let id = key(&crate::sha256_hex(message.mid.as_bytes()));
-            if let Some(words) = answers.repeated_words(&message.mid) {
-                repeated.insert(id, Arc::clone(words));
-            }
-            let is_an_answer = answers.is_an_answer(&message.mid);
+            let words = said.get(&message.mid);
+            repeated.extend(words.map(|words| (id, Arc::clone(words))));
+            // What stands beside a fragment does not show a longer word, so a message that holds one is passed over too.
+            let is_shown = |word: &String| word.len() <= FRAGMENT_CONTEXT_BYTES;
+            let is_an_answer = answers.is_an_answer(&message.mid)
+                || words.is_some_and(|words| !words.iter().all(is_shown));
             // A message whose step has not ended can still come to hold an answer.
             if is_an_answer || !answers.is_not_ended(&message.mid) {
                 is_transient.insert(id, is_an_answer);
@@ -158,10 +174,6 @@ impl Shown {
             from_ms: made.min(),
             _charge: Some(charge),
         }
-    }
-
-    pub(crate) fn looked(&self) -> &crate::repeated_lines::Looked {
-        &self.looked
     }
 
     /// An id can be a message's own or, in the form of one, a part's of the message whose hash it holds. The answer among the two counts.
