@@ -289,7 +289,8 @@ sessions, and a long session keeps working inside its context window where the h
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
   Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, could not
-  prepare its last three requests or could not write its store, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
+  prepare its last three requests or could not write its store, a `/compact` that would be cancelled asks you first. On a
+  yes Pi makes a summary of
   its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
   as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
   summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
