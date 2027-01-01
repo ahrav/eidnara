@@ -353,6 +353,86 @@ impl Drop for DaemonJanitor {
     }
 }
 
+/// A descriptor that the caller of `start` hands down reaches no daemon: with `close_range`, and at the call table of
+/// the release contract's kernel floor, which lacks that call, so that the launcher closes what `/proc/self/fd` lists.
+///
+/// Rejects a fallback that closes fewer descriptors than `close_range` does, one that stops below a number the caller
+/// handed down or closes none: the daemon would hold the caller's file.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_descriptor_that_the_caller_hands_down_reaches_no_daemon_at_the_kernel_floor_either() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+
+    require_debug_build();
+    let floor = release_contract()["platforms"]["supported"][0]["kernel_min"]
+        .as_str()
+        .expect("a kernel floor")
+        .to_owned();
+    let filter =
+        support::cargo_build::example_of(&["--workspace", "--all-features"], "kernel_floor");
+    for at_the_floor in [false, true] {
+        let root = tempfile::tempdir().expect("root");
+        let data = root.path().join("data");
+        let payload = root.path().join("payload");
+        write_payload(&payload);
+        let handed = root.path().join("handed-down");
+        std::fs::write(&handed, b"the caller's file").expect("the caller's file");
+        let held = std::fs::File::open(&handed).expect("the caller's file opens");
+        let payload_arg = payload.to_str().expect("payload path");
+        let mut command = host_command(&data, &["start", "--payload-dir", payload_arg]);
+        if at_the_floor {
+            // The same command behind the filter, which takes the program as an argument.
+            let mut behind = Command::new(&filter);
+            behind
+                .args(["--floor", &floor, "--", BIN])
+                .args(command.get_args())
+                .env_clear()
+                .envs(
+                    command
+                        .get_envs()
+                        .filter_map(|(name, value)| Some((name, value?))),
+                );
+            command = behind;
+        }
+        let source = held.as_raw_fd();
+        // SAFETY: `dup2` is async-signal-safe and touches no memory, and `held` keeps `source` open across the spawn.
+        unsafe {
+            command.pre_exec(move || {
+                for number in [9, 200, 1000] {
+                    if libc::dup2(source, number) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        let mut janitor = DaemonJanitor {
+            root: data.clone(),
+            active: false,
+        };
+        let output = command
+            .stdin(Stdio::null())
+            .output()
+            .expect("the start runs");
+        janitor.active = true;
+        assert!(output.status.success(), "{output:?}");
+        let record = std::fs::read(data.join("eidnara/run/host-lifecycle.json"));
+        let record: Value = serde_json::from_slice(&record.expect("the lifecycle record"))
+            .expect("the record is JSON");
+        let pid = record["pid"].as_u64().expect("the daemon's process");
+        let held_by_the_daemon: Vec<PathBuf> = std::fs::read_dir(format!("/proc/{pid}/fd"))
+            .expect("the daemon's descriptors")
+            .filter_map(|entry| std::fs::read_link(entry.ok()?.path()).ok())
+            .collect();
+        assert!(held_by_the_daemon.len() > 3, "{held_by_the_daemon:?}");
+        assert!(
+            !held_by_the_daemon.contains(&handed),
+            "at the floor: {at_the_floor}; {held_by_the_daemon:?}"
+        );
+    }
+}
+
 #[test]
 fn usage_errors_exit_2_with_no_lifecycle_call() {
     let root = tempfile::tempdir().expect("root");

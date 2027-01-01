@@ -394,8 +394,17 @@ pub fn spawn_detached(
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());
     let root = CString::new("/").expect("static path");
-    let close_ceiling = close_fallback_ceiling();
-    let descriptors_above_ceiling = descriptors_above(close_ceiling);
+    // Where `/proc` lists this process's descriptors, the pre-5.9 fallback closes the listed ones alone and sweeps no
+    // number: a sweep costs one `close` for each number up to the limit, 1,048,576 of them under a container's usual
+    // limit. A descriptor that another thread opens behind the listing carries `FD_CLOEXEC`, as each one this program
+    // opens does, and `exec` closes it; the fallback is for what the launcher's parent handed down, which stands by now.
+    // Where `/proc` lists nothing, the sweep runs to the limit as before.
+    let descriptors_above_ceiling = descriptors_above(EXE_SLOT);
+    let close_ceiling = if descriptors_above_ceiling.is_empty() {
+        close_fallback_ceiling()
+    } else {
+        EXE_SLOT
+    };
     // `exec` preserves blocked signals, so the child must clear its signal mask before `exec`.
     // An ignored `SIGCHLD` disposition auto-reaps child processes before Tokio can wait for them.
     // A blocked `SIGTERM` leaves the daemon unable to observe its termination signal.
