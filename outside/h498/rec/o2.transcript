@@ -1,0 +1,207 @@
+
+## opencode:m1  [03:57:10 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m1 /data/tsw/tmp/h498.fuS1du/o2/work/shop --hold 2000 -- Hello. The\ ledger\ table\ is\ qvx85zed.
+--- stdout
+{"label":"m1","at":"2027-01-01T03:57:02.035Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d309b3118ffek1piOvbnC9Meme","toldAtOpen":[]}
+{"at":"2027-01-01T03:57:04.000Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:57:04.474Z","typed":"The ledger table is qvx85zed.","answered":"Noted."}
+{"extractorNamed":1,"of":1}
+{"toldInAll":[]}
+--- stderr
+--- status 0
+
+## opencode:m2  [03:57:18 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m2 /data/tsw/tmp/h498.fuS1du/o2/work/shop --nowait --hold 3000 -- Hello. The\ archive\ tier\ is\ qvx86zed.
+--- stdout
+{"label":"m2","at":"2027-01-01T03:57:13.469Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d309b045bffeu88mcFuskeeYNP","toldAtOpen":[]}
+{"at":"2027-01-01T03:57:14.085Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:57:14.564Z","typed":"The archive tier is qvx86zed.","answered":"Noted."}
+{"toldInAll":[]}
+--- stderr
+--- status 0
+
+## daemon-status-old-o2  [03:57:18 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 15 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=27d7b7db14270939f3b2c454be02285d7293fc01c72143b2762fe76ce9a41776 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## update-to-tip-without-the-stop-o2  [03:57:38 UTC]
+$ bash /data/tsw/tmp/h498.fuS1du/rig/install-from.sh o2 /data/tsw/tmp/h498.fuS1du/src/dist-tarballs
+--- stdout
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+6949e26ec76f8198dfe6350c6aa1d72d0f4abe1134af8ef921861fcd86e26d98  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+INSTALL-FROM-DONE o2 03:57:38
+--- stderr
+--- status 0
+
+## doctor-tip-o2  [03:57:38 UTC]
+$ eidnara doctor --harness opencode
+--- stdout
+│
+◇  Running doctor for OpenCode…
+┌  Eidnara Doctor
+│
+◆  PASS OpenCode 1.19.6 installed
+│
+◆  PASS OpenCode version meets minimum 1.15.0 requirement
+│
+◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins
+│
+●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS OpenCode config: /data/tsw/tmp/h498.fuS1du/o2/.config/opencode/opencode.json
+│
+◆  PASS Eidnara user config: /data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc
+│
+◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC
+│
+◆  PASS Eidnara config loads successfully
+│
+◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h498.fuS1du/o2/eidnara-install/node_modules/@eidnara/opencode)
+│
+●  Project: /data/tsw/tmp/h498.fuS1du/o2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.
+│
+●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative
+│
+◆  PASS No conflicts detected (compaction, DCP, OMO hooks)
+│
+●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h498.fuS1du/o2/eidnara-install/node_modules/@eidnara/opencode)
+│
+●  Log file: /data/tsw/tmp/h498.fuS1du/t/o2/eidnara-1001/opencode/eidnara.log (19 KB)
+│
+▲  WARN This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+│
+●  A store from before stands at /data/tsw/tmp/h498.fuS1du/o2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 10 / WARN 1 / FAIL 0
+│
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+
+--- stderr
+--- status 0
+
+## opencode:m3-mismatch  [03:58:02 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m3-mismatch /data/tsw/tmp/h498.fuS1du/o2/work/shop --nowait --hold 3000 --cmds eidnara-status -- Hello.
+--- stdout
+{"label":"m3-mismatch","at":"2027-01-01T03:57:58.539Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d309a544cffeo5U407Ux4F7Kdq","toldAtOpen":[]}
+{"at":"2027-01-01T03:57:59.131Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:58:02.142Z","command":"eidnara-status","said":"Eidnara Status: Unavailable\n\nSession status is unavailable: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/o2/work/shop"}
+{"toldInAll":["[toast warning] Eidnara memory capture: Capture incomplete. Some facts are not confirmed saved. See Eidnara logs."]}
+--- stderr
+--- status 0
+
+## oc-delete-m1-during-mismatch  [03:58:03 UTC]
+$ opencode session delete ses_d309b3118ffek1piOvbnC9Meme
+--- stdout
+--- stderr
+[92m[1mSession ses_d309b3118ffek1piOvbnC9Meme deleted[0m
+--- status 0
+
+## oc-delete-m2-during-mismatch  [03:58:04 UTC]
+$ opencode session delete ses_d309b045bffeu88mcFuskeeYNP
+--- stdout
+--- stderr
+[92m[1mSession ses_d309b045bffeu88mcFuskeeYNP deleted[0m
+--- status 0
+
+## daemon-stop-o2  [03:58:18 UTC]
+$ eidnara daemon stop
+--- stdout
+
+## opencode:m4  [03:58:28 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m4 /data/tsw/tmp/h498.fuS1du/o2/work/shop --nowait --hold 6000 --cmds eidnara-memory-mark\ list -- Hello.
+--- stdout
+{"label":"m4","at":"2027-01-01T03:58:20.969Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d3099fcaeffehMT5hb3dlLwQHo","toldAtOpen":[]}
+{"at":"2027-01-01T03:58:22.434Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:58:28.436Z","command":"eidnara-memory-mark list","said":"NO ANSWER: Error: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()"}
+{"toldInAll":[]}
+--- stderr
+--- status 0
+
+## model-saw:m4  [03:58:29 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts m4 o2
+--- stdout
+{"at":"2027-01-01T03:58:21.044Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:58:22.378Z","caller":"conversation","bytes":52824,"anywhere":"qvx85zed","inBlock":"qvx85zed","blocks":1}
+{"at":"2027-01-01T03:58:23.226Z","caller":"memory_capture","bytes":12144,"anywhere":"qvx85zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx85zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## tables-o2-qvx85zed  [03:58:29 UTC]
+$ /usr/bin/bun tables.ts o2 memory qvx85zed
+--- stdout
+cache_state.core_state: 1 rows by session_id: ses_d3099fcaeffehMT5hb3dlLwQHo=1
+total rows that hold qvx85zed: 1; tables: 55
+--- stderr
+--- status 0
+
+## tables-o2-qvx86zed  [03:58:29 UTC]
+$ /usr/bin/bun tables.ts o2 memory qvx86zed
+--- stdout
+total rows that hold qvx86zed: 0; tables: 55
+--- stderr
+--- status 0
+
+## daemon-status-o2-end  [03:58:29 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Data root: /data/tsw/tmp/h498.fuS1du/o2/.local/share
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 4, paused 0, prepared 0; oldest 1 min; sampled 7 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=1205ae4c36ac6a06bb13b5701154c77fab47bb4bbe632bf72b60a3aed227cad3 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## opencode:m5  [03:58:48 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m5 /data/tsw/tmp/h498.fuS1du/o2/work/shop --nowait --hold 3000 --cmds eidnara-memory-mark\ list\|eidnara-status -- Hello.
+--- stdout
+{"label":"m5","at":"2027-01-01T03:58:44.133Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d3099a232ffe0Xg7G3F6hxIZub","toldAtOpen":[]}
+{"at":"2027-01-01T03:58:44.747Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:58:47.769Z","command":"eidnara-memory-mark list","said":"Eidnara Memory\n\n1 memory of /data/tsw/tmp/h498.fuS1du/o2/work/shop, page 1 of 1.\n\n- mem_811f62650646437ba94575623287fa87\n  block: User stated: The ledger table is qvx85zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"at":"2027-01-01T03:58:47.779Z","command":"eidnara-status","said":"Eidnara Status\n\n### Module Cache\n- Usage: 0 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc; session ses_d3099a23 (last active 3s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/o2/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:58 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 6,072 tokens read, 54 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"toldInAll":["[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"]}
+--- stderr
+--- status 0

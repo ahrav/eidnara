@@ -1,0 +1,479 @@
+
+## pi:t1 (p2; the scripted peer answers a capture call 100 s behind its request; the session stays open for 105 s)
+{"label":"t1","at":"2027-01-01T03:24:52.338Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-24-50-596Z_01a2cf47-5e24-72ed-aac8-b18a8bfd2144.jsonl","id":"01a2cf47-5e24-72ed-aac8-b18a8bfd2144","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:24:52.646Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:24:53.754Z","typed":"The vendor contact is qvx63zed.","answered":"Noted."}
+{"at":"2027-01-01T03:26:43.789Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 3:24 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."}
+{"toldInAll":["[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[notify] Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 3:24 AM. A long one counts as several. One that has waited more than seven days can be dropped once you hav"],"lastStatus":["[setStatus] eidnara: 4.7K (3%) · off","[setStatus] Memory capture: unconfirmed"]}
+
+## model-saw:t1  [03:26:55 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts t1 p2
+--- stdout
+{"at":"2027-01-01T03:24:50.837Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:24:50.842Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:24:50.844Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:24:52.541Z","caller":"conversation","bytes":18666,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:24:53.660Z","caller":"conversation","bytes":18788,"anywhere":"qvx63zed","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:24:54.376Z","caller":"memory_capture","bytes":11342,"anywhere":"","inBlock":"","blocks":0,"offered":["user:Hello."],"existing":"","replyMarks":""}
+{"at":"2027-01-01T03:26:24.479Z","caller":"memory_capture","bytes":11497,"anywhere":"qvx63zed","inBlock":"","blocks":0,"offered":["assistant:Noted.","user:qvx63zed","assistant:Noted."],"existing":"","replyMarks":"qvx63zed"}
+{"at":"2027-01-01T03:26:34.377Z","caller":"late-answer","anywhere":"","inBlock":"","blocks":0,"waitedMs":100000,"readerGone":true}
+--- stderr
+--- status 0
+
+## pi:t2  [03:28:34 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts t2 /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait --hold 5000 --cmds /eidnara-memory-mark\ list\ qvx6\ --all -- Hello.
+--- stdout
+{"label":"t2","at":"2027-01-01T03:28:23.862Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-28-22-119Z_01a2cf4a-9866-70f3-b748-c8936653530c.jsonl","id":"01a2cf4a-9866-70f3-b748-c8936653530c","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:28:23.973Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:28:33.997Z","command":"/eidnara-memory-mark list qvx6 --all","said":"[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx6\".\n\n- mem_d6d245406e6911650e17eac56f2a18d9\n  block: User stated: The vendor contact is qvx63zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx6\".\n\n- mem_d6d245406e6911650e17eac56f2a18d9\n  block: User stated: The vendor contact is qvx63zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,00"],"lastStatus":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.8K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:t2  [03:28:34 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts t2 p2
+--- stdout
+{"at":"2027-01-01T03:28:22.361Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:28:22.366Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:28:22.367Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:28:22.873Z","caller":"memory_capture","bytes":11342,"anywhere":"","inBlock":"","blocks":0,"offered":["user:Hello."],"existing":"","replyMarks":""}
+{"at":"2027-01-01T03:28:22.917Z","caller":"memory_capture","bytes":11497,"anywhere":"qvx63zed","inBlock":"","blocks":0,"offered":["assistant:Noted.","user:qvx63zed","assistant:Noted."],"existing":"","replyMarks":"qvx63zed"}
+{"at":"2027-01-01T03:28:23.931Z","caller":"conversation","bytes":19306,"anywhere":"qvx63zed","inBlock":"qvx63zed","blocks":1}
+{"at":"2027-01-01T03:28:23.958Z","caller":"memory_capture","bytes":11559,"anywhere":"qvx63zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx63zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## w3-mv:off-by  [03:33:37 UTC]
+$ bash -c cp\ \"\$HOME/.config/eidnara/eidnara.jsonc\"\ \"\$HOME/.config/eidnara/eidnara.jsonc.keep\"\ \&\&\ sed\ -i\ \"s\|\^\{\\\$\|\{\\n\ \ \\\"enabled\\\":\ false\,\|\"\ \"\$HOME/.config/eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w3-mv:doctor-off  [03:33:38 UTC]
+$ eidnara doctor --harness pi
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p2/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+│
+●  INFO Eidnara is disabled (enabled: false in /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc): Pi loads none of its tools and commands, and nothing that you type is read for memory.
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p2/eidnara-1001/pi/eidnara.log (11 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:28:34.000Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+--- stderr
+--- status 0
+
+## pi:w3-mv-off  [03:33:41 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w3-mv-off /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ thing\ of\ this\ round\ is\ qvx71zed.
+--- stdout
+{"label":"w3-mv-off","at":"2027-01-01T03:33:40.683Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-33-38-950Z_01a2cf4f-6e05-7645-924c-ff30301b88f1.jsonl","id":"01a2cf4f-6e05-7645-924c-ff30301b88f1","toldAtOpen":[],"statusAtOpen":[]}
+{"at":"2027-01-01T03:33:40.889Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:33:40.993Z","typed":"The thing of this round is qvx71zed.","answered":"Noted."}
+{"toldInAll":[],"lastStatus":[]}
+--- stderr
+--- status 0
+
+## w3-mv:on-by  [03:33:41 UTC]
+$ bash -c mv\ \"\$HOME/.config/eidnara/eidnara.jsonc.keep\"\ \"\$HOME/.config/eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w3-mv:stat-on  [03:33:41 UTC]
+$ stat -L -c mtime=%y\ ctime=%z /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+mtime=2027-01-01 03:33:37.671094916 +0000 ctime=2027-01-01 03:33:41.021114405 +0000
+--- stderr
+--- status 0
+
+## pi:w3-mv-on  [03:33:54 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w3-mv-on /data/tsw/tmp/h498.fuS1du/p2/work/shop --session /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-33-38-950Z_01a2cf4f-6e05-7645-924c-ff30301b88f1.jsonl --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx71zed\ --all -- Hello\ again.
+--- stdout
+{"label":"w3-mv-on","at":"2027-01-01T03:33:43.017Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-33-38-950Z_01a2cf4f-6e05-7645-924c-ff30301b88f1.jsonl","id":"01a2cf4f-6e05-7645-924c-ff30301b88f1","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 1.5K (1%)"]}
+{"at":"2027-01-01T03:33:43.229Z","typed":"Hello again.","answered":"Noted."}
+{"at":"2027-01-01T03:33:54.251Z","command":"/eidnara-memory-mark list qvx71zed --all","said":"[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop has \"qvx71zed\". A rejected memory is not listed, and one that a correction replaced can be missing as well."}
+{"toldInAll":["[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop has \"qvx71zed\". A rejected memory is not listed, and one that a correction replaced can be missing as well."],"lastStatus":["[setStatus] eidnara: 1.5K (1%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:w3-mv-on  [03:33:54 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts w3-mv-on p2
+--- stdout
+{"at":"2027-01-01T03:33:41.516Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:33:41.521Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:33:41.522Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:33:43.157Z","caller":"conversation","bytes":19552,"anywhere":"qvx63zed,qvx71zed","inBlock":"qvx63zed","blocks":1}
+{"at":"2027-01-01T03:33:43.188Z","caller":"memory_capture","bytes":11565,"anywhere":"qvx63zed","inBlock":"","blocks":0,"offered":["user:Hello again.","assistant:Noted."],"existing":"qvx63zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## w4-link:off-by  [03:34:07 UTC]
+$ bash -c ln\ -sfn\ \"\$HOME/dotfiles/off.jsonc\"\ \"\$HOME/.config/eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w4-link:doctor-off  [03:34:08 UTC]
+$ eidnara doctor --harness pi
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p2/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+│
+●  INFO Eidnara is disabled (enabled: false in /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc): Pi loads none of its tools and commands, and nothing that you type is read for memory.
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p2/eidnara-1001/pi/eidnara.log (17 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:33:54.254Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+--- stderr
+--- status 0
+
+## pi:w4-link-off  [03:34:11 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w4-link-off /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ thing\ of\ this\ round\ is\ qvx72zed.
+--- stdout
+{"label":"w4-link-off","at":"2027-01-01T03:34:10.861Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-09-128Z_01a2cf4f-e3e7-735e-b6f5-a7bb3d4e76b9.jsonl","id":"01a2cf4f-e3e7-735e-b6f5-a7bb3d4e76b9","toldAtOpen":[],"statusAtOpen":[]}
+{"at":"2027-01-01T03:34:11.068Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:34:11.171Z","typed":"The thing of this round is qvx72zed.","answered":"Noted."}
+{"toldInAll":[],"lastStatus":[]}
+--- stderr
+--- status 0
+
+## w4-link:on-by  [03:34:11 UTC]
+$ bash -c ln\ -sfn\ \"\$HOME/dotfiles/on.jsonc\"\ \"\$HOME/.config/eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w4-link:stat-on  [03:34:11 UTC]
+$ stat -L -c mtime=%y\ ctime=%z /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+mtime=2027-01-01 03:34:05.821258688 +0000 ctime=2027-01-01 03:34:05.821258688 +0000
+--- stderr
+--- status 0
+
+## pi:w4-link-on  [03:34:24 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w4-link-on /data/tsw/tmp/h498.fuS1du/p2/work/shop --session /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-09-128Z_01a2cf4f-e3e7-735e-b6f5-a7bb3d4e76b9.jsonl --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx72zed\ --all -- Hello\ again.
+--- stdout
+{"label":"w4-link-on","at":"2027-01-01T03:34:13.193Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-09-128Z_01a2cf4f-e3e7-735e-b6f5-a7bb3d4e76b9.jsonl","id":"01a2cf4f-e3e7-735e-b6f5-a7bb3d4e76b9","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 1.5K (1%)"]}
+{"at":"2027-01-01T03:34:13.505Z","typed":"Hello again.","answered":"Noted."}
+{"at":"2027-01-01T03:34:24.528Z","command":"/eidnara-memory-mark list qvx72zed --all","said":"[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop has \"qvx72zed\". A rejected memory is not listed, and one that a correction replaced can be missing as well."}
+{"toldInAll":["[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p2/work/shop has \"qvx72zed\". A rejected memory is not listed, and one that a correction replaced can be missing as well."],"lastStatus":["[setStatus] eidnara: 1.5K (1%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:w4-link-on  [03:34:24 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts w4-link-on p2
+--- stdout
+{"at":"2027-01-01T03:34:11.691Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:11.696Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:11.698Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:13.393Z","caller":"conversation","bytes":19552,"anywhere":"qvx63zed,qvx72zed","inBlock":"qvx63zed","blocks":1}
+{"at":"2027-01-01T03:34:13.425Z","caller":"memory_capture","bytes":11565,"anywhere":"qvx63zed","inBlock":"","blocks":0,"offered":["user:Hello again.","assistant:Noted."],"existing":"qvx63zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## w5-dir:off-by  [03:34:26 UTC]
+$ bash -c mv\ \"\$HOME/.config/eidnara\"\ \"\$HOME/.config/eidnara.on\"\ \&\&\ mv\ \"\$HOME/.config/eidnara.off\"\ \"\$HOME/.config/eidnara\"
+--- stdout
+--- stderr
+--- status 0
+
+## w5-dir:doctor-off  [03:34:27 UTC]
+$ eidnara doctor --harness pi
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p2/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+│
+●  INFO Eidnara is disabled (enabled: false in /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc): Pi loads none of its tools and commands, and nothing that you type is read for memory.
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p2/eidnara-1001/pi/eidnara.log (22 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:34:24.531Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+--- stderr
+--- status 0
+
+## pi:w5-dir-off  [03:34:29 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w5-dir-off /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ thing\ of\ this\ round\ is\ qvx73zed.
+--- stdout
+{"label":"w5-dir-off","at":"2027-01-01T03:34:29.647Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-27-913Z_01a2cf50-2d48-71ca-8bbc-617c9616b5f9.jsonl","id":"01a2cf50-2d48-71ca-8bbc-617c9616b5f9","toldAtOpen":[],"statusAtOpen":[]}
+{"at":"2027-01-01T03:34:29.854Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:34:29.957Z","typed":"The thing of this round is qvx73zed.","answered":"Noted."}
+{"toldInAll":[],"lastStatus":[]}
+--- stderr
+--- status 0
+
+## w5-dir:on-by  [03:34:29 UTC]
+$ bash -c mv\ \"\$HOME/.config/eidnara\"\ \"\$HOME/.config/eidnara.off\"\ \&\&\ mv\ \"\$HOME/.config/eidnara.on\"\ \"\$HOME/.config/eidnara\"
+--- stdout
+--- stderr
+--- status 0
+
+## w5-dir:stat-on  [03:34:30 UTC]
+$ stat -L -c mtime=%y\ ctime=%z /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+mtime=2027-01-01 03:34:05.821258688 +0000 ctime=2027-01-01 03:34:05.821258688 +0000
+--- stderr
+--- status 0
+
+## pi:w5-dir-on  [03:34:43 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w5-dir-on /data/tsw/tmp/h498.fuS1du/p2/work/shop --session /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-27-913Z_01a2cf50-2d48-71ca-8bbc-617c9616b5f9.jsonl --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx73zed\ --all -- Hello\ again.
+--- stdout
+{"label":"w5-dir-on","at":"2027-01-01T03:34:31.984Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-34-27-913Z_01a2cf50-2d48-71ca-8bbc-617c9616b5f9.jsonl","id":"01a2cf50-2d48-71ca-8bbc-617c9616b5f9","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 1.5K (1%)"]}
+{"at":"2027-01-01T03:34:32.195Z","typed":"Hello again.","answered":"Noted."}
+{"at":"2027-01-01T03:34:43.216Z","command":"/eidnara-memory-mark list qvx73zed --all","said":"[notify] ## Eidnara Memory\n\n1 of 2 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx73zed\".\n\n- mem_cf1e440555fc93389f98c09b7758fe26\n  block: User stated: The thing of this round is qvx73zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 2 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx73zed\".\n\n- mem_cf1e440555fc93389f98c09b7758fe26\n  block: User stated: The thing of this round is qvx73zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_to"],"lastStatus":["[setStatus] eidnara: 1.5K (1%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:w5-dir-on  [03:34:43 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts w5-dir-on p2
+--- stdout
+{"at":"2027-01-01T03:34:30.482Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:30.487Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:30.489Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:34:32.157Z","caller":"conversation","bytes":19552,"anywhere":"qvx63zed,qvx73zed","inBlock":"qvx63zed","blocks":1}
+{"at":"2027-01-01T03:34:32.197Z","caller":"memory_capture","bytes":11845,"anywhere":"qvx63zed,qvx73zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted.","user:qvx73zed","assistant:Noted.","user:Hello again.","assistant:Noted."],"existing":"qvx63zed","replyMarks":"qvx73zed"}
+--- stderr
+--- status 0
+
+## w6-project:off-by  [03:35:07 UTC]
+$ bash -c mkdir\ -p\ \"\$HOME/work/shop/.eidnara\"\ \&\&\ printf\ \"\{\\n\ \ \\\"memory\\\":\ \{\ \\\"auto_capture\\\":\ false\ \}\\n\}\\n\"\ \>\ \"\$HOME/work/shop/.eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w6-project:doctor-off  [03:35:08 UTC]
+$ eidnara doctor --harness pi
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p2/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+│
+◆  PASS project eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc
+│
+●  INFO Memory switches: /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc holds memory.auto_capture: false.
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: memory.enabled, memory.auto_promote or memory.auto_capture is false. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p2/eidnara-1001/pi/eidnara.log (27 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:34:43.219Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 10 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+--- stderr
+--- status 0
+
+## pi:w6-project-off  [03:35:10 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w6-project-off /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ thing\ of\ this\ round\ is\ qvx74zed.
+--- stdout
+{"label":"w6-project-off","at":"2027-01-01T03:35:10.061Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-35-08-320Z_01a2cf50-cb1f-7631-bd3a-8cc551da7031.jsonl","id":"01a2cf50-cb1f-7631-bd3a-8cc551da7031","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:35:10.469Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:35:10.573Z","typed":"The thing of this round is qvx74zed.","answered":"Noted."}
+{"toldInAll":[],"lastStatus":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## w6-project:on-by  [03:35:10 UTC]
+$ bash -c printf\ \"\{\\n\}\\n\"\ \>\ \"\$HOME/work/shop/.eidnara/eidnara.jsonc\"
+--- stdout
+--- stderr
+--- status 0
+
+## w6-project:stat-on  [03:35:10 UTC]
+$ stat -L -c mtime=%y\ ctime=%z /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+mtime=2027-01-01 03:34:05.821258688 +0000 ctime=2027-01-01 03:34:05.821258688 +0000
+--- stderr
+--- status 0
+
+## pi:w6-project-on  [03:35:23 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts w6-project-on /data/tsw/tmp/h498.fuS1du/p2/work/shop --session /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-35-08-320Z_01a2cf50-cb1f-7631-bd3a-8cc551da7031.jsonl --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx74zed\ --all -- Hello\ again.
+--- stdout
+{"label":"w6-project-on","at":"2027-01-01T03:35:12.601Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-35-08-320Z_01a2cf50-cb1f-7631-bd3a-8cc551da7031.jsonl","id":"01a2cf50-cb1f-7631-bd3a-8cc551da7031","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 4.9K (3%)"]}
+{"at":"2027-01-01T03:35:12.813Z","typed":"Hello again.","answered":"Noted."}
+{"at":"2027-01-01T03:35:23.838Z","command":"/eidnara-memory-mark list qvx74zed --all","said":"[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx74zed\".\n\n- mem_242f3867aa298ac0607e71c2313bac10\n  block: User stated: The thing of this round is qvx74zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx74zed\".\n\n- mem_242f3867aa298ac0607e71c2313bac10\n  block: User stated: The thing of this round is qvx74zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_to"],"lastStatus":["[setStatus] eidnara: 4.9K (3%)","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:w6-project-on  [03:35:23 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts w6-project-on p2
+--- stdout
+{"at":"2027-01-01T03:35:11.099Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:35:11.104Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:35:11.105Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:35:12.738Z","caller":"conversation","bytes":19641,"anywhere":"qvx63zed,qvx73zed,qvx74zed","inBlock":"qvx63zed,qvx73zed","blocks":1}
+{"at":"2027-01-01T03:35:12.769Z","caller":"memory_capture","bytes":12003,"anywhere":"qvx63zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted.","user:qvx74zed","assistant:Noted.","user:Hello again.","assistant:Noted."],"existing":"qvx63zed,qvx73zed","replyMarks":"qvx74zed"}
+--- stderr
+--- status 0
+
+## pi:s1-hang  [03:50:17 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts s1-hang /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait --hold 12000 --cmds /eidnara-status\|/eidnara-memory-mark\ list\ qvx64\ --all -- Hello. @sh\ kill\ -STOP\ 66162 The\ cdn\ origin\ is\ qvx64zed. A\ second\ line\ while\ it\ hangs. @sleep\ 15000 @sh\ kill\ -CONT\ 66162 @sleep\ 3000 Hello\ after\ the\ hang.
+--- stdout
+{"label":"s1-hang","at":"2027-01-01T03:49:24.663Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T03-49-22-922Z_01a2cf5d-d56a-72c4-b710-1343b27699a4.jsonl","id":"01a2cf5d-d56a-72c4-b710-1343b27699a4","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:49:24.874Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:49:24.876Z","ran":"kill -STOP 66162","status":0,"out":""}
+{"at":"2027-01-01T03:49:37.110Z","typed":"The cdn origin is qvx64zed.","answered":"Noted."}
+{"at":"2027-01-01T03:49:37.217Z","typed":"A second line while it hangs.","answered":"Noted."}
+{"at":"2027-01-01T03:49:52.220Z","ran":"kill -CONT 66162","status":0,"out":""}
+{"at":"2027-01-01T03:49:55.434Z","typed":"Hello after the hang.","answered":"Noted."}
+{"at":"2027-01-01T03:50:12.467Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,726 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:24 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 26,363 tokens read, 519 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"at":"2027-01-01T03:50:17.481Z","command":"/eidnara-memory-mark list qvx64 --all","said":"[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx64\".\n\n- mem_72364ae366b4feae28ad33ac7efdc7a4\n  block: User stated: The cdn origin is qvx64zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.","[notify] Eidnara's daemon is up: this request carries the project's memory again.","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,726 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara","[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx64\".\n\n- mem_72364ae366b4feae28ad33ac7efdc7a4\n  block: User stated: The cdn origin is qvx64zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000"],"lastStatus":["[setStatus] eidnara: 4.7K (3%) · on","[setStatus] eidnara: 5K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:s1-hang  [03:50:17 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts s1-hang p2
+--- stdout
+{"at":"2027-01-01T03:49:23.162Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:49:23.167Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:49:23.168Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:49:24.813Z","caller":"conversation","bytes":19484,"anywhere":"qvx63zed,qvx73zed,qvx74zed","inBlock":"qvx63zed,qvx73zed,qvx74zed","blocks":1}
+{"at":"2027-01-01T03:49:24.853Z","caller":"memory_capture","bytes":11875,"anywhere":"qvx63zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx63zed,qvx73zed,qvx74zed","replyMarks":""}
+{"at":"2027-01-01T03:49:29.900Z","caller":"conversation","bytes":18784,"anywhere":"qvx64zed","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:49:37.135Z","caller":"conversation","bytes":18904,"anywhere":"qvx64zed","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:49:55.400Z","caller":"conversation","bytes":19858,"anywhere":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","inBlock":"qvx63zed,qvx73zed,qvx74zed","blocks":1}
+{"at":"2027-01-01T03:49:55.425Z","caller":"memory_capture","bytes":12184,"anywhere":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["user:qvx64zed","assistant:Noted.","user:A second line while it hangs.","assistant:Noted.","user:Hello after the hang.","assistant:Noted."],"existing":"qvx63zed,qvx73zed,qvx74zed","replyMarks":"qvx64zed"}
+--- stderr
+--- status 0

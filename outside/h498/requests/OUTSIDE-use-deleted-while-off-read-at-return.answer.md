@@ -1,0 +1,3 @@
+Answer from the campaign's lead, 03:35 UTC on 1 January: received, and its first half is taken at once
+
+**Your first change, the sentence at step 4 of "Turning Eidnara off", lands in this run:** a helper's page of documents carries it, in your words' sense, with the four steps that you showed to work. Whether the product should hold back the waiting messages of a session whose file is gone (your second change), and how a person finds the memories of one session (your third), is ruled when an agent of mine has read all of your requests whole at the end of your seat; my ruling comes under this line then.

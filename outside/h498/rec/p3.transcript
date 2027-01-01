@@ -1,0 +1,359 @@
+
+## daemon-status-fresh  [03:35:37 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: stopped (not_running)
+Data root: /data/tsw/tmp/h498.fuS1du/p3/.local/share
+Remediation: run_daemon_start
+Versions: release=0.1.0
+
+## install-the-release  [03:36:39 UTC]
+$ bash /data/tsw/tmp/h498.fuS1du/rig/install-from.sh p3 /data/tsw/tmp/h498.fuS1du/dl/rel
+--- stdout
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+9eef827b9252670f3a45952ac4a0fa865c1d81ed00f226d8114a867b290a7302  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+INSTALL-FROM-DONE p3 03:36:39
+--- stderr
+--- status 0
+
+## pi-install-rel  [03:36:39 UTC]
+$ pi install /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stdout
+Installing /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stderr
+--- status 0
+
+## doctor-force-rel  [03:36:41 UTC]
+$ eidnara doctor --harness pi --force
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p3/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p3/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p3/eidnara-1001/pi/eidnara.log (1 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:25:55.614Z] [eidnara][pi] registered context transform handler
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+
+│
+│  Repair attempted; 0 item(s) changed. Re-running health checks.
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p3/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p3/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p3/eidnara-1001/pi/eidnara.log (1 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:25:55.614Z] [eidnara][pi] registered context transform handler
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+│
+└  Doctor repair complete
+
+--- stderr
+--- status 0
+
+## pi:r1  [03:37:04 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts r1 /data/tsw/tmp/h498.fuS1du/p3/work/shop --cmds /eidnara-memory-mark\ list\ --all -- Hello. The\ test\ database\ is\ qvx81zed. The\ docs\ site\ builds\ from\ qvx82zed.
+--- stdout
+{"label":"r1","at":"2027-01-01T03:36:54.318Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-36-49-860Z_01a2cf52-57c3-763f-a4f9-6d211bece2e2.jsonl","id":"01a2cf52-57c3-763f-a4f9-6d211bece2e2","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:36:56.531Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:36:56.634Z","typed":"The test database is qvx81zed.","answered":"Noted."}
+{"at":"2027-01-01T03:36:56.741Z","typed":"The docs site builds from qvx82zed.","answered":"Noted."}
+{"extractorNamed":2,"of":2}
+{"at":"2027-01-01T03:37:04.761Z","command":"/eidnara-memory-mark list --all","said":"[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p3/work/shop has \"--all\". A rejected memory is not listed, and one that a correction replaced can be missing as well."}
+{"toldInAll":["[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p3/work/shop has \"--all\". A rejected memory is not listed, and one that a correction replaced can be missing as well."],"lastStatus":["[setStatus] eidnara: 4.5K (3%) · on","[setStatus] eidnara: 4.6K (3%) · on"]}
+--- stderr
+--- status 0
+
+## pi:r2  [03:37:07 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts r2 /data/tsw/tmp/h498.fuS1du/p3/work/shop --nowait -- Hello. The\ metrics\ namespace\ is\ qvx83zed.
+--- stdout
+{"label":"r2","at":"2027-01-01T03:37:06.790Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-37-05-055Z_01a2cf52-931e-7211-bc04-2011aa74b083.jsonl","id":"01a2cf52-931e-7211-bc04-2011aa74b083","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:37:07.001Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:37:07.110Z","typed":"The metrics namespace is qvx83zed.","answered":"Noted."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"lastStatus":["[setStatus] eidnara: 4.7K (3%) · on","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## daemon-status-old  [03:37:07 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 11 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (no_required_consumer)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: warn (no_required_consumer)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=27d7b7db14270939f3b2c454be02285d7293fc01c72143b2762fe76ce9a41776 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+--- stderr
+--- status 0
+
+## update-to-tip-without-the-stop  [03:37:42 UTC]
+$ bash /data/tsw/tmp/h498.fuS1du/rig/install-from.sh p3 /data/tsw/tmp/h498.fuS1du/src/dist-tarballs
+--- stdout
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+6949e26ec76f8198dfe6350c6aa1d72d0f4abe1134af8ef921861fcd86e26d98  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+INSTALL-FROM-DONE p3 03:37:42
+--- stderr
+--- status 0
+
+## pi-install-tip  [03:37:43 UTC]
+$ pi install /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stdout
+Installing /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+--- stderr
+--- status 0
+
+## doctor-force-tip  [03:37:44 UTC]
+$ eidnara doctor --harness pi --force
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p3/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p3/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p3/eidnara-1001/pi/eidnara.log (21 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:37:07.112Z] fact connection_let_go {"how":"release"}
+│
+▲  WARN This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p3/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+
+│
+│  Repair attempted; 0 item(s) changed. Re-running health checks.
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p3/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p3/.config/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p3/eidnara-install/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p3/eidnara-1001/pi/eidnara.log (21 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T03:37:07.112Z] fact connection_let_go {"how":"release"}
+│
+▲  WARN This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p3/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 8 / WARN 1 / FAIL 0
+│
+└  Nothing failed, but 1 warning stands above. Look for WARN.
+
+--- stderr
+--- status 0
+
+## daemon-status-tip-cli-old-daemon  [03:37:45 UTC]
+$ eidnara daemon status
+--- stdout
+Daemon status: unknown (native_probe_unavailable)
+Data root: /data/tsw/tmp/h498.fuS1du/p3/.local/share
+This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again.
+Versions: release=0.1.0
+--- stderr
+--- status 1
+
+## pi:u1  [03:38:09 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts u1 /data/tsw/tmp/h498.fuS1du/p3/work/shop --nowait --hold 4000 --cmds /eidnara-status\|/eidnara-memory-mark\ list -- Hello. The\ queue\ name\ is\ qvx84zed.
+--- stdout
+{"label":"u1","at":"2027-01-01T03:37:54.972Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-37-52-404Z_01a2cf53-4c13-7589-8d63-5e909ceb278f.jsonl","id":"01a2cf53-4c13-7589-8d63-5e909ceb278f","toldAtOpen":["[notify] Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest."],"statusAtOpen":["[setStatus] eidnara: 0 (0%)","[setStatus] Memory capture: unconfirmed"]}
+{"at":"2027-01-01T03:37:55.289Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:37:55.396Z","typed":"The queue name is qvx84zed.","answered":"Noted."}
+{"at":"2027-01-01T03:38:04.403Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\nSession status is unavailable: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, …\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p3/work/shop"}
+{"at":"2027-01-01T03:38:09.498Z","command":"/eidnara-memory-mark list","said":"[notify] ## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfirmed)"}
+{"toldInAll":["[notify] Eidnara is off in this process (incompatible_daemon). The daemon that runs is not confirmed as this install's, as after an update. Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, and open the harness again. If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest.","[notify] ## Eidnara Status\n\nSession status is unavailable: The daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, …\n\nName: none\n\n### Memory Project\n- /data/tsw","[notify] ## Eidnara Memory: Unavailable\n\nThe daemon that runs is not confirmed as this install's. It can be from before an upgrade. Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. If this comes back and you use two harnesses, install the same release for both. (unavailable:daemon_unconfir"],"lastStatus":["[setStatus] Memory capture: unconfirmed","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## model-saw:u1  [03:38:09 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts u1 p3
+--- stdout
+{"at":"2027-01-01T03:37:53.471Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:37:53.476Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:37:53.477Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:37:55.190Z","caller":"conversation","bytes":18666,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:37:55.308Z","caller":"conversation","bytes":18784,"anywhere":"qvx84zed","inBlock":"","blocks":0}
+--- stderr
+--- status 0
+
+## daemon-stop-as-the-notice-says  [03:38:23 UTC]
+$ eidnara daemon stop
+--- stdout
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+
+## daemon-status-after-stop  [03:38:23 UTC]
+$ eidnara daemon status
+--- stdout
+
+## pi:v1  [03:38:43 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts v1 /data/tsw/tmp/h498.fuS1du/p3/work/shop --nowait --hold 6000 --cmds /eidnara-status\|/eidnara-memory-mark\ list\ --all -- Hello.
+--- stdout
+{"label":"v1","at":"2027-01-01T03:38:25.283Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-38-23-541Z_01a2cf53-c5b4-7769-aff3-d8e6da4e9773.jsonl","id":"01a2cf53-c5b4-7769-aff3-d8e6da4e9773","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T03:38:27.396Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T03:38:38.427Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p3/work/shop\n- Memories: 3\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:38 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 5 calls, 14,668 tokens read, 135 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"at":"2027-01-01T03:38:43.445Z","command":"/eidnara-memory-mark list --all","said":"[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop.\n\n- mem_97673c8bee7a7d6db4ba63a0a0773946\n  block: User stated: The metrics namespace is qvx83zed.\n- mem_737cb74f27c7af14776fe2074df34e67\n  block: User stated: The docs site builds from qvx82zed.\n- mem_f994b959f9a3ca7b8dd0fb8fcb64cd30\n  block: User stated: The test database is qvx81zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p3/work/shop\n- Memories: 3\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:38 AM","[notify] ## Eidnara Memory\n\n3 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop.\n\n- mem_97673c8bee7a7d6db4ba63a0a0773946\n  block: User stated: The metrics namespace is qvx83zed.\n- mem_737cb74f27c7af14776fe2074df34e67\n  block: User stated: The docs site builds from qvx82zed.\n- mem_f994b959f9a3ca7b8dd0fb8fcb64cd30\n  block: User stated: The test database is qvx81zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the b"],"lastStatus":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:v1  [03:38:43 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts v1 p3
+--- stdout
+{"at":"2027-01-01T03:38:23.781Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:23.786Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:23.787Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:27.341Z","caller":"conversation","bytes":19393,"anywhere":"qvx81zed,qvx82zed","inBlock":"qvx81zed,qvx82zed","blocks":1}
+{"at":"2027-01-01T03:38:27.358Z","caller":"memory_capture","bytes":11650,"anywhere":"qvx81zed,qvx82zed","inBlock":"","blocks":0,"offered":["user:Hello."],"existing":"qvx81zed,qvx82zed","replyMarks":""}
+{"at":"2027-01-01T03:38:27.389Z","caller":"memory_capture","bytes":11655,"anywhere":"qvx81zed,qvx82zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx81zed,qvx82zed","replyMarks":""}
+{"at":"2027-01-01T03:38:27.419Z","caller":"memory_capture","bytes":11678,"anywhere":"qvx81zed,qvx82zed,qvx83zed","inBlock":"","blocks":0,"offered":["user:qvx83zed"],"existing":"qvx81zed,qvx82zed","replyMarks":"qvx83zed"}
+{"at":"2027-01-01T03:38:27.454Z","caller":"memory_capture","bytes":11811,"anywhere":"qvx81zed,qvx82zed,qvx83zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed","replyMarks":""}
+{"at":"2027-01-01T03:38:27.481Z","caller":"memory_capture","bytes":11871,"anywhere":"qvx81zed,qvx82zed,qvx83zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## pi:u2  [03:39:04 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts u2 /data/tsw/tmp/h498.fuS1du/p3/work/shop --session /data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-37-52-404Z_01a2cf53-4c13-7589-8d63-5e909ceb278f.jsonl --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx84\ --all -- Hello\ again.
+--- stdout
+{"label":"u2","at":"2027-01-01T03:38:53.464Z","opened":"/data/tsw/tmp/h498.fuS1du/p3/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p3/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p3-work-shop--/2027-01-01T03-37-52-404Z_01a2cf53-4c13-7589-8d63-5e909ceb278f.jsonl","id":"01a2cf53-4c13-7589-8d63-5e909ceb278f","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 4.7K (3%)"]}
+{"at":"2027-01-01T03:38:53.676Z","typed":"Hello again.","answered":"Noted."}
+{"at":"2027-01-01T03:39:04.697Z","command":"/eidnara-memory-mark list qvx84 --all","said":"[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop with \"qvx84\".\n\n- mem_7da9e736fbeab6cd84f56adb9d249602\n  block: User stated: The queue name is qvx84zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 4 memories of /data/tsw/tmp/h498.fuS1du/p3/work/shop with \"qvx84\".\n\n- mem_7da9e736fbeab6cd84f56adb9d249602\n  block: User stated: The queue name is qvx84zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000"],"lastStatus":["[setStatus] eidnara: 4.7K (3%) · on","[setStatus] eidnara: 4.9K (3%) · on"]}
+--- stderr
+--- status 0
+
+## model-saw:u2  [03:39:04 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts u2 p3
+--- stdout
+{"at":"2027-01-01T03:38:51.963Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:51.968Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:51.969Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T03:38:53.597Z","caller":"conversation","bytes":19717,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","inBlock":"qvx81zed,qvx82zed,qvx83zed","blocks":1}
+{"at":"2027-01-01T03:38:53.637Z","caller":"memory_capture","bytes":12148,"anywhere":"qvx81zed,qvx82zed,qvx83zed,qvx84zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted.","user:qvx84zed","assistant:Noted.","user:Hello again.","assistant:Noted."],"existing":"qvx81zed,qvx82zed,qvx83zed","replyMarks":"qvx84zed"}
+--- stderr
+--- status 0
