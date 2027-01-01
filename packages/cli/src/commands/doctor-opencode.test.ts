@@ -733,7 +733,7 @@ describe("doctor OpenCode conflict repair", () => {
             warnings.length = 0;
             summaries.length = 0;
             const code = await runDoctor({ cwd: dir });
-            const named = warnings.filter((warning) => warning.includes("beside it"));
+            const named = warnings.filter((w) => /beside it|more config warning/.test(w));
             return { code, named, warned: Number(summaries.join().match(/WARN (\d+)/)?.[1]) };
         };
         try {
@@ -742,13 +742,43 @@ describe("doctor OpenCode conflict repair", () => {
             expect(alone.warned).toBeGreaterThanOrEqual(0);
             writeJsonc(user.slice(0, -1), { memory: { auto_capture: false } });
             expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
-            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named ahead of the user's.
+            // The doctor looks at each run: the line goes with the file.
+            rmSync(user.slice(0, -1));
+            expect(await run()).toEqual(alone);
+            writeJsonc(user.slice(0, -1), {});
+            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named behind the warning on
+            // its file and ahead of the user's, whether or not the root holds a file.
             const own = join(cwd, "sub", ".eidnara", "eidnara.jsonc");
+            const roots = join(cwd, ".eidnara", "eidnara.jsonc");
             for (const made of [join(cwd, ".git"), join(own, "..")])
                 mkdirSync(made, { recursive: true });
             for (const path of [own, own.slice(0, -1)]) writeJsonc(path, {});
             const below = `WARN [config] ${own}: the eidnara.json beside it is not read. Move what it sets into this file.`;
             expect(await run(join(cwd, "sub"))).toMatchObject({ code: 0, named: [below, line] });
+            // The root's file has none beside it, and is not the one that is looked at. The line stays where the session's file
+            // is refused for a setting, behind which the doctor ends with 1.
+            mkdirSync(join(roots, ".."));
+            writeJsonc(roots, {});
+            for (const [text, code] of [
+                ["{}", 0],
+                ['{"compaction":{"edits":1,"__proto__":{}}}', 1],
+            ] as const) {
+                writeFileSync(own, text);
+                expect(await run(join(cwd, "sub"))).toMatchObject({ code, named: [below, line] });
+                const first = warnings.findIndex((w) => w.includes("is not the project's file"));
+                expect(warnings.slice(first, first + 2)).toEqual([expect.any(String), below]);
+            }
+            // A link in its place is refused whole, as a project's, and gets none.
+            rmSync(own);
+            symlinkSync(roots, own);
+            expect(await run(join(cwd, "sub"))).toMatchObject({ named: [line] });
+            // The doctor cuts a configuration's warnings off behind four, and the pair's is the first of them.
+            writeFileSync(
+                user,
+                '{ "memory": { "enabled": 1, "enabled": 1, "auto_capture": 1, "auto_capture": 1 } }',
+            );
+            const more = expect.stringContaining("more config warning(s)");
+            expect(await run()).toMatchObject({ named: [line, more] });
         } finally {
             for (const spy of spies) spy.mockRestore();
             restore();
