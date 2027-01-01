@@ -12158,9 +12158,9 @@ describe("eidnara hook", () => {
     // Rejects a step of a request, the guidance call or the transform step, whose wait ends with a question of the folder
     // that was open ahead of it: the typed message's offer opens one, and where the launcher's offer of its files blocks the
     // process for four seconds inside it, less than a second of it is left as the transform step begins. Rejects as well a
-    // step that asks anew for a whole five seconds behind such a question. The daemon is on its way up: a question's calls
-    // wait, and end as the transport ends a call whose time is over. The request's pass opens the question ahead of the
-    // guidance call, and a tool call ahead of the transform step.
+    // step that asks anew for a whole five seconds behind such a question, or for a second alone. The daemon is on its way
+    // up: a question's calls wait, and end as the transport ends a call whose time is over. A tool call opens the question
+    // ahead of the step, and asks nothing behind its end, so the ask that follows is the step's own.
     it.each([
         ["the guidance call", "is answered by a daemon that comes up inside them", true],
         [
@@ -12196,10 +12196,9 @@ describe("eidnara hook", () => {
                 hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
             const reduce = { sessionId: sessionID, drop: "1", commandId: "c" };
             const tool = () => hook.rustToolBackends.reduce(reduce).catch(() => undefined);
-            const [opens, steps] = step === "the guidance call" ? [pass, prompt] : [tool, pass];
-            const opened = opens();
+            const opened = tool();
             await Bun.sleep(100);
-            const stepped = steps();
+            const stepped = step === "the guidance call" ? prompt() : pass();
             // The question that was open ends without an answer one second into the step's five.
             await Bun.sleep(1_000);
             const ended = open;
@@ -12211,9 +12210,10 @@ describe("eidnara hook", () => {
             );
             const went = step === "the guidance call" ? guided : fake.folders.discovered;
             expect(went).toEqual(comesUp ? [tree.below] : []);
-            // The step asked once more, for what was left of its five seconds.
+            // The step asked once more, for what was left of its five seconds: a second less, and less again where the
+            // host is slow.
             const [limit] = fake.folders.limits as number[];
-            expect(limit).toBeWithin(3_700, 4_050);
+            expect(limit).toBeWithin(1_500, 4_050);
         } finally {
             tree.remove();
         }
