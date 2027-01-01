@@ -613,13 +613,15 @@ const LISTED: &str = "--workspace holds a name that `eidnara projects` prints, w
 /// that repeats no value. An id of one digit less or more, with a digit in upper case or with a letter past `f` is an id
 /// as before and reads zeros. Beside the directory of the six, the other project's name is refused by each act that
 /// writes, with a line that holds the folder's own name and not the one given, and `show` prints the six under their own
-/// name. Behind all of these every row of both stores, every file's name and the export's directory stand as before.
-/// The folder's own name goes on: the delete takes the six, and the two stand.
+/// name. Behind all of these every row of both stores, every file's name and the export's directory stand as before,
+/// and both projects count what they counted. An id of another spelling beside a folder goes on, as the other project's
+/// archive, export and restore do here. The folder's own name goes on too, also through a link to the folder: the
+/// delete takes the six, and the two stand.
 ///
 /// Rejects an act that reads the name as the id of a host's workspace and answers for that one with status 0, as a
 /// delete printed `done` while the six stood; a refusal that one of the acts lacks; a refusal of the prefix alone, of
 /// any 64 characters behind it or of digits in either case; an act that takes a folder's memory under another
-/// project's name; and a refusal of a folder's own name.
+/// project's name; a refusal of a folder's own name; and a name that is held to the path as it was given.
 #[tokio::test]
 async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     let state = tempfile::tempdir().expect("a state root");
@@ -694,6 +696,19 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
     }
     let beside = |name: &'static str| ["--workspace", name, "--directory", directory];
     let (listed, another): (&'static str, &'static str) = (listed.leak(), another.leak());
+    let line = |memories: u8, root: &Path, name: &str| {
+        let (root, name) = (json!(root), json!(name));
+        shown(&format!(
+            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
+        ))
+    };
+    // Both projects' memories, each counted by its folder under an id of another spelling.
+    let counted = |six: u8| {
+        let of = |folder| show_in(&root, &["--workspace", "any id", "--directory", folder]);
+        assert_eq!(of(directory), line(six, &checkout, listed));
+        assert_eq!(of(elsewhere), line(2, &other, another));
+    };
+    counted(6);
     for (act, further) in &acts[1..] {
         let command = workspace_command(&root, act, &[&beside(another), &further[..]].concat());
         let act = act.split('-').next().unwrap();
@@ -702,19 +717,18 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
         );
         assert_eq!(ended_under(&root, command), (1, String::new(), line));
     }
-    let line = |memories: u8, root: &Path, name: &str| {
-        let (root, name) = (json!(root), json!(name));
-        shown(&format!(
-            "{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{root},\"project\":{name}}}\n"
-        ))
-    };
     assert_eq!(show_in(&root, &beside(another)), line(6, &checkout, listed));
     unwritten();
+    counted(6);
+    // The folder's own name goes on, also through a link to the folder: the name is held to the root that the route
+    // serves, and not to the path as it was given.
     assert_eq!(show_in(&root, &beside(listed)), line(6, &checkout, listed));
-    let delete = [&beside(listed)[..], &["--operator", OPERATOR]].concat();
+    let link = checkout.with_file_name("link");
+    std::os::unix::fs::symlink(&checkout, &link).unwrap();
+    let linked = ["--workspace", listed, "--directory", link.to_str().unwrap()];
+    assert_eq!(show_in(&root, &linked), line(6, &checkout, listed));
+    let delete = [&linked[..], &["--operator", OPERATOR]].concat();
     assert_eq!(run("delete-memory", &delete).0, 0);
-    assert_eq!(show_in(&root, &beside(listed)), line(0, &checkout, listed));
-    let of_other = ["--workspace", another, "--directory", elsewhere];
-    assert_eq!(show_in(&root, &of_other), line(2, &other, another));
+    counted(0);
     daemon.shutdown();
 }
