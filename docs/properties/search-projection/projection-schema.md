@@ -170,7 +170,7 @@ identifier (`retrieval::lexical::rowids`): the first
 word whose place no other occurrence holds. A row with no project sits at a word
 with the sign bit set, below every range, and no asker's lane reaches it. A
 rebuild and incremental application store
-equal rows unless two live occurrences of one range share a place. The row is written in the
+equal rows except where occurrences of one range have shared a place. The row is written in the
 same transaction as its occurrence, deleted by `retrieval::tombstone_occurrence`
 in the transaction that records the occurrence's tombstone, and deleted again
 when message cleanup reclaims the occurrence. The shadow tables the FTS5 module

@@ -93,8 +93,9 @@ CREATE INDEX idx_exact_associations_occurrence ON exact_associations(occurrence_
 -- One row per live occurrence: the analyzer's original atoms and conservative
 -- parts under the versioned analysis identity. The rowid is derived from the
 -- occurrence's project digest and identifier, so each project's rows fill one
--- rowid range, and rebuild and incremental application store equal
--- rows. Tombstoning an occurrence deletes its row; the shadow tables this
+-- rowid range, and rebuild and incremental application store equal rows except
+-- where occurrences of one range have shared a place.
+-- Tombstoning an occurrence deletes its row; the shadow tables this
 -- virtual table creates are engine-owned and outside the frozen inventory.
 CREATE VIRTUAL TABLE lexical USING fts5(original, parts, occurrence_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2 tokenchars ''_''', detail = full);
 

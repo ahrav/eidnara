@@ -23,7 +23,9 @@ is retired, and a store holding such rows does not roll back below version 8.
 
 Schema version 9 files each row under the one project that its source's scope
 names, so the lexical lane keeps, counts, and bounds the asker's own rows alone;
-another project's rows in the same index take no place from them. An index of
+another project's rows in the same index take no place from them. The `lexical`
+section of the [schema](properties/search-projection/projection-schema.md) gives
+the rule and its limits. An index of
 version 8 is refused by its certificate and built anew from the Kernel, with
 every vector embedded again, and no memory is written, moved, or dropped. The
 operator starts it: the installed admission records name version 8, so the gate
@@ -32,7 +34,8 @@ refuses every hook, the rebuild among them, until
 record of version 9. The slice loop then records the rebuild with the cause
 `SchemaMismatch`. Until the records are installed the old file stays and
 `retrieval.query` answers `lane_unavailable`; while the new index is built, a
-search that arrives during a build slice answers `deadline`, as in any build.
+search that arrives during a build slice answers `deadline`, and between slices
+`lane_unavailable`, until the new index is selected.
 
 ## Records
 

@@ -15,64 +15,66 @@ allocation evidence `partial` because RP2.9 has approved no allocation bound.
 
 Production code, `crates/retrieval/src/lexical/retrieve.rs` unless noted:
 
-- `RetrievalBounds` (`:53`) carries `max_probes`, `scan_rows`,
+- `RetrievalBounds` (`:54`) carries `max_probes`, `scan_rows`,
   `max_accepted`, `batch_rows`, `qualifying_matches`, and `rank_budget`, all
   `NonZeroUsize`, so every bound is caller-supplied and positive.
   `scan_rows` is one window per request: the distinct lexical matches the
   request keeps across all of its probes.
 - Every statement over `lexical` is bounded to the asker's rowid range
-  (`project_rowids`, `crates/retrieval/src/lexical/index.rs:24`; the three
-  statements at `:292`, `:295`, `:298`), so the window, the counts, and every
+  (`crates/retrieval/src/lexical/index.rs#project_rowids`; `COUNT_SQL`,
+  `RANKED_SQL`, and `COMMON_SQL`), so the window, the counts, and every
   reason below are of the asker's own rows. A project whose digest shares the
-  asker's first 32 bits shares the range. The engine's rank statistics cover
-  the whole index: a ranked probe costs one walk of its rows in every project,
-  which `rank_budget` does not bound.
-- `Consumed` (`:118`) reports `probes`, `scanned_rows`, `dead_rows`,
+  asker's first 32 bits shares the range. The engine's rank reads the whole
+  index: other projects' rows move the own rows' order through its statistics,
+  and a ranked probe costs one walk of its rows in every project, which
+  `rank_budget` does not bound and no counter of `Consumed` reports.
+- `Consumed` (`:119`) reports `probes`, `scanned_rows`, `dead_rows`,
   `counted_rows`, `ranked_matches`, `judged`, `batches`, `sql_steps`, and
   `excluded`. The `sql_steps` doc says it counts `SQLITE_STMTSTATUS_VM_STEP`
   for the count, scan, and identifier statements of the probes that finished
   plus admission's occurrence reads, and that FTS5's rank function reads
   document sizes through a statement FTS5 keeps internal, so that scoring is
   observed only through `ranked_matches`.
-- `scan` (`:394`) checks the budget first (`:402`), refuses `max_accepted` or
+- `scan` (`:395`) checks the budget first (`:403`), refuses `max_accepted` or
   `batch_rows` above `MAX_ELIGIBILITY_CANDIDATES`
   (`crates/kernel/src/eligibility.rs:23`, 1024) as `BatchOverBound`, and
   refuses more probes than `max_probes` as `ProbesOverBound`
-  (`crates/retrieval/src/lexical/retrieve.rs:413`) before
+  (`crates/retrieval/src/lexical/retrieve.rs:414`) before
   any statement runs. Each distinct probe is counted once; `counted_rows` and
-  `sql_steps` accumulate at `:442`. A probe over `qualifying_matches` is
-  common (`:457`); a qualifying probe whose count would exceed `rank_budget`
-  sets `RankBudget` and stops ranking (`:479`). The one window's steps add to
-  `sql_steps` at `:496`, `ScanBound` marks a truncated window (`:498`), and
-  `scanned_rows` is the kept window's size (`:504`).
-- `count_probe` (`:637`) reads at most `qualifying_matches + 1` rows in rowid
-  order; `vm_steps` (`:659`) reads the reset statement counter.
-  `scan_ranked` (`:673`) scores every ranked probe's matches with
-  `ranked_rows` (`:754`), merges them by rowid (`merge_best`, `:721`), and
-  keeps `scan_rows`; `scan_common` (`:890`) merges the common probes' rowid
+  `sql_steps` accumulate at `:443`. A probe over `qualifying_matches` is
+  common (`:458`); a qualifying probe whose count would exceed `rank_budget`
+  sets `RankBudget` and stops ranking (`:474`). The one window's steps add to
+  `sql_steps` at `:484`, `ScanBound` marks a truncated window (`:486`), and
+  `scanned_rows` is the kept window's size (`:492`).
+- `count_probe` (`:625`) reads at most `qualifying_matches + 1` rows in rowid
+  order; `vm_steps` (`:647`) reads the reset statement counter.
+  `scan_ranked` (`:661`) scores every ranked probe's matches with
+  `ranked_rows` (`:742`), merges them by rowid (`merge_best`, `:709`), and
+  keeps `scan_rows`; `scan_common` (`:878`) merges the common probes' rowid
   streams and keeps `scan_rows` plus one lookahead row. The ranked scan
   identifies the one rank group its bound cuts; every other group is
   identified when admission reaches it, through `Kept::name_through`
-  (`:252`). Both paths read only identifiers, through `identify` (`:786`),
+  (`:253`). Both paths read only identifiers, through `identify` (`:774`),
   which walks one ascending content-table cursor and steps past at most
-  `STEP_ALLOWANCE_MAX` (`:305`, four) rows between two kept rowids before
+  `STEP_ALLOWANCE_MAX` (`:306`, four) rows between two kept rowids before
   seeking the next one, so a rank group's identification visits at most five
   table rows per kept row.
-- `admit` (`:518`) and `admit_batches` (`:1041`) take at most `batch_rows`
+- `admit` (`:506`) and `admit_batches` (`:1029`) take at most `batch_rows`
   kept matches per batch, sized from the open accepted slots and the
-  acceptance so far (`:1069`); a batch after one with no new acceptance
+  acceptance so far (`:1057`); a batch after one with no new acceptance
   takes twice that batch up to `batch_rows`, so a dry tail reaches whole batches after
   about log2(`batch_rows`) batches. They
-  read their occurrence rows through `resolve` (`:956`), count dead ones in
-  `dead_rows` (`:1104`), and stop at `max_accepted` (`:1057`); `judge_batch`
-  (`:1007`) increments `batches` and `judged` (`:1029`, `:1030`).
+  read their occurrence rows through `resolve` (`:944`), count dead ones in
+  `dead_rows` (`:1092`), and stop at `max_accepted` (`:1045`); `judge_batch`
+  (`:995`) increments `batches` and `judged` (`:1017`, `:1018`).
 - The daemon installs the production bounds through
   `QueryRouteLimits::production` (`crates/daemon/src/query_route.rs:146`:
   16 probes, 4096 scan rows, 128 accepted, 10,000 qualifying, 15,000 rank
   budget, 128 validation batch) and `lexical_retrieval_bounds`
   (`crates/daemon/src/query_route.rs:181`).
   The owner approved 10,000 and 15,000 in place of D26b's 20,000 and 30,000
-  during #896 so the bm25 pass fits the lexical lane's 50 ms budget.
+  during #896 so the bm25 pass fits the lexical lane's 50 ms budget over an
+  index of one project.
 
 Tests, `crates/retrieval/tests/lexical_retrieval.rs`:
 

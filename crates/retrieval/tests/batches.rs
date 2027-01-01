@@ -454,6 +454,7 @@ fn construction_verification_uses_occurrence_identity_and_shared_content_equalit
                     Value::Text("0".repeat(64)),
                 ),
                 ("created_commit_seq", Value::Integer(2), Value::Integer(1)),
+                ("project_digest", Value::Text("b".repeat(64)), Value::Null),
             ] {
                 assert_eq!(
                     batch_status(conn, &batch).unwrap(),

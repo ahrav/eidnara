@@ -126,7 +126,7 @@ pub struct QueryRouteLimits {
     pub probes: NonZeroUsize,
     pub lexical_scan_rows: NonZeroUsize,
     pub lexical_accepted: NonZeroUsize,
-    /// A lexical probe matching at most this many rows qualifies to be ranked. Production uses 10,000, with a ranked-match budget of 15,000: the owner-approved D26b values under which a request's bm25 pass fits the lexical lane's latency budget at one million occurrences.
+    /// A lexical probe matching at most this many rows qualifies to be ranked. Production uses 10,000, with a ranked-match budget of 15,000: the owner-approved D26b values under which a request's bm25 pass fits the lexical lane's latency budget at one million occurrences of one project.
     pub lexical_qualifying_matches: NonZeroUsize,
     /// The match counts of the lexical probes one request ranks sum to at most this many.
     pub lexical_rank_budget: NonZeroUsize,

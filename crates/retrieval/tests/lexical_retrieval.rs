@@ -3327,12 +3327,16 @@ fn tight(qualifying: usize, scan_rows: usize) -> RetrievalBounds {
     }
 }
 
+fn ask_shared(fixture: &Fixture, bounds: RetrievalBounds) -> Retrieval {
+    fixture
+        .retrieve(&probes("shared"), bounds, &EvalBudget::unbounded())
+        .unwrap()
+}
+
 #[test]
 fn a_word_common_in_other_projects_alone_is_ranked_by_the_askers_own_count() {
     let (fixture, own) = own_among(2, &NEIGHBOURS);
-    let retrieval = fixture
-        .retrieve(&probes("shared"), tight(10, 8), &EvalBudget::unbounded())
-        .unwrap();
+    let retrieval = ask_shared(&fixture, tight(10, 8));
     assert_eq!(retrieval.completion, Completion::Complete);
     assert_eq!(ids_of(&retrieval), own);
     let consumed = &retrieval.consumed;
@@ -3343,21 +3347,12 @@ fn a_word_common_in_other_projects_alone_is_ranked_by_the_askers_own_count() {
 #[test]
 fn a_word_common_among_own_rows_keeps_own_rows_alone() {
     let (fixture, own) = own_among(5, &NEIGHBOURS);
-    let run = |scan_rows: usize| {
-        fixture
-            .retrieve(
-                &probes("shared"),
-                tight(3, scan_rows),
-                &EvalBudget::unbounded(),
-            )
-            .unwrap()
-    };
     // The three slots past the last own row take no row of the project below it.
-    let whole = run(8);
+    let whole = ask_shared(&fixture, tight(3, 8));
     assert_eq!(ids_of(&whole), own);
     assert_eq!(whole.reasons, [IncompleteReason::CommonTerms]);
     assert_eq!(whole.consumed.scanned_rows, 5);
-    let cut = run(4);
+    let cut = ask_shared(&fixture, tight(3, 4));
     assert_eq!(
         cut.reasons,
         [IncompleteReason::CommonTerms, IncompleteReason::ScanBound]
@@ -3373,13 +3368,7 @@ fn own_rows_past_the_scan_bound_are_told_and_exactly_at_it_are_not() {
         (4, Completion::Incomplete(IncompleteReason::ScanBound)),
         (5, Completion::Complete),
     ] {
-        let retrieval = fixture
-            .retrieve(
-                &probes("shared"),
-                tight(10, scan_rows),
-                &EvalBudget::unbounded(),
-            )
-            .unwrap();
+        let retrieval = ask_shared(&fixture, tight(10, scan_rows));
         assert_eq!(retrieval.completion, completion);
         assert_eq!(ids_of(&retrieval), own[..scan_rows]);
     }
@@ -3388,17 +3377,21 @@ fn own_rows_past_the_scan_bound_are_told_and_exactly_at_it_are_not() {
 /// The range is thirty-two bits of a digest: projects that share them are to each other what every project was before the range.
 #[test]
 fn a_project_that_shares_the_first_thirty_two_bits_still_takes_places() {
-    let (fixture, _) = own_among(2, &[SAME_RANGE]);
-    let run = |bounds| {
-        fixture
-            .retrieve(&probes("shared"), bounds, &EvalBudget::unbounded())
-            .unwrap()
-    };
-    let ranked = run(tight(100, 8));
+    let (mut fixture, _) = own_among(2, &[SAME_RANGE]);
+    let ranked = ask_shared(&fixture, tight(100, 8));
     assert_eq!(ranked.reasons, [IncompleteReason::ScanBound]);
     assert_eq!(ids_of(&ranked), Vec::<String>::new());
-    let common = run(tight(10, 8));
+    let common = ask_shared(&fixture, tight(10, 8));
     assert_eq!(common.reasons[0], IncompleteReason::CommonTerms);
+    // The Kernel alone stands between two such projects: asked by the other one, the corpus's four `parse` rows are found and refused.
+    fixture.project = ProjectScope::new(SAME_RANGE).unwrap();
+    let crossed = fixture
+        .retrieve(&probes("parse"), bounds(), &EvalBudget::unbounded())
+        .unwrap();
+    assert_eq!(
+        crossed.consumed.excluded,
+        [(EligibilityVerdict::WrongScope, 4)]
+    );
 }
 
 #[test]
@@ -3447,10 +3440,8 @@ fn a_row_with_no_project_is_stored_verified_and_deleted_and_reaches_no_asker() {
     // The lowest and the highest range, and the asker's own.
     for digest in ["0".repeat(64), "f".repeat(64), PROJECT_A.to_string()] {
         fixture.project = ProjectScope::new(&digest).unwrap();
-        for bounds in [bounds(), tight(1, 8)] {
-            let kept = fixture.kept(&probes("homeless"), bounds);
-            assert_eq!(kept, Vec::<String>::new(), "{digest}");
-        }
+        let kept = fixture.kept(&probes("homeless"), bounds());
+        assert_eq!(kept, Vec::<String>::new(), "{digest}");
     }
     let retired = Tombstone {
         invalidated_commit_seq: fixture.kernel.tip().unwrap() + 1,

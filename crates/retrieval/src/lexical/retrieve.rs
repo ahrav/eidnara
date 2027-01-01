@@ -23,8 +23,9 @@
 //! dropped at admission and no later match replaces it.
 //!
 //! Every statement matches inside the asker's project's rowids ([`project_rowids`]), so the counts, the kept matches, and
-//! the reasons above are of that project's rows alone. The engine's rank is not: its statistics cover the whole index, and
-//! to gather them it walks a ranked probe's rows in every project, which [`RetrievalBounds::rank_budget`] does not bound.
+//! the reasons above are of that project's rows, and of any project whose digest shares its first thirty-two bits. The
+//! engine's rank reads the whole index: other projects' rows move its statistics, and it walks a ranked probe's rows in
+//! every project to gather them, which [`RetrievalBounds::rank_budget`] does not bound and [`Consumed`] does not count.
 
 use rusqlite::StatementStatus;
 use std::cmp::Ordering;
@@ -107,7 +108,7 @@ pub enum IncompleteReason {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Completion {
-    /// Every hit of every probe was seen and judged.
+    /// Every hit of every probe among the asker's project's rows was seen and judged.
     Complete,
     /// Zero probes: no MATCH ran and there is nothing to rank.
     Empty,
@@ -459,19 +460,13 @@ pub fn scan<'c>(
     if !common.is_empty() {
         incomplete(&mut retrieval, IncompleteReason::CommonTerms);
     }
+    let bound = bounds.scan_rows.get();
     let scanned = if qualifying.is_empty() {
         let common: Vec<(usize, &Probe)> = common
             .into_iter()
             .map(|(ordinal, probe, _)| (ordinal, probe))
             .collect();
-        scan_common(
-            conn,
-            &common,
-            own,
-            bounds.scan_rows.get(),
-            budget,
-            &mut kept,
-        )
+        scan_common(conn, &common, own, bound, budget, &mut kept)
     } else {
         let mut ranked = Vec::new();
         for (ordinal, probe, count) in qualifying {
@@ -482,14 +477,7 @@ pub fn scan<'c>(
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        scan_ranked(
-            conn,
-            &ranked,
-            own,
-            bounds.scan_rows.get(),
-            budget,
-            &mut kept,
-        )
+        scan_ranked(conn, &ranked, own, bound, budget, &mut kept)
     };
     match scanned {
         Ok((truncated, steps)) => {
@@ -510,7 +498,7 @@ pub fn scan<'c>(
     })
 }
 
-/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning.
+/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning. `authority` names the project `scanned` was read for.
 ///
 /// # Errors
 ///

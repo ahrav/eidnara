@@ -2484,7 +2484,8 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
     reader
         .read(&slice_budget(), |conn| {
             let budget = slice_budget();
-            let project = "SELECT project_digest FROM occurrences";
+            let project = "SELECT min(project_digest) FROM occurrences
+                 HAVING count(DISTINCT ifnull(project_digest,''))=1";
             let project: String = conn.query_row(project, [], |row| row.get(0))?;
             let project = ProjectScope::new(&project).unwrap();
             let mut scanned = scan(conn, &probes, &project, bounds, &budget)

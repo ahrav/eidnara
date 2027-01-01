@@ -19,7 +19,7 @@ pub const ROWID_WORDS: usize = 4;
 const PLACE_BITS: u32 = 31;
 
 /// Every rowid the lexical rows of the project `project_digest` may take: the digest's first thirty-two bits over all low thirty-one bits. Two projects whose digests share those bits share the range.
-/// `None` for a digest that does not start with eight hex digits.
+/// `None` for a digest whose first eight characters are not one hex number.
 #[must_use]
 pub fn project_rowids(project_digest: &str) -> Option<RangeInclusive<i64>> {
     let project = u32::from_str_radix(project_digest.get(..8)?, 16).ok()?;
@@ -56,7 +56,7 @@ pub fn rowid(project_digest: Option<&str>, occurrence_id: &str) -> Option<i64> {
     rowids(project_digest, occurrence_id).map(|words| words[0])
 }
 
-/// The rowids of a stored occurrence, under the project its row names.
+/// The rowids of a stored occurrence, under the project its row names. The occurrence's row is written before its lexical row and removed after it.
 fn keyed(
     conn: &GuardedConn<'_>,
     occurrence_id: &str,

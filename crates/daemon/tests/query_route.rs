@@ -178,7 +178,9 @@ async fn revalidation_excludes_retired_and_foreign_occurrences() {
     assert!(after_ids.iter().all(|id| before_ids.contains(id)));
     assert_eq!(after.body["degraded"], false);
 
-    let foreign = ProjectScope::new(FOREIGN).unwrap();
+    // Its digest shares the asker's first thirty-two bits, so the lexical lane finds the rows and the Kernel alone refuses them.
+    let foreign = fixture.project.digest()[..8].to_string() + &FOREIGN[8..];
+    let foreign = ProjectScope::new(&foreign).unwrap();
     let outcome = fixture.run_with_scope(&foreign, budget.shared()).unwrap();
     assert_eq!(outcome.body["kind"], "fused");
     assert!(entry_ids(&outcome.body).is_empty(), "{}", outcome.body);

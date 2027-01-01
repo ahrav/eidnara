@@ -1963,7 +1963,7 @@ fn catch_up_pages_cover_the_window_through_t_and_bytes_outlive_acknowledgement()
 
 #[test]
 fn a_row_carries_the_digest_of_the_one_exact_project_its_scope_names() {
-    let fixture = Fixture::open();
+    let mut fixture = Fixture::open();
     let (own, other) = ("a".repeat(64), "b".repeat(64));
     let term = |dimension: Dimension, value: &str| ScopeTermSpec {
         dimension: dimension.as_str().to_string(),
@@ -1991,6 +1991,7 @@ fn a_row_carries_the_digest_of_the_one_exact_project_its_scope_names() {
             }],
         ),
         ("no-project", vec![term(Dimension::Entity, "principal:one")]),
+        ("no-digest", vec![term(Dimension::Project, "project-one")]),
     ];
     let rows = [
         ("first", Some("own"), Some(&own)),
@@ -2000,6 +2001,7 @@ fn a_row_carries_the_digest_of_the_one_exact_project_its_scope_names() {
         ("fifth", Some("both"), None),
         ("sixth", Some("no-project"), None),
         ("seventh", None, None),
+        ("eighth", Some("no-digest"), None),
     ];
     let retained = rows.map(|(key, ..)| fixture.retain(key, key));
     fixture
@@ -2047,18 +2049,8 @@ fn a_row_carries_the_digest_of_the_one_exact_project_its_scope_names() {
         .store
         .capture_source_hold(&fixture.binding(), wide())
         .unwrap();
-    let page = fixture
-        .store
-        .export_source_page(
-            &hold.binding,
-            &hold.hold_id,
-            hold.captured_at,
-            ExportWindow::Snapshot,
-            None,
-            roomy(),
-        )
-        .unwrap();
-    let exported: BTreeMap<&str, Option<&String>> = page
+    let pages = walk(&mut fixture, &hold, ExportWindow::Snapshot, roomy());
+    let exported: BTreeMap<&str, Option<&String>> = pages[0]
         .rows
         .iter()
         .map(|row| (row.text.as_deref().unwrap(), row.project_digest.as_ref()))
