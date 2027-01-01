@@ -2745,6 +2745,44 @@ mod tests {
         );
     }
 
+    /// A worker that a live runtime accepted and dropped before its first poll fails its job under the id that the submission returned: the job's guard waits in the handoff, which drops with the worker. It rejects a worker that takes its guard up only once it runs, whose job would stay queued for nobody.
+    #[test]
+    fn a_worker_dropped_before_its_first_poll_fails_its_job() {
+        // The runtime is entered and never driven, so the worker is accepted and not polled.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits::default(),
+        )
+        .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let job_id = {
+            let _context = runtime.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, "item").unwrap()
+            else {
+                panic!("a runtime that lives accepts the worker")
+            };
+            job_id
+        };
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        drop(runtime);
+        assert_eq!(component.job_status(&job_id), Some("failed"));
+        let PollOutcome::Failed { code, .. } =
+            component.poll_admitted(&lane(), &job_id, "item", "alpha beta")
+        else {
+            panic!("a failed job answers a poll with its failure")
+        };
+        assert_eq!(code, "internal_error");
+    }
+
     /// A submission that is refused at its worker's spawn leaves the table as it is: the earlier failed job of its own item still answers under its old id, a ready result at the retention limit is still served, and no job of the refused submission is retained. It rejects a submission that admits its job ahead of the spawn, which replaces the failed job, evicts the ready result and leaves a failed job that another submission of the item could meet as queued.
     #[test]
     fn a_submission_refused_at_its_spawn_leaves_the_table_as_it_is() {
