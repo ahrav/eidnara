@@ -1,4 +1,4 @@
-# seat h515: the summary lines of every suite run, in the order run on the last three commits, then those of the first commit
+# seat h515: the summary lines of every suite run, in the order run on the last four commits, then those of the first commit
 at 7687530432
 == gateway-lib: cargo test --locked -p portable-gateway --lib [06:28:14]
    exit=0 [06:28:16] test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s 
@@ -43,6 +43,14 @@ taken up again at 7687530432 [07:02:25]; the run of workspace_lifecycle above en
    exit=0 [08:02:53] 
 == docs-ci at c1314c0698: cargo doc --workspace --no-deps --all-features --locked [08:02:53]
    exit=0 [08:03:07] 
+== clippy-ci at f3963e8b3a: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings [08:18:13]
+   exit=0 [08:19:11] 
+== nextest-daemon at f3963e8b3a: cargo nextest run --locked --profile ci -p daemon --lib --test portable_gateway --test workspace_lifecycle --test portable_isolation --test kernel_routes --test direct_host --test principal_records [08:19:11]
+   exit=100 [08:26:18]      Summary [ 271.268s] 6246 tests run: 6241 passed (5 slow), 5 failed, 18 skipped 
+== nextest-gateway-conformance at f3963e8b3a: cargo nextest run --locked --profile ci -p portable-gateway -p portable-conformance [08:26:18]
+   exit=0 [08:26:43]      Summary [  25.024s] 409 tests run: 409 passed, 0 skipped 
+== docs-ci at f3963e8b3a: cargo doc --workspace --no-deps --all-features --locked [08:26:43]
+   exit=0 [08:26:57] 
 
 at 3237122c32
 == gateway-lib: cargo test --locked -p portable-gateway --lib [06:10:54]

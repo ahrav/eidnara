@@ -4412,3 +4412,324 @@ gateway exit=0
 {"state":"running","reason":"healthy"}
 {"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
 {"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== G 120 renames a(i-1) -> a(i) from a24 on, a gateway binding at the new folder 0 to 44 ms behind each act's start [08:13:32]
+  G1 d=24ms: served
+  G2 d=27ms: served
+  G3 d=43ms: served
+  G4 d=27ms: served
+  G5 d=28ms: served
+  G6 d=36ms: served
+  G7 d=11ms: served
+  G8 d=41ms: served
+  G9 d=0ms: refused
+  G10 d=31ms: served
+  G11 d=26ms: served
+  G12 d=18ms: served
+  G13 d=11ms: served
+  G14 d=7ms: SLIPPED
+  G15 d=36ms: served
+  G16 d=33ms: served
+  G17 d=37ms: served
+  G18 d=34ms: served
+  G19 d=21ms: served
+  G20 d=16ms: served
+  G21 d=36ms: served
+  G22 d=14ms: served
+  G23 d=1ms: refused
+  G24 d=37ms: served
+  G25 d=15ms: served
+  G26 d=6ms: SLIPPED
+  G27 d=4ms: refused
+  G28 d=29ms: served
+  G29 d=40ms: served
+  G30 d=9ms: served
+  G31 d=4ms: refused
+  G32 d=18ms: served
+  G33 d=32ms: served
+  G34 d=13ms: served
+  G35 d=14ms: served
+  G36 d=37ms: served
+  G37 d=37ms: served
+  G38 d=31ms: served
+  G39 d=34ms: served
+  G40 d=38ms: served
+  G41 d=17ms: served
+  G42 d=34ms: served
+  G43 d=20ms: served
+  G44 d=40ms: served
+  G45 d=5ms: refused
+  G46 d=42ms: served
+  G47 d=9ms: SLIPPED
+  G48 d=33ms: served
+  G49 d=11ms: served
+  G50 d=22ms: served
+  G51 d=5ms: SLIPPED
+  G52 d=27ms: served
+  G53 d=28ms: served
+  G54 d=28ms: served
+  G55 d=2ms: refused
+  G56 d=41ms: served
+  G57 d=34ms: served
+  G58 d=5ms: SLIPPED
+  G59 d=7ms: SLIPPED
+  G60 d=17ms: served
+  G61 d=5ms: SLIPPED
+  G62 d=37ms: served
+  G63 d=3ms: refused
+  G64 d=31ms: served
+  G65 d=34ms: served
+  G66 d=43ms: served
+  G67 d=34ms: served
+  G68 d=5ms: refused
+  G69 d=24ms: served
+  G70 d=9ms: SLIPPED
+  G71 d=21ms: served
+  G72 d=32ms: served
+  G73 d=29ms: served
+  G74 d=42ms: served
+  G75 d=15ms: served
+  G76 d=11ms: served
+  G77 d=41ms: served
+  G78 d=2ms: refused
+  G79 d=19ms: served
+  G80 d=24ms: served
+  G81 d=27ms: served
+  G82 d=9ms: SLIPPED
+  G83 d=35ms: served
+  G84 d=31ms: served
+  G85 d=13ms: served
+  G86 d=38ms: served
+  G87 d=6ms: SLIPPED
+  G88 d=42ms: served
+  G89 d=8ms: SLIPPED
+  G90 d=40ms: served
+  G91 d=10ms: SLIPPED
+  G92 d=25ms: served
+  G93 d=5ms: refused
+  G94 d=1ms: refused
+  G95 d=24ms: served
+  G96 d=30ms: served
+  G97 d=29ms: served
+  G98 d=2ms: refused
+  G99 d=14ms: served
+  G100 d=0ms: refused
+  G101 d=5ms: refused
+  G102 d=31ms: served
+  G103 d=17ms: served
+  G104 d=32ms: served
+  G105 d=39ms: served
+  G106 d=34ms: served
+  G107 d=33ms: served
+  G108 d=37ms: served
+  G109 d=34ms: served
+  G110 d=21ms: served
+  G111 d=21ms: served
+  G112 d=29ms: served
+  G113 d=44ms: served
+  G114 d=15ms: served
+  G115 d=4ms: refused
+  G116 d=10ms: SLIPPED
+  G117 d=28ms: served
+  G118 d=39ms: served
+  G119 d=34ms: served
+  G120 d=27ms: served
+  G: 120 tries: the act refused 15, the binding served the project 92, the binding slipped into the gap 13, other 0
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pk/a144","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ec4a1e01a77239b04e72460d3fe062c2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6ae7e9c09eeb7f4dbb8af4f456d33bf2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_33131eba3156b37db923b46f80d67029","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_148f1da70cc3c8477959a38ec387f578","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_1d76b166ac77a68b55542190e2b50f90","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4fdd5749bb81e847674ff3e8854df7b5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_30da0bd45c4085f664472e6470ddcd5b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_64dba606c65cc814d19c6859fbed1819","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_ca0282ad1e5bbbc2cd165008429ffab8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b169cc215df44219c023ab88070e86c2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_b169cc215df44219c023ab88070e86c2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ca0282ad1e5bbbc2cd165008429ffab8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_64dba606c65cc814d19c6859fbed1819","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_30da0bd45c4085f664472e6470ddcd5b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_4fdd5749bb81e847674ff3e8854df7b5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_1d76b166ac77a68b55542190e2b50f90","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_148f1da70cc3c8477959a38ec387f578","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_33131eba3156b37db923b46f80d67029","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_6ae7e9c09eeb7f4dbb8af4f456d33bf2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_ec4a1e01a77239b04e72460d3fe062c2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  gap-end: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=04911edeee65e533 bytes=4062
+  cmp kill-t0 gap-end: equal (4062 bytes)
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+the prototype's build, fifth form (a bind at a root that an act is naming waits for the act's end; uncommitted over c1314c0698 at this minute): sha256 d86b2b5601d5e73f6361f6727d39c12740fc9a1972d0cadd76b810ef978877de
+{"command":"start","ok":true,"state":"running","reason":"started"}
+=== G 120 renames a(i-1) -> a(i) from a144 on, a gateway binding at the new folder 0 to 44 ms behind each act's start [08:17:07]
+  G1 d=33ms: served
+  G2 d=26ms: served
+  G3 d=2ms: refused
+  G4 d=19ms: served
+  G5 d=34ms: served
+  G6 d=32ms: served
+  G7 d=8ms: served
+  G8 d=16ms: served
+  G9 d=33ms: served
+  G10 d=13ms: served
+  G11 d=9ms: served
+  G12 d=12ms: served
+  G13 d=32ms: served
+  G14 d=2ms: refused
+  G15 d=20ms: served
+  G16 d=12ms: served
+  G17 d=42ms: served
+  G18 d=25ms: served
+  G19 d=44ms: served
+  G20 d=6ms: refused
+  G21 d=13ms: served
+  G22 d=33ms: served
+  G23 d=40ms: served
+  G24 d=1ms: refused
+  G25 d=37ms: served
+  G26 d=40ms: served
+  G27 d=8ms: served
+  G28 d=6ms: refused
+  G29 d=39ms: served
+  G30 d=24ms: served
+  G31 d=10ms: served
+  G32 d=7ms: served
+  G33 d=12ms: served
+  G34 d=29ms: served
+  G35 d=39ms: served
+  G36 d=5ms: refused
+  G37 d=20ms: served
+  G38 d=10ms: served
+  G39 d=35ms: served
+  G40 d=30ms: served
+  G41 d=27ms: served
+  G42 d=23ms: served
+  G43 d=41ms: served
+  G44 d=42ms: served
+  G45 d=4ms: refused
+  G46 d=17ms: served
+  G47 d=39ms: served
+  G48 d=2ms: refused
+  G49 d=28ms: served
+  G50 d=24ms: served
+  G51 d=38ms: served
+  G52 d=33ms: served
+  G53 d=42ms: served
+  G54 d=22ms: served
+  G55 d=37ms: served
+  G56 d=12ms: served
+  G57 d=44ms: served
+  G58 d=41ms: served
+  G59 d=27ms: served
+  G60 d=18ms: served
+  G61 d=43ms: served
+  G62 d=22ms: served
+  G63 d=16ms: served
+  G64 d=42ms: served
+  G65 d=37ms: served
+  G66 d=12ms: served
+  G67 d=27ms: served
+  G68 d=6ms: refused
+  G69 d=0ms: refused
+  G70 d=19ms: served
+  G71 d=31ms: served
+  G72 d=13ms: served
+  G73 d=3ms: refused
+  G74 d=34ms: served
+  G75 d=8ms: served
+  G76 d=36ms: served
+  G77 d=21ms: served
+  G78 d=9ms: served
+  G79 d=44ms: served
+  G80 d=9ms: served
+  G81 d=6ms: refused
+  G82 d=30ms: served
+  G83 d=18ms: served
+  G84 d=34ms: served
+  G85 d=25ms: served
+  G86 d=19ms: served
+  G87 d=11ms: served
+  G88 d=25ms: served
+  G89 d=5ms: refused
+  G90 d=38ms: served
+  G91 d=20ms: served
+  G92 d=25ms: served
+  G93 d=34ms: served
+  G94 d=28ms: served
+  G95 d=41ms: served
+  G96 d=31ms: served
+  G97 d=42ms: served
+  G98 d=27ms: served
+  G99 d=42ms: served
+  G100 d=41ms: served
+  G101 d=30ms: served
+  G102 d=2ms: refused
+  G103 d=35ms: served
+  G104 d=35ms: served
+  G105 d=26ms: served
+  G106 d=5ms: refused
+  G107 d=5ms: refused
+  G108 d=9ms: served
+  G109 d=17ms: served
+  G110 d=31ms: served
+  G111 d=35ms: served
+  G112 d=31ms: served
+  G113 d=3ms: refused
+  G114 d=19ms: served
+  G115 d=44ms: served
+  G116 d=15ms: served
+  G117 d=18ms: served
+  G118 d=15ms: served
+  G119 d=23ms: served
+  G120 d=0ms: refused
+  G: 120 tries: the act refused 18, the binding served the project 102, the binding slipped into the gap 0, other 0
+> {"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-alpha","principal":"alice","host_session":"s-1","sources":["memory"],"operations":["find","read"],"directory":"/data/tsw/tmp/h515.PBlvGe/pk/a264","existing_project":true}}
+< {"request_id":"b-1","version":2,"handle":"H","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-alpha","principal":"alice"}}
+> {"find":{"request_id":"f-1","handle":"H","query":"rule","sources":["memory"],"limit":32,"deadline_ms":5000}}
+< {"request_id":"f-1","results":[{"source":"memory","key":"mem_ec4a1e01a77239b04e72460d3fe062c2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_6ae7e9c09eeb7f4dbb8af4f456d33bf2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_33131eba3156b37db923b46f80d67029","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_148f1da70cc3c8477959a38ec387f578","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_1d76b166ac77a68b55542190e2b50f90","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_4fdd5749bb81e847674ff3e8854df7b5","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_30da0bd45c4085f664472e6470ddcd5b","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_64dba606c65cc814d19c6859fbed1819","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_ca0282ad1e5bbbc2cd165008429ffab8","revision":1,"label":"inferred","provenance":{"scope":"workspace"}},{"source":"memory","key":"mem_b169cc215df44219c023ab88070e86c2","revision":1,"label":"inferred","provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+> {"read":{"request_id":"r-2","handle":"H","source":"memory","key":"mem_b169cc215df44219c023ab88070e86c2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-2","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 1: berth 1 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-3","handle":"H","source":"memory","key":"mem_ca0282ad1e5bbbc2cd165008429ffab8","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-3","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 2: berth 2 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-4","handle":"H","source":"memory","key":"mem_64dba606c65cc814d19c6859fbed1819","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-4","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 3: berth 3 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-5","handle":"H","source":"memory","key":"mem_30da0bd45c4085f664472e6470ddcd5b","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-5","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 4: berth 4 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-6","handle":"H","source":"memory","key":"mem_4fdd5749bb81e847674ff3e8854df7b5","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-6","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 5: berth 5 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-7","handle":"H","source":"memory","key":"mem_1d76b166ac77a68b55542190e2b50f90","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-7","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 6: berth 6 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-8","handle":"H","source":"memory","key":"mem_148f1da70cc3c8477959a38ec387f578","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-8","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 7: berth 7 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-9","handle":"H","source":"memory","key":"mem_33131eba3156b37db923b46f80d67029","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-9","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 8: berth 8 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-10","handle":"H","source":"memory","key":"mem_6ae7e9c09eeb7f4dbb8af4f456d33bf2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-10","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 9: berth 9 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+> {"read":{"request_id":"r-11","handle":"H","source":"memory","key":"mem_ec4a1e01a77239b04e72460d3fe062c2","revision":1,"deadline_ms":5000}}
+< {"request_id":"r-11","outcome":"content","revision":1,"content":{"category":"RULE","summary":"alpha rule 10: berth 10 takes ships of forty metres","rationale":""},"provenance":{"source_kind":"user","lineage":"eidnara_memory","label":"inferred","scope":"workspace"}}
+gateway exit=0
+  gap-end: {"bound":true,"version":2,"scope":{"workspace":"ws-alpha","principal":"alice"}} find=["complete",10] reads= 10 content; sha256=04911edeee65e533 bytes=4062
+  cmp kill-t0 gap-end: equal (4062 bytes)
+{"command":"stop","ok":true,"state":"stopped","reason":"stopped"}
+   0 to  4 ms: refused 0, served 0, slipped 0
+   5 to  9 ms: refused 0, served 0, slipped 0
+  10 to 14 ms: refused 0, served 0, slipped 0
+  15 to 19 ms: refused 0, served 0, slipped 0
+  20 to 24 ms: refused 0, served 0, slipped 0
+  25 to 29 ms: refused 0, served 0, slipped 0
+  30 to 34 ms: refused 0, served 0, slipped 0
+  35 to 39 ms: refused 0, served 0, slipped 0
+  40 to 44 ms: refused 0, served 0, slipped 0
+   0 to  4 ms: refused 10, served 0, slipped 0
+   5 to  9 ms: refused 8, served 8, slipped 0
+  10 to 14 ms: refused 0, served 11, slipped 0
+  15 to 19 ms: refused 0, served 13, slipped 0
+  20 to 24 ms: refused 0, served 10, slipped 0
+  25 to 29 ms: refused 0, served 13, slipped 0
+  30 to 34 ms: refused 0, served 17, slipped 0
+  35 to 39 ms: refused 0, served 13, slipped 0
+  40 to 44 ms: refused 0, served 17, slipped 0
