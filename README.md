@@ -1143,7 +1143,9 @@ build, see `host status` read `stopped`, move its `context` away, put a copy of 
 build with its `--payload-dir` and digest. What the later build stored is then gone, and what you marked, retired,
 dropped or deleted after you made the copy is back as it stood then: a retired or marked memory is found and read again,
 messages that you dropped wait again, and the rows of a deleted session return and stay, since OpenCode no longer has
-that session to delete; mark, retire or drop the rest again. A workspace that was archived after the copy was made is
+that session to delete; mark, retire or drop the rest again. A host that saved a memory's key and revision after you
+made the copy drops them and searches again: once that memory is corrected anew, the saved pair can answer `content`
+with another text. A workspace that was archived after the copy was made is
 open again: archive it once more, where that build has the command. An older build does not read the archive's state,
 so under the same data root it serves an archived workspace. Where a memory's text was erased or a project's
 memory was deleted after you made the copy (the operations `erase_decision` and `erase_project`, sections 7.16 and 7.17
