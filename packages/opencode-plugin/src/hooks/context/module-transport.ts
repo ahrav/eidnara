@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
 import {
@@ -49,12 +50,14 @@ import {
 } from "../../shared/host-lifecycle";
 import { evaluateWire } from "../../shared/host-lifecycle/compatibility";
 import {
+    type DaemonResultV1,
     isDaemonReason,
     isPersistentStartRefusal,
     remediationForReason,
 } from "../../shared/host-lifecycle/contract";
 import {
     bedrockEndpointObservation,
+    memoryCaptureObservation,
     withStartedSettings,
 } from "../../shared/host-lifecycle/managed-policy";
 import {
@@ -62,6 +65,7 @@ import {
     connectionFilePath,
     defaultConnectionFilePath,
     defaultConnectionFileSelector,
+    holdsFinishedCopy,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
@@ -136,6 +140,8 @@ export interface ManagedDemandResult {
     authenticatedDaemonId?: Uint8Array;
 }
 
+type RefusedDemand = Pick<ManagedDemandResult, "reason" | "state">;
+
 export interface ManagedDemandStart {
     (request: {
         origin: ConnectionOrigin;
@@ -143,6 +149,8 @@ export interface ManagedDemandStart {
         signal?: AbortSignal;
         deadlineMs?: number;
         startupEnvelope?: NativeStartupEnvelope;
+        /** Hears that the start was refused after this caller had let go of it. Without it nobody is told of that. */
+        onLateRefusal?: (refused: RefusedDemand) => void;
     }): Promise<ManagedDemandResult>;
     /** Reports a refused default root, with where it was refused, through the startup announcer without preparing a launch. */
     reportRefusedRoot?: (obstacle?: string) => void;
@@ -233,6 +241,24 @@ function claimVersion(
 /** The address that each daemon took for Pi's calls to Bedrock at its start, by the daemon's id. It keeps that one. */
 const bedrockEndpoints = new Map<string, ShownEndpoint>();
 const BEDROCK_QUESTION_MS = 2_000;
+const QUEUE_QUESTION_MS = 500;
+
+/** The metrics of `host.status` over `client`, or `undefined` of a daemon that does not answer in `timeoutMs`. */
+async function hostMetrics(
+    client: HostClient,
+    timeoutMs: number,
+    expectedDaemonId: Uint8Array | undefined,
+): Promise<Record<string, unknown> | undefined> {
+    try {
+        const { metrics } = await client.hostStatus({
+            timeoutMs,
+            ...(expectedDaemonId ? { expectedDaemonId } : {}),
+        });
+        return metrics;
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * The address that the daemon behind `client` calls Bedrock at. `undefined` of one that does not answer, or has not
@@ -246,16 +272,10 @@ async function bedrockEndpointOf(
     const daemon = () => Buffer.from(client.authenticated?.daemonId ?? []).toString("hex");
     let endpoint = bedrockEndpoints.get(daemon());
     if (endpoint === undefined) {
-        try {
-            const { metrics } = await client.hostStatus({
-                timeoutMs,
-                ...(expectedDaemonId ? { expectedDaemonId } : {}),
-            });
-            endpoint = bedrockEndpointObservation(metrics);
-            if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
-        } catch {
-            // The route that opens next meets the same daemon, and its failure has the words for it.
-        }
+        // Of one that does not answer, the route that opens next has the words: it meets the same daemon.
+        const metrics = await hostMetrics(client, timeoutMs, expectedDaemonId);
+        endpoint = metrics && bedrockEndpointObservation(metrics);
+        if (endpoint !== undefined && daemon() !== "") bedrockEndpoints.set(daemon(), endpoint);
     }
     return endpoint;
 }
@@ -430,15 +450,35 @@ export function createLazyManagedDemandStart(
             if (typeof code === "string") options.onRefusal?.(code, null);
             throw error;
         }
-        const outcome = await attempt.demandStart({ ...request, cameAt, startupEnvelope });
-        if (!outcome.result.ok) {
+        const tellRefusal = (result: DaemonResultV1, shared?: object): void =>
             options.onRefusal?.(
-                outcome.result.reason,
-                outcome.result.remediation ?? null,
-                outcome.attempt,
-                outcome.result.state,
-                attempt.obstacle(outcome.result),
+                result.reason,
+                result.remediation ?? null,
+                shared,
+                result.state,
+                attempt.obstacle(result),
             );
+        const { onLateRefusal, ...asked } = request;
+        const outcome = await attempt
+            .demandStart({ ...asked, cameAt, startupEnvelope })
+            .catch((error: unknown) => {
+                if (onLateRefusal && error instanceof WaiterDetachedError)
+                    // The pause comes ahead of the notice, which can fail. No caller is left to hear of either.
+                    void error.start
+                        ?.then(
+                            (result) => {
+                                if (result.ok) return;
+                                onLateRefusal(result);
+                                return tellRefusal(result, error.start);
+                            },
+                            // What the policy says of such a start to a caller that still waits.
+                            () => onLateRefusal({ reason: "startup_timeout" }),
+                        )
+                        .catch(() => log.warn("[managed-start] a refused start was not told"));
+                throw error;
+            });
+        if (!outcome.result.ok) {
+            tellRefusal(outcome.result, outcome.attempt);
         } else {
             leftOutRunner = outcome.result.checks.find(
                 ({ id }) => id === "artifact.harness_copy",
@@ -744,6 +784,8 @@ interface EnsuredRoute extends CertifiedConnection {
     routeKey: string;
     /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
     projectRoot: string;
+    /** {@link OpeningRoute.person} */
+    person: NamedPerson | undefined;
 }
 
 /**
@@ -1126,6 +1168,8 @@ export class HostModuleTransport {
         generationSensitive?: boolean;
         /** The connection generation the body was built under. Checked after lane admission and route settlement, right before the send, so a turnover that lands while this call waits in the session lane returns `connection_generation_changed` instead of delivering the body to the new connection. */
         expectedGeneration?: number;
+        /** The name that the route has to be opened with. Without this member no name is asked for, and `{ name: undefined }` asks for a route that names nobody. A route of another name is answered as another generation is, also where the generation is the same, and the body is not sent. */
+        expectedPerson?: { name: string | undefined };
         /** Producer-backed calls can outlive the default transport budget. */
         timeoutMs?: number;
         /** Asked in the moment ahead of each send, a replay's too. A `false` ends the call with nothing sent. */
@@ -1173,6 +1217,7 @@ export class HostModuleTransport {
         const expectedGeneration =
             args.expectedGeneration ??
             (args.generationSensitive ? this.connectionGeneration : undefined);
+        const expectedPerson = args.expectedPerson && { ...args.expectedPerson };
         const laneKey = laneFor(args.sessionId, args.method, args.body);
         // The epoch is read before lane admission so a close that lands while this call is queued is observed.
         const closeEpoch = this.sessionLanes.get(laneKey)?.closeEpoch ?? 0;
@@ -1235,13 +1280,14 @@ export class HostModuleTransport {
                             "deadline_expired",
                         );
                     }
+                    const { generation, person } = ensuredRoute;
                     if (
-                        expectedGeneration !== undefined &&
-                        ensuredRoute.generation !== expectedGeneration
+                        (expectedGeneration ?? generation) !== generation ||
+                        (expectedPerson && expectedPerson.name !== person?.name)
                     ) {
                         return {
                             transport_status: "connection_generation_changed",
-                            previous_generation: expectedGeneration,
+                            previous_generation: expectedGeneration ?? generation,
                             current_generation: ensuredRoute.generation,
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
@@ -1543,7 +1589,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { ...connection, route: existing.route, routeKey, projectRoot };
+            return { ...connection, ...existing, routeKey, projectRoot };
         }
         let replaced: Promise<unknown> | undefined;
         if (existing) {
@@ -1691,7 +1737,7 @@ export class HostModuleTransport {
                 person,
             });
             this.reportAnswer(client, route, shown.addresses);
-            return { ...connection, route, routeKey, projectRoot };
+            return { ...connection, route, routeKey, projectRoot, person };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;
@@ -1775,7 +1821,17 @@ export class HostModuleTransport {
         return this.connectionOrigin === "managed-default" && this.demandStart !== undefined;
     }
 
-    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. A caller that binds the session under another root behind this waits for the close as {@link closedSoon} does; the others do not wait, since `HostClient.closeRoute` flushes under its own shutdown deadline and could hold a cancelled kernel call open for seconds. */
+    /**
+     * Whether a call could only wait for the daemon's first start under its data root. That start copies the daemon's
+     * files first, which takes longer than a request waits.
+     */
+    awaitsFirstStart(): boolean {
+        if (this.client !== null || !this.canDemandStart()) return false;
+        const resolution = this.selectDefaultConnectionFile?.resolution();
+        return resolution?.ok === true && !holdsFinishedCopy(resolution.root);
+    }
+
+    /** Evicts and closes the cached route for one `(session, root)` after the daemon answers `route_unbound`. The daemon has no session binding for the channel but the host still owns it; dropping only the cached handle would leave that host route allocated until the connection generation changes, and every recovery would consume another one. The close is not awaited: `HostClient.closeRoute` flushes under its own shutdown deadline, and the caller's deadline does not reach here, so waiting could hold a cancelled kernel call open for seconds. */
     async forgetRoute(sessionId: string, rawProjectRoot: string): Promise<void> {
         const routeKey = `${sessionId}\0${this.canonicalRoot(rawProjectRoot)}`;
         const existing = this.routes.get(routeKey);
@@ -1903,6 +1959,17 @@ export class HostModuleTransport {
         this.backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     }
 
+    /**
+     * The last sample that the daemon of the live connection has of its capture queue. A client that has lost its connection
+     * would dial for it, and can meet another daemon, so it is not asked.
+     */
+    async captureQueue(): Promise<CaptureQueue | undefined> {
+        if (!this.client?.authenticated) return undefined;
+        const daemonId = this.connectionCertification?.expectedDaemonId ?? this.metDaemonId;
+        const metrics = await hostMetrics(this.client, QUEUE_QUESTION_MS, daemonId);
+        return metrics && memoryCaptureObservation(metrics);
+    }
+
     private async demandManagedReadiness(
         deadline?: Deadline,
         signal?: AbortSignal,
@@ -1910,17 +1977,23 @@ export class HostModuleTransport {
         if (this.connectionOrigin !== "managed-default") return undefined;
         if (!this.demandStart) return undefined;
         if (this.startsNone) throw new Error("no daemon is started while the instance closes");
+        const refusedStart = ({ reason: code, state }: RefusedDemand): Error => {
+            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
+            return Object.assign(new Error(said), { code, state });
+        };
+        const onLateRefusal = (refused: RefusedDemand): void => {
+            if (performance.now() >= this.nextProbeMs) this.beginBackoff(refusedStart(refused));
+        };
         const outcome = await this.demandStart({
             origin: this.connectionOrigin,
             capability: "context",
+            // A pass is mostly gone ahead of a first start's end. A refusal behind it begins the pause here, once for all
+            // callers that were let go.
+            ...(this.awaitsFirstStart() ? { onLateRefusal } : {}),
             ...(signal ? { signal } : {}),
             ...(deadline ? { deadlineMs: Math.max(0, deadline.remainingMs()) } : {}),
         });
-        if (!outcome.ok) {
-            const { reason: code, state } = outcome;
-            const said = unconfirmedDaemon(state, code) ?? `managed daemon demand failed: ${code}`;
-            throw Object.assign(new Error(said), { code, state });
-        }
+        if (!outcome.ok) throw refusedStart(outcome);
         if (outcome.storage !== "ready") {
             const code =
                 outcome.storage === "starting" ? "storage_starting" : "storage_unavailable";
@@ -2373,7 +2446,9 @@ export function createHostModuleClient(
         personOf: (sessionId, projectRoot) => transport.personOf(sessionId, projectRoot),
         endStarts: () => transport.endStarts(),
         generation: () => transport.generation,
+        captureQueue: () => transport.captureQueue(),
         endBackoff: () => transport.endBackoff(),
+        awaitsFirstStart: () => transport.awaitsFirstStart(),
         disconnect: () => transport.disconnect(),
         end: () => transport.end(),
     };

@@ -51,6 +51,8 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
+        /** Whether the plugin hands in what is said. */
+        offersCapture?: boolean;
         /** What the daemon answers to `session.status`. */
         status?: unknown;
         /** Runs as that call comes. */
@@ -129,6 +131,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        offersCapture: () => options.offersCapture ?? true,
         autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
@@ -204,7 +207,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
@@ -1208,33 +1211,107 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
-    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
-        const h = harness();
-        for (let n = 1; n <= 7; n += 1)
+    it("tells a refused session with no memory that it is refused only where the plugin hands its messages in", async () => {
+        for (const offersCapture of [true, false]) {
+            const h = harness({ status: { capture: "refused" }, offersCapture });
+            const { text = "" } = await h.run("list");
+            expect(text.includes("Capture is refused for this session: ")).toBe(offersCapture);
+            expect(text.includes("To store a rule, state it")).toBe(!offersCapture);
+        }
+    });
+
+    /** What Pi's list says first in this harness, whose session runs in a folder of the project. */
+    const SHARED = `This folder lies in the checkout ${PROJECT} and shares its memory.`;
+    /** The answers of Pi and of OpenCode over `count` rules, of which each 42nd is of amber. */
+    function inBothHarnesses(count: number, autoInject?: boolean) {
+        const h = harness({ autoInject });
+        for (let n = 1; n <= count; n += 1)
             h.kernel.seedDecision({
                 object_id: `mem_${n}`,
                 decision_kind: "PROJECT_RULES",
-                summary: `User stated: Rule ${n}.`,
+                summary: `User stated: Rule ${n}${n % 42 === 0 ? " of amber" : ""}.`,
                 labeled: false,
                 projectRoot: PROJECT,
             });
+        const { kernelClient, transport } = fakeKernelResolver(h.kernel);
         const openCode = createEidnaraCommandHandler({
             moduleClient: { call: async () => ({}) },
             isSubagentSession: () => false,
             researcherOffText: "",
-            kernelClient: fakeKernelResolver(h.kernel).kernelClient,
+            kernelClient,
             namedProjectRoot: async () => PROJECT,
+            autoInject,
         });
-        const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+        const inOpenCode = (args: string) => {
+            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            return answerOf(openCode["command.execute.before"](command, parts, {}));
+        };
+        const inPi = async (args: string) => (await h.run(args)).text.replace(/^## /, "");
+        return [
+            { answer: inPi, transport: h.transport, lead: `${SHARED}\n` },
+            { answer: inOpenCode, transport, lead: "" },
+        ];
+    }
+    const idsOf = (text: string) => [...text.matchAll(/^- (\S+)$/gm)].map((match) => match[1]);
+
+    it("list_all_prints_every_row_once_in_both_harnesses_with_one_read", async () => {
+        const all = Array.from({ length: 300 }, (_, at) => `mem_${300 - at}`);
+        const amber = [294, 252, 210, 168, 126, 84, 42].map((n) => `mem_${n}`);
+        for (const { answer, transport, lead } of inBothHarnesses(300)) {
+            const text = await answer("list --all");
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(text).toStartWith(
+                `Eidnara Memory\n\n${lead}300 memories of ${PROJECT}.\n\n- mem_300\n`,
+            );
+            expect(idsOf(text)).toEqual(all);
+            for (const once of [/^300 memories of /gm, /^"block": /gm, /^Hide one from /gm])
+                expect(text.match(once)).toHaveLength(1);
+            expect(text).not.toContain("Next page");
+
+            transport.calls.length = 0;
+            const held = await answer("list --all amber");
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(held).toContain(`\n7 of 300 memories of ${PROJECT} with "amber".\n`);
+            expect(idsOf(held)).toEqual(amber);
+            const first = await answer("list amber");
+            expect(first).toContain(
+                `\n7 of 300 memories of ${PROJECT} with "amber". The first 3 are listed; add a word to narrow them, or add \`--all\` to the words to list them all.\n`,
+            );
+            expect(idsOf(first)).toEqual(amber.slice(0, 3));
+            expect(first).not.toContain("Next page");
+
+            const missing = await answer("list 400");
+            expect(missing).toStartWith(
+                `Eidnara Memory\n\n${lead}300 memories of ${PROJECT}.\n\nNo page 400: there are 100 pages. To list the memories that hold "400", add \`--all\` to it.\n\n`,
+            );
+            expect(idsOf(missing)).toEqual([]);
+            expect(missing).not.toContain("Next page");
+        }
+    });
+
+    it("says in both harnesses whether a session begins with the block", async () => {
+        const block = async (autoInject?: boolean) => {
+            const said = inBothHarnesses(1, autoInject).map(async ({ answer }) =>
+                (await answer("list")).split("\n").find((line) => line.startsWith('"block": ')),
+            );
+            return Promise.all(said);
+        };
+        const on =
+            '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
+        const off =
+            '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.';
+        expect(await block()).toEqual([on, on]);
+        expect(await block(false)).toEqual([off, off]);
+    });
+
+    it("a_page_of_the_list_holds_the_same_rows_in_both_harnesses", async () => {
+        const both = inBothHarnesses(7);
         for (const [args, ids] of [
             ["list 2", ["mem_4", "mem_3", "mem_2"]],
             ["list rule", ["mem_7", "mem_6", "mem_5"]],
         ] as const) {
-            const command = { command: "eidnara-memory-mark", sessionID: "ses-1", arguments: args };
-            const parts = { parts: [{ type: "text", text: "" }] };
-            const answer = await answerOf(openCode["command.execute.before"](command, parts, {}));
-            expect(idsOf(answer)).toEqual([...ids]);
-            expect(idsOf((await h.run(args)).text)).toEqual([...ids]);
+            for (const { answer } of both) expect(idsOf(await answer(args))).toEqual([...ids]);
         }
     });
 });

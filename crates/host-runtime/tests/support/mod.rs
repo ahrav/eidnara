@@ -1004,6 +1004,45 @@ pub struct StubComponent {
     role: &'static str,
     resources: ResourceDeclaration,
     dispatches: Arc<AtomicUsize>,
+    projects: StubProjects,
+    project_reads: Arc<AtomicUsize>,
+    project_deadline: Arc<Mutex<Option<std::time::Instant>>>,
+    binds: Arc<AtomicUsize>,
+}
+
+/// What a [`StubComponent`] does with `host.projects`.
+#[derive(Clone, Default)]
+pub enum StubProjects {
+    #[default]
+    Unavailable,
+    List(host_runtime::ProjectList),
+    Hang,
+    Panic,
+    /// Panics ahead of the future, where the handler makes it itself.
+    PanicAtOnce,
+    /// Never answers, and panics where the host drops it.
+    HangAndPanicInDrop,
+}
+
+impl StubProjects {
+    pub async fn answer(&self) -> Option<host_runtime::ProjectList> {
+        match self {
+            Self::Unavailable => None,
+            Self::List(list) => Some(list.clone()),
+            Self::Hang => std::future::pending().await,
+            Self::Panic | Self::PanicAtOnce => panic!("the stub's list panics"),
+            Self::HangAndPanicInDrop => {
+                struct PanicInDrop;
+                impl Drop for PanicInDrop {
+                    fn drop(&mut self) {
+                        panic!("the stub's list panics in its drop");
+                    }
+                }
+                let _panics = PanicInDrop;
+                std::future::pending().await
+            }
+        }
+    }
 }
 
 impl StubComponent {
@@ -1013,7 +1052,29 @@ impl StubComponent {
             role,
             resources: ResourceDeclaration::default(),
             dispatches: Arc::new(AtomicUsize::new(0)),
+            projects: StubProjects::default(),
+            project_reads: Arc::new(AtomicUsize::new(0)),
+            project_deadline: Arc::default(),
+            binds: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    pub fn bind_count(&self) -> usize {
+        self.binds.load(Ordering::SeqCst)
+    }
+
+    /// The deadline that the newest `host.projects` was asked with.
+    pub fn project_deadline(&self) -> Option<std::time::Instant> {
+        *self.project_deadline.lock().expect("deadline lock")
+    }
+
+    pub fn with_projects(mut self, projects: StubProjects) -> Self {
+        self.projects = projects;
+        self
+    }
+
+    pub fn project_read_count(&self) -> usize {
+        self.project_reads.load(Ordering::SeqCst)
     }
 
     pub fn with_resources(mut self, resources: ResourceDeclaration) -> Self {
@@ -1041,6 +1102,7 @@ impl CompositeComponent for StubComponent {
     }
 
     async fn bind(&self, _route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
+        self.binds.fetch_add(1, Ordering::SeqCst);
         BindOutcome::Accept
     }
 
@@ -1067,6 +1129,12 @@ impl CompositeComponent for StubComponent {
 }
 
 impl PrimaryComponent for StubComponent {
+    async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
+        self.project_reads.fetch_add(1, Ordering::SeqCst);
+        *self.project_deadline.lock().expect("deadline lock") = Some(deadline);
+        self.projects.answer().await
+    }
+
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
         Ok(())
     }

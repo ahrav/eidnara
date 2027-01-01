@@ -15,7 +15,12 @@ import { RustTestHarness } from "../src/rust-harness";
 const prereqs = RustTestHarness.detectPrereqs();
 type Harness = Awaited<ReturnType<typeof startOpenCode>>;
 
-/** How many rows of the daemon's memory store are the session's, over every table that names sessions. */
+/** The mark that a deletion leaves in the capture queue of each project, as the store tells it; it holds no text. */
+const MARK =
+    "message_id = '' AND text = '' AND abandoned_at_ms IS NOT NULL AND last_error = 'dropped_by_user'";
+
+/** How many rows of the daemon's memory store are the session's, over every table that names sessions, its deletion's
+ * marks apart. */
 function storedRows(h: Harness, sessionId: string): number {
     const db = new Database(join(h.env.dataDir, "eidnara", "context", "store.db"), {
         readonly: true,
@@ -30,7 +35,7 @@ function storedRows(h: Harness, sessionId: string): number {
             .map(({ name }) =>
                 db
                     .query<{ rows: number }, [string]>(
-                        `SELECT COUNT(*) AS rows FROM "${name}" WHERE session_id = ?`,
+                        `SELECT COUNT(*) AS rows FROM "${name}" WHERE session_id = ?${name === "memory_capture_jobs" ? ` AND NOT (${MARK})` : ""}`,
                     )
                     .get(sessionId),
             )

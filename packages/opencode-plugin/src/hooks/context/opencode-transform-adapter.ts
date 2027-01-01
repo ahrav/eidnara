@@ -17,7 +17,7 @@ import {
     type PromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
-import { deleteDaemonSession, physicalSpelling } from "../../shared/session-deletions";
+import { deleteDaemonSession, physical } from "../../shared/session-deletions";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -1216,7 +1216,7 @@ export function createRustModeTransform(
             moduleClient.closeSession?.(sessionId);
             let earlier: Promise<void> | undefined;
             const roots = [named ?? at, at, projectRoot, rootOf(deps, named ?? at)];
-            for (const root of new Set(roots.map(physicalSpelling))) {
+            for (const root of new Set(roots.map(physical))) {
                 earlier = deleteDaemonSession(moduleClient, sessionId, root, earlier);
                 earlier.catch((error) => {
                     sessionLog.warn(sessionId, "rust module session deletion failed:", error);

@@ -19,6 +19,7 @@ import {
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
 import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import type { CaptureQueue } from "@eidnara/opencode/shared/capture-queue";
 import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
@@ -106,6 +107,8 @@ export interface StatusDialogDeps {
     /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
     projectSettings?: () => Partial<StatusDialogDeps>;
     memoryNotice?: string;
+    /** The daemon's capture queue as read behind the last answer of `daemon`, and none behind a read that failed. */
+    queue?: () => CaptureQueue | undefined;
     /** Why the session's requests are refused for as long as it stands so. */
     standingNotice?: string | undefined;
     /**
@@ -689,6 +692,7 @@ export function buildPiStatusDetail(
                 deps.projectCaptureOff,
                 undefined,
                 deps.foldsNothing?.(),
+                deps.offersCapture === false ? undefined : deps.queue?.(),
             ),
         ]
             .filter((text) => text !== undefined)

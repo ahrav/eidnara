@@ -3,7 +3,7 @@ import { inspectPluginConfig, sessionOwnFile } from "../../config";
 import { goesByHome, resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HostClientError, isHostCallError } from "../../shared/host-client/errors";
-import { physicalSpelling } from "../../shared/session-deletions";
+import { physical } from "../../shared/session-deletions";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
     type LiveSessionState,
@@ -72,9 +72,11 @@ export interface SessionDirectoryDeps {
     deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
+/** `isRead` says that the caller stores nothing under the session, so that a session which is held gets its answer. */
 export type SessionDirectoryResolver = (
     sessionId: string,
     fallbackDirectory?: string,
+    isRead?: boolean,
 ) => Promise<string> | string;
 
 export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: string): string {
@@ -117,7 +119,7 @@ export function askRootAgain(
 
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
 export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
-    if (goesByHome(directory) && !withHome) return physicalSpelling(directory);
+    if (goesByHome(directory) && !withHome) return physical(directory);
     return resolveProjectRootDirectory(directory);
 }
 
@@ -143,7 +145,7 @@ async function firstRootOf(
     const parents = isChild && roots?.get(from);
     if (typeof parents === "string") return parents;
     const root = rootOf(deps, directory);
-    const folder = physicalSpelling(directory);
+    const folder = physical(directory);
     if (root === folder || !deps.isFolderUsed) return root;
     const asksFor = deps.waitsFor ?? held?.asksFor;
     try {

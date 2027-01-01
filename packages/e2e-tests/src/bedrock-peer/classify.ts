@@ -10,7 +10,7 @@ export async function raiseMemoriesAuthority(
     const key = {
         session_id: identity.session,
         context_store_uuid: "bedrock-only-e2e",
-        project: `bedrock-only-${identity.harness}`,
+        project: identity.project_root,
         domain: "memories",
     };
     const begun = await host.contextRequest(identity, {

@@ -40,6 +40,8 @@ export function callerOf(request: ConverseRequest): Caller {
 export interface ScriptedCapture {
     readonly category: string;
     readonly quote: string;
+    /** Words of the stored memory that the sentence corrects. */
+    readonly replaces?: string;
 }
 
 const CAPTURES: readonly ScriptedCapture[] = [{ category: "CONFIG_VALUES", quote: CAPTURED_FACT }];
@@ -133,23 +135,34 @@ export function captureAnswer(
     captures: readonly ScriptedCapture[] = CAPTURES,
 ): string {
     let sources: CaptureSource[] = [];
+    let stored: { id: string; content: string }[] = [];
     try {
-        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as { messages?: unknown };
+        const parsed = JSON.parse(prompt.slice(prompt.indexOf("{"))) as {
+            messages?: unknown;
+            existing_memories?: unknown;
+        };
         if (Array.isArray(parsed.messages)) sources = parsed.messages as CaptureSource[];
+        if (Array.isArray(parsed.existing_memories))
+            stored = parsed.existing_memories as typeof stored;
     } catch {
         sources = [];
     }
+    const replaced = (words: string | undefined) => {
+        const memory = stored.find(({ content }) => words !== undefined && content.includes(words));
+        return memory ? { replaces: memory.id } : {};
+    };
     return JSON.stringify({
         version: 1,
         decisions: sources.map((source) => ({
             message_id: source.id,
             memories: captures
                 .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
-                .map(({ category, quote }) => ({
+                .map(({ category, quote, replaces }) => ({
                     category,
                     content: quote,
                     quote,
                     speaker: "user",
+                    ...replaced(replaces),
                 })),
         })),
     });

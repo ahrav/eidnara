@@ -44,6 +44,9 @@ export async function opencodeTalk(
             sessionId = data.id;
             return data.id;
         },
+        async reopen(id) {
+            sessionId = id;
+        },
         async prompt(text) {
             const { error } = await client.session.prompt({
                 path: { id: sessionId },

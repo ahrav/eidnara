@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
@@ -95,6 +95,21 @@ pub struct MemoryReviewerHealthBlock {
     pub swept_selections: u64,
     #[serde(flatten)]
     pub facts: Option<MemoryReviewerStatusFacts>,
+    #[serde(flatten)]
+    pub session_review: SessionReviewCounts,
+}
+
+/// What the session review did since the daemon started. `PassOutcome::requests` counts the requests issued, those that no model received among them, and its debug text is a receipt's payload, so these stand here.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct SessionReviewCounts {
+    /// When the latest of `sessions_given_up` was recorded, in milliseconds since the epoch.
+    pub session_given_up_at_ms: Option<i64>,
+    /// Passes that read a session and went on with it.
+    pub session_passes: u64,
+    /// Requests that a model answered or can have seen.
+    pub session_requests: u64,
+    /// Receipts written with their attempts spent.
+    pub sessions_given_up: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -118,6 +133,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 
@@ -130,6 +146,7 @@ impl MemoryReviewerHealthBlock {
             swept_jobs: 0,
             swept_selections: 0,
             facts: None,
+            session_review: SessionReviewCounts::default(),
         }
     }
 }
@@ -156,6 +173,7 @@ pub struct MemoryReviewerStatus {
     recorded_usage_excluded: AtomicBool,
     /// When the worker's latest pass over projects under the review switch stops being current; `None` while no such project is under review.
     switched: ArcSwap<Option<Instant>>,
+    session_review: Mutex<SessionReviewCounts>,
 }
 
 impl Default for MemoryReviewerStatus {
@@ -168,12 +186,13 @@ impl Default for MemoryReviewerStatus {
             activation: ArcSwap::from_pointee(None),
             recorded_usage_excluded: AtomicBool::new(false),
             switched: ArcSwap::from_pointee(None),
+            session_review: Mutex::default(),
         }
     }
 }
 
 impl MemoryReviewerStatus {
-    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
+    /// The block a reader reports: the published block, or its unavailable projection once a `ready` block has outlived [`SAMPLE_STALE_AFTER`], carrying the worker's latest activation state and the session review's counts either way. An activation older than [`SAMPLE_STALE_AFTER`] reports `stale`: the worker stopped evaluating the gate, so nothing vouches for `open`.
     pub fn reported(&self) -> MemoryReviewerHealthBlock {
         let now = Instant::now();
         let published = self.snapshot.load();
@@ -185,7 +204,13 @@ impl MemoryReviewerStatus {
             published.block.clone()
         };
         block.activation_state = ActivationStateText(self.activation_state_at(now));
+        block.session_review = *self.session_review();
         block
+    }
+
+    /// The session review's counts, for its pass to add to and for [`Self::reported`] to copy.
+    pub(crate) fn session_review(&self) -> MutexGuard<'_, SessionReviewCounts> {
+        (self.session_review.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The activation state [`Self::reported`] carries: `open` while a project under the review switch is under review, and the owner's record otherwise, with an expired evaluation reported as `stale`.
@@ -574,6 +599,7 @@ pub fn sweep_and_sample(
                 swept_jobs,
                 swept_selections,
                 facts: Some(facts),
+                session_review: SessionReviewCounts::default(),
             },
             advanced,
             healthy: true,
@@ -1949,14 +1975,22 @@ mod tests {
         );
     }
 
-    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published.
+    /// A `ready` block outlives its staleness bound as `unavailable`, with the sample time kept; a fresh publication reports as published. The session review's counts stand in each of them, since no sample holds them.
     #[test]
     fn a_stale_ready_block_reads_as_unavailable() {
         let status = MemoryReviewerStatus::default();
+        let counts = SessionReviewCounts {
+            session_given_up_at_ms: Some(9),
+            session_passes: 3,
+            session_requests: 2,
+            sessions_given_up: 1,
+        };
+        *status.session_review() = counts;
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Starting
         );
+        assert_eq!(status.reported().session_review, counts, "no sample yet");
         status.publish(
             MemoryReviewerHealthBlock {
                 memory_reviewer_state: MemoryReviewerState::Ready,
@@ -1965,9 +1999,11 @@ mod tests {
                 swept_jobs: 0,
                 swept_selections: 0,
                 facts: Some(MemoryReviewerStatusFacts::default()),
+                session_review: SessionReviewCounts::default(),
             },
             Instant::now(),
         );
+        assert_eq!(status.reported().session_review, counts, "a new sample");
         assert_eq!(
             status.reported().memory_reviewer_state,
             MemoryReviewerState::Ready
@@ -1979,6 +2015,7 @@ mod tests {
             MemoryReviewerState::Unavailable
         );
         assert_eq!(stale.sampled_at_ms, Some(7));
+        assert_eq!(stale.session_review, counts, "a stale sample");
         assert!(stale.facts.is_none());
         // The JSON shape flattens the facts beside the state so the wire sanitizer reads one flat block.
         let json = MemoryReviewerHealthBlock {
@@ -1991,6 +2028,7 @@ mod tests {
                 jobs_ready: 3,
                 ..MemoryReviewerStatusFacts::default()
             }),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         assert_eq!(json["memory_reviewer_state"], "ready");
@@ -2001,10 +2039,11 @@ mod tests {
     /// The serialized block carries exactly the counters the wire contract lists, so a field added on one side cannot drift silently past the host sanitizer.
     #[test]
     fn the_block_carries_exactly_the_documented_counters() {
-        const DOCUMENTED: [&str; 40] = [
+        const DOCUMENTED: [&str; 44] = [
             "memory_reviewer_state",
             "activation_state",
             "sampled_at_ms",
+            "session_given_up_at_ms",
             "swept_jobs",
             "swept_selections",
             "jobs_reserved",
@@ -2042,6 +2081,9 @@ mod tests {
             "latest_nonadmission_evidence_unavailable",
             "latest_nonadmission_fact_set_rejected",
             "latest_nonadmission_subject_refused",
+            "session_passes",
+            "session_requests",
+            "sessions_given_up",
         ];
         let json = MemoryReviewerHealthBlock {
             memory_reviewer_state: MemoryReviewerState::Ready,
@@ -2050,6 +2092,7 @@ mod tests {
             swept_jobs: 0,
             swept_selections: 0,
             facts: Some(MemoryReviewerStatusFacts::default()),
+            session_review: SessionReviewCounts::default(),
         }
         .to_json();
         let mut keys: Vec<&str> = json

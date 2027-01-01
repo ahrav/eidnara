@@ -65,7 +65,7 @@ pub enum FamilyRows {
 /// `facade_mutation_ledger` under the session's scope, whose keys it keeps. Of `notes` it takes the type `session` under
 /// the project of the call alone, so a note of the session under another project stays. Of `memory_capture_jobs` it takes
 /// each row of a session that is proven on the route's project while the store holds its lineage, and else the rows of that
-/// route's own queue and those of the same project that name nobody.
+/// route's own queue and those of the same project that name nobody, and it leaves its own mark there.
 const DELETE: RowEnd = Call("session.delete");
 /// What `session.recomp`, a pass that changes who folds the session, and a revert that leaves nothing folded run.
 const RESET: RowEnd = Call("reset_session");
@@ -74,7 +74,7 @@ const REVERT: RowEnd = Call("truncate_history_segments_for_revert");
 /// Removes the new key's own rows, or overwrites its state, for the copy of a prior key's. Of `notes` it takes those of the
 /// projects in which the prior key has a note.
 const DESCENT: RowEnd = Displaced("descend_lineage");
-const SYNC: RowEnd = Displaced("apply_authority_state_sync");
+const SYNC: RowEnd = Displaced("apply_state_sync_by_route");
 const NEW_SEED: RowEnd = Displaced("authority_begin_prepare");
 const LAPSED: RowEnd = Clock(
     "retire_settled_memory_reviewer_jobs",
@@ -204,6 +204,7 @@ const OBJECTS: FamilyRows = Kernel(
     &[StoreRemoval("a retirement marks it and deletes nothing")],
 );
 const REFUSED: &[RowEnd] = &[StoreRemoval("append-only: a trigger refuses a deletion")];
+/// The sweep takes a row only where its session has no `cache_state` row.
 const SESSION_ROOTS: FamilyRows = All(
     "transform_session_roots",
     Neither,
@@ -375,6 +376,7 @@ impl DurableWriteFamily {
                 SEEDED_PROJECT_NOTES,
                 NOTE_FEED,
                 STATE,
+                SESSION_ROOTS,
                 SEGMENTS,
                 DROPS,
                 HINTS,
@@ -563,6 +565,16 @@ impl DurableWriteFamily {
                         DELETE,
                     ],
                 ),
+                // It names a session, a queue and a time. `session.delete` leaves it, and a later one moves its time.
+                Kind(
+                    "memory_capture_jobs",
+                    "the mark of a deletion",
+                    Neither,
+                    &[Clock(
+                        "prune_terminal_captures",
+                        "CAPTURE_REPLAY_RETENTION_MS",
+                    )],
+                ),
                 // The host refuses the key of this row as a session's, so `session.delete` does not reach it.
                 Kind(
                     "cache_state",
@@ -717,8 +729,8 @@ mod tests {
 
     /// The declaration names `session.delete` for each table that has a column `session_id`, and for the command ledger,
     /// which holds the session's id in `identity_scope`. Of a table with kinds the route
-    /// spares the rows named here: a note that is not of the type `session` or names no session, and the switch, whose key
-    /// the host refuses as a session's.
+    /// spares the rows named here: a note that is not of the type `session` or names no session, the switch, whose key
+    /// the host refuses as a session's, and the mark that the route itself leaves.
     #[test]
     fn a_session_table_names_the_session_delete() {
         let schema = schema();
@@ -741,6 +753,7 @@ mod tests {
             .collect();
         let expected = [
             ("cache_state", Some("the switch of capture")),
+            ("memory_capture_jobs", Some("the mark of a deletion")),
             ("notes", Some("a project's")),
             ("notes", Some("a project's, seeded")),
             ("notes", Some("of type `session`, seeded with no session")),
@@ -789,6 +802,7 @@ mod tests {
                     "a message that waits for its extraction",
                     "a message with a frozen plan",
                     "a finished message",
+                    "the mark of a deletion",
                 ],
             ),
             (

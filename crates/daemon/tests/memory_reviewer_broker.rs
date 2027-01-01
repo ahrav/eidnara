@@ -129,36 +129,38 @@ impl Fixture {
     }
 
     fn ingest(&self, key: &str, payload: &[u8], capture: bool) -> (String, String) {
-        let handle = self
-            .store
-            .ingest_artifact(ArtifactIngestRequest {
-                intent: intent(key),
-                payload: payload.to_vec(),
-                evidence_id: format!("evidence-{key}"),
-                object_id: format!("evidence-object-{key}"),
-                object_kind: "evidence".to_string(),
-                domain_id: DOMAIN.to_string(),
-                source_kind: if capture {
-                    "local_file"
-                } else {
-                    "conversation"
-                }
-                .to_string(),
-                source_id: format!("src/{key}"),
-                source_revision: 1,
-                media_type: "text/plain".to_string(),
-                retention_class: if capture {
-                    MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS.to_string()
-                } else {
-                    "canonical".to_string()
-                },
-                retain_until: capture.then_some(self.now + HOUR_MS),
-                asserted_sensitivity: Sensitivity::Normal,
-                provider_egress: ProviderEgress::RemoteAllowed,
-                provenance: None,
-            })
-            .unwrap();
+        let request = self.request(key, payload, capture);
+        let handle = self.store.ingest_artifact(request).unwrap();
         (handle.evidence_id, handle.digest)
+    }
+
+    fn request(&self, key: &str, payload: &[u8], capture: bool) -> ArtifactIngestRequest {
+        ArtifactIngestRequest {
+            intent: intent(key),
+            payload: payload.to_vec(),
+            evidence_id: format!("evidence-{key}"),
+            object_id: format!("evidence-object-{key}"),
+            object_kind: "evidence".to_string(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: if capture {
+                "local_file"
+            } else {
+                "conversation"
+            }
+            .to_string(),
+            source_id: format!("src/{key}"),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: if capture {
+                MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS.to_string()
+            } else {
+                "canonical".to_string()
+            },
+            retain_until: capture.then_some(self.now + HOUR_MS),
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: ProviderEgress::RemoteAllowed,
+            provenance: None,
+        }
     }
 
     /// A broker whose execution hold already covers `evidence` for this project, disclosing to a local destination unless the test says otherwise.
@@ -1384,6 +1386,123 @@ fn a_classification_tightened_between_the_verdict_and_the_load_is_not_disclosed(
         RefusalCode::PolicyBlocked,
         "the tightened class refuses before the hold on every later read"
     );
+}
+
+/// A run is refused bytes that another project alone holds, in each class and behind a purge, as it is refused bytes
+/// that nobody holds, for each destination, with nothing disclosed. The local reader is the settlement's, which holds a
+/// proposal's inputs to it again. A refused capture is refused ahead of the hold: it is neither pinned nor loaded, which
+/// rejects a first check that asks of every holder. A run reads its own project's capture, and its own secret is
+/// refused to it. An ingest takes no capture for `normal`, so each class is laid by hand.
+#[test]
+fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
+    use kernel::ArtifactDestination::{ConfiguredModel, Local, Remote};
+    let fixture = Fixture::open();
+    let retain_until = fixture.now + HOUR_MS;
+    let capture = |project: &str, key: &str, class: Sensitivity| {
+        let payload = format!("made-up bytes, {key}").into_bytes();
+        let handle = fixture.store.ingest_artifact(ArtifactIngestRequest {
+            intent: intent(&format!("curcap:{project}:{key}")),
+            asserted_sensitivity: class,
+            ..fixture.request(key, &payload, true)
+        });
+        let handle = handle.unwrap();
+        let db = rusqlite::Connection::open(fixture.store.db_path_for_test()).unwrap();
+        let lay = "UPDATE evidence_meta SET sensitivity_class=?1 WHERE evidence_id=?2";
+        let laid = db.execute(lay, [class.as_str(), &handle.evidence_id]);
+        assert_eq!(laid.unwrap(), 1);
+        (handle.evidence_id, handle.digest)
+    };
+    let own = capture(PROJECT, "own", Sensitivity::Normal);
+    let own_secret = capture(PROJECT, "own-secret", Sensitivity::Secret);
+    let read = |evidence: &(String, String), destination| {
+        let mut broker = fixture.broker_for(PROJECT, std::slice::from_ref(&own.0), destination);
+        let key = evidence.0.strip_prefix("evidence-").unwrap();
+        let alias = broker
+            .aliases
+            .issue(ReferenceExpectation::TemporaryCapture {
+                evidence_id: evidence.0.clone(),
+                artifact_digest: evidence.1.clone(),
+                byte_length: format!("made-up bytes, {key}").len() as u64,
+                retain_until,
+            });
+        let loads = fixture.store.verified_object_reads_for_test();
+        let read = broker.read(&fixture.store, alias.as_str(), None, fixture.now);
+        let read = read.map(|read| String::from_utf8(read.buffer.bytes().to_vec()).unwrap());
+        let pinned = fixture.store.validate_held_evidence(
+            broker.hold_id(),
+            kernel::MemoryReviewerHoldKind::Execution,
+            &fixture.hold_binding(PROJECT),
+            std::slice::from_ref(&evidence.0),
+            fixture.now,
+        );
+        assert_eq!(pinned.is_ok(), read.is_ok(), "{evidence:?} under the hold");
+        let loads = fixture.store.verified_object_reads_for_test() - loads;
+        assert_eq!(loads > 0, read.is_ok(), "{evidence:?} loaded");
+        assert_eq!(broker.accounting.model_visible_bytes() > 0, read.is_ok());
+        let disclosed = broker.ledger.disclosed().count();
+        (read.map_err(|refusal| refusal.code), disclosed)
+    };
+    let mut asked = vec![("evidence-nobodys".to_string(), "d".repeat(64))];
+    for (key, class) in [
+        ("normal", Sensitivity::Normal),
+        ("sensitive", Sensitivity::Sensitive),
+        ("secret", Sensitivity::Secret),
+        ("purged", Sensitivity::Normal),
+    ] {
+        asked.push(capture(OTHER_PROJECT, key, class));
+    }
+    let (evidence_id, digest) = asked
+        .iter()
+        .find(|(evidence, _)| evidence == "evidence-purged")
+        .unwrap()
+        .clone();
+    let purged = fixture
+        .store
+        .delete_artifact(kernel::ArtifactDeletionRequest {
+            intent: intent("purge"),
+            identity: kernel::ArtifactDeletionIdentity::Digest(digest.clone()),
+            kind: kernel::ArtifactDeletionKind::Purge,
+            operator_id: Some("operator".to_string()),
+            target_locator: Some("incident://made-up".to_string()),
+            reason: Some("purged".to_string()),
+            deleted_at: fixture.now,
+        });
+    purged.unwrap();
+    let handle = kernel::ArtifactHandle {
+        digest,
+        evidence_id,
+    };
+    let holder = kernel::ProjectScope::new(OTHER_PROJECT).unwrap();
+    let told = fixture
+        .store
+        .artifact_egress_facts_for(&holder, &handle, Local);
+    let tombstoned =
+        kernel::ArtifactEligibility::Denied(kernel::EligibilityDeniedReason::Tombstoned);
+    assert_eq!(
+        told.unwrap().eligibility,
+        tombstoned,
+        "the project that held them is told"
+    );
+    let mut report = String::new();
+    for evidence in &asked {
+        for (destination, code) in [
+            (Local, RefusalCode::ExpectationChanged),
+            (Remote, RefusalCode::PolicyBlocked),
+            (ConfiguredModel, RefusalCode::PolicyBlocked),
+        ] {
+            let answer = read(evidence, destination);
+            if answer != (Err(code), 0) {
+                report += &format!("{}, {destination:?}: {answer:?}\n", evidence.0);
+            }
+        }
+    }
+    assert!(report.is_empty(), "{report}");
+    for destination in [Local, Remote, ConfiguredModel] {
+        let text = "made-up bytes, own".to_string();
+        assert_eq!(read(&own, destination), (Ok(text), 1), "{destination:?}");
+        let refused = (Err(RefusalCode::PolicyBlocked), 0);
+        assert_eq!(read(&own_secret, destination), refused, "{destination:?}");
+    }
 }
 
 #[test]

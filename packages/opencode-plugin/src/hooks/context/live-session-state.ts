@@ -66,8 +66,8 @@ export interface LiveSessionState {
      * `resolveSessionDirectory` takes its read for incomplete, which allows one more.
      */
     sessionOrigins: BoundedSessionMap<string | number>;
-    /** The last 1,000 sessions deleted in this process; what comes in behind a deletion must not
-     * bring back what is kept of its session. */
+    /** The last 1,000 sessions deleted in this process, and those that came back while an earlier deletion is not confirmed;
+     * what comes in behind a deletion must not bring back what is kept of its session. */
     deletedSessions: Set<string>;
     /** The limits of the models as OpenCode names them for this instance's directory. */
     modelLimits: ModelLimits;

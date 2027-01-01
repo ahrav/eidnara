@@ -239,6 +239,9 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
         assert!(Instant::now() < deadline, "{metrics}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // The list of projects is not that store's part alone.
+    assert!(handler.memory_store_for_test().is_some());
+    assert!(handler.projects(deadline).await.is_none());
     let route = RouteHandle {
         channel: 3,
         epoch: 1,
@@ -533,6 +536,7 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
 fn sanitized_status_keeps_every_memory_reviewer_counter_the_daemon_emits() {
     use daemon::memory_reviewer::lifecycle::{
         ActivationState, ActivationStateText, MemoryReviewerHealthBlock, MemoryReviewerState,
+        SessionReviewCounts,
     };
     let block = MemoryReviewerHealthBlock {
         memory_reviewer_state: MemoryReviewerState::Ready,
@@ -541,6 +545,10 @@ fn sanitized_status_keeps_every_memory_reviewer_counter_the_daemon_emits() {
         swept_jobs: 1,
         swept_selections: 2,
         facts: Some(memory_store::MemoryReviewerStatusFacts::default()),
+        session_review: SessionReviewCounts {
+            session_given_up_at_ms: Some(now_ms()),
+            ..SessionReviewCounts::default()
+        },
     }
     .to_json();
     let health = host_runtime::HealthReport {
@@ -6923,7 +6931,7 @@ async fn a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval() {
 /// The visibility check reads the envelope's own writes: an insert earlier in
 /// the same commit that cites evidence makes it citable by a dispute later in
 /// that commit. This records how the definition composes with the insert
-/// path, which accepts any live evidence id.
+/// path, which accepts live evidence whose row names no holder.
 #[tokio::test]
 async fn an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit() {
     let daemon = Daemon::start().await;
@@ -10844,6 +10852,10 @@ async fn others_are_served_beside(hold: Hold) {
     daemon.handler.shutdown().await.unwrap();
 }
 
+#[path = "kernel_routes/asking_project.rs"]
+mod asking_project;
+#[path = "kernel_routes/class_by_holder.rs"]
+mod class_by_holder;
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
 #[path = "support/user_tier_child.rs"]
