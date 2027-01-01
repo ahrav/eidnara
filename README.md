@@ -477,11 +477,14 @@ daemon that your harness starts. One that `host.connection_file` names has its s
 at it and copy it there.
 
 Another `XDG_DATA_HOME` on the same machine begins without the memory as well, and without OpenCode's sessions and
-sign-in, which lie in its directory `opencode`. To take them along, close every harness, run `eidnara daemon stop` with
-the old `XDG_DATA_HOME`, and wait until it says that the daemon stopped. The new place is a directory of your own on a
-local disk; a link in its path must belong to you or to root, and lie in a directory that only its owner can write. Make
-it and a directory `eidnara` in it, both with mode 0700, and copy `eidnara/context` and `opencode` whole into it, where
-neither may exist yet. Then set the variable in your shell's profile and open the harness from a new terminal.
+sign-in, which lie in its directory `opencode`. Pi's sessions stay where they are: with capture on, what you typed in
+one in the last 48 hours, and each answer of the agent that is still in its context window, however old, can be read
+into the new memory when you go on with it under the new data root. To take the memory and what is OpenCode's along,
+close every harness, run `eidnara daemon stop` with the old `XDG_DATA_HOME`, and wait until it says that the daemon
+stopped. The new place is a directory of your own on a local disk; a link in its path must belong to you or to root,
+and lie in a directory that only its owner can write. Make it and a directory `eidnara` in it, both with mode 0700, and
+copy `eidnara/context` and `opencode` whole into it, where neither may exist yet. Then set the variable in your shell's
+profile and open the harness from a new terminal.
 
 ### What to look at before the first session
 
@@ -788,11 +791,14 @@ the daemon cannot read an existing configuration file whole and holds no whole v
 project's memory until it ends, also where the file never turned memory off, as the
 [contract's section on Bind](docs/portable-contract.md#bind) gives.
 
-The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head says how to
-set it up, runs six isolation cases against the gateway and a daemon (two users, two overlapping teams, two
-organizations, a shared project, a revoked membership and identical names), with each answer that is not the one
-isolation requires, less those that the run's tables mark `same` by a sentence of the contract, held in a
-[registry](crates/daemon/tests/portable_isolation/findings.tsv):
+The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head
+says how to set it up, runs six isolation cases (two users, two overlapping teams, two organizations, a shared
+project, a revoked membership and identical names) against the gateway and a fixture daemon of the test's own; with
+`PORTABLE_ISOLATION_DAEMON=build` in the environment, against the checkout's own debug build, where some probes of case
+1 do not run. A [registry](crates/daemon/tests/portable_isolation/findings.tsv) holds each answer that is not the one
+isolation requires, less those that the run's tables mark `ruled`: a sentence of the contract settles the answer of
+each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
+text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
@@ -800,12 +806,23 @@ refusal, so write the variable into every launch line, and read `data_root` in t
 in the tool mode's launch line.
 
 What keeps two organizations apart is a data root each, served by a daemon that runs as a user of that organization
-alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Each probe of the six
-cases that gives the two sides a data root each gets the answer that isolation requires or that a sentence of the
-contract settles; a project that both work on is then two memories, one under each root. Within one data root the
-contract knows no organization: two hosts that bind one workspace id and map no project, or that map one project, which
-is the path of its root, reach one memory, and a harness's session id and an object id are names of the whole store. So
-the names that two organizations choose must differ there.
+alone, as the contract's section [Deployment](docs/portable-contract.md#deployment) gives it. Under one login a data
+root each does not keep two organizations apart in a harness. Pi keeps its sessions by the login and the folder:
+`pi --continue`, `/resume` or `pi --session` under the second data root goes on with a session of the first. With
+capture on, what was typed in it in the last 48 hours, and each answer of the agent that is still in the context
+window, however old, can then be read into the second root's memory. Give each organization a login. Under one
+login, give each a `PI_CODING_AGENT_DIR` beside its data root, and no `host.connection_file` and no `OPENCODE_DB`
+that names one daemon or one database for both, and no session directory that both name, as [Two people on one
+machine](#two-people-on-one-machine) has it. Each probe of the six cases that gives the two sides a data root each
+gets the answer that isolation requires or that a sentence of the contract settles; a project that both work on is
+then two memories, one under each root. Within one data root the contract knows no organization: two hosts that bind
+one workspace id and map no project, or that map one project, which is the path of its root, reach one memory, and a
+harness's session id and an object id are names of the whole store. So the names that two organizations choose must
+differ there.
+
+A project that both map has one `.eidnara/eidnara.jsonc`, and what it turns off is off for both, for each gateway bound
+and each session started from then on. Every user of the machine can read a launch line of the tool mode, with its
+workspace, person and project path, in the process list, unless the machine hides one user's processes from another.
 
 A sensitivity class protects the bytes in the workspace that declared it. The scan for secrets is no promise that every confidential byte is known. A record that another workspace's class hid on a shared data root before this release stays hidden.
 
