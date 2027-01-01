@@ -96,7 +96,7 @@ programs against the rules below.
 | `reference_writer` once and `live_question` (a Find with three candidates and a Read) | 2 | 5 | 0 | R1 5, R2 5, R3 5, R4 2, R5 2, R8 1 |
 | the walk of seat h133 (Bind, Find, Read) | 1 | 3 | 0 | R1 3, R2 3, R5 1 |
 | the walk of seat h325 (version 2: Find, Reads, put, correct, a follow, retire) | 1 | 12 | 0 | R1 12, R2 12, R3 12, R4 3, R5 1, R6 2 |
-| the chat host of seat h501, in Perl, with its stand-in model (version 2: two messages, each offered to `capture`, worked, handed back `taken`, asked again until `idle`) | 1 | 9 | 0 | R1 9, R2 9, R3 9, R4 8, R5 1 |
+| the chat host of seat h501, in Perl, with its stand-in model (version 2: two messages, each offered to `capture`, worked, handed back `taken`, asked again until `idle`); on the build of `6236becc43` | 1 | 9 | 0 | R1 9, R2 9, R3 9, R4 8, R5 1 |
 | the same walk with its own probe `H325_RESEND=1` | 1 | 15 | 1 | R7 1/2: the walk's stated probe, "other content under that write_id", which the build refused with `write_id_reused` |
 
 The repository's four example hosts, and the two walks and the chat host that independent seats wrote from the documents, kept every
@@ -252,13 +252,16 @@ about 13 microseconds a round. An answer of the real gateway took 570 microsecon
 
 ## 10. The two clauses of O1.6 that name the core and a supported harness
 
-Sections 1 to 6 ran on builds of `8b7de089e4` as it stands, and on the pinned build: no file of the core was changed
-for any client (the guard of section 7 came behind them and is a prototype).
+The runs on a real gateway up to 11:00 UTC (sections 3, 5 and 6 but for the chat host of h501) were on a build of
+`8b7de089e4` as it stands, or on the pinned build; the chat host of h501, the runs of section 7 and the read-back
+below were on the build of `6236becc43`, which differs in the line of the gateway's log alone. No file of the core was changed
+for any client.
 
-Over every trace of this seat, 15,378 lines that clients wrote and 15,377 that gateways wrote
+Over every trace of this seat, 17,352 lines that clients wrote and 17,351 that gateways wrote, in 57 directories
 (`awk` over `traces/*/*.trace` of the research archive): the only client lines that hold a member `harness` are the
-suite's own refused lines of `authority.json`, 4 in a run, in the runs of the programs that hand them on (`env`, the
-filters of h414 and h501), and each was refused. No answer names a harness; the word stands once in a run of version
+suite's own refused lines of `authority.json`, 4 in a run, 16 in the four runs of programs that hand them on (`env`, the
+filters of h414 and h501), and each was refused. No answer holds a member `harness`; the word stands once in each of
+the 8 runs of version
 2's cases, in the text of a case's memory. The gateway binds each of its routes under the product's own name `cli`
 (`crates/portable-gateway/src/route.rs`, `HARNESS`), which no client sends and no answer returns.
 

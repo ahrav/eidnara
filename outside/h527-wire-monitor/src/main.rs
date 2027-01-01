@@ -6,8 +6,8 @@
 //! writes each line of both directions, with the nanoseconds since its own start at which it read the line's last
 //! byte, into a new file of the trace directory, one file for each gateway process. It exits with the gateway's status.
 //!
-//! `wiretap check [--label <text>] [--driven] <trace dir or file>...` holds recorded wires to the rules of the contract
-//! that a wire decides, and prints one row a rule: the instances it saw and the lines that broke the rule.
+//! `wiretap check [--label <text>] [--show <count>] <trace dir or file>...` holds recorded wires to the rules of the
+//! contract that a wire decides, and prints one row a rule: the instances it saw and the lines that broke the rule.
 //!
 //! `wiretap strict -- <gateway program> [<argument>...]` is the writing side of a client by itself: it hands on the lines
 //! that a client may write and answers the others itself.
