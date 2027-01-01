@@ -59,6 +59,8 @@ not by `inputs:fetch`; the addon is that release's. One daemon a data root; ever
   `put`, the three in one round in a drawn order.
 - `skew.ts`: the write skew of a database, through the contract. Two hosts hold the same two pairs; one corrects the
   first from what the second says, the other the second from what the first says, at nearly one instant.
+- `contend.ts`: what the check costs where writers contend. Two to four hosts, each correcting its own record again and
+  again from what the others' records say; the sends for one written correction and the longest run of refused sends.
 - `edges.ts`: the edges of the member as answer lines.
 - `contract-words.md`: the words the contract would take for the member, with the seat's own choices marked as rulings.
 - `smoke.ts`: the first run of the rig.
@@ -84,9 +86,9 @@ bun edges.ts evidence/edges-proto.json
 On the tip, `use-race.ts` and `skew.ts` run in the mode `rules` alone and `cost.ts` leaves the prototype's column out.
 With `H499_PAYLOAD_DIR` and `H499_PAYLOAD_DIGEST` the rig starts a production payload.
 
-**Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md` and
-`OUTSIDE-explore-result-table.md` and `OUTSIDE-explore-result-table-2.md`: one host, one daemon, stores of a few
-thousand records; the
+**Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md`,
+`OUTSIDE-explore-basis-under-contention.md`, `OUTSIDE-explore-result-table.md` and `OUTSIDE-explore-result-table-2.md`:
+one host, one daemon, stores of a few thousand records; the
 share of races lost follows the seat's own draw of instants and says nothing of a real host's rate; a `changed` answer
 does not say which pair of the basis it is for; a correction and a mark that land exactly between the reading of the
 basis and the commit are run in the gateway's test over the fixture daemon
