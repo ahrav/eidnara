@@ -63,7 +63,6 @@ import {
     converseRequest,
     PRODUCT_CALLERS,
     requestText,
-    toolUseEvents,
     turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
@@ -73,6 +72,7 @@ import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
+import { toolUseEvents } from "../src/bedrock-peer/eventstream";
 import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { withVariables } from "../src/installed-release";

@@ -1132,6 +1132,20 @@ describe("Pi doctor", () => {
         expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
     });
 
+    it("a_name_not_in_force_is_a_warning_of_the_doctor", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        writeFileSync(project, '{ "principal": "tovik" }');
+        const prompts = new MockPrompts();
+        const { code } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+        expect(code).toBe(0);
+        expect(prompts.messages.filter((message) => /principal|tovik/.test(message))).toEqual([
+            `warn:WARN [project config] ${project} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${join(root, ".config", "eidnara", "eidnara.jsonc")}, then start Pi or OpenCode again.`,
+        ]);
+    });
+
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

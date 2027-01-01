@@ -24,6 +24,7 @@ import {
     withoutAuthorityBlocks,
 } from "./fold-authority";
 import type { LoadOutcome } from "./load-outcome";
+import { takeNameWarnings } from "./name-not-in-force";
 import {
     constrainProjectMemorySwitches,
     constrainProjectTextCompression,
@@ -740,6 +741,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
+    const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;
+    takeNameWarnings(allWarnings, person, projectLoaded?.path, userLoaded);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -770,7 +773,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
-        person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        person,
         withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,

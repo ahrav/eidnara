@@ -87,7 +87,7 @@ describe("data-path", () => {
             if (value === undefined) delete process.env.XDG_DATA_HOME;
             else process.env.XDG_DATA_HOME = value;
             expect(getDataDir(), `XDG_DATA_HOME=${JSON.stringify(value)}`).toBe(
-                path.join(os.homedir(), ".local", "share"),
+                path.join(process.env.HOME ?? "", ".local", "share"),
             );
         }
     });
@@ -225,7 +225,7 @@ describe("data-path", () => {
                     true,
                 );
                 expect(resolved).toBe(
-                    path.join(os.homedir(), ".local", "share", "eidnara", "context"),
+                    path.join(process.env.HOME ?? "", ".local", "share", "eidnara", "context"),
                 );
             }
         } finally {
@@ -240,7 +240,7 @@ describe("data-path", () => {
         process.env.NODE_ENV = "test";
         try {
             const resolved = getEidnaraStorageDir();
-            expect(resolved).not.toContain(path.join(os.homedir(), ".local", "share"));
+            expect(resolved).not.toContain(path.join(process.env.HOME ?? "", ".local", "share"));
             expect(resolved.endsWith(path.join("eidnara", "context"))).toBe(true);
             expect(getEidnaraStorageDir()).toBe(resolved);
         } finally {
@@ -255,7 +255,7 @@ describe("data-path", () => {
         const resolved = getEidnaraStorageDir();
         expect(path.isAbsolute(resolved)).toBe(true);
         expect(resolved).not.toContain(path.join("   ", "eidnara"));
-        expect(resolved).not.toContain(path.join(os.homedir(), ".local", "share"));
+        expect(resolved).not.toContain(path.join(process.env.HOME ?? "", ".local", "share"));
     });
 
     test("getEidnaraStorageDir prefers XDG_DATA_HOME over EIDNARA_TEST_DATA_DIR", () => {
