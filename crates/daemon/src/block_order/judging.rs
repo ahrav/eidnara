@@ -522,7 +522,7 @@ impl Run {
         Some(batch_class)
     }
 
-    /// Whether a route of the run's project is open. With none, nobody is there for what a further call would sort.
+    /// Whether a route of the run's project is open that takes part in background work, one with memory off among them: its user is there, and the marks serve the project's later sessions. With none, nobody is there for what a further call would sort.
     fn has_open_route(&self, bindings: &Mutex<RouteBindings>) -> bool {
         let bindings = bindings.lock().expect("bindings mutex");
         let mut open = bindings.participating();

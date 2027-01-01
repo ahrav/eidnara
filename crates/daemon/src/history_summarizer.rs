@@ -1911,7 +1911,7 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub failure_backoff_at_ms: i64,
     pub completion_now_ms: fn() -> i64,
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
-    /// Cancelled once `publication_fence` refuses for good, or once the session has had no route for [`ROUTELESS_RUN_BOUND`], so that the run ends there and not with its model call.
+    /// Cancelled once `publication_fence` refuses for good, or once no route of the session has stood for the two minutes of `ROUTELESS_RUN_BOUND`, so that the run ends there and not with its model call.
     pub retired: Option<&'a CancellationToken>,
     /// Cancelled with `retired`, as its parent, where the person stops the request that waits for the run.
     pub stopped: Option<&'a CancellationToken>,
@@ -2520,8 +2520,21 @@ pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
     }
 }
 
-/// How long a run goes on behind the close of its session's last route. A harness that is still there waits 90 seconds at most for the daemon, so it has named its session again by then, as has one that was started again.
+/// How long a run goes on behind the close of its session's last route. A route of the session that is bound at the end of it keeps the run: a harness that is still there waits 90 seconds at most for the daemon, so it has asked again by then, as has one that was started again and has sent a request.
 pub(crate) const ROUTELESS_RUN_BOUND: Duration = Duration::from_secs(120);
+
+/// Why a retired run ends: by the stop of the request that waited for it, which is looked at first since it retires the
+/// run through the parent of its token; else by its caller's fence where it has one, and else by the bound of its
+/// session's routes alone.
+fn retirement_refusal(request: &HistorySummarizerFireRequest<'_>) -> HistorySummarizerStateError {
+    if request.stopped.is_some_and(CancellationToken::is_cancelled) {
+        return HistorySummarizerStateError::Stopped;
+    }
+    let reason = format!("the session has had no route for {ROUTELESS_RUN_BOUND:?}");
+    let routeless = HistorySummarizerPublishError::CallerFenceRejected { reason };
+    let fenced = request.publication_fence.map(|_| retired_snapshot());
+    fenced.unwrap_or(routeless).into()
+}
 
 /// Resolves once `retired`, or another token of the request, is cancelled, and never without one.
 async fn retirement(retired: Option<&CancellationToken>) {
@@ -2534,8 +2547,7 @@ async fn retirement(retired: Option<&CancellationToken>) {
 /// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
 /// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
 /// model at work with nothing else that names the run, so the log does.
-/// A run whose token `stopped` is cancelled ends with the request that waited for it, and its end says that. Any other
-/// run with no fence of its caller is retired by the bound of its session's routes alone, and its end says that.
+/// Where the runner has not confirmed the cancel of a run with no fence of its caller, the row keeps naming the run: the model can still be at work, so the next pass follows that run again and begins no second one.
 async fn end_retired_run<P>(
     producer: &mut P,
     request: &HistorySummarizerFireRequest<'_>,
@@ -2550,18 +2562,14 @@ where
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
     live_run.lock().await.take_if(|_| cancelled.is_ok());
-    let stopped = request.stopped.is_some_and(CancellationToken::is_cancelled);
-    let routeless = format!("the session has had no route for {ROUTELESS_RUN_BOUND:?}");
-    let (refusal, class) = match request.publication_fence {
-        _ if stopped => (
-            HistorySummarizerStateError::Stopped,
-            AbandonClass::Invalidated,
-        ),
-        Some(_) => (retired_snapshot().into(), AbandonClass::CallerFenceRejected),
-        None => {
-            let refused = HistorySummarizerPublishError::CallerFenceRejected { reason: routeless };
-            (refused.into(), AbandonClass::CallerFenceRejected)
-        }
+    let refusal = retirement_refusal(request);
+    if request.publication_fence.is_none() && !cancellation_confirmed_stopped(&cancelled) {
+        close_and_log(producer, session_id).await;
+        return refusal.into();
+    }
+    let class = match refusal {
+        HistorySummarizerStateError::Stopped => AbandonClass::Invalidated,
+        _ => AbandonClass::CallerFenceRejected,
     };
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(store.abandon_history_summarizer_run_if_matching(
@@ -2693,6 +2701,11 @@ where
     for (index, model) in request.model_chain.iter().enumerate() {
         if provider_is_blocked(&blocked_providers, model) {
             continue;
+        }
+        // A firing that is retired by now begins no call of a model: the first one behind a slow connect, or the next of its chain.
+        if request.retired.is_some_and(CancellationToken::is_cancelled) {
+            close_and_log(producer, request.session_id).await;
+            return Err(retirement_refusal(&request).into());
         }
         verify_chunk_fingerprint(
             request.chunk_fingerprint,
@@ -2915,24 +2928,15 @@ where
         let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
-                // The second look can take a minute, and ends with the token as the first one does.
-                let again = tokio::select! { biased;
-                    () = retirement(request.retired) => None,
-                    again = producer.redrain_output(&handle.run_id) => Some(again),
-                };
-                match again {
-                    None => {
-                        return Err(end_retired_run(
-                            producer,
-                            &request,
-                            &handle.run_id,
-                            &awaiting,
-                            live_run,
-                        )
-                        .await);
+                let looked_again = tokio::select! { biased;
+                    () = retirement(request.retired) => {
+                        return Err(end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await);
                     }
-                    Some(Ok(output)) => output,
-                    Some(Err(recovery_err)) => {
+                    looked_again = producer.redrain_output(&handle.run_id) => looked_again,
+                };
+                match looked_again {
+                    Ok(output) => output,
+                    Err(recovery_err) => {
                         let cancel_result = producer.cancel(&handle.run_id).await;
                         live_run.lock().await.take_if(|_| cancel_result.is_ok());
                         let detail = format!(
@@ -7128,6 +7132,46 @@ mod tests {
             producer.observed_starts.len(),
             2,
             "a proven NotSent start falls back"
+        );
+    }
+
+    /// The firing is retired while the attempt of its first model is closed, as where its session has had no route for
+    /// the bound by then. The next model of the chain gets no call, and the firing ends under the bound's reason.
+    #[tokio::test]
+    async fn a_firing_that_is_retired_between_two_models_calls_no_further_one() {
+        use crate::history_summarizer_producer::{
+            HistorySummarizerCallFailure, HistorySummarizerSendOutcome,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_owned(), "prov/model-b".to_owned()];
+        let not_sent = HistorySummarizerCallFailure::untagged(
+            HistorySummarizerSendOutcome::NotSent,
+            "provider_unavailable",
+            "transient rate_limit, retry later",
+        );
+        let mut producer = ScriptedProducer::default()
+            .with_start(Err(HistorySummarizerProducerError::Call(not_sent)))
+            .with_start(Ok(run_handle("run-2")))
+            .with_output(Ok(producer_output(history_summarizer_xml("a fallback"))));
+        let retired = CancellationToken::new();
+        let retires = retired.clone();
+        producer.on_close_attempt = Some(Box::new(move || retires.cancel()));
+        let mut request = fire_request(&store, "placeholder prompt", &models, &chunk, &prior);
+        request.retired = Some(&retired);
+        let ended = run_history_summarizer_firing(&mut producer, request).await;
+        let told = ended.unwrap_err().to_string();
+        assert!(
+            told.ends_with("the session has had no route for 120s"),
+            "{told}"
+        );
+        assert_eq!(producer.observed_starts.len(), 1, "{told}");
+        assert!(
+            producer.cancels.is_empty(),
+            "no run began that a cancel could name"
         );
     }
 

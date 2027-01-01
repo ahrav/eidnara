@@ -5455,12 +5455,14 @@ impl HandlerCore {
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
-            previous.and_then(|previous| {
+            let replaced = previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
                     .any(|candidate| candidate.session == previous.session);
                 (!still_bound).then_some(previous)
-            })
+            });
+            (replaced.iter()).for_each(|left| self.bound_routeless_run(left.session.clone()));
+            replaced
         };
         if let Some(previous) = replacement.as_ref() {
             self.clear_note_evaluation_capability_if_unbound(previous.kernel_project.root());
@@ -5781,8 +5783,11 @@ impl HandlerCore {
                     .any(|candidate| candidate.session == binding.session);
                 (!still_bound).then_some(binding.session.clone())
             });
+            (last_session_route.iter()).for_each(|left| self.bound_routeless_run(left.clone()));
             (removed, last_session_route)
         };
+        #[cfg(test)]
+        self.at_step("route_removed");
         if let Some(binding) = removed {
             self.clear_note_evaluation_capability_if_unbound(binding.kernel_project.root());
         }
@@ -5792,13 +5797,13 @@ impl HandlerCore {
                     .unregister_memory_classifier_run(&session);
             }
             self.purge_session_state(&session, "route_teardown", &BTreeSet::new());
-            self.bound_routeless_run(session);
             self.release_c_heap_when_due();
         }
     }
 
     /// Retires the live run of `session`, whose last route has closed, [`history_summarizer::ROUTELESS_RUN_BOUND`] later,
-    /// where no route of the session stands then and none has closed since. The daemon's end ends the wait.
+    /// where no route of it stands then and none has closed since. The caller holds the lock of the bindings and the wait
+    /// decides under it, so neither sees the other's half. The daemon's end ends the wait.
     fn bound_routeless_run(&self, session: String) {
         let due = tokio::time::Instant::now() + history_summarizer::ROUTELESS_RUN_BOUND;
         let live = Arc::clone(&self.live_history_summarizer_sessions);
@@ -5810,10 +5815,10 @@ impl HandlerCore {
             let bound = tokio::time::sleep_until(due);
             cancel.run_until_cancelled(bound).await?;
             let held = |bound: &SessionBinding| bound.session == session;
-            let is_bound = routes.lock().expect("bindings mutex").values().any(held);
+            let routes = routes.lock().expect("bindings mutex");
             let runs = live.lock().expect("live history_summarizer mutex");
             let run = runs.get(&session).filter(|run| run.ends_at == Some(due))?;
-            (!is_bound).then(|| run.retired.cancel())
+            (!routes.values().any(held)).then(|| run.retired.cancel())
         };
         let _ = is_alive.and_then(|()| self.spawn_module_task(wait));
     }
@@ -60003,6 +60008,7 @@ mod tests {
         assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
+    /// The answer comes inside the two minutes that the run has behind the close of its route, so it is stored.
     #[tokio::test(flavor = "current_thread")]
     async fn a_route_that_closes_without_a_delete_ends_no_run() {
         let producer = Arc::new(ProducerState::default());
@@ -60311,7 +60317,8 @@ mod tests {
             handler.unbind_route(test_route(7));
             pass(Duration::from_millis(119_999)).await;
             assert!(!is_retired(&handler), "the run has its two minutes");
-            pass(Duration::from_millis(1)).await;
+            pass(Duration::from_millis(2)).await;
+            assert!(is_retired(&handler), "the bound is a millisecond back");
             tokio::time::resume();
             join_transform_firing(&handler).await;
             assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
@@ -60382,10 +60389,129 @@ mod tests {
         handler.unbind_route(test_route(9));
         pass(Duration::from_secs(119)).await;
         assert!(!is_retired(&handler), "the first close is 219 seconds back");
-        pass(Duration::from_secs(1)).await;
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
         tokio::time::resume();
         wait_for_idle(&store).await;
         assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    }
+
+    /// A route that came back closes again in the moment in which the wait behind its first close comes due. The close
+    /// is held behind the removal of the route: the wait finds no route and the run's instant already the later one,
+    /// so it ends nothing, and the run has its two minutes from the later close.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wait_that_comes_due_inside_a_later_close_ends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(59)).await;
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        let held = Arc::clone(&gate);
+        question_and_act_tests::leave_at(&handler, "route_removed", move || {
+            held.wait();
+            held.wait();
+        });
+        let (core, runtime) = (Arc::clone(&handler.core), tokio::runtime::Handle::current());
+        let closing = std::thread::spawn(move || {
+            let _entered = runtime.enter();
+            core.unbind_route(test_route(9));
+        });
+        gate.wait();
+        pass(Duration::from_secs(2)).await;
+        let early = is_retired(&handler);
+        gate.wait();
+        closing.join().unwrap();
+        assert!(!early, "the wait behind the first close ended the run");
+        pass(Duration::from_secs(117)).await;
+        assert!(!is_retired(&handler), "the later close is 119 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// A route that came back is bound to another session, which takes the last route of the first as a close does. The
+    /// wait behind the first close ends nothing, and the run has two minutes from that bind.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bind_that_takes_a_sessions_last_route_gives_its_run_two_minutes() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(40)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "another"));
+        pass(Duration::from_secs(119)).await;
+        assert!(!is_retired(&handler), "the first close is 219 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the bind is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// The runner refuses the cancel of a run that the bound ends, so its model can still be at work. The row keeps
+    /// naming the run, and the pass of the next visit follows it again and begins no second one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_whose_cancel_the_runner_refuses_is_followed_again_and_not_begun_anew() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+        producer.cancel_errors.lock().unwrap().push_back(refused);
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_millis(120_002)).await;
+        tokio::time::resume();
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        let kept = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
+
+        open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+        let next = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            next["history_summarizer"]["no_fire"], "reattaching",
+            "{next}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
+    /// The bound falls into the second look of a run whose first wait timed out. The run ends there as in its first
+    /// wait, and the answer that comes behind the bound is stored nowhere.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_bound_ends_a_run_in_its_second_look_too() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(90)).await;
+        let timed_out = Err(HistorySummarizerProducerError::TimedOut);
+        producer.await_results.lock().unwrap().push_back(timed_out);
+        let held_again = Arc::clone(&producer);
+        *producer.on_await_output.lock().unwrap() = Some(Box::new(move || {
+            held_again.block_output.store(true, Ordering::SeqCst);
+        }));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_count(&producer.await_outputs, 2).await;
+        assert!(
+            !is_retired(&handler),
+            "the second look began inside the two minutes"
+        );
+        pass(Duration::from_secs(31)).await;
+        assert!(is_retired(&handler));
+        tokio::time::resume();
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(ended.failure_backoff_at_ms, None);
     }
 
     /// The daemon ends while a run has its two minutes: the wait ends with it, and the shutdown waits for none of them.
@@ -60398,6 +60524,12 @@ mod tests {
         producer.notify.notify_waiters();
         wait_for_idle(&store).await;
         join_transform_firing(&handler).await;
+        // The wait is the one tracked task that is left: a wait outside the tracker, or none, fails here.
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while handler.tasks.len() != 1 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        assert_eq!(handler.tasks.len(), 1);
         // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
         let ended = <Handler as CompositeComponent>::shutdown(&handler);
         let ended = tokio::time::timeout(Duration::from_secs(20), ended).await;
@@ -63294,7 +63426,8 @@ mod tests {
         handler.unbind_route(test_route(7));
         pass(Duration::from_millis(119_999)).await;
         assert!(!is_retired(&handler), "the run has its two minutes");
-        pass(Duration::from_millis(1)).await;
+        pass(Duration::from_millis(2)).await;
+        assert!(is_retired(&handler), "the bound is a millisecond back");
         tokio::time::resume();
         the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
         let ended = store.load("ses").unwrap().meta.history_summarizer;
