@@ -4,7 +4,7 @@
     {"workspace": {"name": "authorized"}},
     {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "task", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"store": "paused"},
-    {"write": {"gateway": "run", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"put": {"content": {"category": "DECISION", "summary": "The ledger is closed on Fridays", "rationale": "the week's entries are in by then"}}}, "name": "held", "expect": "unavailable"}},
+    {"write": {"gateway": "run", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "The ledger is closed on Fridays", "rationale": "the week's entries are in by then"}}}, "name": "held", "expect": "unavailable"}},
     {"store": "resumed"},
     {"write": {"gateway": "run", "again": "held", "expect": {"written": {"memory": "ledger"}}}},
     {"read": {"gateway": "run", "source": "memory", "key": {"latest": "ledger"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "ledger"}}},

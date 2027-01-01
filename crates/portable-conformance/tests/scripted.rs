@@ -9,6 +9,7 @@
 //! fields at and past their bound of 512 KiB are built here rather than written out in a file.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use portable_conformance::{
     BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Lacked,
@@ -2923,27 +2924,35 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
 }
 
 /// A paused store holds the request of a binding that stands to its deadline, and a candidate's result stands as it was
-/// decided, since its source read no page. A binding that a restart lost is answered as at a lost store, at once and
-/// with the candidate gone. Rejects a provider whose pause stands in for the loss: it holds the lost binding's Find to
-/// its deadline and answers its candidate.
+/// decided, since its source read no page. A binding that a restart lost is answered as at a lost store, with the
+/// candidate gone, and at once: of two providers made alike, the lost binding's answer is there while the standing
+/// binding's Find, of half its deadline, still waits, so no bound of the wall clock is held. Rejects a provider whose
+/// pause stands in for the loss: it holds the lost binding's Find to its deadline and answers its candidate.
 #[test]
 fn a_pause_holds_a_binding_that_stands_to_its_deadline_and_leaves_a_lost_one_lost() {
-    let mut provider = opened();
-    put(&mut provider, "a", "kilo");
-    let sources = ["memory", HOST_RECORDS_SOURCE];
-    let old = handle_on(&mut provider, &sources);
-    let restarted = provider.set_store(&StoreState::Restarted);
-    restarted.expect("the store restarts");
-    let BindBody::Bound { handle: new, .. } =
-        bind_on(&mut provider, "h", "bind", &sources, &["find"], vec![1]).body
-    else {
-        panic!("a Bind behind the restart is bound");
+    const SOURCES: [&str; 2] = ["memory", HOST_RECORDS_SOURCE];
+    // A paused provider, with the handle of a binding made ahead of a restart and of one made behind it.
+    let made = || {
+        let mut provider = opened();
+        put(&mut provider, "a", "kilo");
+        let old = handle_on(&mut provider, &SOURCES);
+        let restarted = provider.set_store(&StoreState::Restarted);
+        restarted.expect("the store restarts");
+        let BindBody::Bound { handle: new, .. } =
+            bind_on(&mut provider, "h", "bind", &SOURCES, &["find"], vec![1]).body
+        else {
+            panic!("a Bind behind the restart is bound");
+        };
+        let paused = provider.set_store(&StoreState::Paused);
+        paused.expect("the store pauses");
+        (provider, old, new)
     };
-    provider
-        .set_store(&StoreState::Paused)
-        .expect("the store pauses");
-    let deadline = std::time::Duration::from_millis(300);
-    let mut found = |gateway: &str, handle: &str| {
+    fn found(
+        mut provider: ScriptedProvider,
+        gateway: &str,
+        handle: String,
+        deadline_ms: u32,
+    ) -> (usize, Vec<SourceReport>, Duration) {
         let candidate = Candidate {
             source: HOST_RECORDS_SOURCE.into(),
             key: "c".into(),
@@ -2952,25 +2961,30 @@ fn a_pause_holds_a_binding_that_stands_to_its_deadline_and_leaves_a_lost_one_los
         };
         let request = FindRequest {
             request_id: "find".into(),
-            handle: handle.into(),
+            handle,
             query: "kilo".into(),
-            sources: sources.map(String::from).to_vec(),
+            sources: SOURCES.map(String::from).to_vec(),
             limit: 5,
-            deadline_ms: 300,
+            deadline_ms,
             candidates: Some(vec![candidate]),
         };
-        let began = std::time::Instant::now();
+        let began = Instant::now();
         let answer = provider.find(gateway, &sent(request));
         match answer.expect("the call completes").body {
             FindBody::Found { results, sources } => (results.len(), sources, began.elapsed()),
             refused => panic!("{refused:?}"),
         }
-    };
+    }
+    let ((standing, _, new), (of_lost, old, _)) = (made(), made());
+    let waits = std::thread::spawn(move || found(standing, "h", new, 2_000));
+    let (results, reported, _) = found(of_lost, "g", old, 4_000);
     let lost = Coverage::Unavailable;
-    let (results, reported, took) = found("g", &old);
     let none = reports(&[("memory", lost), (HOST_RECORDS_SOURCE, lost)]);
-    assert_eq!((results, reported, took < deadline), (0, none, true));
-    let (results, reported, took) = found("h", &new);
+    assert_eq!((results, reported, waits.is_finished()), (0, none, false));
+    let (results, reported, took) = waits.join().expect("the standing binding's Find");
     let held = reports(&[("memory", lost), (HOST_RECORDS_SOURCE, COMPLETE)]);
-    assert_eq!((results, reported, took >= deadline), (1, held, true));
+    assert_eq!(
+        (results, reported, took >= Duration::from_secs(2)),
+        (1, held, true)
+    );
 }

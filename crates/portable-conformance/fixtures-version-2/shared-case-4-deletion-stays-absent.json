@@ -12,7 +12,7 @@
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
     {"store": "paused"},
-    {"write": {"gateway": "run", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 1000, "form": {"retire": {"key": {"latest": "ledger"}}}, "name": "held", "expect": "unavailable"}},
+    {"write": {"gateway": "run", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "ledger"}}}, "name": "held", "expect": "unavailable"}},
     {"store": "resumed"},
     {"write": {"gateway": "run", "again": "held", "expect": {"written": {"memory": "ledger"}}}},
     {"find": {"gateway": "run", "name": "without", "query": "harbor", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {

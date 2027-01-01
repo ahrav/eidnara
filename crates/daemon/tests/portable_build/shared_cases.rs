@@ -10,8 +10,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    Case, CaseResult, Provider as _, Report, ScriptedProvider, Step, StoreState, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run_dir,
+    Case, CaseResult, Provider as _, ProviderError, Report, ScriptedProvider, Step, StoreState,
+    fixtures_dir, fixtures_version_2_dir, load_cases, run_dir,
 };
 use portable_contract::DEADLINE_MS;
 use rustix::process::Signal;
@@ -177,19 +177,19 @@ fn both_case_directories_run_on_the_scripted_provider_and_on_a_real_build() {
 
 /// The process that holds the lifetime lock under `data_root` exclusively, which is the daemon while it lives, and
 /// whether the kernel reports it stopped by a signal: the state is the first field behind the command's closing
-/// parenthesis, as in `lifecycle_status_query.rs`. The daemon's lifecycle record is not read.
+/// parenthesis, as in `lifecycle_status_query.rs`. The daemon's lifecycle record is not read. One pass over the kernel's
+/// table can miss a line while the table changes, so the holder is looked for in five before there is said to be none.
 fn daemon_process(data_root: &Path) -> Option<(String, bool)> {
     let lock = std::fs::metadata(data_root.join(".eidnara-coordination/lifetime.lock")).ok()?;
     let held = format!(":{} ", lock.ino());
-    let locks = std::fs::read_to_string("/proc/locks").expect("the kernel's locks");
     let holds =
         |line: &&str| line.contains(" FLOCK ") && line.contains(" WRITE ") && line.contains(&held);
-    let pid = locks
-        .lines()
-        .find(holds)?
-        .split_whitespace()
-        .nth(4)?
-        .to_owned();
+    let pid = (0..5).find_map(|pass| {
+        std::thread::sleep(Duration::from_millis(10 * pass));
+        let locks = std::fs::read_to_string("/proc/locks").expect("the kernel's locks");
+        let line = locks.lines().find(holds)?;
+        Some(line.split_whitespace().nth(4)?.to_owned())
+    })?;
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     let stopped = stat.rsplit_once(") ");
     Some((pid, stopped.is_some_and(|(_, rest)| rest.starts_with('T'))))
@@ -239,9 +239,11 @@ fn a_daemon_that_a_case_left_paused_is_let_go_and_ended() {
 }
 
 /// The pause signals the holder of the data root's lifetime lock and no process that a record names. A daemon that
-/// is killed while paused is sent nothing more: the next `open` starts another. With that one killed too and the
+/// is killed while paused is sent nothing more: a release there lets nothing go and fails, a second one too, since the
+/// pause stays owed where no holder was seen, and the next `open` starts another. With that one killed too and the
 /// lifecycle record rewritten to name a bystander, a pause fails and the bystander runs on. A provider that took the
-/// record's process id for the daemon would stop the bystander.
+/// record's process id for the daemon would stop the bystander, and one that cleared the pause at a release which let
+/// nothing go would answer the second that no step paused the daemon.
 #[test]
 fn a_pause_signals_the_holder_of_the_lifetime_lock_and_no_process_that_a_record_names() {
     let build = Build::new();
@@ -251,6 +253,11 @@ fn a_pause_signals_the_holder_of_the_lifetime_lock_and_no_process_that_a_record_
     let paused = provider.set_store(&StoreState::Paused);
     paused.expect("the daemon stops at the signal");
     let first = killed_daemon(&root);
+    for _ in 0..2 {
+        let released = provider.set_store(&StoreState::Resumed);
+        let ProviderError(released) = released.expect_err("nothing is let go");
+        assert!(released.contains("nothing was let go"), "{released}");
+    }
     provider.open(None).expect("the next case opens");
     let (second, is_stopped) = daemon_process(&root).expect("the next daemon");
     assert!(second != first && !is_stopped, "no daemon of its own");
