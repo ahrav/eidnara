@@ -20,3 +20,5 @@ Both listings had a filter and a time limit, as the owner's rule on scratch file
 What was changed by it: nothing. The seat deleted one path, its own scratch directory `/data/tsw/tmp/h539.7ZGam9` (made with `mktemp -d`, 6.9 GB of test binaries and logs; the records that count stand on the branch and under `~/research/outside/records/`), and later its second one of the same kind. It read, moved and deleted nothing else under the root; the empty `opencode` directory and the two `.bun-1001-*` files stand as they stood. The seat lists nothing of the root from here on.
 
 Count: 2 listings of the root with a filter (1 and 8 paths printed), 1 call behind them on 4 of the printed paths, 0 files changed outside the seat's own directories.
+
+Model calls by scripts of this seat: 0 calls, 0 stops, 0 sent again (the seat starts no model; the summarizers and the providers of its runs are scripts).
