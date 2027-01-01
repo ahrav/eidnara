@@ -3201,26 +3201,30 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         await expect(tool.execute(createArgs("Refused."), "call-ask-reject")).rejects.toBe(
             rejection,
         );
+        expect(tool.asked).toEqual([question("create")]);
         expect(tool.transport.calls).toHaveLength(0);
     });
 
     test("a session deleted while its question stands open writes nothing", async () => {
-        let deleted = false;
         const refusal = new Error("Session was deleted before the Rust tool could run.");
-        const tool = asking(
-            () => {
-                deleted = true;
-            },
-            async (_sessionId, _directory, isRead) => {
-                if (deleted && !isRead) throw refusal;
-                return ROOT;
-            },
-        );
-        await expect(
-            tool.execute(createArgs("Allowed too late."), "call-ask-deleted"),
-        ).rejects.toBe(refusal);
-        expect(tool.asked).toEqual([question("create")]);
-        expect(tool.transport.calls).toHaveLength(0);
+        for (const [args, expected] of [
+            [createArgs("Allowed too late."), question("create")],
+            [{ action: "archive", objectId: "mem_a" }, question("archive", { objectId: "mem_a" })],
+        ] as const) {
+            let deleted = false;
+            const tool = asking(
+                () => {
+                    deleted = true;
+                },
+                async (_sessionId, _directory, isRead) => {
+                    if (deleted && !isRead) throw refusal;
+                    return ROOT;
+                },
+            );
+            await expect(tool.execute(args, "call-ask-deleted")).rejects.toBe(refusal);
+            expect(tool.asked).toEqual([expected]);
+            expect(tool.transport.calls).toHaveLength(0);
+        }
     });
 
     test("a write goes to the project that stood when its question was put", async () => {
@@ -3335,6 +3339,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
                     action: "revise",
                     objectId,
                     objectIds: stray,
+                    forProject: true,
                     content: "A2.",
                     reason: "Reworded.",
                     evidence: "Run.",
