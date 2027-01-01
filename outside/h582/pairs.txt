@@ -1,0 +1,11 @@
+# Outside seat h582: a label's name and its value as two fields side by side, all made up. first ;; second
+owner ;; alice
+status ;; open
+token ;; 48213
+key ;; PORT-1234
+secret ;; false
+password ;; reset-guide-2026
+api_key ;; ak_48213
+passphrase ;; required
+auth ;; sso
+credentials ;; rotated 2026-12-01

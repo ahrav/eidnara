@@ -1,0 +1,36 @@
+key_colon	A	written	written	same	1	key: PORT-1234
+key_upper	A	denied	denied	-	0	KEY=PORT-1234
+key_spaced	A	denied	denied	-	0	key = PORT-1234
+key_one	A	written	written	same	1	key=1
+issue_key	A	denied	denied	-	0	issue_key=PORT-1234
+primary_key	A	written	written	same	1	primary_key=48213
+sort_key	A	denied	denied	-	0	sort_key=title
+partition_key	A	denied	denied	-	0	partition_key=tenant#48213
+keyword	A	written	written	same	1	keyword=harbor
+keys_count	A	written	written	same	1	keys=3
+author	A	written	written	same	1	author=alice
+authority	A	written	written	same	1	authority=finance
+authentication	A	written	written	same	1	authentication=required
+auth_colon	A	written	written	same	1	auth: sso
+token_none	A	written	written	same	1	token=none
+token_kind	A	denied	denied	-	0	token_type=refresh
+session	A	written	written	same	1	session=2026-Q4
+signature	A	written	written	same	1	signature=pending
+credential	A	written	written	same	1	credential=none
+private_flag	A	written	written	same	1	private=true
+access	A	written	written	same	1	access=public
+pass	A	written	written	same	1	pass=ok
+password_required	A	denied	denied	-	0	password=required
+secret_name	A	denied	denied	-	0	secret_name=prod/db/reports
+secret_record	A	written	written	same	1	arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db/reports-AbCdEf
+kms_key_record	A	written	written	same	1	arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab
+kms_key_id	A	denied	denied	-	0	kms_key_id=1234abcd-12ab-34cd-56ef-1234567890ab
+vault_path	A	written	written	same	1	vault_path=secret/data/reports
+ssh_key_fingerprint	A	written	written	same	1	SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8
+key_id_bare	A	denied	denied	-	0	AKIAQ7ZXMPLE5KD3WV2N
+owner_equals	A	written	written	same	1	owner=alice
+status_equals	A	written	written	same	1	status=open
+id_equals	A	written	written	same	1	id=48213
+rev_equals	A	written	written	same	1	rev=7
+type_equals	A	written	written	same	1	type=runbook
+team_equals	A	written	written	same	1	team=north

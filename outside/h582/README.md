@@ -1,0 +1,23 @@
+# Seat h582 (use, ergonomics; O3.2): why a hand-in was not taken, and what it left
+
+Research of an outside seat of the campaign eid-1. It stands on the seat's own branch alone and enters no tree that a
+ticket lands. Build under test: the default branch at `4660e6fa98`, `cargo build --locked -p daemon --bin eidnara-host`
+(debug) on an x86_64 host; the daemon runs over a development payload (a directory with `bin/tool` and `notices.txt`,
+as the daemon crate's own tests make one) under a data root of the run's own.
+
+- `run-all.sh <eidnara-host> <scratch dir> <out dir>` makes one whole run: it starts the daemon, drives every session
+  of `cases/` through `eidnara-host gateway`, turns memory off and archives the workspace for the sessions that need
+  it, reads and deletes as an operator, searches the data root and the logs, stops the daemon and searches once more.
+- `drive.sh` drives one gateway a line at a time and pairs each answer with the gateway's log line of its request id.
+- `mk-cases.sh` writes the cases of the cause table (`cases/a.tsv` to `h.tsv`); `mk-forms.sh` writes the sessions of
+  the identifier forms (`cases/i.tsv` from `forms.txt` and `pairs.txt`, `cases/j.tsv` from `forms-labels.txt`);
+  `cases/k.tsv` and `cases/l1.tsv` to `l3.tsv` are written by hand. Every secret-looking string is made up.
+- `bisect.sh` shows what a host has to send to learn which field of `record-port-1234.txt` is refused.
+- `scan.sh` searches files as bytes for the markers of `markers-1.tsv`, `markers-j.tsv` and `markers-l.tsv`; it leaves
+  `connection.json`, which holds the daemon's key, unread.
+- `forms-table.sh` makes `out/<run>/forms.tsv` and `forms-labels.tsv` from a run's answers.
+- `out/run1` is the first run, made by hand with the same case files; `out/run2` and `out/run3` are two runs of
+  `run-all.sh` on fresh data roots. `table.tsv` of a run holds every case: id, name, the answer with its request id
+  and handle taken out, and the gateway's log line with its request id and its two times taken out.
+
+The findings and the result table stand in the seat's requests to the lead (`OUTSIDE-use-*`).

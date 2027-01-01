@@ -1,0 +1,1 @@
+c12	a refer ahead of any Bind	{"write":{"request_id":"c12","handle":"no-binding-yet","source":"host_references","write_id":"w-c12","deadline_ms":5000,"refer":{"key":"doc/nobind-mkc12","revision":1,"order":1,"fields":["ledger mkc12f"]}}}	{"request_id":"c12","outcome":"denied"}

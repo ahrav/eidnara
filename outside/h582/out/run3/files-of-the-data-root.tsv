@@ -1,0 +1,13 @@
+921	.eidnara-coordination/eidnara.log
+0	.eidnara-coordination/lifetime.lock
+0	.eidnara-coordination/transaction.lock
+20	eidnara/context/98cd9ba2453a56b5.lease
+32	eidnara/context/kernel/acknowledged-commits
+2441216	eidnara/context/kernel/kernel.sqlite
+20	eidnara/context/kernel/leases/668a306215d86862.lease
+0	eidnara/context/kernel/purge-intent.jsonl
+712704	eidnara/context/store.db
+89	eidnara/lifecycle/current-profile.json
+17	eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/bin/tool
+483	eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/manifest.json
+11	eidnara/lifecycle/generations/512e69b1093314c35e4d372cd4c1366f5b5f8b8c13def6392c9d4f7a07e7ff45/notices.txt

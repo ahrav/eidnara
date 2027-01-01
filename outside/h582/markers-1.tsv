@@ -1,0 +1,41 @@
+mka01	written: a first refer (control)
+mka03	changed: a refer at a lower order
+mka04	changed: a refer at the same order with other fields
+mka08	missing: a refer of the retired key at its last order
+mka09	missing: a retire of a key never handed in
+mka10	a refer that holds a member content beside its four
+mka12	a write that holds content beside the form refer
+mka13	a refer of 17 fields
+mka14	a refer whose one field holds 513 bytes
+mka15	a refer at the order 2^53
+mka16	a refer whose revision is a string
+mka17	a write that holds refer and retire
+mka18	a refer sent to the source memory
+mka19	a write that names a workspace
+mka20	a refer with a deadline of 6000 ms
+mka21	a refer whose key has the form of a cloud key id
+mka22	a refer whose field is a link with a password
+mka23	a refer whose two fields read as a secret side by side
+mka24	a refer whose key holds a mark of the store
+mka26	a refer with an empty key
+mka27	a refer whose key holds 513 bytes
+mka28	a refer sent to the source host_records
+mka29	a refer under a handle of no binding
+mka30	a refer whose field is a number
+mka31	a refer with no write_id
+mka32	a refer at order 0 (control: the least order)
+mka36	a refer behind the end of the source
+mkc01	a refer on a binding of version 1
+mkc02	a refer on a binding whose Bind did not list the source
+mkc03	a refer on a binding whose Bind did not list write
+mkc04	a refer on a binding made while memory is off
+mkc07	a refer under an archive of the workspace
+mkc10	a refer under a principal whose name reads as a secret
+mkc12	a refer ahead of any Bind
+BODYMARKa10	the text in the member content of a10
+BODYMARKa11	the text of the put a11
+BODYMARKa12	the text in the member content of a12
+AKIAQ7ZXMPLE5KD3WV2N	the made-up cloud key id (key of a21, principal of c10)
+Zq7mK2pX9vR4h582	the password in the link of a22
+Zq7mK2pX9vR4side23	the second field of a23 (written)
+team north	the second field of a01 (written, then retired by a07)

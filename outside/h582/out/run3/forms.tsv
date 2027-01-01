@@ -1,0 +1,45 @@
+path	A	written	written	same	1	docs/reports/q4.pdf
+ticket_key	A	written	written	same	1	PORT-1234
+uuid	A	written	written	same	1	7c9e6679-7425-40de-944b-e07fc1f90ae7
+commit_sha1	A	written	written	same	1	9e3cff10a6cf0c49c3122eb37676d5d3390ab932
+sha256_hex	A	written	written	same	1	3b1f0c9a7d2e4f6a8b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a
+page_url	A	written	written	same	1	https://wiki.example.test/spaces/PORT/pages/48213/ledger
+page_url_query	A	written	written	same	1	https://tracker.example.test/issues?id=48213&view=full
+drive_file_id	A	written	written	same	1	1Qx7mVs0XkA5nFMdKvBdBZjgmUUqptlbs74OgvE2upzw
+doc_url_with_id	A	written	written	same	1	https://docs.example.test/document/d/1Qx7mVs0XkA5nFMdKvBdBZjgmUUqptlbs74OgvE2upzw/edit
+page_id_hex32	A	written	written	same	1	a8aec43384f447ed84390e8e42c2e089
+chat_message	A	written	written	same	1	C024BE91L/p1767118800000100
+chat_permalink	A	written	written	same	1	https://chat.example.test/archives/C024BE91L/p1767118800000100
+s3_resource_name	A	written	written	same	1	arn:aws:s3:::reports-bucket/q4.pdf
+iam_role_name	A	written	written	same	1	arn:aws:iam::123456789012:role/reports-reader
+access_key_record	A	denied	denied	-	0	arn:aws:iam::123456789012:user/reports/accesskey/AKIAQ7ZXMPLE5KD3WV2N
+object_version	A	written	written	same	1	s3://reports-bucket/q4.pdf?versionId=3HL4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo
+mail_message_id	A	written	written	same	1	<CAF=q4ledger.48213@mail.example.test>
+owner_mail_address	A	written	written	same	1	alice.ledger@example.test
+database_row	A	written	written	same	1	postgres://reader@db.example.test/reports?table=ledger&id=48213
+base64_json_id	A	written	written	same	1	eyJpZCI6NDgyMTMsInJldiI6N30=
+ulid	A	written	written	same	1	01JGM3ZK5W8Q4T7N2X9B6C1D0E
+doi	A	written	written	same	1	10.1000/xyz123.48213
+urn_uuid	A	written	written	same	1	urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7
+content_address	A	written	written	same	1	bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi
+crm_record_id	A	written	written	same	1	0015g00000XyZabAAF
+customer_id	A	written	written	same	1	cus_NffrFeUfNV2Hib
+windows_path	A	written	written	same	1	C:\Reports\2026\q4.pdf
+unicode_title	A	written	written	same	1	Hafenplan – Entwurf (März)
+repo_issue_path	A	written	written	same	1	group/api-token-service/-/issues/42
+saved_filter	A	written	written	same	1	assignee = alice AND status = open
+label_key_equals	A	denied	denied	-	0	key=PORT-1234
+label_token_number	A	written	written	same	1	token: 48213
+label_secret_flag	A	written	written	same	1	secret=false
+label_auth_kind	A	denied	denied	-	0	auth=sso
+label_workdir	A	written	written	same	1	pwd=/srv/app/reports
+label_api_key_id	A	denied	denied	-	0	api_key_id=ak_48213
+title_secret_santa	A	written	written	same	1	Secret Santa 2026: gift list
+title_rotate_key	A	written	written	same	1	How to rotate the API key
+title_password_policy	A	written	written	same	1	password policy v2
+title_password_colon	A	written	written	same	1	Password: reset flow for new hires
+title_token_colon	A	written	written	same	1	Token: economics primer for the board
+title_bearer	A	written	written	same	1	Bearer bonds and their custody
+presigned_link	B	denied	denied	-	0	https://bucket.example.test/reports/q4.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAQ7ZXMPLE5KD3WV2N%2F20261230%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=3b1f0c9a7d2e4f6a8b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a
+share_link_token	B	denied	denied	-	0	https://files.example.test/s/q4?token=9f8e7d6c5b4a39281706f5e4d3c2b1a0
+link_with_password	B	denied	denied	-	0	sftp://reader:Zq7mK2pX9vR4h582@files.example.test/reports/q4.pdf

@@ -1,0 +1,49 @@
+mka01	written: a first refer (control)	0	-
+mka03	changed: a refer at a lower order	0	-
+mka04	changed: a refer at the same order with other fields	0	-
+mka08	missing: a refer of the retired key at its last order	0	-
+mka09	missing: a retire of a key never handed in	0	-
+mka10	a refer that holds a member content beside its four	0	-
+mka12	a write that holds content beside the form refer	0	-
+mka13	a refer of 17 fields	0	-
+mka14	a refer whose one field holds 513 bytes	0	-
+mka15	a refer at the order 2^53	0	-
+mka16	a refer whose revision is a string	0	-
+mka17	a write that holds refer and retire	0	-
+mka18	a refer sent to the source memory	0	-
+mka19	a write that names a workspace	0	-
+mka20	a refer with a deadline of 6000 ms	0	-
+mka21	a refer whose key has the form of a cloud key id	0	-
+mka22	a refer whose field is a link with a password	0	-
+mka23	a refer whose two fields read as a secret side by side	1	root/eidnara/context/kernel/kernel.sqlite x1
+mka24	a refer whose key holds a mark of the store	0	-
+mka26	a refer with an empty key	0	-
+mka27	a refer whose key holds 513 bytes	0	-
+mka28	a refer sent to the source host_records	0	-
+mka29	a refer under a handle of no binding	0	-
+mka30	a refer whose field is a number	0	-
+mka31	a refer with no write_id	0	-
+mka32	a refer at order 0 (control: the least order)	1	root/eidnara/context/kernel/kernel.sqlite x2
+mka36	a refer behind the end of the source	0	-
+mkc01	a refer on a binding of version 1	0	-
+mkc02	a refer on a binding whose Bind did not list the source	0	-
+mkc03	a refer on a binding whose Bind did not list write	0	-
+mkc04	a refer on a binding made while memory is off	0	-
+mkc07	a refer under an archive of the workspace	0	-
+mkc10	a refer under a principal whose name reads as a secret	0	-
+mkc12	a refer ahead of any Bind	0	-
+BODYMARKa10	the text in the member content of a10	0	-
+BODYMARKa11	the text of the put a11	0	-
+BODYMARKa12	the text in the member content of a12	0	-
+AKIAQ7ZXMPLE5KD3WV2N	the made-up cloud key id (key of a21, principal of c10)	0	-
+Zq7mK2pX9vR4h582	the password in the link of a22	0	-
+Zq7mK2pX9vR4side23	the second field of a23 (written)	1	root/eidnara/context/kernel/kernel.sqlite x1
+team north	the second field of a01 (written, then retired by a07)	0	-
+authority=finance	a field and a key of ws-j, taken by the delete	0	-
+vault_path=secret/data/reports	a field and a key of ws-j, taken by the delete	0	-
+keyword=harbor	a field and a key of ws-j, taken by the delete	0	-
+mkl01f	the field of the owed refer l01 and l04 (denied while memory was off, written behind it: the control)	1	root/eidnara/context/kernel/kernel.sqlite x1
+probe/never-handed-in	the key of the retire that asks whether the binding takes writes (l02, l03, l06, m)	0	-
+doc/plain-mkl07	the key of l07, refused for its principal	0	-
+issue_key=PORT-1234	the refused field of the record of m and of j	0	-
+fixVersion=4.2	the last field of the record of m (written: the control)	1	root/eidnara/context/kernel/kernel.sqlite x1

@@ -1,0 +1,17 @@
+PORT-1234
+harbor ledger migration
+type=task
+status=open
+priority=high
+assignee=alice
+reporter=bob
+team=north
+component=ledger
+sprint=2026-Q4-3
+labels=migration,ledger
+issue_key=PORT-1234
+epic=PORT-1200
+created=2026-12-01
+updated=2026-12-30
+project=PORT
+fixVersion=4.2
