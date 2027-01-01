@@ -413,7 +413,7 @@ async fn a_pass_records_only_named_files_a_read_or_a_command_used() {
         answer("a1", 3, "read", failed),
     ];
     let said = format!("Read {NOTES} first.");
-    assert_eq!(turn(&handler, &project, "s4", &said, calls), 0);
+    assert_eq!(turn(&handler, &project, "ses", &said, calls), 0);
 
     // Named and read, and absent from the project.
     let said = "Show me docs/handover.md.";
@@ -548,16 +548,16 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
 
     // A fork's first pass shows its parent's last turn before the message typed in the
     // fork, and records none of the parent's uses under the fork's id.
-    let fork = session_binding(&project, "s4");
+    let fork = session_binding(&project, "ses");
     let mut messages = vec![ck("s0-u1", 1, &said)];
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
-    assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+    assert_eq!(pass(&handler, &fork, &window("ses", &messages)), 0);
 
     // The window can also end ahead of the message typed in the fork, which then follows it. The
     // same rows as the whole session are its own turn.
     messages.pop();
-    let mut request = window("s4", &messages);
+    let mut request = window("ses", &messages);
     request.suffix_follows = true;
     assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
@@ -939,11 +939,7 @@ pub(super) fn observed_use(
 fn observed_on(handler: &Handler, binding: &SessionBinding) -> named_files::Observed {
     let session = &binding.session;
     let said = format!("Read {NOTES} first.");
-    let mut messages = vec![ck(
-        &format!("{session}-{:?}-u1", binding.principal),
-        1,
-        &said,
-    )];
+    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
     messages.extend(read("a1", 2, NOTES));
     handler
         .observe_named_files(binding, &window(session, &messages))
@@ -2294,7 +2290,7 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     let settled_seq = store_settled_statement(
         &handler,
         &project,
-        ("mem-settled", "s4", "Squash merges."),
+        ("mem-settled", "ses", "Squash merges."),
         tabs_seq,
     );
     assert!(settled_seq > width_seq && width_seq > tabs_seq);
@@ -2834,38 +2830,80 @@ async fn two_people_under_one_session_id_each_have_a_record_of_a_file() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// A session is open with no name while a named person goes on with it in another process, and nothing shows a change of
-/// the user's file. Her turn, sent again with no name, records nothing, also once her route is closed and behind a new
-/// bind. A message that is said behind that has the project's record. Rejects a recorder that takes each message of the
-/// window for the reader's own, and one that takes what was said behind its own route's bind.
+/// In a session that a named person's route holds open or has served, a pass with no name records nothing, of her turn or of
+/// a later message, and no other session is listed her file. The same turn in a session of its own has the project's
+/// record. Rejects a recorder that takes each message of the window for the reader's own.
 #[tokio::test]
-async fn a_turn_of_a_named_person_is_not_recorded_again_for_the_project() {
+async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-    let bind = |channel, person| {
-        let binding = persons_binding(&project, "pi", person, "s1");
+    let bind = |channel, person, session| {
+        let binding = persons_binding(&project, "pi", person, session);
         handler.bind_route(test_route(channel), binding);
     };
-    let sends = async |channel, made_at: i64| {
+    let sends = async |channel, session: &str, made_at: i64| {
         let mut turn = pi_turn(true);
         turn[0]["message"]["timestamp"] = json!(made_at);
-        let served = serve_pi(&handler, channel, "s1", &turn).await.unwrap();
+        let served = serve_pi(&handler, channel, session, &turn).await.unwrap();
         assert_eq!(served["status"], "ok", "{served}");
         settle(&handler).await;
         decision_rows(&handler).len()
     };
-    bind(READER, None);
-    bind(WRITER, Some("alice"));
-    tokio::time::sleep(Duration::from_millis(5)).await;
-    let made_at = now_ms();
-    assert_eq!(sends(WRITER, made_at).await, 1);
-    assert_eq!(sends(READER, made_at).await, 1);
+    bind(WRITER, Some("alice"), "s1");
+    bind(READER, None, "s1");
+    assert_eq!(sends(READER, "s1", 1).await, 0);
+    assert_eq!(sends(WRITER, "s1", 1).await, 1);
     handler.unbind_route(test_route(WRITER));
-    assert_eq!(sends(READER, made_at).await, 1);
-    bind(READER, None);
-    assert_eq!(sends(READER, made_at).await, 1);
+    assert_eq!(sends(READER, "s1", 1).await, 1);
+    assert_eq!(sends(READER, "s1", now_ms()).await, 1);
     assert!(delivered_lines(&handler, &project, "s2").is_empty());
-    assert_eq!(sends(READER, now_ms() + 60_000).await, 2);
+    bind(READER, None, "s3");
+    assert_eq!(sends(READER, "s3", 1).await, 2);
     assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
+    // Her own mark does not outweigh another person's.
+    bind(WRITER, Some("alice"), "ses");
+    let opened = serve_pi(&handler, WRITER, "ses", &pi_turn(false)).await;
+    assert_eq!(opened.unwrap()["status"], "ok");
+    store_mark(&handler.store().unwrap(), &project, BOBS_TERM);
+    assert_eq!(sends(WRITER, "ses", 1).await, 2);
+}
+
+/// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
+/// is opened again in the middle of it: by `/reload`, by `/resume` or a new start of Pi, in a second process, as a fork
+/// under a new id, and behind a restart of the daemon.
+#[tokio::test]
+async fn a_session_of_one_reader_records_a_turn_over_each_way_to_open_it_again() {
+    for person in [None, Some("alice")] {
+        for again in ["reload", "resume", "beside", "fork", "restart"] {
+            let (mut handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+            let bind = |handler: &Handler, channel, session| {
+                let binding = persons_binding(&project, "pi", person, session);
+                handler.bind_route(test_route(channel), binding);
+            };
+            bind(&handler, WRITER, "s1");
+            let opened = serve_pi(&handler, WRITER, "s1", &pi_turn(false)).await;
+            assert_eq!(opened.unwrap()["status"], "ok", "{person:?}, {again}");
+            if ["resume", "fork"].contains(&again) {
+                handler.unbind_route(test_route(WRITER));
+            }
+            if again == "restart" {
+                drop(handler);
+                handler = fold_authority_handler_tests::restarted(&dir).await.0;
+                let (root, policy) = (dir.path().join("kernel"), StoreOpenPolicy::default());
+                handler.kernel.set_expected(true);
+                (handler.kernel.open(root, policy, handler.cancel.clone())).await;
+            }
+            let channel = if again == "reload" { WRITER } else { READER };
+            let session = if again == "fork" { "s2" } else { "s1" };
+            bind(&handler, channel, session);
+            let served = serve_pi(&handler, channel, session, &pi_turn(true)).await;
+            assert_eq!(served.unwrap()["status"], "ok", "{person:?}, {again}");
+            settle(&handler).await;
+            let rows = decision_rows(&handler);
+            assert_eq!(rows.len(), 1, "{person:?}, {again}: {rows:?}");
+            let hers = rows[0].1.ends_with(ALICES_TERM);
+            assert_eq!(hers, person.is_some(), "{again}");
+        }
+    }
 }
 
 /// A named person who took the 64 places of a session leaves the places of a session of that id with no name: her pass

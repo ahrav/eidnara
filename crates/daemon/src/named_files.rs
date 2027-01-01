@@ -919,12 +919,24 @@ impl HandlerCore {
     /// the blocking pool. Runs on the pass's blocking thread once the pass's
     /// transform has succeeded; a daemon that is shutting down drops the
     /// record.
+    /// In a session that the route of another person has served, or for
+    /// which one is open, nobody can say whose a message of the window is, so
+    /// nothing is written there.
     pub(crate) fn keep_named_files(
         &self,
         binding: &SessionBinding,
         observed: &Observed,
         used_ms: i64,
     ) {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let is_open_for_another = bindings.by_route.values().any(|route| {
+            let (bound, person) = (&route.binding, &route.binding.principal);
+            bound.session == binding.session && person.is_some() && *person != binding.principal
+        });
+        drop(bindings);
+        if is_open_for_another {
+            return;
+        }
         let Some(record) =
             self.named_files
                 .keep(&binding.reader(), &binding.session, observed, used_ms)
@@ -938,21 +950,20 @@ impl HandlerCore {
             .capture_consent
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(binding);
-        let session = binding.session.clone();
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
-        let (store, hers) = (self.store(), binding.reader());
-        let alone_ms = (self.bindings.lock().expect("bindings mutex")).alone_since_ms(binding);
+        let (store, session, reader) = (self.store(), binding.session.clone(), binding.reader());
+        // No mark of another person. A store that does not say is a no.
+        let is_readers_alone = move || {
+            let marks = store.and_then(|store| store.session_lineage(&session, []).ok());
+            marks.is_some_and(|(_, marks)| {
+                (marks.iter())
+                    .all(|mark| memory_store::marked_person(mark) == reader.principal_term())
+            })
+        };
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                // Behind another person's mark on the session, only what was said while this reader alone held it is this reader's.
-                _ if made_at_ms
-                    .zip(alone_ms)
-                    .is_none_or(|(made, alone)| made <= alone)
-                    && !store.is_some_and(|store| is_hers_alone(&store, &hers, &session)) =>
-                {
-                    0
-                }
+                _ if !is_readers_alone() => 0,
                 CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
                     last_restore.floor(read_from).is_some_and(|floor| {
                         floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
@@ -961,18 +972,6 @@ impl HandlerCore {
                 _ => 0,
             });
     }
-}
-
-/// Whether the session holds no mark of a person but the one that `reader` names. A store that does not say is a no.
-fn is_hers_alone(
-    store: &memory_store::MemoryStore,
-    reader: &ProjectBinding,
-    session: &str,
-) -> bool {
-    let marks = store.session_lineage(session, []);
-    marks.is_ok_and(|(_, marks)| {
-        (marks.iter()).all(|mark| memory_store::marked_person(mark) == reader.principal_term())
-    })
 }
 
 /// When the message of the Pi user row `row`, which Pi stamped `made_at_ms`, was

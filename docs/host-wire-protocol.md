@@ -3137,15 +3137,14 @@ as its `author` and its `applies_to`. On a route that names none, the daemon kee
 decision holds neither member. Its id derives from the project, the route's principal where it names one, the session,
 and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
 written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
-use on a route that names a principal, it records the path once more, for that principal alone. Where another
-principal's route has served the session, a pass records a use only of a message that gives its time and that was made
-since every open route of the session has named the principal of the pass's own route, or none where that route names
-none. A session records 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256
-sessions that recorded a path last and until it restarts; a path the store already holds for the session then takes one
-of a pass's eight places once more, and its write replays. Routes of one session id can name different principals, or
-none. The daemon then records, holds and counts these paths for each principal, and for the routes that name none, as
-for a session of its own. Each has 64 paths of its own and counts as one of the 256 sessions. At most four passes'
-records are written at once, a write
+use on a route that names a principal, it records the path once more, for that principal alone. In a session that a
+route naming another principal has served, or for which such a route is open, a pass records no use. A session records
+64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
+path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
+once more, and its write replays. Routes of one session id can name different principals, or none. The daemon then
+records, holds and counts these paths for each principal, and for the routes that name none, as for a session of its
+own. Each has 64 paths of its own and counts as one of the 256 sessions. At most four passes' records are written at
+once, a write
 that waits for its turn among them. A write that finds the Kernel ready takes the gate that capture's publications and
 `session.delete` take. Once it holds the gate, the paths of the pass share one five-second deadline for the Kernel's
 writer and are committed one by one: a path whose commit that deadline ends or the Kernel refuses stays unrecorded, the
