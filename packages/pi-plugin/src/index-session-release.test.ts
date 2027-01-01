@@ -1394,7 +1394,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             return notedBy === undefined ? undefined : { name, file: "", readAtMs: 0 };
         });
         // Where names are in use, Pi runs each session in a folder that a link leads to. Rejects a look for the session's
-        // name at the folder as Pi spells it: a route stands at the project's root, which no link is part of.
+        // name at the folder as Pi spells it, which the made `personOf` above tells from the root by its spelling. The
+        // transport itself follows a link to the root, so there the case that misses a route is a folder below the root
+        // of a checkout: `turn-end.test.ts` runs its turns in one.
         let cwd = folder;
         if (notedBy !== undefined) {
             cwd = join(mkdtempSync(join(tmpdir(), "eidnara-pi-link-")), "project");

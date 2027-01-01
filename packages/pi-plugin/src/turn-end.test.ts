@@ -1,14 +1,6 @@
 /** A turn's end beside a daemon that does not serve the session yet, and beside one that does. */
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
-import {
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    realpathSync,
-    rmSync,
-    symlinkSync,
-    writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
@@ -285,6 +277,10 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     // Its own route stands under `mira` from the second turn on. Rejects a runtime that keeps the first name it asked
     // for a session.
     let noting = "otto";
+    // Pi runs the session's turns in a folder below the root of a checkout. Rejects a turn's end that asks for the session's
+    // name at that folder, where no route stands: the client would say the configured name.
+    const below = join(pi.root, "below");
+    for (const made of [join(pi.root, ".git"), below]) mkdirSync(made);
     const root = resolveProjectRootDirectory(pi.root);
     const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
         goBy(id === SESSION && where === root ? noting : asking),
@@ -296,12 +292,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     });
     const { sessionManager, ui } = pi.ctx;
     const ofPi = { ...sessionManager, getSessionFile: () => file };
-    // Pi runs the session in a folder that a link leads to. Rejects a turn's end that asks for the session's name at the
-    // folder as Pi spells it: its route stands at the project's root.
-    const cwd = join(mkdtempSync(join(tmpdir(), "eidnara-pi-link-")), "project");
-    undo.push(() => rmSync(join(cwd, ".."), { recursive: true, force: true }));
-    symlinkSync(pi.root, cwd);
-    const turn = { ...pi.ctx, cwd, sessionManager: ofPi };
+    const turn = { ...pi.ctx, cwd: below, sessionManager: ofPi };
     const forget = async (typed: string) => {
         const input = mock(async (_title: string) => typed);
         const another = { ...sessionManager, getSessionId: () => "another" };
@@ -310,10 +301,9 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         return input.mock.calls.length;
     };
     await pi.emit("agent_end", {}, turn);
-    // Pi writes the file with the first message, and until then there is nothing to note.
-    asking = "mira";
+    // Pi writes the file with the first message, and until then there is nothing to note. Asked under the name that the
+    // turn went by, which a note would be under.
     expect(await forget("yes")).toBe(0);
-    asking = "otto";
     writeFileSync(file, "{}\n");
     noting = "mira";
     await pi.emit("agent_end", {}, turn);
