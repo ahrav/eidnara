@@ -3182,8 +3182,8 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
                 () => {
                     deleted = true;
                 },
-                async (_sessionId, _directory, isRead) => {
-                    if (deleted && !isRead) throw refusal;
+                async (sessionId, _directory, isRead) => {
+                    if (deleted && !isRead && sessionId === SESSION) throw refusal;
                     return ROOT;
                 },
             );
@@ -3212,12 +3212,14 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     });
 
     test("a write whose call was aborted ahead of its question is asked for nothing", async () => {
-        const tool = asking();
-        expect(
-            await tool.execute(createArgs("Aborted."), "call-ask-abort", AbortSignal.abort()),
-        ).toBe("Error: The memory request was cancelled before it completed.");
-        expect(tool.asked).toEqual([]);
-        expect(tool.transport.calls).toHaveLength(0);
+        for (const args of [createArgs("Aborted."), { action: "archive", objectId: "mem_a" }]) {
+            const tool = asking();
+            expect(await tool.execute(args, "call-ask-abort", AbortSignal.abort())).toBe(
+                "Error: The memory request was cancelled before it completed.",
+            );
+            expect(tool.asked).toEqual([]);
+            expect(tool.transport.calls).toHaveLength(0);
+        }
     });
 
     test("a write whose call is aborted while its question stands open sends nothing", async () => {
