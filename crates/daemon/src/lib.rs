@@ -60586,6 +60586,25 @@ mod tests {
         assert_eq!(ended_as(&store), routeless, "a run behind the bound");
     }
 
+    /// The runner refuses the cancel of a run that a stop ends, so its model can still be at work. As behind the bound, the
+    /// row keeps naming the run, and the next pass follows it again and begins no second one. It rejects a stop that
+    /// frees the row behind a cancel that nobody confirmed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stopped_run_whose_cancel_the_runner_refuses_is_followed_again() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+        producer.cancel_errors.lock().unwrap().push_back(refused);
+        assert_eq!(stopped_ses(&handler).await["cancelled"], json!(true));
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        let kept = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
+        let next = call_transform(&handler, big_messages()).await;
+        let followed = &next["history_summarizer"]["no_fire"];
+        assert_eq!(followed, "reattaching", "{next}");
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
     /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
     /// answer is waited for.
     #[tokio::test(flavor = "current_thread")]
