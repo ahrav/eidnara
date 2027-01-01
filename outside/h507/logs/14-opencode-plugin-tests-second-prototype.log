@@ -1,0 +1,10 @@
+# bun run test in packages/opencode-plugin with the second prototype (seat h507); the lines of the 7887 tests are left out, the end of the log follows
+ 2 skip
+ 0 fail
+ 313329 expect() calls
+Ran 7887 tests across 239 files. [221.26s]
+
+real	3m41.307s
+user	1m34.324s
+sys	0m24.604s
+exit 0

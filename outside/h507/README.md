@@ -16,15 +16,17 @@ belongs to this branch. This directory is a seat's measurement and belongs to no
 | `logs/` | the build and install of the README's Install block, step by step, and the checks of the prototype |
 | `rig/env.sh`, `rig/mcp.ts` | the environment of every process of the seat, and its client of the real tool mode (`eidnara-host gateway --tools`), in the place of a harness with tool access alone |
 | `rig/tool.ts` | the plugins' own `eidnara_memory` and `eidnara_search` tool bodies and the mark, list and show of `/eidnara-memory-mark` over the plugins' client, taken from seat h383's rig |
-| `rig/h507-kept-for-search-retire.test.ts`, `rig/h507-opencode-tool-only.test.ts` | two research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server |
+| `rig/h507-*.test.ts` | three research tests, run from `packages/e2e-tests/tests/` and kept here: a captured sentence retired from both harnesses; a real OpenCode 1.19.6 with the tool mode as its MCP server; a correction typed in Pi, read from the tool mode |
+| `rig/lines.ts` | a host of the plain gateway, for the contract's lines |
 | `requests/` | the seat's requests as filed |
 
-In the tree, two commits above `c3e239dc3e`:
+In the tree, three commits above `c3e239dc3e`:
 
 | Commit | Holds |
 | --- | --- |
 | `5cac1118b0` | `packages/e2e-tests/tests/tool-mode-correction-of-a-typed-rule-pi.test.ts`: a rule typed in a real Pi session, corrected and retired through the real tool mode; 3 pass, 1 fail at the tip in three runs |
-| `a050643fc5` | the prototype: at `record_protected` the tool mode's second block says which records are protected and where the change can be made (`crates/portable-gateway/src/tools.rs`, its gateway test, two sentences of the README); the test passes 4 of 4 in three runs |
+| `a050643fc5` | the first prototype: at `record_protected` the tool mode's second block says which records are protected and where the change can be made (`crates/portable-gateway/src/tools.rs`, its gateway test, two sentences of the README); the test passes 4 of 4 in three runs |
+| `eb78d45258` | the second prototype: a revise or a merge in Pi or OpenCode that would keep a category of another writer says whose the category is and which names to state (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts`, its test, one sentence of the README) |
 
 ## The findings, as filed with the lead
 
@@ -34,7 +36,7 @@ In the tree, two commits above `c3e239dc3e`:
    `OUTSIDE-use-protected-record-prototype`)
 2. A record that `memory_write` wrote under a category of its own cannot be corrected by Pi's or OpenCode's memory tool
    until the agent guesses a category; the refusal names seven, the README six, and two of the seven are refused next.
-   (`OUTSIDE-use-revise-of-a-tool-record-names-seven-categories`)
+   (`OUTSIDE-use-revise-of-a-tool-record-names-seven-categories`, `OUTSIDE-use-foreign-category-prototype`)
 
 What held: every retried write took effect once (173 of 173 admitted, by the tool mode, by `reference_writer`, in a real
 OpenCode, against the plugins' memory tool), also behind a dropped answer, a stopped daemon, an archive, a deadline of
