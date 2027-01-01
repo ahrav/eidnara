@@ -20,9 +20,9 @@ today, which records need it, and the cheapest valid oracle.
 | F11 capture budget exhausted | yes | advance past `CAPTURE_BUDGET` or cancel (`:1081`) |
 | F12 baseline text change | yes | a frozen prior baseline fixture (`baseline.rs:486-489`) |
 | F13 clock advanced past `retain_until` | yes | `expire_harness_captures(now)` takes `now` as an argument |
-| F14 pin taken between selection and recheck | yes | in-module test `local_file.rs:797` |
+| F14 MemoryReviewer hold taken between selection and recheck | yes | in-module test `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` |
 | F15 foreign citation on capture evidence (decision event, decision, edge) | yes, unconstructed | `record_admission` with `evidence_id` on a live decision, or `insert_decision` with `evidence_id` |
-| F16 refused capture inside a page | yes | `local_file.rs:895` |
+| F16 refused capture inside a page | yes | `crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit` |
 | F17 project-root mismatch, unknown body field, NotModule authority | yes | `memory_reviewer_wire.rs:15`, `:238` |
 | F18 store read failure during authority lookup | not found | no seam found for `memories_authority_for_route` failure |
 | F19 observational (`cli`) route beside a participating route | yes | `lib.rs:35931` |

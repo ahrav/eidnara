@@ -693,6 +693,64 @@ fn artifact_byte_length_agrees_with_read_artifact_on_liveness() {
     assert_eq!(store.artifact_byte_length(&handle).unwrap(), None);
 }
 
+/// Only a damaged database holds a length below zero. It rejects an answer of 0, which a caller takes for a small
+/// text, and one of no length, which a caller takes for a changed source. The 0 of an empty text stays a size.
+#[test]
+fn a_stored_length_below_zero_is_no_size() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let handle = ingest(&store, "length", b"eight by");
+    let edited = inspect(root.path()).execute(
+        "UPDATE evidence_meta SET byte_length=-1 WHERE evidence_id=?1",
+        [&handle.evidence_id],
+    );
+    assert_eq!(edited.unwrap(), 1);
+    assert_eq!(
+        store.artifact_byte_length(&handle).unwrap_err().kind(),
+        ArtifactErrorKind::ReferenceUnavailable
+    );
+    let empty = ingest(&store, "empty", b"");
+    assert_eq!(store.artifact_byte_length(&empty).unwrap(), Some(0));
+}
+
+/// `has_live_evidence` ends at the first live capture of a digest, behind an ended one that sorts ahead of it. It
+/// rejects a read of the id of each live capture, and one that looks at the first row alone. Over the ended capture
+/// alone it answers that none is live, which rejects a read that does not ask for liveness.
+#[test]
+fn a_look_under_live_evidence_costs_the_same_however_many_captures_hold_the_bytes() {
+    let steps = |captures: usize| {
+        let root = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(root.path()).unwrap();
+        seed_domain(&store);
+        let mut digest = ingest(&store, "ended", b"one text").digest;
+        let retired = store.commit(intent("retire"), |envelope| {
+            envelope.retire_evidence("object-ended")?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let ended = store.preview(deadline, |preview| preview.has_live_evidence(&digest));
+        assert!(!ended.unwrap().1);
+        for index in 0..captures {
+            digest = ingest(&store, &format!("held-{index}"), b"one text").digest;
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let read = store.preview(deadline, |preview| {
+            assert_eq!(preview.live_evidence_of(&digest)?.len(), captures);
+            preview.sqlite_steps_for_test(|envelope| envelope.has_live_evidence(&digest))
+        });
+        let (_, (steps, live)) = read.unwrap();
+        assert!(live);
+        steps
+    };
+    let (one, many) = (steps(1), steps(200));
+    assert!(
+        many <= one + one / 4,
+        "a look over 200 live captures took {many} SQLite steps; over 1, {one}"
+    );
+}
+
 #[test]
 fn purge_removes_actual_digest_temp_from_concurrent_dedup_ingest() {
     let root = tempfile::tempdir().unwrap();

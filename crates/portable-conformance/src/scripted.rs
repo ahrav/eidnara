@@ -13,14 +13,18 @@
 //! Find carries. It labels each memory with its stated caution, else `inferred`, as a build of release 1 labels a
 //! memory written through the daemon's commit.
 //! It holds no request to a deadline: a Find or a Read is worked to its end, whatever its `deadline_ms`, so no case and
-//! no generated sequence rests on an answer of it that a deadline cuts. Nor does it hold a lease to its `lease_ms`: one
+//! no generated sequence rests on an answer of it that a deadline cuts. A paused store alone is met at the deadline: a
+//! Find with a term, a Read or a `write` that reaches it is answered when its own `deadline_ms` has passed, as the deadline
+//! rules give where no page was read, and what the store would have answered is kept for nobody, though such a `write`
+//! takes its effect. Nor does it hold a lease to its `lease_ms`: one
 //! ends by a `result`, by a `lapse` that names it, which ends no other, or at a restart.
 //! It differs from a real build where the contract is silent: its keys have another shape, its revisions
 //! start above 1 and skip numbers, it ranks by every term of a query, where the gateway may leave stop words out
 //! beside another term, and it answers `scan_bound` whenever a visible row lies past its scan bound,
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
-//! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
+//! the product's capture's own record; no case of the release states one. It holds no request to its deadline but at a
+//! paused store. It
 //! keeps what each `write` of `memory` that took effect sent, and answers it, sent again, as the first time. The mode of
 //! [`ScriptedProvider::with_write`] serves [`HOST_REFERENCES_SOURCE`] too, whose references it keeps in memory for the
 //! principal that handed them in.
@@ -28,7 +32,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Attribution, Author, BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION,
@@ -161,6 +165,8 @@ struct Store {
     /// The binding of each bound gateway, `None` once an `end` has ended it: the gateway then takes no other.
     gateways: HashMap<String, Option<Binding>>,
     unavailable: bool,
+    /// Whether the store is paused: it answers nothing, and no binding or record is lost.
+    paused: bool,
     /// The rows as the derived state holds them while it is behind.
     behind: Option<Vec<Row>>,
     /// The parts handed in under a workspace's id, a principal and a host session, each once and in their order. They
@@ -320,9 +326,19 @@ impl ScriptedProvider {
             .any(|capability| capability.candidates && capability.source == source)
     }
 
-    /// Whether the store is lost to the binding: unavailable to every one, or restarted since this one's Bind.
+    /// Whether the store is lost to the binding: unavailable or paused for every one, or restarted since this one's Bind.
     fn is_lost_to(&self, binding: &Binding) -> bool {
-        self.store.unavailable || binding.lost
+        self.store.unavailable || self.store.paused || binding.lost
+    }
+
+    /// Holds a request to its own deadline where it met the paused store, and says whether it did: the store stands and
+    /// is paused, and the request's binding is not lost. No other request is held, and a lost binding stays lost.
+    fn waits_out(&self, binding: Option<&Binding>, deadline_ms: u32) -> bool {
+        let meets = !self.store.unavailable && binding.is_some_and(|it| !it.lost);
+        if self.store.paused && meets {
+            std::thread::sleep(Duration::from_millis(deadline_ms.into()));
+        }
+        self.store.paused && meets
     }
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
@@ -1005,6 +1021,8 @@ impl Provider for ScriptedProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
+            StoreState::Paused => self.store.paused = true,
+            StoreState::Resumed => self.store.paused = false,
             StoreState::Restarted => {
                 self.store.unavailable = false;
                 let bindings = self.store.gateways.values_mut().flatten();
@@ -1160,6 +1178,18 @@ impl Provider for ScriptedProvider {
         sent: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let request = &sent.request;
+        // A `write` that meets the paused store takes its effect there, and its answer is kept for nobody.
+        if std::mem::take(&mut self.store.paused) {
+            let kept = self.write(gateway, sent);
+            self.store.paused = true;
+            let mut answer = kept?;
+            let denied = WriteBody::Answered(WriteOutcome::Denied);
+            if answer.body != denied && self.unserved(&sent.line(), &request.request_id).is_none() {
+                self.waits_out(self.binding(gateway, &request.handle), request.deadline_ms);
+                answer.body = WriteBody::Answered(WriteOutcome::Unavailable);
+            }
+            return Ok(answer);
+        }
         if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
             let refusal = Refusal::MalformedRequest;
             let body = WriteBody::Refused { refusal };
@@ -1331,8 +1361,10 @@ impl Provider for ScriptedProvider {
             let source = source.clone();
             sources.push(SourceReport { source, coverage });
         }
-        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them.
-        if (sources.iter()).any(|report| report.coverage == Coverage::Unavailable) {
+        // A Find that saw the store lost answers nothing of any source it searched, the candidates among them. One that
+        // met a paused store waits out its deadline, and a source that read no page stands as it was decided.
+        let lost = (sources.iter()).any(|report| report.coverage == Coverage::Unavailable);
+        if lost && !self.waits_out(binding, request.deadline_ms) {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
@@ -1440,6 +1472,9 @@ impl Provider for ScriptedProvider {
                 },
             },
         };
+        if outcome == ReadOutcome::Unavailable {
+            self.waits_out(binding, request.deadline_ms);
+        }
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),
             body: ReadBody::Answered(outcome),
