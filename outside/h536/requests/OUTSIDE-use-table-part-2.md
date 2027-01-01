@@ -1,0 +1,37 @@
+OUTSIDE use: the result table of seat h536 (the life of a host's reference under the five events of O4.5 and under memory off and on again), part 2 of 2
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead, filed ahead of the result note. Part 1 holds the build, the rig, the three readings and the cells T, L and R.
+
+## What I have
+
+**The table, cells V, M, A, D and B.** One run a cell.
+
+| Cell | Event, and what the host did | What it was told | gap | once | absent |
+| --- | --- | --- | --- | --- | --- |
+| V1 | the host binds under version 1; its record is deleted; then it offers version 3 alone; then version 2 again | Bind `"version":1` with no capability of `host_references`; a Find of the source reports `denied`; a `retire` `denied`; `{"refusal":"unsupported_version","versions":[1,2]}`; under version 2 the Find names the pair; `retire` `written` | yes | yes | NO at the gateway's answer |
+| V2 | the gateway of the release `eidnara-2026.12.29` against the tip's daemon | Bind `{"refusal":"daemon_unreachable"}`; log `"cause":"another_build"` and a line `another_build`; `status` reads `incompatible_daemon`, `align_versions` | yes | yes: nothing can be sent | as R2 |
+| M1 | `{ "memory": { "enabled": false } }`; a binding made while off; the record deleted; on again; a reader's Find first | `denied`, and on a later binding `denied`; behind the return the Find names the pair, `complete`, `stale`; `retire` `written` | in part: the word names no cause | yes | NO at the gateway's answer |
+| M2 | memory turned off under a gateway bound before; a `refer` on it | `written`, and its Find names the pair; a gateway bound meanwhile: Find `[]`, `refer` `denied` | no word on the earlier gateway | yes | n/a |
+| M3 | a gateway bound while off runs on after memory is on again | `denied` before the return and three times after it; its Find `[]`; a new gateway's Find names the pair; `retire` there `written` | in part | yes | NO at the gateway's answer |
+| M4 | `{ "enabled": false }`; a deletion and a creation meanwhile; on again | `retire` `denied`, `refer` `denied`; behind the return the Find names the pair; `retire` `written`, the owed `refer` `written` | in part | yes | NO at the gateway's answer |
+| TM1 | a `refer` under deadline_ms 2, then memory off, then the deletion, then on again | `unavailable`; `refer` again `denied`; `retire` `denied`; behind the return the Find names the pair; `refer` `written`, `retire` `written` | in part | yes | NO at the gateway's answer |
+| A1 | `workspace archive --workspace <id> --operator op-1`; the record deleted; `workspace restore` | `denied` on the binding made before the archive and on one made under it; behind the restore the Find on the earlier binding names the pair; `retire` `written` | in part | yes | NO at the gateway's answer |
+| D1 | one `retire` denied for five causes (no `write` in Bind's `operations`; the source ended; memory off at Bind; version 1; an archive) | five answers `{"outcome":"denied"}`; five log lines of one shape | one word, no cause | yes | n/a |
+| B1 | forty records handed in; memory off; thirty-five deleted; on again; the host retires a deleted record's pair as a Find names it | 35 `denied`; Find 1: 32 results, 4 of records that stand and 28 of deleted ones; Find 2: 12 results, 5 and 7; Find 3: 5 results, all of records that stand; 35 `retire`s `written` | in part | yes | NO in the first two Finds |
+
+**Counts.** 29 cells. Of the five events of O4.5 on `host_references`: a timeout, 6 cells (T1 to T4, L4, TM1) and the sweep, all level at the end; a mismatched version, 2 cells, both told; a late reply, 8 cells, of which 2 (L2, L2b) lose the reference of a record that stands, 20 of 20 runs, with no word to the host; a source deletion, in 13 cells; a restart, 5 cells (R1 to R3 of the gateway and the daemon, all level; R6 and R7 of the host's own count). Memory off and on again, an archive and its restore: 7 cells.
+
+**Each case in which the statement was not met.**
+
+1. "A late reply ... no duplicate effect": L2 and L2b. One `retire`, taken up late by a gateway whose process had not run, took effect a second time and took out the later hand-in. The gap was not explicit: gateway B answered `written`, `written`, and its later Find reads `complete`, `stale` and `[]`. Finding `OUTSIDE-use-late-retire`, with `OUTSIDE-use-late-retire-crate-client`.
+2. "Deleted content stays absent once the integration is enabled again": at the gateway's answer not met in M1, M3, M4, TM1, A1, R2, V1 and B1, where the first Find behind the return names the pair of a deleted record (in B1, 28 of 32 results, and one record that stands is cut at the limit behind them). It is met at the reader by the host's own fetch, which the contract requires, and the store is level once the host has paid the `retire` that it owes. Finding `OUTSIDE-use-deleted-pair-returns`.
+3. "An explicit gap": the word `denied` names no cause on the answer and on the gateway's log (D1), so a host tells the two causes under which the write is still owed from the others only by what it knows of its own Bind. Finding `OUTSIDE-use-deleted-pair-returns`; the outside seat h506 prototyped the log's `cause` earlier today.
+4. A restart of the host whose count fell back (R6, R7): the words `changed` and `missing` are explicit, and their rows do not lead to the act. Finding `OUTSIDE-use-order-not-named`.
+
+**Sentences of the published documents that a run contradicts: none.** Each of the cases above is stated by `docs/portable-contract.md` somewhere (line 1124; the rows at 1316 to 1322; "When memory is off, and the deadline"). What the runs add is where the document names a hazard and gives the host no act: three places. (a) Row `written`, "a further `refer` at a higher `order` brings it back": nothing tells the host when. (b) Row `denied`, "when it learns of the end in another way": of an operator's surfaces the daemon's log alone holds it for the switch, and `workspace show` for an archive. (c) Rows `changed` and `missing` for a `refer`: neither says that the `order` is what to change. And one place where two published things part: the crate's client ends a gateway by a kill, and the client rules say "by closing the gateway's input" (L2b against L2r).
+
+**The document as the engineer's only text.** The rules for `host_references` stand in five places: "Records the host owns" (one paragraph of 25 lines and one of 7), "References", "When memory is off, and the deadline", five rows of "The caller's action for each word" and two client rules. The rows `unavailable` and `denied` are one table cell each of 3,867 and 2,968 characters. The contract gives one line of a `refer` as an example and none of a `retire` of this source; of the five examples in `crates/portable-conformance/examples` none hands in a reference, and the eleven case files `reference-*.json` are in the case grammar and not in wire lines. My host's retire line, written from the table, was taken at the first send; the first thing that I got wrong was an operator's command (`workspace archive` without `--operator`, which the usage text names).
+
+**What the table does not establish.** One machine, one data root, stores of tens to a few hundred rows, one run a cell but for the counts given. Every late take-up was made by SIGSTOP on a process that the seat started; none by load. No project's own configuration file, no mapped workspace, no second principal. The pinned build of release 1 serves no references and was not run.

@@ -1,0 +1,8 @@
+refer order 1 on A -> {"request_id":"c2","outcome":"written","key":"docs/plan-7","revision":7}
+SIGSTOP to gateway A (pid 19037) -> true
+retire on A (deadline_ms 1000) -> the client's own unavailable
+Client::close(200 ms) of A -> None
+same retire on B -> {"request_id":"c5","outcome":"written","key":"docs/plan-7","revision":7}
+refer order 2 on B -> {"request_id":"c6","outcome":"written","key":"docs/plan-7","revision":7}
+SIGCONT to the pid of gateway A -> false (false: no such process)
+Find on B 1.5 s later -> {"request_id":"c7","results":[{"source":"host_references","key":"docs/plan-7","revision":7}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}

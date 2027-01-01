@@ -1,0 +1,8 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3889,"wait_us":363,"data_root":"/data/tsw/tmp/h536.GxtyE5/c/data"}
+{"event":"answered","request_id":"c2","outcome":"written","form":"refer","duration_us":6434,"wait_us":20}
+{"event":"answered","request_id":"c4","outcome":"bound","duration_us":3910,"wait_us":428,"data_root":"/data/tsw/tmp/h536.GxtyE5/c/data"}
+{"event":"answered","request_id":"c5","outcome":"written","form":"retire","duration_us":14884,"wait_us":26}
+{"event":"answered","request_id":"c6","outcome":"written","form":"refer","duration_us":7456,"wait_us":13}
+kill: sending signal to 19009 failed: No such process
+{"event":"answered","request_id":"c7","outcome":"complete","duration_us":1632,"wait_us":28}
+{"event":"input_ended"}

@@ -1,0 +1,166 @@
+{"t_ms":0,"who":"note","line":"cell L4-retire-under-a-daemon-that-makes-no-progress begins 2027-01-01T11:40:37.727Z"}
+{"t_ms":3,"who":"A0 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":3,"who":"A0 >","line":"{\"bind\":{\"request_id\":\"b-1\",\"versions\":[2],\"workspace\":\"l4-1798803637727\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":9,"who":"A0 <","line":"{\"request_id\":\"b-1\",\"version\":2,\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803637727\",\"principal\":\"p-1\"}}"}
+{"t_ms":9,"who":"A0 >","line":"{\"write\":{\"request_id\":\"w-2\",\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"source\":\"host_references\",\"write_id\":\"wid-refer-1\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":1,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":9,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"b-1\",\"outcome\":\"bound\",\"duration_us\":3713,\"wait_us\":315,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":16,"who":"A0 <","line":"{\"request_id\":\"w-2\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":17,"who":"act","line":"SIGSTOP to the daemon (pid 15268)"}
+{"t_ms":17,"who":"A0 >","line":"{\"write\":{\"request_id\":\"w-3\",\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":1000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":17,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"w-2\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6839,\"wait_us\":14}"}
+{"t_ms":1017,"who":"A0 <","line":"{\"request_id\":\"w-3\",\"outcome\":\"unavailable\"}"}
+{"t_ms":1018,"who":"act","line":"SIGCONT to the daemon (pid 15268)"}
+{"t_ms":1018,"who":"note","line":"the access is granted again; the earlier line has its answer, so the host goes on with gateway A"}
+{"t_ms":1018,"who":"A0 >","line":"{\"write\":{\"request_id\":\"w-4\",\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":5000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":1018,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"w-3\",\"outcome\":\"unavailable\",\"form\":\"retire\",\"duration_us\":1000332,\"wait_us\":9}"}
+{"t_ms":1033,"who":"A0 <","line":"{\"request_id\":\"w-4\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":1033,"who":"A0 >","line":"{\"write\":{\"request_id\":\"w-5\",\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"source\":\"host_references\",\"write_id\":\"wid-refer-2\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":2,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":1033,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"w-4\",\"outcome\":\"written\",\"form\":\"retire\",\"duration_us\":15312,\"wait_us\":11}"}
+{"t_ms":1041,"who":"A0 <","line":"{\"request_id\":\"w-5\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":1041,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"w-5\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":7314,\"wait_us\":5}"}
+{"t_ms":2542,"who":"A0 >","line":"{\"find\":{\"request_id\":\"f-6\",\"handle\":\"e6b6e0176c634f5a9c99c92fc5c2876bb4c5a8bc5b839e2875ea27bb07887200\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":2544,"who":"A0 <","line":"{\"request_id\":\"f-6\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":2545,"who":"A0 log","line":"{\"event\":\"answered\",\"request_id\":\"f-6\",\"outcome\":\"complete\",\"duration_us\":1583,\"wait_us\":34}"}
+{"t_ms":2545,"who":"A0 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":2547,"who":"A0 exit","line":"0"}
+{"t_ms":2548,"who":"truth0 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":2548,"who":"truth0 >","line":"{\"bind\":{\"request_id\":\"b-7\",\"versions\":[2],\"workspace\":\"l4-1798803637727\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":2555,"who":"truth0 <","line":"{\"request_id\":\"b-7\",\"version\":2,\"handle\":\"355cc6896900c24782ae30e59d530e85e23e1543b5d77d9da1072062024e8e11\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803637727\",\"principal\":\"p-1\"}}"}
+{"t_ms":2555,"who":"truth0 >","line":"{\"find\":{\"request_id\":\"f-8\",\"handle\":\"355cc6896900c24782ae30e59d530e85e23e1543b5d77d9da1072062024e8e11\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":2555,"who":"truth0 log","line":"{\"event\":\"answered\",\"request_id\":\"b-7\",\"outcome\":\"bound\",\"duration_us\":3574,\"wait_us\":362,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":2556,"who":"truth0 <","line":"{\"request_id\":\"f-8\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":2556,"who":"truth0 log","line":"{\"event\":\"answered\",\"request_id\":\"f-8\",\"outcome\":\"complete\",\"duration_us\":821,\"wait_us\":22}"}
+{"t_ms":2556,"who":"truth0 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":2557,"who":"truth0 exit","line":"0"}
+{"t_ms":2558,"who":"A1 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":2558,"who":"A1 >","line":"{\"bind\":{\"request_id\":\"b-9\",\"versions\":[2],\"workspace\":\"l4-1798803640284\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":2564,"who":"A1 <","line":"{\"request_id\":\"b-9\",\"version\":2,\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803640284\",\"principal\":\"p-1\"}}"}
+{"t_ms":2564,"who":"A1 >","line":"{\"write\":{\"request_id\":\"w-10\",\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"source\":\"host_references\",\"write_id\":\"wid-refer-1\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":1,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":2565,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"b-9\",\"outcome\":\"bound\",\"duration_us\":3291,\"wait_us\":328,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":2571,"who":"A1 <","line":"{\"request_id\":\"w-10\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":2572,"who":"act","line":"SIGSTOP to the daemon (pid 15268)"}
+{"t_ms":2572,"who":"A1 >","line":"{\"write\":{\"request_id\":\"w-11\",\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":1000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":2572,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"w-10\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6859,\"wait_us\":16}"}
+{"t_ms":3573,"who":"A1 <","line":"{\"request_id\":\"w-11\",\"outcome\":\"unavailable\"}"}
+{"t_ms":3573,"who":"act","line":"SIGCONT to the daemon (pid 15268)"}
+{"t_ms":3573,"who":"note","line":"the access is granted again; the earlier line has its answer, so the host goes on with gateway A"}
+{"t_ms":3574,"who":"A1 >","line":"{\"write\":{\"request_id\":\"w-12\",\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":5000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":3574,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"w-11\",\"outcome\":\"unavailable\",\"form\":\"retire\",\"duration_us\":1001194,\"wait_us\":8}"}
+{"t_ms":3589,"who":"A1 <","line":"{\"request_id\":\"w-12\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":3589,"who":"A1 >","line":"{\"write\":{\"request_id\":\"w-13\",\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"source\":\"host_references\",\"write_id\":\"wid-refer-2\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":2,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":3589,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"w-12\",\"outcome\":\"written\",\"form\":\"retire\",\"duration_us\":15127,\"wait_us\":15}"}
+{"t_ms":3596,"who":"A1 <","line":"{\"request_id\":\"w-13\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":3596,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"w-13\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6824,\"wait_us\":10}"}
+{"t_ms":5096,"who":"A1 >","line":"{\"find\":{\"request_id\":\"f-14\",\"handle\":\"4277e0f0b3a9c1ece4010ae12e0061c435ac22b7bb308da5fdce2725872b738e\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":5098,"who":"A1 <","line":"{\"request_id\":\"f-14\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":5098,"who":"A1 log","line":"{\"event\":\"answered\",\"request_id\":\"f-14\",\"outcome\":\"complete\",\"duration_us\":1685,\"wait_us\":21}"}
+{"t_ms":5098,"who":"A1 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":5100,"who":"A1 exit","line":"0"}
+{"t_ms":5100,"who":"truth1 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":5101,"who":"truth1 >","line":"{\"bind\":{\"request_id\":\"b-15\",\"versions\":[2],\"workspace\":\"l4-1798803640284\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":5108,"who":"truth1 <","line":"{\"request_id\":\"b-15\",\"version\":2,\"handle\":\"dea6aa49436fd603270940e5571fb9e7f8504d626a9bf972aeb968e457756bc8\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803640284\",\"principal\":\"p-1\"}}"}
+{"t_ms":5108,"who":"truth1 >","line":"{\"find\":{\"request_id\":\"f-16\",\"handle\":\"dea6aa49436fd603270940e5571fb9e7f8504d626a9bf972aeb968e457756bc8\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":5108,"who":"truth1 log","line":"{\"event\":\"answered\",\"request_id\":\"b-15\",\"outcome\":\"bound\",\"duration_us\":3646,\"wait_us\":425,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":5109,"who":"truth1 <","line":"{\"request_id\":\"f-16\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":5109,"who":"truth1 log","line":"{\"event\":\"answered\",\"request_id\":\"f-16\",\"outcome\":\"complete\",\"duration_us\":842,\"wait_us\":24}"}
+{"t_ms":5109,"who":"truth1 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":5110,"who":"truth1 exit","line":"0"}
+{"t_ms":5111,"who":"A2 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":5111,"who":"A2 >","line":"{\"bind\":{\"request_id\":\"b-17\",\"versions\":[2],\"workspace\":\"l4-1798803642837\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":5117,"who":"A2 <","line":"{\"request_id\":\"b-17\",\"version\":2,\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803642837\",\"principal\":\"p-1\"}}"}
+{"t_ms":5117,"who":"A2 >","line":"{\"write\":{\"request_id\":\"w-18\",\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"source\":\"host_references\",\"write_id\":\"wid-refer-1\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":1,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":5117,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"b-17\",\"outcome\":\"bound\",\"duration_us\":3090,\"wait_us\":352,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":5124,"who":"A2 <","line":"{\"request_id\":\"w-18\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":5124,"who":"act","line":"SIGSTOP to the daemon (pid 15268)"}
+{"t_ms":5124,"who":"A2 >","line":"{\"write\":{\"request_id\":\"w-19\",\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":1000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":5124,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"w-18\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6756,\"wait_us\":23}"}
+{"t_ms":6125,"who":"A2 <","line":"{\"request_id\":\"w-19\",\"outcome\":\"unavailable\"}"}
+{"t_ms":6126,"who":"act","line":"SIGCONT to the daemon (pid 15268)"}
+{"t_ms":6126,"who":"note","line":"the access is granted again; the earlier line has its answer, so the host goes on with gateway A"}
+{"t_ms":6126,"who":"A2 >","line":"{\"write\":{\"request_id\":\"w-20\",\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":5000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":6126,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"w-19\",\"outcome\":\"unavailable\",\"form\":\"retire\",\"duration_us\":1001188,\"wait_us\":14}"}
+{"t_ms":6140,"who":"A2 <","line":"{\"request_id\":\"w-20\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":6141,"who":"A2 >","line":"{\"write\":{\"request_id\":\"w-21\",\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"source\":\"host_references\",\"write_id\":\"wid-refer-2\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":2,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":6141,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"w-20\",\"outcome\":\"written\",\"form\":\"retire\",\"duration_us\":14638,\"wait_us\":12}"}
+{"t_ms":6147,"who":"A2 <","line":"{\"request_id\":\"w-21\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":6147,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"w-21\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6434,\"wait_us\":10}"}
+{"t_ms":7647,"who":"A2 >","line":"{\"find\":{\"request_id\":\"f-22\",\"handle\":\"d9e7cf03dca8dc8eca0a81200df201279655a4e590e9c4d3e8072a4b78364607\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":7649,"who":"A2 <","line":"{\"request_id\":\"f-22\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":7650,"who":"A2 log","line":"{\"event\":\"answered\",\"request_id\":\"f-22\",\"outcome\":\"complete\",\"duration_us\":1739,\"wait_us\":26}"}
+{"t_ms":7650,"who":"A2 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":7651,"who":"A2 exit","line":"0"}
+{"t_ms":7652,"who":"truth2 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":7652,"who":"truth2 >","line":"{\"bind\":{\"request_id\":\"b-23\",\"versions\":[2],\"workspace\":\"l4-1798803642837\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":7659,"who":"truth2 <","line":"{\"request_id\":\"b-23\",\"version\":2,\"handle\":\"7fb4b773f51873d0b2e675e13e73d70ef8a663a0c861054da1f955bc230a8d99\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803642837\",\"principal\":\"p-1\"}}"}
+{"t_ms":7659,"who":"truth2 >","line":"{\"find\":{\"request_id\":\"f-24\",\"handle\":\"7fb4b773f51873d0b2e675e13e73d70ef8a663a0c861054da1f955bc230a8d99\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":7659,"who":"truth2 log","line":"{\"event\":\"answered\",\"request_id\":\"b-23\",\"outcome\":\"bound\",\"duration_us\":3847,\"wait_us\":462,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":7660,"who":"truth2 <","line":"{\"request_id\":\"f-24\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":7660,"who":"truth2 log","line":"{\"event\":\"answered\",\"request_id\":\"f-24\",\"outcome\":\"complete\",\"duration_us\":863,\"wait_us\":8}"}
+{"t_ms":7660,"who":"truth2 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":7661,"who":"truth2 exit","line":"0"}
+{"t_ms":7662,"who":"A3 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":7662,"who":"A3 >","line":"{\"bind\":{\"request_id\":\"b-25\",\"versions\":[2],\"workspace\":\"l4-1798803645388\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":7668,"who":"A3 <","line":"{\"request_id\":\"b-25\",\"version\":2,\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803645388\",\"principal\":\"p-1\"}}"}
+{"t_ms":7668,"who":"A3 >","line":"{\"write\":{\"request_id\":\"w-26\",\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"source\":\"host_references\",\"write_id\":\"wid-refer-1\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":1,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":7668,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"b-25\",\"outcome\":\"bound\",\"duration_us\":3204,\"wait_us\":358,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":7675,"who":"A3 <","line":"{\"request_id\":\"w-26\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":7675,"who":"act","line":"SIGSTOP to the daemon (pid 15268)"}
+{"t_ms":7675,"who":"A3 >","line":"{\"write\":{\"request_id\":\"w-27\",\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":1000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":7676,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"w-26\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":6722,\"wait_us\":17}"}
+{"t_ms":8677,"who":"A3 <","line":"{\"request_id\":\"w-27\",\"outcome\":\"unavailable\"}"}
+{"t_ms":8677,"who":"act","line":"SIGCONT to the daemon (pid 15268)"}
+{"t_ms":8677,"who":"note","line":"the access is granted again; the earlier line has its answer, so the host goes on with gateway A"}
+{"t_ms":8677,"who":"A3 >","line":"{\"write\":{\"request_id\":\"w-28\",\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":5000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":8677,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"w-27\",\"outcome\":\"unavailable\",\"form\":\"retire\",\"duration_us\":1001185,\"wait_us\":9}"}
+{"t_ms":8691,"who":"A3 <","line":"{\"request_id\":\"w-28\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":8691,"who":"A3 >","line":"{\"write\":{\"request_id\":\"w-29\",\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"source\":\"host_references\",\"write_id\":\"wid-refer-2\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":2,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":8691,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"w-28\",\"outcome\":\"written\",\"form\":\"retire\",\"duration_us\":13247,\"wait_us\":8}"}
+{"t_ms":8698,"who":"A3 <","line":"{\"request_id\":\"w-29\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":8698,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"w-29\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":7201,\"wait_us\":10}"}
+{"t_ms":10198,"who":"A3 >","line":"{\"find\":{\"request_id\":\"f-30\",\"handle\":\"7b9e46f8422dbbfc90c841e30842f353bb0c785dbdd93ed9b0391d45659ad2fe\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":10200,"who":"A3 <","line":"{\"request_id\":\"f-30\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":10200,"who":"A3 log","line":"{\"event\":\"answered\",\"request_id\":\"f-30\",\"outcome\":\"complete\",\"duration_us\":1594,\"wait_us\":25}"}
+{"t_ms":10201,"who":"A3 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":10202,"who":"A3 exit","line":"0"}
+{"t_ms":10203,"who":"truth3 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":10203,"who":"truth3 >","line":"{\"bind\":{\"request_id\":\"b-31\",\"versions\":[2],\"workspace\":\"l4-1798803645388\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":10210,"who":"truth3 <","line":"{\"request_id\":\"b-31\",\"version\":2,\"handle\":\"bbea893751e615dabad47d1b808bb7144a123321fbc91ebf73914ea0968746b7\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803645388\",\"principal\":\"p-1\"}}"}
+{"t_ms":10210,"who":"truth3 >","line":"{\"find\":{\"request_id\":\"f-32\",\"handle\":\"bbea893751e615dabad47d1b808bb7144a123321fbc91ebf73914ea0968746b7\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":10210,"who":"truth3 log","line":"{\"event\":\"answered\",\"request_id\":\"b-31\",\"outcome\":\"bound\",\"duration_us\":3617,\"wait_us\":412,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":10211,"who":"truth3 <","line":"{\"request_id\":\"f-32\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":10211,"who":"truth3 log","line":"{\"event\":\"answered\",\"request_id\":\"f-32\",\"outcome\":\"complete\",\"duration_us\":815,\"wait_us\":26}"}
+{"t_ms":10211,"who":"truth3 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":10212,"who":"truth3 exit","line":"0"}
+{"t_ms":10213,"who":"A4 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":10213,"who":"A4 >","line":"{\"bind\":{\"request_id\":\"b-33\",\"versions\":[2],\"workspace\":\"l4-1798803647939\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":10219,"who":"A4 <","line":"{\"request_id\":\"b-33\",\"version\":2,\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803647939\",\"principal\":\"p-1\"}}"}
+{"t_ms":10219,"who":"A4 >","line":"{\"write\":{\"request_id\":\"w-34\",\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"source\":\"host_references\",\"write_id\":\"wid-refer-1\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":1,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":10219,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"b-33\",\"outcome\":\"bound\",\"duration_us\":3286,\"wait_us\":368,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":10224,"who":"A4 <","line":"{\"request_id\":\"w-34\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":10224,"who":"act","line":"SIGSTOP to the daemon (pid 15268)"}
+{"t_ms":10224,"who":"A4 >","line":"{\"write\":{\"request_id\":\"w-35\",\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":1000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":10225,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"w-34\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":4880,\"wait_us\":15}"}
+{"t_ms":11226,"who":"A4 <","line":"{\"request_id\":\"w-35\",\"outcome\":\"unavailable\"}"}
+{"t_ms":11226,"who":"act","line":"SIGCONT to the daemon (pid 15268)"}
+{"t_ms":11226,"who":"note","line":"the access is granted again; the earlier line has its answer, so the host goes on with gateway A"}
+{"t_ms":11226,"who":"A4 >","line":"{\"write\":{\"request_id\":\"w-36\",\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"source\":\"host_references\",\"write_id\":\"wid-retire-1\",\"deadline_ms\":5000,\"retire\":{\"key\":\"docs/plan-7\",\"revision\":7}}}"}
+{"t_ms":11227,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"w-35\",\"outcome\":\"unavailable\",\"form\":\"retire\",\"duration_us\":1001227,\"wait_us\":13}"}
+{"t_ms":11240,"who":"A4 <","line":"{\"request_id\":\"w-36\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":11240,"who":"A4 >","line":"{\"write\":{\"request_id\":\"w-37\",\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"source\":\"host_references\",\"write_id\":\"wid-refer-2\",\"deadline_ms\":5000,\"refer\":{\"key\":\"docs/plan-7\",\"revision\":7,\"order\":2,\"fields\":[\"harbor plan\",\"team north\"]}}}"}
+{"t_ms":11240,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"w-36\",\"outcome\":\"written\",\"form\":\"retire\",\"duration_us\":13646,\"wait_us\":14}"}
+{"t_ms":11248,"who":"A4 <","line":"{\"request_id\":\"w-37\",\"outcome\":\"written\",\"key\":\"docs/plan-7\",\"revision\":7}"}
+{"t_ms":11248,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"w-37\",\"outcome\":\"written\",\"form\":\"refer\",\"duration_us\":7248,\"wait_us\":9}"}
+{"t_ms":12748,"who":"A4 >","line":"{\"find\":{\"request_id\":\"f-38\",\"handle\":\"c8e29c373dc19bf24045eb153c38e8834c72a93315d5b2d78da249487f9f9537\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":12750,"who":"A4 <","line":"{\"request_id\":\"f-38\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":12750,"who":"A4 log","line":"{\"event\":\"answered\",\"request_id\":\"f-38\",\"outcome\":\"complete\",\"duration_us\":1853,\"wait_us\":28}"}
+{"t_ms":12750,"who":"A4 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":12752,"who":"A4 exit","line":"0"}
+{"t_ms":12752,"who":"truth4 start","line":"/data/tsw/tmp/h536.GxtyE5/c/build/payload/bin/eidnara-host gateway"}
+{"t_ms":12752,"who":"truth4 >","line":"{\"bind\":{\"request_id\":\"b-39\",\"versions\":[2],\"workspace\":\"l4-1798803647939\",\"principal\":\"p-1\",\"host_session\":\"s-1\",\"sources\":[\"host_references\"],\"operations\":[\"find\",\"write\"]}}"}
+{"t_ms":12759,"who":"truth4 <","line":"{\"request_id\":\"b-39\",\"version\":2,\"handle\":\"eb638f2079cef602235eeba376ca058908eacd97296b393058c01a2c2adff08b\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\",\"capture\",\"write\"],\"retention\":\"durable\"},{\"source\":\"host_records\",\"operations\":[\"find\"],\"candidates\":true,\"retention\":\"transient\"},{\"source\":\"host_references\",\"operations\":[\"find\",\"write\"],\"retention\":\"reference\"}],\"scope\":{\"workspace\":\"l4-1798803647939\",\"principal\":\"p-1\"}}"}
+{"t_ms":12759,"who":"truth4 >","line":"{\"find\":{\"request_id\":\"f-40\",\"handle\":\"eb638f2079cef602235eeba376ca058908eacd97296b393058c01a2c2adff08b\",\"query\":\"harbor\",\"sources\":[\"host_references\"],\"limit\":32,\"deadline_ms\":5000}}"}
+{"t_ms":12759,"who":"truth4 log","line":"{\"event\":\"answered\",\"request_id\":\"b-39\",\"outcome\":\"bound\",\"duration_us\":3657,\"wait_us\":371,\"data_root\":\"/data/tsw/tmp/h536.GxtyE5/c/data\"}"}
+{"t_ms":12760,"who":"truth4 <","line":"{\"request_id\":\"f-40\",\"results\":[{\"source\":\"host_references\",\"key\":\"docs/plan-7\",\"revision\":7}],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"complete\",\"freshness\":\"stale\"}]}"}
+{"t_ms":12760,"who":"truth4 log","line":"{\"event\":\"answered\",\"request_id\":\"f-40\",\"outcome\":\"complete\",\"duration_us\":851,\"wait_us\":7}"}
+{"t_ms":12761,"who":"truth4 log","line":"{\"event\":\"input_ended\"}"}
+{"t_ms":12762,"who":"truth4 exit","line":"0"}

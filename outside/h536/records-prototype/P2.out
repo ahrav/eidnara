@@ -1,0 +1,1 @@
+{"cell":"P2-a-stop-shorter-than-the-deadline-and-the-grace","event":"the prototype's gateway: a retire of deadline_ms 1000 written into a stop of 600 ms","steps":["refer -> written","retire -> written after 614 ms"],"stands_in_host":[],"stands_in_store":[],"told":"written","gap":"yes","once":"yes: the line is worked within the client's wait","absent":"yes"}

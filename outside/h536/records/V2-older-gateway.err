@@ -1,0 +1,3 @@
+{"event":"answered","request_id":"b-1","outcome":"daemon_unreachable","cause":"another_build","duration_us":2887,"wait_us":360}
+{"event":"another_build","message":"the daemon under this data root is of another build: stop it and start this build's"}
+{"event":"input_ended"}
