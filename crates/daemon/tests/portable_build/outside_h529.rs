@@ -614,7 +614,13 @@ fn h529_costs() {
             "the same behind a daemon's restart",
             format!("9 Finds\tmedian {median:.2} ms\tmax {high:.2} ms\t{report}"),
         );
+        let begun = Instant::now();
         let level = host.level();
+        let worked = millis(begun.elapsed());
+        cost(
+            "the host works the level of its records",
+            format!("{} records\t{worked:.2} ms", host.records.len()),
+        );
         let (_, report, took) = gateway.find(&rare, Some(&level));
         cost(
             "the first Find that states the level",
