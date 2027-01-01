@@ -3456,6 +3456,85 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
+/// How a pass goes whose request does not declare the rendered boundary (prototype of outside
+/// seat h539): the arms of the comparison. A build that ships holds as [`UndeclaredAdvance::Held`]
+/// does.
+#[cfg(any(test, feature = "direct-host-fixture"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UndeclaredAdvance {
+    /// As the default branch has it: the pass folds the segments that were published behind the
+    /// rendered one.
+    Advances,
+    /// The pass serves the rendered segment again and folds nothing behind it where its request
+    /// declares an older segment. A request that declares nothing goes as on the default branch.
+    HeldWhereDeclared,
+    /// Held as well where the request declares nothing and the session holds coverage.
+    Held,
+}
+
+/// The sessions of this test binary that go another way than the binary's default.
+#[cfg(test)]
+static UNDECLARED_ADVANCE: OnceLock<Mutex<HashMap<String, UndeclaredAdvance>>> = OnceLock::new();
+
+/// Sets how the passes of `session_id` go, for the comparison of the arms in one binary.
+#[cfg(test)]
+pub(crate) fn set_undeclared_advance_for_test(session_id: &str, how: UndeclaredAdvance) {
+    UNDECLARED_ADVANCE
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .expect("undeclared advance mutex")
+        .insert(session_id.to_string(), how);
+}
+
+/// The arm of a test binary or of the fixture host, from the environment variable
+/// `H539_UNDECLARED_ADVANCE` (`advances`, `declared` or `held`), so that a whole suite and a
+/// fixture process run under each arm without another build.
+#[cfg(any(test, feature = "direct-host-fixture"))]
+fn default_undeclared_advance() -> UndeclaredAdvance {
+    static DEFAULT: OnceLock<UndeclaredAdvance> = OnceLock::new();
+    *DEFAULT.get_or_init(
+        || match std::env::var("H539_UNDECLARED_ADVANCE").as_deref() {
+            Ok("advances") => UndeclaredAdvance::Advances,
+            Ok("declared") => UndeclaredAdvance::HeldWhereDeclared,
+            _ => UndeclaredAdvance::Held,
+        },
+    )
+}
+
+/// Whether a pass of `session_id` whose request does not declare the rendered boundary serves
+/// that boundary again and folds nothing that was published behind it (prototype of outside seat
+/// h539). The request's `boundary` is the consumer's word for the segment that it applied last,
+/// so such a request has not confirmed the answer that rendered the newest segment.
+/// `declares_a_segment` says that the request names an older segment, and not `null`.
+fn holds_undeclared_advance(session_id: &str, declares_a_segment: bool) -> bool {
+    #[cfg(any(test, feature = "direct-host-fixture"))]
+    {
+        #[cfg(test)]
+        let chosen = UNDECLARED_ADVANCE.get().and_then(|sessions| {
+            sessions
+                .lock()
+                .expect("undeclared advance mutex")
+                .get(session_id)
+                .copied()
+        });
+        #[cfg(not(test))]
+        let chosen: Option<UndeclaredAdvance> = {
+            let _ = session_id;
+            None
+        };
+        match chosen.unwrap_or_else(default_undeclared_advance) {
+            UndeclaredAdvance::Advances => false,
+            UndeclaredAdvance::HeldWhereDeclared => declares_a_segment,
+            UndeclaredAdvance::Held => true,
+        }
+    }
+    #[cfg(not(any(test, feature = "direct-host-fixture")))]
+    {
+        let _ = (session_id, declares_a_segment);
+        true
+    }
+}
+
 /// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
@@ -5806,6 +5885,24 @@ fn apply_once(
         plan = PassPlan::Defer;
         materialize_reason =
             lineage_anchor_failure.then_some(MaterializeReason::LineageAnchorMismatch);
+    }
+    // Prototype (outside seat h539): a request that declares an older segment than the rendered
+    // one, or none where the session holds coverage, has not confirmed the answer that rendered
+    // the newest segment. Its pass serves that segment again and folds none of the segments that
+    // were published behind it; the next request that declares the rendered boundary folds them.
+    if matches!(
+        coverage.resolved.resolution,
+        crate::window_coverage::Resolution::StaleSlice { .. }
+    ) && !req.is_subagent
+        && matches!(
+            plan,
+            PassPlan::Hard | PassPlan::MigrateHard | PassPlan::Soft
+        )
+        && m1_signal.max_history_segment_seq > loaded.meta.rendered_history_segment_seq()
+        && holds_undeclared_advance(&req.session_id, matches!(req.boundary, Some(Some(_))))
+    {
+        plan = PassPlan::Defer;
+        materialize_reason = None;
     }
 
     let is_provider_prefix_mutation_pass = matches!(
