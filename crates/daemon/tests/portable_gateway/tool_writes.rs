@@ -365,10 +365,14 @@ const PROTECTED: &str = "Nothing was written. As a rule such a record rests on t
     the old one while memory capture is on, or mark the old one stale. A `put` of the new fact is found by search and \
     does not take the rule's place.";
 
+/// What it says behind the row of `write_id_reused`: what became of this call, and when a new `write_id` is right.
+const REUSED: &str =
+    "This call wrote nothing; take a new `write_id` only for a write you never sent.";
+
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence, less what it says of a reference and of an `end` and with what is still owed in the caller's terms, and
 /// of `unavailable` less the new request id, which the mode makes for each call. [`PROTECTED`] stands behind the row of
-/// `record_protected`.
+/// `record_protected`, and [`REUSED`] behind that of `write_id_reused`.
 pub(super) fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
@@ -380,6 +384,7 @@ pub(super) fn sentence(word: &str) -> String {
         "unavailable" => ("For a `write`: ", " For `host_references` a resend "),
         "written" => ("For `memory`, ", " For `host_references`, "),
         "record_protected" => return format!("{row} {PROTECTED}"),
+        "write_id_reused" => return format!("{row} {REUSED}"),
         _ => return row.to_owned(),
     };
     let start = row.find(from).expect("what the row says of a `write`");

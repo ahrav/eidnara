@@ -660,8 +660,8 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 /// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and with what is owed in
 /// the caller's terms, and for `unavailable` less the members of a reference and the new request id, which the mode gives
 /// each call. Behind the row of `record_protected` stands why a record is protected, as a rule, and what the user can do,
-/// which the row leaves open. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has
-/// `malformed_request`.
+/// and behind that of `write_id_reused` that the call wrote nothing and when a new one is right; the rows leave both
+/// open. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -690,7 +690,7 @@ fn write_step(word: &str) -> &'static str {
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
-             earlier write."
+             earlier write. This call wrote nothing; take a new `write_id` only for a write you never sent."
         }
         "record_protected" => {
             "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record \
@@ -875,8 +875,8 @@ fn write_tool() -> Value {
                 "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
                 "write_id": {"type": "string", "description": format!(
                     "A random text that you choose for this write, {fewest_id} to {most_id} bytes, such as 32 hexadecimal \
-                     digits. It stays taken in every later session on the same store, workspace and principal: keep \
-                     it for a repeat of the same write there and use it for no other."
+                     digits. It stays taken in every later session on the same store, workspace (or project, where the \
+                     launch maps one) and principal: keep it for a repeat of the same write there and use it for no other."
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(
@@ -938,8 +938,8 @@ const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when
     exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). \
     `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, `memory_read` or an earlier \
     call of this tool gave. A `put` is for the whole workspace: nothing for one user alone. The store keeps what is \
-    written, also behind a correction or a retirement: write no secret. A call repeated under its `write_id` has no \
-    further effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
+    written, also behind a correction or a retirement: write no secret. A repeat under its `write_id` on the \
+    same memory adds nothing. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
     names; behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and \
     use a new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
     operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
