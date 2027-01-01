@@ -231,9 +231,12 @@ async fn h497_the_operations_in_turn() {
     }
 }
 
+/// A number for each of some tables or indexes of the store, by name.
+type Named = Vec<(String, i64)>;
+
 /// The rows of each table of the store, its pages in use (the file's pages less the free ones), and the bytes of the
 /// pages of each table and index as `dbstat` gives them, where the engine was built with it.
-fn census(root: &Path) -> (Vec<(String, i64)>, i64, Vec<(String, i64)>) {
+fn census(root: &Path) -> (Named, i64, Named) {
     let store = kernel(root);
     let names: Vec<String> = {
         let sql = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name";
@@ -251,7 +254,7 @@ fn census(root: &Path) -> (Vec<(String, i64)>, i64, Vec<(String, i64)>) {
         store.query_row(&sql, [], |row| row.get(0)).unwrap()
     };
     let used = (number("page_count") - number("freelist_count")) * number("page_size");
-    let pages = || -> rusqlite::Result<Vec<(String, i64)>> {
+    let pages = || -> rusqlite::Result<Named> {
         let mut trees =
             store.prepare("SELECT name, SUM(pgsize) FROM dbstat GROUP BY name ORDER BY name")?;
         let trees = trees.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
@@ -750,5 +753,62 @@ async fn h497_changes_far_apart() {
         &format!("over, {} ms apart", gap.as_millis()),
         &mut took,
         &more,
+    );
+}
+
+/// Beside the bet, what a reader of the store's file finds of a key behind its retirement: one key handed in at the
+/// revisions 41, 42 and 43 and retired, and then every receipt of those four commits with the time of its commit,
+/// and the rows of the domain, as a read-only connection reads them.
+#[tokio::test]
+#[ignore = "a measurement of outside seat h497"]
+async fn h497_what_a_retired_key_leaves_to_read() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home().to_owned(), alice(&daemon).await);
+    for (order, revision) in [(1, 41), (2, 42), (3, 43)] {
+        let fields = [format!("the lanternquay chart, draft {order}")];
+        let operation = refer("ledger-0", revision, order, &fields);
+        timed(&daemon, alice, &format!("hand-in-{order}"), operation).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let (answer, _) = timed(&daemon, alice, "retirement", retire("ledger-0", 43)).await;
+    assert_eq!(answer["outcome"], "done");
+    let store = kernel(&root);
+    let sql = "SELECT c.operation_key, c.recorded_at, CAST(r.result_payload AS TEXT)
+               FROM commit_log c LEFT JOIN operation_receipts r ON r.commit_seq=c.commit_seq
+               ORDER BY c.commit_seq DESC LIMIT 4";
+    let mut receipts = store.prepare(sql).unwrap();
+    let receipts = receipts.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+        ))
+    });
+    println!("h497\tleft\toperation_key\trecorded_at_ms\treceipt");
+    for receipt in receipts.unwrap() {
+        let (key, at, payload) = receipt.unwrap();
+        println!("h497\tleft\t{key}\t{at}\t{payload}");
+    }
+    let sql = "SELECT o.object_id, o.source_revision, d.invalidated_commit_seq IS NULL, CAST(d.decision_payload AS TEXT)
+               FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+               WHERE o.domain_id='host-references' ORDER BY o.source_revision";
+    let mut rows = store.prepare(sql).unwrap();
+    let rows = rows.query_map([], |row| {
+        let id: String = row.get(0)?;
+        Ok((
+            id,
+            row.get::<_, i64>(1)?,
+            row.get::<_, bool>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    });
+    println!("h497\tleft\tobject_id\torder\tlive\tpayload");
+    for row in rows.unwrap() {
+        let (id, order, live, payload) = row.unwrap();
+        println!("h497\tleft\t{id}\t{order}\t{live}\t{payload}");
+    }
+    println!(
+        "h497\tleft\twhere the word stands\t{}",
+        places(&root, &["lanternquay"])
     );
 }
