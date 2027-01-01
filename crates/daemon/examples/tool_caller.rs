@@ -21,7 +21,9 @@ use std::io::{BufRead, BufReader, Lines, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use portable_contract::{BindRequest, Request, decode_request};
+use portable_contract::{
+    Answer, BindRequest, FindAnswer, ReadAnswer, Request, decode_answer, decode_request,
+};
 use serde_json::{Value, json};
 
 type Failure = Box<dyn Error>;
@@ -97,7 +99,7 @@ impl Server {
     }
 
     /// The answer to a Find or a Read with the members of `body`, through one call of `tool`.
-    fn call(&mut self, tool: &str, mut body: Value) -> Result<Value, Failure> {
+    fn call<T: Answer>(&mut self, tool: &str, mut body: Value) -> Result<Value, Failure> {
         let members = body.as_object_mut().ok_or("no request")?;
         let request_id = members.remove("request_id").ok_or("no request id")?;
         if members.remove("handle") != Some(self.handle.clone().into()) {
@@ -113,7 +115,9 @@ impl Server {
             writeln!(log, "call")?;
         }
         let text = result["content"][0]["text"].as_str();
-        let mut answer: Value = serde_json::from_str(text.ok_or("the result holds no text")?)?;
+        let text = text.ok_or("the result holds no text")?;
+        decode_answer::<T>(text.as_bytes()).ok_or("the first text block is no answer")?;
+        let mut answer: Value = serde_json::from_str(text)?;
         let members = answer.as_object_mut().ok_or("the result holds no answer")?;
         members.insert("request_id".to_owned(), request_id);
         Ok(answer)
@@ -155,8 +159,12 @@ fn serve(command: &[String]) -> Result<bool, Failure> {
                 let handle = server.as_ref().map(|server| server.handle.as_str());
                 bound(&bind, &launched, handle)
             }
-            (Ok(Request::Find(find)), Some(server)) => server.call("memory_find", json!(find))?,
-            (Ok(Request::Read(read)), Some(server)) => server.call("memory_read", json!(read))?,
+            (Ok(Request::Find(find)), Some(server)) => {
+                server.call::<FindAnswer>("memory_find", json!(find))?
+            }
+            (Ok(Request::Read(read)), Some(server)) => {
+                server.call::<ReadAnswer>("memory_read", json!(read))?
+            }
             _ => return Err("no call carries the line".into()),
         };
         let mut output = std::io::stdout().lock();
