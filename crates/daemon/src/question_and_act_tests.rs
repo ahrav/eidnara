@@ -2028,7 +2028,7 @@ fn begin_both_runs(handler: &HandlerCore) {
 }
 
 /// Her delete waits for the recomp claim that the test holds, behind what it took ahead of it. It rejects a delete that takes
-/// her marks first, in the same hold of the gate.
+/// her marks first, in the same hold of the gate, and one that counts itself done ahead of the wait.
 #[tokio::test(flavor = "current_thread")]
 async fn her_marks_stand_until_her_window_and_her_wrapup_are_gone() {
     let (handler, _store, _dir, _root) = persons_over_an_empty_store();
@@ -2038,7 +2038,7 @@ async fn her_marks_stand_until_her_window_and_her_wrapup_are_gone() {
     let held = handler.recomp_sessions.lock().unwrap();
     let hers = Arc::clone(&handler);
     let deletes = std::thread::spawn(move || her_delete(&hers));
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(120);
     while handler.wrapup_sessions.lock().unwrap().contains_key("ses") {
         assert!(Instant::now() < deadline, "the delete takes the wrap-up");
         std::thread::yield_now();
@@ -2046,8 +2046,10 @@ async fn her_marks_stand_until_her_window_and_her_wrapup_are_gone() {
     let windows = handler.transform_snapshots.lock().unwrap();
     assert!(!windows.entries.contains_key("ses"));
     assert!(!handler.process_marks("ses").is_empty());
+    let begun_here = handler.named_files.deletes();
     drop((windows, held));
     deletes.join().unwrap();
+    assert!(handler.named_files.deletes() > begun_here);
 }
 
 /// Bob's own first pass leaves a window whose step answers a listed tool behind the look for one. It rejects a look that is

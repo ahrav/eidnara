@@ -3063,6 +3063,9 @@ serve versions 1 and 2 already.
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
   four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on.
+  Since #2665 a method that answers or writes by what it read of its route's session asks again and reads anew
+  wherever the store's count of first marks and first rows moved, also where this process holds that person's mark on
+  the route's own root.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,

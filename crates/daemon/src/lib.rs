@@ -9195,8 +9195,6 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .empty_holds_of(&session_id, &deleted.projects);
-                // The second advance fences a pass observed ahead of it, while this delete held the gate.
-                core.named_files.delete_session(&session_id);
                 let windows = core.transform_snapshots.lock();
                 (windows.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
                 let wrapups = core.wrapup_sessions.lock();
@@ -9211,6 +9209,8 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 core.source_capture.count_deletion();
+                // It fences a pass observed ahead of it, while this delete held the gate. It stands last, in the hold that takes the roots: a turn that begins ahead of it is still served by the old proof, and sees the count move.
+                core.named_files.delete_session(&session_id);
                 roots.remove(&session_id);
                 deleted
             };
