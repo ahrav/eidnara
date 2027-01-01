@@ -1118,6 +1118,33 @@ describe("shared-path connection identity", () => {
         expect(module.generation).toBe(1);
     });
 
+    // Rejects a view of the shared transport, or one of an instance's lifetime, that drops the name on its way.
+    test("the name that a commit expects reaches the shared transport of each client", async () => {
+        const config = { host: { connection_file: connectionFile } };
+        const identity = { sessionId: SESSION, projectRoot: PROJECT, config };
+        const lifetime = new AbortController().signal;
+        const clients = [
+            createKernelClient(identity),
+            createKernelClient({ ...identity, lifetime }),
+        ];
+        const module = sharedStateForTest(config)?.module as HostModuleTransport;
+        const call = spyOn(module, "call").mockImplementation(async () => ({ state: "none" }));
+        for (const kernel of clients)
+            await kernel.commit({
+                actor: "user:test",
+                operationId: "mark",
+                cause: "a test",
+                operations: [{ op: "disposition", object_id: "mem_a", event: "mark_stale" }],
+                expectedPerson: { name: "alice" },
+            });
+        const sent = call.mock.calls.map(([{ method, expectedPerson }]) => [
+            method,
+            expectedPerson,
+        ]);
+        const commit = ["kernel.commit", { name: "alice" }];
+        expect(sent as unknown[]).toEqual([commit, commit]);
+    });
+
     test("a client says whose name its session's route on the shared transport was opened with", () => {
         const config = { host: { connection_file: connectionFile } };
         const identity = { sessionId: SESSION, projectRoot: PROJECT, config };

@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer,
-    ReadRequest, Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
+    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -37,11 +37,14 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `ThroughProgram` holds its program's lines to the rule all the same.
 ///
 /// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
-/// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
+/// `CLIENT_GRACE_MS`, to which `ThroughProgram` adds 2 s for its program to write the client's answer, and each other call
+/// that returns a `Result` by a bound of its own; at the bound it ends the
 /// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
-/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
-/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
+/// A call that returns `ProviderError` fails its step, and `open` the case ahead of its first step (each call in turn, in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A case that fails at a step can read as not served,
+/// with no reason, by the rule of [`Report::not_served`](crate::Report::not_served), wherever these pages say that it fails.
+/// A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
 /// whose malformed Find or Read is answered.
@@ -70,6 +73,20 @@ pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
 
+    /// The SHA-256 of the build's own program, `eidnara-host`, in 64 lower-case hexadecimal digits, which the report names
+    /// beside the identity ([`Report::program`](crate::Report::program)). A provider that does not know the program keeps the
+    /// default, and one that wraps another hands on the other's.
+    fn program(&self) -> Option<String> {
+        None
+    }
+
+    /// How many calls this provider has answered itself since it was made, in the place of a gateway that had ended with its
+    /// daemon. The report holds what a run adds to it ([`Report::answered_in_place`](crate::Report::answered_in_place)). A
+    /// provider that answers none keeps the default, and one that wraps another hands on the other's.
+    fn answered_in_place(&self) -> usize {
+        0
+    }
+
     /// The places of the build's answers that this provider passed over, each once in the order of its first sighting,
     /// which the report lists behind the run ([`Report::passed_over`](crate::Report::passed_over)). A provider that passes
     /// over none keeps the default, and one that wraps another hands on the other's.
@@ -81,7 +98,7 @@ pub trait Provider {
     /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
-    /// as version 2's bounded cases do, and a correction to count as a write
+    /// as version 2's bounded cases over `memory` do, and a correction to count as a write
     /// (`a_bounded_scan_reads_the_rows_latest_write_first`); `coverage-of-each-source` requires that each source of a Find
     /// is held to the bound alone. It leaves the order of
     /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
@@ -92,12 +109,20 @@ pub trait Provider {
     /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
     /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
     /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
-    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`; [`run_with_marks`](crate::run_with_marks) sends one once the first accepted Bind lists what else the case needs. An error of a statement that
     /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
+
+    /// Ends the lease that `work_id` names as its time running out does, with no wait: a later `result` under it is
+    /// `expired`, and the parts of its piece wait to be leased again. A provider may end every other lease with it, as by a
+    /// restart; no gateway is bound at the call. The default is the error of a provider that leases no work.
+    fn lapse(&mut self, _work_id: &str) -> Result<(), ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} ends no lease")))
+    }
 
     /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
     /// of a run issues a handle no earlier Bind of the run issued, and never `NO_BINDING`.
@@ -108,7 +133,7 @@ pub trait Provider {
     ) -> Result<BindAnswer, ProviderError>;
 
     /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
-    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// which fails the step of each `reach`; a provider of version 1 alone that does carry it refuses the line
     /// with `malformed_request`.
     fn reach(
         &mut self,
@@ -156,7 +181,7 @@ pub trait Provider {
     /// which it does not keep. A piece may hold that text where a part that was handed in under
     /// the same workspace, principal and host session as its binding's holds it, on whichever gateway, or a quotation of a
     /// `result` that was taken in its binding's memory. Else a piece that holds it fails: another workspace, principal or host
-    /// session handed it in, or its `offer` was denied. A piece whose `result` quotes parts holds one of the quotations, as
+    /// session handed it in, or its `offer` was denied or refused. A piece whose `result` quotes parts holds one of the quotations, as
     /// [`infer`](Self::infer) says. The run does not weigh what else a piece holds.
     fn capture(
         &mut self,
@@ -197,11 +222,18 @@ pub trait Provider {
     /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
-    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
-    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
-    /// resends.
+    /// The longest a client between the suite and this provider waits for the answer to a Bind, a `reach` or an `end`,
+    /// since none of the three carries a deadline. The default, 120 s, stands above the real-build provider's bounds on a
+    /// start and on a Bind's resends.
     fn bind_wait(&self) -> Duration {
         Duration::from_secs(120)
+    }
+
+    /// How long a step that expects `work` asks again where it is answered `idle`, since a provider may let a piece wait
+    /// before it leases it again. The run pauses 100 ms ahead of each further ask and starts none past the wait, so one of no
+    /// more than that asks once, as the default does.
+    fn work_wait(&self) -> Duration {
+        Duration::ZERO
     }
 }
 
@@ -250,7 +282,8 @@ pub enum Statement {
     /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
     Erase { key: String, revision: u64 },
     /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
-    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    /// those that a principal keeps for itself among them, and of no other workspace's. It takes each reference that was
+    /// handed in for the workspace too, whose order stands as behind a `retire`. It is complete as an erase is.
     Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
@@ -414,6 +447,13 @@ impl SentCapture {
         line.push(b'\n');
         line
     }
+
+    /// The parts of a well-formed `offer`, and none for any other form.
+    pub fn parts(&self) -> Vec<Part> {
+        let offer = self.form.get("offer").cloned();
+        let offer = offer.and_then(|offer| serde_json::from_value::<OfferForm>(offer).ok());
+        offer.map_or_else(Vec::new, |offer| offer.parts)
+    }
 }
 
 pub(crate) const BIND_FIELDS: [&str; 9] = [
@@ -570,14 +610,19 @@ fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8
     line
 }
 
-/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// A provider that could not do what the suite asked; the step it served fails with this message, or the case ahead of its
+/// first step where `open` returned it. The suite opens the
 /// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
-/// `ThroughProgram` finds in its client's program.
+/// `ThroughProgram` finds in its client's program, or "the suite's far end failed: ", as that of a Bind does which was
+/// bound at a version that the far end behind a client does not carry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderError(pub String);
 
 /// How the message of a failure opens that a client's program made and no provider.
 pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
+
+/// How the message of a failure opens that is the own one of the suite's far end behind a client, and no provider's.
+pub(crate) const FAR_END_FAILED: &str = "the suite's far end failed: ";
 
 impl fmt::Display for ProviderError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

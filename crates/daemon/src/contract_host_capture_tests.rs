@@ -1,6 +1,7 @@
 //! Capture on the route of a contract host. The portable gateway opens it under the harness `cli`, and the host runs the
 //! work that it takes on a model of its own. Beside it, what the daemon counts of the work of a plugin's route.
 
+use super::memory_off_tests::set_archive;
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
 use crate::memory_capture::{
@@ -342,19 +343,25 @@ async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
 
 /// Alone here: the capture switch of the route itself. A second route of the host's session whose configuration has memory,
 /// the promotion or the consent off takes no part, gets no work and stores no result, also under a lease that the first
-/// route took while its switch was on: each call answers `disabled`. `kernel.commit` commits on a host's route whose memory
+/// route took while its switch was on: each call answers `disabled`. The first route's lease stands behind it, and on a
+/// plugin's route it has ended. `kernel.commit` commits on a host's route whose memory
 /// is off, and capture does not.
 #[tokio::test]
 async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result() {
     type TurnOff = fn(&mut DaemonConfig);
-    let switches: [(&str, TurnOff); 3] = [
+    let switches: [(&str, TurnOff); 4] = [
         ("memory", |config| config.memory_enabled = false),
         ("promotion", |config| config.auto_promote = false),
         ("consent", |config| config.memory_auto_capture = false),
+        ("a plugin's", |config| config.memory_auto_capture = false),
     ];
     for (switch, turn_off) in switches {
         let (handler, store, _dir, project) = handler_on_a_kernel().await;
-        let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let (harness, left) = match switch {
+            "a plugin's" => ("pi", "stale"),
+            _ => (OBSERVATIONAL_HARNESS, "processed"),
+        };
+        let mut binding = binding_of(&project, harness, "ses");
         let on = Host::bind(&handler, 7, binding.clone());
         on.offer("m1", "user", STATED).await;
         let work = on.work().await;
@@ -368,7 +375,192 @@ async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result()
         assert_eq!(off.answer(&work, &output).await, disabled, "{switch}");
         assert_eq!(summaries(&handler, &project), [""; 0], "{switch}");
         assert_eq!(held_texts(&store), [STATED], "{switch}");
+        assert_eq!(on.answer(&work, &output).await["state"], left, "{switch}");
     }
+}
+
+/// Alone here: a look at the user's file gets no answer in time. Nothing is queued, stored or handed out behind it. On a
+/// host's route each call answers `unavailable` and the lease stands, so the same result is taken once the file answers, and
+/// no later than the lease's first end. A `work` that met such a look at its second counts as no attempt. On
+/// a plugin's route it answers as a no does, and the lease has ended.
+#[tokio::test]
+async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
+    use crate::memory_capture::{UserConsent, switch::CaptureWord};
+    for (harness, word, then, stored) in [
+        (
+            OBSERVATIONAL_HARNESS,
+            "unavailable",
+            "processed",
+            &[STATED_BY_THE_USER][..],
+        ),
+        ("pi", "disabled", "stale", &[]),
+    ] {
+        let (mut handler, store, _dir, project) = handler_on_a_kernel().await;
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let looks_answered = Arc::new(AtomicUsize::new(usize::MAX));
+        let (answers, of_the_file) = (Arc::clone(&looks_answered), core.capture_consent.clone());
+        core.capture_consent = UserConsent::of(move || {
+            let left = |looks: usize| looks.checked_sub(1);
+            match answers.try_update(Ordering::SeqCst, Ordering::SeqCst, left) {
+                Ok(_) => of_the_file.word(),
+                Err(_) => CaptureWord::Unanswered,
+            }
+        });
+        let host = Host::bind(&handler, 7, binding_of(&project, harness, "ses"));
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        looks_answered.store(0, Ordering::SeqCst);
+        let refused = json!({ "state": word });
+        assert_eq!(
+            host.offer("m2", "user", "Production listens on 8080.")
+                .await,
+            refused
+        );
+        assert_eq!(host.answer(&work, &output).await, refused);
+        assert_eq!(held_texts(&store), [STATED]);
+        assert_eq!(summaries(&handler, &project), [""; 0]);
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        assert_eq!(host.answer(&work, &output).await["state"], then);
+        assert_eq!(summaries(&handler, &project), stored);
+        host.offer("m3", "user", "Production listens on 8080.")
+            .await;
+        for ahead_of_the_silence in [0, 1] {
+            looks_answered.store(ahead_of_the_silence, Ordering::SeqCst);
+            assert_eq!(host.next().await, refused, "{ahead_of_the_silence}");
+        }
+        let key = capture_key(&project);
+        let queued = store.pending_memory_captures(&key, harness, i64::MAX);
+        assert_eq!(queued.unwrap().last().unwrap().attempts, 0);
+
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        let work = host.work().await;
+        let ages = |seconds| {
+            let mut leases = handler.native_capture.lock().unwrap();
+            leases.age_leases_for_test(Duration::from_secs(seconds));
+        };
+        ages(100);
+        looks_answered.store(0, Ordering::SeqCst);
+        assert_eq!(host.answer(&work, &output).await, refused);
+        looks_answered.store(usize::MAX, Ordering::SeqCst);
+        ages(80);
+        assert_eq!(host.answer(&work, &output).await["state"], "stale");
+    }
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// A look at the user's file that waits at a gate: the next one, once a hook stands here. Each other look answers at once.
+struct HeldLook(Arc<Mutex<Option<Hook>>>);
+
+impl HeldLook {
+    /// The held look answers as the file does, or gives no answer where `is_answered` does not hold.
+    fn of(handler: &mut Handler, is_answered: bool) -> Self {
+        use crate::memory_capture::{UserConsent, switch::CaptureWord};
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let held = Self(Arc::default());
+        let (hook, of_the_file) = (Arc::clone(&held.0), core.capture_consent.clone());
+        core.capture_consent = UserConsent::of(move || {
+            let hook = hook.lock().unwrap().take();
+            let is_held = hook.is_some();
+            if let Some(waits) = hook {
+                waits();
+            }
+            if is_held && !is_answered {
+                return CaptureWord::Unanswered;
+            }
+            of_the_file.word()
+        });
+        held
+    }
+
+    /// What `first` answers, held at its look until `meanwhile` has ended, and what that gives. A `first` that makes no look
+    /// and a `meanwhile` that waits for it end the test at the watchdog, and the gate lets the look go either way.
+    async fn during<A, B>(
+        &self,
+        first: impl Future<Output = A>,
+        meanwhile: impl Future<Output = B>,
+    ) -> (A, B) {
+        use super::blocking_unit_tests::{BlockingGate, watchdog};
+        let (mut gate, hook) = BlockingGate::new();
+        *self.0.lock().unwrap() = Some(hook);
+        let meanwhile = async {
+            gate.wait_entered().await;
+            let answer = watchdog(meanwhile).await;
+            drop(gate);
+            answer
+        };
+        tokio::join!(first, meanwhile)
+    }
+}
+
+/// Alone here: a second answer under a lease whose first is still being settled. The first one, an output, is held at its
+/// look at the user's file. A `cancelled` under the same lease is dropped meanwhile and answered `pending` with `settling`,
+/// so that its sender is not told that it ended the lease. Where the look then says yes, the output is stored and the
+/// lease is over. Where the look gets no answer, the lease stands, and the same `cancelled` then ends it: without the
+/// member that answer reads as the one of an outcome that was settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() {
+    for (is_answered, first, then, stored) in [
+        (true, "processed", "stale", &[STATED_BY_THE_USER][..]),
+        (false, "unavailable", "pending", &[]),
+    ] {
+        let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let look = HeldLook::of(&mut handler, is_answered);
+        let host = Host::bind(
+            &handler,
+            7,
+            binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+        );
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        let cancelled = || json!({"lease": work["lease"], "error": "cancelled"});
+        let second = async { tool_body(host.submit(cancelled()).await) };
+        let (settled, dropped) = look.during(host.answer(&work, &output), second).await;
+        assert_eq!(dropped, json!({"state": "pending", "settling": true}));
+        assert_eq!(settled["state"], first);
+        assert_eq!(summaries(&handler, &project), stored);
+        assert_eq!(
+            tool_body(host.submit(cancelled()).await),
+            json!({ "state": then })
+        );
+    }
+}
+
+/// Alone here: what a second answer meets ahead of the first one's settlement. The first is held at its look at the user's
+/// file. On a binding of the same names whose capture is off the second is `disabled`, and once the lease has run out it is
+/// `stale`: neither is dropped for the first one's sake, so neither holds `settling`. The answer ahead of the two is the
+/// control. Rejects a daemon that asks whether the work is taken ahead of the binding's own no or of the lease's end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bindings_own_no_and_the_leases_end_go_ahead_of_an_answer_that_is_being_settled() {
+    let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let look = HeldLook::of(&mut handler, true);
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    let on = Host::bind(&handler, 7, binding.clone());
+    binding.config.memory_auto_capture = false;
+    let off = Host::bind(&handler, 8, binding);
+    on.offer("m1", "user", STATED).await;
+    let work = on.work().await;
+    let output = extraction(&work, said_by_the_user(STATED));
+    let cancelled = async |host: &Host<'_>| {
+        let fields = json!({"lease": work["lease"], "error": "cancelled"});
+        tool_body(host.submit(fields).await)
+    };
+    let meanwhile = async {
+        let dropped = cancelled(&on).await;
+        let of_the_off = cancelled(&off).await;
+        let lease = Duration::from_secs(180);
+        (handler.native_capture.lock().unwrap()).age_leases_for_test(lease);
+        [dropped, of_the_off, cancelled(&on).await]
+    };
+    let (_, answers) = look.during(on.answer(&work, &output), meanwhile).await;
+    let expected = [
+        json!({"state": "pending", "settling": true}),
+        json!({"state": "disabled"}),
+        json!({"state": "stale"}),
+    ];
+    assert_eq!(answers, expected);
 }
 
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
@@ -670,6 +862,38 @@ async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publis
     assert_eq!((status.completed, status.pending), (1, 0));
 }
 
+/// Alone here: an archive that outlasts a host's lease. Under the archive the answer is refused at 100 seconds of the
+/// lease and again once its 180 have run out, and behind the restore the same answer is stale and stores nothing; the
+/// gateway reads that word as `expired`. An archive that ends at 60 seconds of the lease is the control: it refuses the
+/// answer twice as well, and behind its restore, two minutes ahead of the lease's end, the answer is processed, and the
+/// statement stands.
+#[tokio::test]
+async fn the_answer_under_a_lease_that_ran_out_under_an_archive_is_stale_behind_the_restore() {
+    for (ages, state, stored) in [
+        ([100, 80], "stale", &[][..]),
+        ([30, 30], "processed", &[STATED_BY_THE_USER][..]),
+    ] {
+        let (handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let host = Host::bind(&handler, 7, binding);
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        set_archive(&handler, &project, true).await;
+        for seconds in ages {
+            let aged = Duration::from_secs(seconds);
+            (handler.native_capture.lock().unwrap()).age_leases_for_test(aged);
+            let refused = host.answer(&work, &output).await;
+            assert_eq!(refused, json!({"state": "disabled"}), "{seconds}");
+        }
+        assert_eq!(summaries(&handler, &project), [""; 0], "{state}");
+        set_archive(&handler, &project, false).await;
+        let answered = host.answer(&work, &output).await;
+        assert_eq!(answered["state"], state, "{answered}");
+        assert_eq!(summaries(&handler, &project), stored, "{state}");
+    }
+}
+
 /// Alone here: a host's answer lays the words of a message of the role `assistant` to the user, and the memory is the
 /// assistant's all the same. The same words in a message of the user's are the user's own.
 #[tokio::test]
@@ -795,7 +1019,7 @@ async fn an_answer_of_one_hosts_session_leaves_the_silence_of_anothers_in_doubt(
             .native_capture
             .lock()
             .unwrap()
-            .forget_session("silent");
+            .forget_session("silent", &[key.clone()].into());
         for _ in 0..3 {
             nobody_is_reached().await;
             end_waits();

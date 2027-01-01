@@ -13,17 +13,22 @@ use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
+use crate::kernel_routes::chain::{Caution, ChainEntry, chains_then, head_caution};
+use crate::kernel_routes::kept_lists::{self, KeptLists};
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
     RowSelection, read_visible_page,
 };
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
-use crate::memory_capture::{USER_STATED, after_label, is_current_work, stated_commit};
+use crate::memory_capture::{
+    Successor, USER_STATED, after_label, is_current_work, live_successor, recorded_change,
+    stated_commit,
+};
 use crate::memory_render::{
-    ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, RowHandle, SECTIONS_AFTER_FACTS,
-    SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
-    keeps_supplied_order, render_memory_line,
+    ALSO_IN_MEMORY_SECTION, CHANGED_SINCE_STATED_SECTION, CURRENT_WORK_SECTION, RowHandle,
+    SECTIONS_AFTER_FACTS, SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object,
+    is_positive_memory_category, keeps_supplied_order, render_memory_line,
 };
 use crate::named_files::changes::PassWait;
 use crate::served_text::{serve, served};
@@ -66,10 +71,15 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
-    /// The ids of those lines that stand for statements of the block's own session.
+    /// The ids of those lines that stand for statements of the block's own session. Behind them and `LINELESS`, where
+    /// there are any, those of statements that had a line there and have none now: they stand behind the newest ones, or
+    /// the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
 }
+
+/// What stands in [`MemoryInventory::own`] ahead of the ids without a line: no object has this id.
+const LINELESS: &str = "";
 
 impl MemoryInventory {
     /// The inventory of `project` that records a block too large to list.
@@ -148,6 +158,7 @@ fn proven_content(content: &str) -> &str {
 /// first, the lasting rows newest first, then the work in progress newest
 /// first, and last the lines of the `ALSO_IN_MEMORY` element that
 /// `injectable_snapshot` adds for the kinds of row its second trim left out,
+/// and those that tell what became of rules which the block's own session stated,
 /// with the revision of those rows computed once at construction.
 /// Among the lasting rows, those judged `episode` follow the others
 /// (`block_order::order`).
@@ -339,8 +350,8 @@ impl CanonicalMemorySnapshot {
     }
 
     /// The ids of the stored objects the block renders, ascending and
-    /// distinct. The lines of the `ALSO_IN_MEMORY` element name no stored
-    /// object and add no id.
+    /// distinct. The lines of the `ALSO_IN_MEMORY` and of the `CHANGED_SINCE_STATED`
+    /// element deliver no stored object and add no id.
     pub fn served_ids(&self) -> Vec<&str> {
         let mut ids: Vec<&str> = object_rows(&self.rows)
             .into_iter()
@@ -468,6 +479,16 @@ impl CanonicalMemorySnapshot {
         block
     }
 
+    /// The snapshot with `changes` behind its rows, outside every budget: the lines that tell what became of the rules
+    /// which the block's own session stated.
+    pub(crate) fn telling(mut self, changes: Vec<CanonicalMemory>) -> Self {
+        self.rows.extend(changes);
+        let rows = std::mem::take(&mut self.rows);
+        let told = Self::with_row_handle(self.known_as_of, self.truncated, rows, self.row_handle);
+        (self.rows, self.revision) = (told.rows, told.revision);
+        self
+    }
+
     /// Lets this block stand in the place of `other`, which was too long: it was chosen from what that one was.
     pub(crate) fn stand_in_for(&mut self, other: &Self) {
         self.candidates = Arc::clone(&other.candidates);
@@ -506,7 +527,7 @@ impl ServedSet {
     }
 }
 
-/// The rendered rows that deliver a stored object, in object-id order, rows of one id in category order. The served-set digest derives from them. The revision reads the facts among them in this order, and reads the `NAMED_FILES` rows, the `CURRENT_WORK` rows, and the lines of the `ALSO_IN_MEMORY` element from the supplied rows in the supplied order.
+/// The rendered rows that deliver a stored object, in object-id order, rows of one id in category order. The served-set digest derives from them. The revision reads the facts among them in this order, and reads the `NAMED_FILES` rows, the `CURRENT_WORK` rows, and the lines of the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element from the supplied rows in the supplied order.
 fn object_rows(rows: &[CanonicalMemory]) -> Vec<&CanonicalMemory> {
     let mut rendered: Vec<&CanonicalMemory> = rows
         .iter()
@@ -647,6 +668,7 @@ pub(crate) fn read_project_memory_with(
             memory_budget_tokens,
             Some(&PassWait::default()),
             row_handle,
+            Some(kernel.kept_lists()),
         ),
     )
 }
@@ -676,6 +698,7 @@ pub(crate) fn read_project_facts(
             memory_budget_tokens,
             None,
             row_handle,
+            None,
         ),
     )
 }
@@ -701,7 +724,8 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 
 #[cfg(test)]
 thread_local! {
-    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
+    /// The cut a test set on this thread at a named point of a read: `kept`, before the kept list is looked
+    /// up, `listed`, after a fresh list was read, `facts`, after the facts,
     /// or `marks`, after the block-order marks, the read's last component read.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
@@ -713,24 +737,45 @@ pub(crate) enum Capped {
     NamedFiles,
 }
 
-/// The digests of the projects in which a test lets the look for a session's own statements go on for as long as it takes.
+/// The time that each later look for a session's own statements has in a project, by its digest, where a test sets one.
+/// `None` lets it go on for as long as it takes.
 #[cfg(test)]
-static UNTIMED_LOOKS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static LOOK_TIMES: std::sync::Mutex<Vec<(String, Option<std::time::Duration>)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Sets the time of each later look for own statements in `project`.
+#[cfg(test)]
+pub(crate) fn set_look_time_for_test(project: &ProjectBinding, time: Option<std::time::Duration>) {
+    let mut times = LOOK_TIMES.lock().unwrap();
+    times.retain(|(digest, _)| digest != project.digest());
+    times.push((project.digest().to_owned(), time));
+}
+
+/// The limit of a look in `project` that starts now, where a test set its time.
+#[cfg(test)]
+fn look_time_for_test(project: &ProjectBinding) -> Option<EvalBudget> {
+    let times = LOOK_TIMES.lock().unwrap();
+    let (_, time) = times
+        .iter()
+        .find(|(digest, _)| digest == project.digest())?;
+    let end = time.map(|time| std::time::Instant::now() + time);
+    let unbounded = EvalBudget::unbounded;
+    Some(end.map_or_else(unbounded, |end| unbounded().bounded_by(end)))
+}
 
 /// Takes the time off each later look for own statements in `project`, for a test that needs what the look finds: a host that
 /// is held up past [`OWN_STATEMENTS_TIME`] gives another block than the test is about.
 #[cfg(test)]
 pub(crate) fn untime_looks_for_test(project: &ProjectBinding) {
-    let digest = project.digest().to_owned();
-    UNTIMED_LOOKS.lock().unwrap().push(digest);
+    set_look_time_for_test(project, None);
 }
 
 /// Puts the time back on each later look for own statements in `project`, for a test whose next look has to end by it: with
 /// every reader held, a look that has no time waits for one and never fails.
 #[cfg(test)]
 pub(crate) fn time_looks_for_test(project: &ProjectBinding) {
-    let mut untimed = UNTIMED_LOOKS.lock().unwrap();
-    untimed.retain(|digest| digest != project.digest());
+    let mut times = LOOK_TIMES.lock().unwrap();
+    times.retain(|(digest, _)| digest != project.digest());
 }
 
 /// The row and byte caps a test set for a part of each memory read of a project, behind the
@@ -772,6 +817,11 @@ pub(crate) fn read_caps(_part: Capped, _project: &ProjectBinding) -> (usize, usi
     (MAX_READ_ROWS, MAX_READ_ROW_BYTES)
 }
 
+/// The project of each look at what became of changed statements, by its digest.
+#[cfg(test)]
+pub(crate) static LOOKS_AT_CHANGES: std::sync::Mutex<Vec<String>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// Runs `cut` once on this thread, at the cut point `point` of the next read that reaches it.
 #[cfg(test)]
 pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'static) {
@@ -780,7 +830,7 @@ pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'stati
 
 /// Runs the cut a test set at `point`, outside the slot's borrow.
 #[cfg(test)]
-fn run_read_cut(point: &'static str) {
+pub(crate) fn run_read_cut(point: &'static str) {
     let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
     if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
         cut();
@@ -788,7 +838,9 @@ fn run_read_cut(point: &'static str) {
 }
 
 /// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left.
+/// history of both share it, and the second waits only for what the first left. A transform pass gives `kept`, the
+/// coordinator's lists, for the three lists of the project's rows that it reads. The summarizer's read and the page of
+/// memories without room give none: they read anew, and leave the places there to the passes.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -796,6 +848,7 @@ fn read_at_tip(
     memory_budget_tokens: f64,
     history_wait: Option<&PassWait>,
     row_handle: RowHandle,
+    kept: Option<&KeptLists>,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -809,13 +862,16 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
+        let surface = Surface::AutoInject;
+        let rows = kept_lists::decisions(kept, &store, project, surface, target, MEMORY_DOMAIN_ID)?;
+        let caps = read_caps(Capped::Facts, project);
         let mut own = ReadResponse::default();
-        let mut response = read_other_sessions_noting(
+        let mut response = deliver(
             &store,
-            project,
             &[Some(session_id)],
             tip,
-            read_caps(Capped::Facts, project),
+            &rows,
+            caps,
             |row, mut decision| {
                 // Its id and its place are told. Of its texts there stays whether it is open work, so what the read holds
                 // of them is a page at most.
@@ -856,8 +912,7 @@ fn read_at_tip(
             }
             files = lines;
             unlisted = others;
-            unread =
-                crate::unread_docs::lines(&store, project, response.known_as_of, history_wait)?;
+            unread = crate::unread_docs::lines(&store, project, target, kept, history_wait)?;
         }
         show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
@@ -904,38 +959,52 @@ fn own_statements_budget(budget: f64) -> f64 {
 }
 
 /// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
-/// that stood are read for as long once more.
+/// that stood are read for as long once more. The look at what became of changed ones has as long for itself.
 const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The most lines that tell of a session's own rules which changed, and the most ids that are kept for them.
+const MAX_CHANGES_TOLD: usize = 8;
+
+/// What the stored block of a session has of the statements that the session recorded itself.
+pub(crate) struct Stood {
+    /// The ids beside it, as [`MemoryInventory::own`] has them.
+    pub(crate) ids: Vec<String>,
+    /// The lines that tell what became of the ones that changed.
+    pub(crate) lines: Vec<String>,
+}
 
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
 /// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
 /// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. One that was
 /// withdrawn is served by neither. Where the decisions cannot be asked, `joins` judges those that stood alone. Any other
-/// failure proves nothing of any of them.
+/// failure proves nothing of any of them. One that stood and that the store serves no more has a line behind the block's
+/// rows that tells what became of it ([`told_changes`]), and its id stays behind those of the ones that are served.
 pub(crate) fn with_own_statements(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     session_id: &str,
     budget: f64,
     common: &CanonicalMemorySnapshot,
-    stood: &[String],
+    Stood { ids: stood, lines }: &Stood,
     joins: Option<&MayJoin<'_>>,
 ) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
     let store = kernel.kernel_store()?;
     let as_of = common.known_as_of;
+    let mut parts = stood.splitn(2, |id| id == LINELESS);
+    let lined = parts.next().unwrap_or_default();
+    let stood = [lined, parts.next().unwrap_or_default()].concat();
+    let is_standing = |id: &str| stood.iter().any(|own| own == id);
     let admits = |id: &str, rationale: &str| {
-        let is_standing = stood.iter().any(|own| own == id);
-        own_message(rationale, session_id)
-            .is_some_and(|message| joins.is_none_or(|joins| joins(is_standing, &message)))
+        own_message(rationale, session_id).is_some_and(|message| match joins {
+            Some(joins) => joins(is_standing(id), &message),
+            // One without a line waits for the next fold.
+            None => lined.iter().any(|own| own == id),
+        })
     };
     let limit =
         || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
     #[cfg(test)]
-    let limit = || {
-        let untimed = UNTIMED_LOOKS.lock().unwrap();
-        let is_untimed = untimed.iter().any(|digest| digest == project.digest());
-        is_untimed.then(EvalBudget::unbounded).unwrap_or_else(limit)
-    };
+    let limit = || look_time_for_test(project).unwrap_or_else(limit);
     // Without `joins` the reads wait as the common read does.
     let mut time = joins.map(|_| limit());
     let lists = kernel::ScopeListSlot::default();
@@ -961,7 +1030,13 @@ pub(crate) fn with_own_statements(
             time_of_walk,
         );
         #[cfg(test)]
-        run_read_cut("walked");
+        {
+            run_read_cut("walked");
+            // A failed walk has its new time from the arm below alone.
+            if found.is_ok() {
+                time = Some(limit());
+            }
+        }
         match found {
             Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
             Err(_) if !stood.is_empty() => time = Some(limit()),
@@ -980,20 +1055,33 @@ pub(crate) fn with_own_statements(
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
     };
+    // The ids of the rows that the reads returned, and of the statements behind the newest ones or that no read comes to.
+    // Neither proves a change.
+    let mut returned = std::collections::HashSet::new();
+    let mut behind = std::collections::HashSet::new();
     // The walk tests no visibility and no category: one that is for search alone takes no place here.
-    for ids in ids.chunks(MAX_READ_OBJECT_IDS) {
+    while !ids.is_empty() {
+        let page: Vec<String> = ids.drain(..ids.len().min(MAX_READ_OBJECT_IDS)).collect();
         let mut read = read_visible_page(
             &store,
             project,
             Surface::AutoInject,
             Some(as_of),
-            RowSelection::Objects(ids),
+            RowSelection::Objects(&page),
             None,
             (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
             false,
             time.as_ref(),
             Some(&lists),
         )?;
+        returned.extend(read.rows.iter().map(|row| row.object.object_id.clone()));
+        // What the byte cap cut off is asked for again, while a read comes to one more.
+        let cut = page.into_iter().filter(|id| !returned.contains(id));
+        if read.truncated && read.rows.is_empty() {
+            behind.extend(cut);
+        } else if read.truncated {
+            ids.splice(0..0, cut);
+        }
         // The walk hands on a payload that is too long to be tested, so each is asked again.
         read.rows.retain(|row| {
             let decision = read.decisions.get(&row.object.object_id);
@@ -1003,19 +1091,27 @@ pub(crate) fn with_own_statements(
                         && admits(&own.object_id, &own.payload.rationale)
                 })
         });
-        read.rows.truncate(MAX_READ_OBJECT_IDS - own.rows.len());
         for row in read.rows {
             let id = &row.object.object_id;
+            if own.rows.len() == MAX_READ_OBJECT_IDS {
+                behind.insert(id.clone());
+                continue;
+            }
             own.decisions.extend(read.decisions.remove_entry(id));
             own.rows.push(row);
         }
         if own.rows.len() == MAX_READ_OBJECT_IDS {
-            break;
+            // Behind the newest ones, those that stood are asked for alone, to tell one that is old from one that is gone.
+            ids.retain(|id| is_standing(id));
         }
     }
     show_leads(&mut own);
+    // A test that gives the look another time at the cut has it from there on.
     #[cfg(test)]
-    run_read_cut("own rows");
+    let time = {
+        run_read_cut("own rows");
+        time.map(|_| limit())
+    };
     show_contests(&store, project, &mut own, time.as_ref())?;
     let own = injectable_snapshot_with(
         own,
@@ -1025,16 +1121,264 @@ pub(crate) fn with_own_statements(
         own_statements_budget(budget),
         common.row_handle,
     );
-    if let Some(incarnation) = common.incarnation {
-        store.require_incarnation(incarnation)?;
-    }
-    if own.inventory.lines.is_empty() {
+    let mut block = if own.inventory.lines.is_empty() {
         let mut block = common.clone();
         // None of them stands in the block, and each that was found found no room.
         block.candidates = common.candidates.with_own(&own.candidates);
-        return Ok(block);
+        block
+    } else {
+        common.with_own(own, budget)
+    };
+    let (mut kept, mut gone) = (Vec::new(), Vec::new());
+    for id in stood.iter().filter(|id| !block.inventory.own.contains(id)) {
+        if behind.contains(id) || joins.is_none() && returned.contains(id) {
+            kept.push(id.clone());
+        } else if !returned.contains(id) {
+            gone.push(id.clone());
+        }
+        // The rest have a row, and their message is sent again or they find no room: their ids go.
     }
-    Ok(common.with_own(own, budget))
+    kept.truncate(MAX_READ_OBJECT_IDS);
+    if !gone.is_empty() {
+        let of = (kernel, &*store, project, &lists);
+        // A failure proves nothing of any of them.
+        let found = changes_of(of, &gone, &block, &limit).unwrap_or_default();
+        let (told, changed) = told_changes(gone, found, lines);
+        kept.extend(changed);
+        if !told.is_empty() {
+            block = block.telling(told);
+        }
+    }
+    if !kept.is_empty() {
+        block.inventory.own.push(LINELESS.to_owned());
+        block.inventory.own.extend(kept);
+    }
+    if let Some(incarnation) = common.incarnation {
+        store.require_incarnation(incarnation)?;
+    }
+    Ok(block)
+}
+
+/// How the line of a rule opens of which nothing more is told: a line that opens with an id offers it as one to ask for.
+const TAKEN_OUT: &str = "taken out: ";
+
+/// What a look found of statements: the change of each, and the texts that their lines may quote, by the ids.
+type Found = (Vec<Became>, std::collections::HashMap<String, String>);
+
+/// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
+/// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. One of which nothing was found keeps its line
+/// of `stood_lines`.
+fn told_changes(
+    ids: Vec<String>,
+    (changes, texts): Found,
+    stood_lines: &[String],
+) -> (Vec<CanonicalMemory>, Vec<String>) {
+    let shown_id = |id: &str| contest_id(&served(id)).into_owned();
+    let quote = |lead: &str, id: &str| {
+        let text = texts.get(id).map(|text| contest_excerpt(&served(text)));
+        text.map_or_else(String::new, |text| format!("{lead}{text}"))
+    };
+    let (mut told, mut kept) = (Vec::new(), Vec::new());
+    let mut changes = changes.into_iter();
+    for object_id in ids {
+        if kept.len() == MAX_CHANGES_TOLD {
+            break;
+        }
+        let shown = shown_id(&object_id);
+        let taken_out = format!("{TAKEN_OUT}{shown}");
+        let line = match changes.next().unwrap_or(Became::Unknown) {
+            Became::Rewritten => continue,
+            Became::Absent | Became::Restated => None,
+            Became::Unknown => {
+                let opening = format!("{shown}: ");
+                let is_of_it = |line: &&String| **line == taken_out || line.starts_with(&opening);
+                // An id that is not shown whole can share its line's opening with another.
+                let line = stood_lines.iter().find(is_of_it).cloned();
+                line.filter(|_| shown == object_id)
+            }
+            Became::TakenOut => Some(taken_out),
+            Became::Marked(word) => Some(format!("{shown}: {word}{}", quote(": ", &object_id))),
+            Became::Replaced { by, is_quoted } => {
+                let text = is_quoted.then(|| quote("; the new rule: ", &by));
+                let text = text.unwrap_or_default();
+                Some(format!("{shown}: replaced by {}{text}", shown_id(&by)))
+            }
+        };
+        kept.push(object_id.clone());
+        told.extend(line.map(|content| CanonicalMemory {
+            object_id,
+            category: CHANGED_SINCE_STATED_SECTION.to_owned(),
+            mark: String::new(),
+            content,
+        }));
+    }
+    (told, kept)
+}
+
+/// What became of the first [`MAX_CHANGES_TOLD`] of the statements `gone`, by one look at their chains, in the `block`
+/// that has none of them. Each text is read as the session's reader is served.
+fn changes_of(
+    (kernel, store, project, lists): (
+        &KernelOpenCoordinator,
+        &kernel::KernelStore,
+        &ProjectBinding,
+        &kernel::ScopeListSlot,
+    ),
+    gone: &[String],
+    block: &CanonicalMemorySnapshot,
+    limit: &dyn Fn() -> EvalBudget,
+) -> Result<Found, kernel::KernelError> {
+    #[cfg(test)]
+    {
+        let digest = project.digest().to_owned();
+        LOOKS_AT_CHANGES.lock().unwrap().push(digest);
+        run_read_cut("changes");
+    }
+    let ids = &gone[..gone.len().min(MAX_CHANGES_TOLD)];
+    let budget = &limit();
+    let (tip, mut changes) = chains_then(
+        (store, project, lists),
+        ids,
+        kernel.chain_memo(),
+        budget,
+        |preview, chains| {
+            let chains = ids.iter().zip(chains);
+            chains
+                .map(|(id, chain)| Became::of(preview, project, (id, chain), &block.inventory.own))
+                .collect::<Result<Vec<_>, _>>()
+        },
+    )?;
+    let quoted = |(id, change): (&String, &Became)| match change {
+        Became::Replaced {
+            by,
+            is_quoted: true,
+        } => Some(by.clone()),
+        Became::Marked(_) => Some(id.clone()),
+        _ => None,
+    };
+    let texts: Vec<String> = ids.iter().zip(&changes).filter_map(quoted).collect();
+    #[cfg(test)]
+    run_read_cut("quotes");
+    #[cfg(test)]
+    let budget = &limit();
+    // What carries a caution is left out above, where the line does not tell of it.
+    let read = |ids: &[String]| quotable_observations(store, project, tip, ids, Some(budget), true);
+    let texts = read(&texts).and_then(|texts| {
+        // The rules of the block whose lines open with the words of a marked one: more can stand there than its text.
+        let opens = |row: &&CanonicalMemory| {
+            let content = &row.content;
+            let line = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
+            let mut marked = texts.iter().filter(|(id, _)| ids.contains(id));
+            marked.any(|(_, text)| line.starts_with(&*served(text)))
+        };
+        let alike = block.rows.iter().filter(opens);
+        let alike: Vec<_> = alike.map(|row| row.object_id.clone()).collect();
+        Ok((read(&alike)?, texts))
+    });
+    let Ok((alike, texts)) = texts else {
+        // A line that quotes stands as it is, and one that is taken out is told as that.
+        let told = ids.iter().zip(changes).map(|(id, change)| {
+            let is_open = quoted((id, &change)).is_some();
+            if is_open { Became::Unknown } else { change }
+        });
+        return Ok((told.collect(), std::collections::HashMap::new()));
+    };
+    for (id, change) in ids.iter().zip(&mut changes) {
+        let text = texts.get(id);
+        let is_restated = text.is_some_and(|text| alike.values().any(|own| own == text));
+        if is_restated && matches!(change, Became::Marked(_)) {
+            *change = Became::Restated;
+        }
+    }
+    Ok((changes, texts))
+}
+
+/// What became of a statement that its own session's block serves no more.
+enum Became {
+    /// Capture wrote it again under a new id, which has its line in the block.
+    Rewritten,
+    /// The memory `by` took its place.
+    Replaced {
+        by: String,
+        is_quoted: bool,
+    },
+    /// It carries a caution, in the word of its line.
+    Marked(&'static str),
+    /// It carries one, and the user stated its very words again: the block has them as a rule that stands.
+    Restated,
+    TakenOut,
+    /// The session's reader has no such record.
+    Absent,
+    /// The look ended ahead of its chain's end.
+    Unknown,
+}
+
+impl Became {
+    fn of(
+        preview: &kernel::Preview<'_>,
+        project: &ProjectBinding,
+        (id, chain): (&str, ChainEntry),
+        own: &[String],
+    ) -> Result<Self, kernel::KernelError> {
+        let (head_id, caution, is_one_chain) = match chain {
+            ChainEntry::Absent => return Ok(Self::Absent),
+            ChainEntry::Unresolved => return Ok(Self::Unknown),
+            ChainEntry::Resolved {
+                head_live: false, ..
+            } => return Ok(Self::TakenOut),
+            ChainEntry::Resolved {
+                first_id,
+                head_id,
+                head_first_id,
+                caution,
+                ..
+            } => (head_id, caution, first_id == head_first_id),
+        };
+        if head_id == id {
+            return Ok(match caution {
+                Some(Caution::Outdated) => Self::Marked("marked stale"),
+                Some(Caution::Disputed) => Self::Marked("disputed"),
+                Some(Caution::Inferred) | None => Self::TakenOut,
+            });
+        }
+        let head = preview.decisions_for_objects(std::slice::from_ref(&head_id))?;
+        let head = head.first();
+        // A correction that the user typed in this session was first stated behind the row that it corrects, also where
+        // a later statement contests it and capture writes it again. A row that a fold led to is another statement.
+        if let Some(head) = head.filter(|_| is_one_chain && own.contains(&head_id))
+            && let Some(row) = preview.supersession_row(id)?
+            && stated_commit(head) <= row.created_commit_seq
+        {
+            return Ok(Self::Rewritten);
+        }
+        let (by, caution) = match head.and_then(recorded_change) {
+            None => (head_id, caution),
+            // A session review left the statement's own copy as the head, and the copy names the later sentence.
+            Some(change) if change.effect == "replaced" => {
+                // Where that was itself replaced, or written again, the line names it still, and the store serves no text
+                // under its id.
+                let end = match live_successor(preview, project, &change.memory)? {
+                    Successor::Live(end) => preview.decisions_for_objects(&[end])?,
+                    Successor::Absent => return Ok(Self::TakenOut),
+                    Successor::Exhausted => Vec::new(),
+                };
+                let later = end.first().and_then(recorded_change);
+                if later.is_some_and(|change| change.effect != "replaced") {
+                    return Ok(Self::TakenOut);
+                }
+                let row = preview.supersession_row(&change.memory)?;
+                let caution = match &row {
+                    Some(row) => head_caution(preview, &change.memory, row)?,
+                    None => None,
+                };
+                (change.memory, caution)
+            }
+            Some(_) => return Ok(Self::TakenOut),
+        };
+        // A text that nobody approved does not stand in the block as the new rule.
+        let is_quoted = caution.is_none() && !own.contains(&by);
+        Ok(Self::Replaced { by, is_quoted })
+    }
 }
 
 /// The message that a lasting statement of session `session_id` comes from, by its capture `rationale`. `None` for a
@@ -1109,7 +1453,15 @@ pub(crate) fn without_room(
     let wait = PassWait::default();
     // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
     let every = RowHandle::ObjectId;
-    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, Some(&wait), every);
+    let read = read_at_tip(
+        kernel,
+        project,
+        NO_SESSION,
+        f64::MAX,
+        Some(&wait),
+        every,
+        None,
+    );
     let CanonicalMemoryRead::Available(mut whole) = read else {
         return None;
     };
@@ -1203,16 +1555,23 @@ pub(crate) fn read_other_sessions(
     tip: i64,
     caps: (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
-    read_other_sessions_noting(store, project, sessions, tip, caps, |_, _| ())
+    let candidates = crate::kernel_routes::read::domain_decisions_in_serving_order(
+        store,
+        project,
+        Surface::AutoInject,
+        tip,
+        MEMORY_DOMAIN_ID,
+    )?;
+    deliver(store, sessions, tip, &candidates, caps, |_, _| ())
 }
 
-/// [`read_other_sessions`], which hands `passed_over` each row that a delivery left out as a statement of its own session
-/// and that no other one took.
-fn read_other_sessions_noting(
+/// What [`read_other_sessions`] delivers of `candidates`, the project's visible memory rows at `tip` in serving order. It
+/// hands `passed_over` each row that a delivery left out as a statement of its own session and that no other one took.
+fn deliver(
     store: &kernel::KernelStore,
-    project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    candidates: &[kernel::VisibleRow],
     (max_rows, max_row_bytes): (usize, usize),
     mut passed_over: impl FnMut(kernel::VisibleRow, kernel::DecisionRow),
 ) -> Result<ReadResponse, kernel::KernelError> {
@@ -1231,14 +1590,6 @@ fn read_other_sessions_noting(
         (max_rows / WORK_READ_DIVISOR).max(1),
         (max_row_bytes / WORK_READ_DIVISOR) as u64,
     );
-    let (known_as_of, tip, candidates) =
-        crate::kernel_routes::read::domain_decisions_in_serving_order(
-            store,
-            project,
-            Surface::AutoInject,
-            tip,
-            MEMORY_DOMAIN_ID,
-        )?;
     let mut deliveries: Vec<Delivery<'_>> = sessions
         .iter()
         .map(|&session| Delivery {
@@ -1248,14 +1599,14 @@ fn read_other_sessions_noting(
         })
         .collect();
     let mut response = ReadResponse {
-        known_as_of,
+        known_as_of: tip,
         tip,
         rows: Vec::new(),
         truncated: false,
         decisions: std::collections::HashMap::new(),
         line_marks: std::collections::HashMap::new(),
     };
-    let mut pending = std::collections::VecDeque::from(candidates);
+    let mut pending = candidates;
     let mut pages = 0;
     while !pending.is_empty() && deliveries.iter().any(|delivery| !delivery.facts.full) {
         // The walk's work is bounded: past the page limit the rows not yet
@@ -1271,7 +1622,7 @@ fn read_other_sessions_noting(
             .map(|row| row.object.object_id.clone())
             .collect();
         let sizes: std::collections::HashMap<String, u64> = store
-            .decision_payload_sizes_as_of(&ids, known_as_of)?
+            .decision_payload_sizes_as_of(&ids, tip)?
             .into_iter()
             .collect();
         // One page holds the rows whose payloads fit the byte cap together.
@@ -1290,14 +1641,16 @@ fn read_other_sessions_noting(
                 oversized = page.is_empty();
                 break;
             }
-            page.push((pending.pop_front().expect("a row per id"), size));
+            let (row, rest) = pending.split_first().expect("a row per id");
+            page.push((row, size));
+            pending = rest;
         }
         if oversized {
             response.truncated = true;
             break;
         }
         let mut decisions: std::collections::HashMap<String, kernel::DecisionRow> = store
-            .decisions_for_objects_as_of(&ids[..page.len()], known_as_of)?
+            .decisions_for_objects_as_of(&ids[..page.len()], tip)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
@@ -1341,9 +1694,9 @@ fn read_other_sessions_noting(
                 response
                     .decisions
                     .insert(row.object.object_id.clone(), decision);
-                response.rows.push(row);
+                response.rows.push(row.clone());
             } else if is_own {
-                passed_over(row, decision);
+                passed_over(row.clone(), decision);
             }
         }
     }
@@ -1600,7 +1953,8 @@ fn show_contests(
         .collect();
     ids.sort_unstable();
     ids.dedup();
-    let observations = quotable_observations(store, project, response.known_as_of, &ids, budget)?;
+    let as_of = response.known_as_of;
+    let observations = quotable_observations(store, project, as_of, &ids, budget, false)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
         observations.get(&contest.memory).map(String::as_str)
@@ -1632,13 +1986,14 @@ fn show_contests(
 }
 
 /// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
-/// sensitivity, neither hidden, stale, disputed nor pasted blocks.
+/// sensitivity, neither hidden nor pasted blocks, and stale or disputed ones only `with_marked`.
 fn quotable_observations(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     as_of: i64,
     ids: &[String],
     budget: Option<&EvalBudget>,
+    with_marked: bool,
 ) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
     let mut observations = std::collections::HashMap::new();
     let mut labeled = Vec::new();
@@ -1650,11 +2005,17 @@ fn quotable_observations(
             && crate::memory_capture::is_memory_decision(&row.object)
             && let Some(decision) = decision
             && !crate::memory_capture::is_pasted_text(&decision)
+            // Work in progress and what is for search alone are no rule.
+            && (!with_marked
+                || is_positive_memory_category(&decision.decision_kind)
+                    && !crate::memory_capture::is_current_work(&row.object, &decision))
         {
-            if row.visibility == SurfaceVisibility::Labeled {
+            if row.visibility == SurfaceVisibility::Labeled && !with_marked {
                 labeled.push(decision.object_id.clone());
             }
-            observations.insert(decision.object_id, decision.payload.summary);
+            let whole = with_marked.then(|| crate::memory_capture::with_lead(&decision));
+            let text = whole.flatten().unwrap_or(decision.payload.summary);
+            observations.insert(decision.object_id, text);
         }
     }
     // Explicit search can still serve a marked observation. Withhold its quote using the same
@@ -2076,6 +2437,63 @@ mod tests {
 
     fn injectable_snapshot(response: ReadResponse, budget: f64) -> CanonicalMemorySnapshot {
         super::injectable_snapshot(response, Vec::new(), &HashMap::new(), budget)
+    }
+
+    /// The lookup leaves two chains unresolved. The line that stood for the one goes on with its quote, no line is made for
+    /// the other, and both ids stay.
+    #[test]
+    fn an_unresolved_chain_keeps_the_line_that_stood_and_makes_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(dir.path()).unwrap();
+        let ids = ["mem_told".to_owned(), "mem_new".to_owned()];
+        let project = project("/projects/one");
+        let budget = EvalBudget::unbounded();
+        let (_, changes) = store
+            .preview_within_budget(&budget, |preview| {
+                let of = |id| Became::of(preview, &project, (id, ChainEntry::Unresolved), &[]);
+                ids.iter().map(|id| of(id)).collect::<Result<Vec<_>, _>>()
+            })
+            .unwrap();
+        let line = "mem_told: marked stale: \"Name it so.\"".to_owned();
+        let found = (changes, HashMap::new());
+        let (told, kept) = told_changes(ids.to_vec(), found, std::slice::from_ref(&line));
+        let told: Vec<_> = told.into_iter().map(|row| row.content).collect();
+        assert_eq!(told, [line]);
+        assert_eq!(kept, ids);
+
+        // Two ids that are shown alike, for their length, and the line of one of them.
+        let ids = ["a", "b"]
+            .map(|end| format!("{}{end}", "x".repeat(300)))
+            .to_vec();
+        let line = format!("{}: disputed", contest_id(&ids[0]));
+        let (told, kept) = told_changes(ids.clone(), Found::default(), &[line]);
+        assert_eq!((told, kept), (Vec::new(), ids));
+    }
+
+    /// The lines on changed rules move the revision by being there, by their words and by their order, and serve no object.
+    #[test]
+    fn the_lines_on_changed_rules_enter_the_revision_and_serve_no_object() {
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let row = |id: &str, category: &str, content: &str| CanonicalMemory {
+                object_id: id.to_owned(),
+                category: category.to_owned(),
+                mark: String::new(),
+                content: content.to_owned(),
+            };
+            let rule = row("mem_1", "PROJECT_RULES", "a rule");
+            let bare = CanonicalMemorySnapshot::with_row_handle(7, false, vec![rule], handle);
+            let telling = |lines: &[&str]| {
+                let line = |line: &&str| row("mem_gone", CHANGED_SINCE_STATED_SECTION, line);
+                bare.clone().telling(lines.iter().map(line).collect())
+            };
+            let told = [&["a", "b"][..], &["b", "a"], &["a", "c"], &["a"]].map(telling);
+            let mut revisions = std::collections::HashSet::from([bare.revision()]);
+            for told in told {
+                assert!(revisions.insert(told.revision()), "{told:?}");
+                assert_eq!(told.served_ids(), ["mem_1"]);
+                assert_eq!(told.served_set_digest(), bare.served_set_digest());
+            }
+        }
     }
 
     fn lagging(lag_positions: i64) -> Observed {

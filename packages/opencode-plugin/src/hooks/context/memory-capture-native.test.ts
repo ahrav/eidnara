@@ -1241,13 +1241,18 @@ describe("OpenCode native memory capture executor", () => {
 // interface campaign. The daemon erases a queued statement once the model has failed it too often, so a
 // fault of the endpoint reported as `model_failed` can cost the user the statement they typed.
 describe("OpenCode native memory capture executor at an endpoint at fault", () => {
-    const reported = async (overrides: Parameters<typeof harness>[0]) => {
+    const reported = async (
+        overrides: Parameters<typeof harness>[0],
+        item = work,
+        reportUsage?: (usage: unknown) => void,
+    ) => {
         const h = harness(overrides);
         lastClient = h.client;
         try {
             await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
-                work,
+                item,
                 new AbortController().signal,
+                reportUsage,
             );
         } catch (error) {
             expect(h.calls).toContain("prompt native-child-1");
@@ -1324,6 +1329,116 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         const answerGate = Promise.reject(new Error("The socket connection was closed"));
         answerGate.catch(() => {});
         expect(await reported({ answerGate })).toBe("provider_unavailable");
+    });
+
+    const plainUnknown = (message: string) => ({ name: "UnknownError", data: { message } });
+    const endOf = (
+        error: object,
+        parts: unknown,
+        info: object = {},
+        ...rest: [typeof work?, ((usage: unknown) => void)?]
+    ) => {
+        const { data } = answerOf({ error, ...info });
+        return reported({ answered: { data: { ...data, parts } } }, ...rest);
+    };
+    const TEXT = { type: "text", text: "a" };
+
+    // As OpenCode 1.19.6 recorded each, all three with an empty list of parts. Rejects a rule that asks for the JSON of an
+    // error event alone, and one that goes by these texts.
+    it.each([
+        [
+            "a page in the place of Amazon Bedrock",
+            "Incomplete Amazon Bedrock event-stream frame: 121 buffered bytes remain at end of stream.",
+        ],
+        ["a host with no route", "ENETUNREACH: Was there a typo in the url or port?"],
+        ["a name that does not resolve", "getaddrinfo ENOTFOUND no-such-host.invalid"],
+    ])("reports %s as provider_unavailable, and as model_failed behind content", async (_name, message) => {
+        expect(await endOf(plainUnknown(message), [])).toBe("provider_unavailable");
+        expect(await endOf(plainUnknown(message), [TEXT])).toBe("model_failed");
+    });
+
+    // Rejects a test for an empty list of parts, one for `step-start` alone and a judge that goes by the window's text.
+    it.each([
+        [undefined],
+        [[{ type: "step-start" }]],
+        [[{ type: "step-start" }, { type: "step-finish" }]],
+        [[{ type: "patch" }]],
+        [[{ type: "text", text: 1 }]],
+        [[{ type: "text", text: "" }]],
+        [[{ type: "reasoning", text: "" }]],
+    ])("reports an error with no name of its own on an answer that holds nothing, %j, as provider_unavailable", async (parts) => {
+        expect(await endOf(plainUnknown(OVERFLOW), parts)).toBe("provider_unavailable");
+    });
+
+    // Rejects a rule on the error's name alone, and one that looks at the first or the last part, that looks at one type of
+    // part or that ends at an entry that is no part.
+    it.each([
+        [[{ type: "step-start" }, TEXT, { type: "step-finish" }]],
+        [[{ type: "reasoning", text: "a" }]],
+        [[null, TEXT]],
+        [[{ type: "tool" }]],
+    ])("reports an error with no name of its own on an answer with content, %j, as model_failed", async (parts) => {
+        expect(await endOf(plainUnknown("boom"), parts)).toBe("model_failed");
+    });
+
+    // Rejects "no content" as the whole rule.
+    it.each([
+        ["a refused prompt's code", streamError("invalid_prompt"), {}],
+        [
+            "a refusal with no code",
+            { name: "APIError", data: { message: "refused", isRetryable: false } },
+            {},
+        ],
+        ["a window", { name: "ContextOverflowError", data: { message: OVERFLOW } }, {}],
+        ["a name that is not known", { name: "NewError", data: { message: "boom" } }, {}],
+        ["another model's answer", plainUnknown("boom"), { modelID: "other" }],
+        ["another provider's answer", plainUnknown("boom"), { providerID: "other" }],
+    ])("reports %s as model_failed without content too", async (_name, error, info) => {
+        for (const parts of [[TEXT], []])
+            expect([parts, await endOf(error, parts, info)]).toEqual([parts, "model_failed"]);
+    });
+
+    // Rejects a judge that goes by the name of an `UnknownError` wherever the answer has no content.
+    it.each([
+        ["a status", apiError(500, "no", false)],
+        [
+            "a retryable error with no status",
+            { name: "APIError", data: { message: "reset", isRetryable: true } },
+        ],
+        ["a fault of the account", streamError("insufficient_quota")],
+        ["a missing key", { name: "ProviderAuthError", data: { message: "no key" } }],
+        ["a throttle", { name: "ContextOverflowError", data: { message: "Too many tokens" } }],
+    ])("reports %s as provider_unavailable with and without content", async (_name, error) => {
+        for (const parts of [[TEXT], []])
+            expect([parts, await endOf(error, parts)]).toEqual([parts, "provider_unavailable"]);
+    });
+
+    // Behind `provider_unavailable` the daemon counts a call by its tally alone. Rejects an end that drops the tally, and
+    // one that reports the zeros of a call that reached nobody or the tally of an answer that names no model. Rejects as well
+    // a judge behind the finish reason.
+    it("reports what a call took that ended without content", async () => {
+        const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
+        const tally = [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }];
+        const marks = [{ type: "step-start" }, { type: "step-finish" }];
+        for (const [info, usage] of [
+            [{ tokens, finish: "error" }, tally],
+            [{ tokens, error: REFUSED }, tally],
+            [{ tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } } }, []],
+            [{ finish: "length" }, []],
+            [{ tokens, modelID: undefined }, []],
+            [{ tokens, providerID: undefined }, []],
+        ] as const) {
+            const said: unknown[] = [];
+            const end = await endOf(plainUnknown("boom"), marks, info, work, (u) => said.push(u));
+            expect([end, said]).toStrictEqual(["provider_unavailable", [...usage]]);
+        }
+    });
+
+    // The daemon settles a reading behind `model_failed`, and can hand it out once more behind the other word. Rejects a
+    // rule for extractions alone, as by the cap of their output.
+    it("reports a reading that met no provider as provider_unavailable", async () => {
+        const reading = { ...work, maxOutputTokens: 2048 };
+        expect(await endOf(plainUnknown("boom"), [], {}, reading)).toBe("provider_unavailable");
     });
 });
 

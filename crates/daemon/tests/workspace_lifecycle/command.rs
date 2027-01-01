@@ -1,8 +1,10 @@
 //! The operator's command, `eidnara-host workspace erase-record`, as a process: its line on standard output, its line
 //! on standard error and its status, on the fixture daemon and on a host of the test's own that answers as told.
 
+use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -25,7 +27,7 @@ use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
-    put, read,
+    private_dir, put, read,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed\n";
@@ -35,7 +37,7 @@ const NO_MEMORY_IN_DIRECTORY: &str = "eidnara-host workspace: no memory of that 
 
 /// Runs the command for `key` in `workspace`: its status, the member `erase` it printed, `null` for none, and its
 /// standard error.
-fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
+pub fn erase_in(root: &Path, workspace: &[&str], key: &str) -> (i32, Value, String) {
     let args = [workspace, &["--key", key, "--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended_under(root, erase_command(root, &args));
     (status, printed(&stdout), stderr)
@@ -947,8 +949,9 @@ fn marked<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 /// run then ends for want of a daemon or of the directory.
 #[test]
 fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
-    let root = tempfile::tempdir().expect("a data root");
-    let run = |args: &[&str]| ended(erase_command(root.path(), args));
+    let state = private_dir();
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let run = |args: &[&str]| ended(erase_command(&root, args));
     // Each one byte past its bound, and within it in characters.
     let long = |count| format!("zebrine{}", "\u{e9}".repeat(count));
     let (long_operator, long_name) = (long(253), long(125));
@@ -1029,7 +1032,7 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
         assert!(!stderr.contains("data root: "), "{args:?}: {stderr}");
     }
-    let made = std::fs::read_dir(root.path()).unwrap().count();
+    let made = std::fs::read_dir(&root).unwrap().count();
     assert_eq!(made, 0, "a usage error lays nothing under the data root");
     // Each at its bound passes the parser, and the run ends where it would with any other value: a directory of one
     // name that long resolves to none, and no daemon runs.
@@ -1051,21 +1054,39 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let (status, _, stderr) = run(&marked(name, &value));
         let refused =
             format!("eidnara-host workspace: erase refused with {word}; nothing was written\n");
-        let line = without_root(root.path(), &stderr);
+        let line = without_root(&root, &stderr);
         assert_eq!((status, line), (1, refused), "{name}");
     }
 }
 
 /// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
-/// route it opened.
+/// route it opened. The read that the gateway sends behind each route's open, `kernel.project.show`, it answers as a
+/// daemon that resolved the root as its caller did, and keeps it out of the requests: `unshown` counts the routes whose
+/// open that read has not followed yet.
 #[derive(Clone)]
 pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
+    /// The answers of single methods, each in the place of an `answer` that is no error.
+    pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
+    /// Whether a route that names a person is refused.
+    pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
+    pub unshown: Arc<Mutex<usize>>,
 }
 
 impl Scripted {
+    pub fn answering(answer: Value) -> Self {
+        Self {
+            answer: Arc::new(Mutex::new(Ok(answer))),
+            answers: Arc::default(),
+            unshown: Arc::default(),
+            refuses_persons: Arc::default(),
+            requests: Arc::default(),
+            routes: Arc::default(),
+        }
+    }
+
     /// Runs the host on the data root `root` with `wire` as its word for the wire it speaks: once it answers, the token
     /// that stops it and its task.
     pub async fn serve(
@@ -1119,15 +1140,34 @@ impl HostHandler for Scripted {
 
     async fn bind(&self, _: RouteHandle, _: RouteTarget, identity: RouteIdentity) -> BindOutcome {
         self.routes.lock().unwrap().push(identity.harness);
+        if identity.principal.is_some() && self.refuses_persons.load(Ordering::SeqCst) {
+            return BindOutcome::Reject {
+                code: "zebrine".to_owned(),
+                message: "zebrine-key is not taken".to_owned(),
+            };
+        }
+        *self.unshown.lock().unwrap() += 1;
         BindOutcome::Accept
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        let request = serde_json::from_slice(&ctx.body).unwrap();
-        self.requests.lock().unwrap().push(request);
-        let answer = match &*self.answer.lock().unwrap() {
-            Ok(answer) => answer.to_string(),
-            Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+        let request: Value = serde_json::from_slice(&ctx.body).unwrap();
+        let method = request["method"].as_str().unwrap_or_default();
+        let of_the_method = self.answers.lock().unwrap().get(method).cloned();
+        let follows_an_open = {
+            let mut unshown = self.unshown.lock().unwrap();
+            let follows = *unshown > 0 && method == "kernel.project.show";
+            *unshown -= usize::from(follows);
+            follows
+        };
+        let answer = if follows_an_open {
+            json!({"state": {"kind": "available"}}).to_string()
+        } else {
+            self.requests.lock().unwrap().push(request);
+            match &*self.answer.lock().unwrap() {
+                Ok(answer) => of_the_method.as_ref().unwrap_or(answer).to_string(),
+                Err(code) => return RequestOutcome::error(*code, "zebrine-key is not taken"),
+            }
         };
         let mut body = ctx.reserve_output(answer.len()).await.unwrap();
         body.extend_from_slice(answer.as_bytes()).unwrap();
@@ -1149,11 +1189,11 @@ impl HostHandler for Scripted {
 /// Each answer that a daemon can give, and each end ahead of the request, has its one line on standard error with the
 /// status 1 and no line on standard output, and neither stream holds a value of the arguments, also where the
 /// text of an error or a reason holds one. An applied erase is printed as the daemon sent it, with a cause and a
-/// member that this build does not know. Each run opens one route with the harness `cli` and sends one request, the one the ticket states; its digest and its
+/// member that this build does not know. Each run opens one route with the harness `cli` and sends, behind the read that follows the route's open, one request, the one the ticket states; its digest and its
 /// session are worked by `sha256sum`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_without_a_line_says_whether_anything_was_written() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let nothing = |words: &str| format!("{words}; nothing was written");
     let unknown = |words: &str| {
@@ -1195,7 +1235,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
     check(None, erase_command(&open, &args), &nothing(&insecure));
     // What lies beneath an accepted root is the daemon's to judge. A runtime directory that others can read is a fault
     // there, which the look at the root's namespace reports; the command goes on and finds no daemon.
-    let lower = tempfile::tempdir().unwrap();
+    let lower = private_dir();
     let lower = std::fs::canonicalize(lower.path()).unwrap();
     let runtime = host_runtime::runtime_dir_path(Some(&lower)).unwrap();
     std::fs::create_dir_all(&runtime).unwrap();
@@ -1213,11 +1253,7 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
         &nothing("erase refused with daemon_unreachable"),
     );
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     // A daemon that names another wire, or none, is asked for no route, and neither is one that refuses the question.

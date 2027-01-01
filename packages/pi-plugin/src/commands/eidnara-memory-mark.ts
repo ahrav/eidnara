@@ -65,6 +65,8 @@ export interface RegisterEidnaraMemoryMarkDeps {
     projectRoot: (ctx: ExtensionCommandContext) => string | undefined;
     /** Says why no message is being read for memories, when none is; an empty list shows it. */
     memoryNotice?: (ctx: ExtensionCommandContext) => string | undefined;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: (ctx: ExtensionCommandContext) => boolean;
     /** The `memory.auto_inject.enabled` that this plugin loaded. */
     autoInject?: boolean;
     /** Whether Pi draws the entries that this plugin stores: what the registration of their renderer answered. */
@@ -166,8 +168,10 @@ export function registerEidnaraMemoryMarkCommand(
                     renderMemoryList({
                         client: deps.kernelClient({ sessionId, projectRoot }),
                         projectRoot,
+                        directory: ctx.cwd,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        offersCapture: deps.offersCapture?.(ctx),
                         readStatus: () =>
                             callDaemonSession(
                                 deps.daemon,

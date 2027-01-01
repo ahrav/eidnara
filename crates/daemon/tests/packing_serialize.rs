@@ -710,7 +710,6 @@ fn the_packing_path_reaches_no_legacy_clamp_or_selection_module() {
     }
     for forbidden in [
         "trim_memories_to_budget",
-        "trim_user_profile_to_budget",
         "render_memory_line",
         "history_budget_tokens",
     ] {

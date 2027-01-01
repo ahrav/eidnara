@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import {
+import fs, {
     chmodSync,
     existsSync,
     mkdirSync,
@@ -22,7 +22,13 @@ import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
 import { resolveLifecycleDataRoot } from "./host-lifecycle/paths";
 import { log, sessionLog } from "./logger";
-import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
+import {
+    deleteDaemonSession,
+    isDeletionOpen,
+    otherStoreNotice,
+    resendDeletions,
+    settleDeletions,
+} from "./session-deletions";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 let project = "";
@@ -50,8 +56,9 @@ function daemon(
 ) {
     const deleteSession = mock((sessionId: string, _projectRoot: string) => answer(sessionId));
     const closeSession = mock((_sessionId: string) => undefined);
+    const asked = () => deleteSession.mock.calls.map(([...args]) => args.slice(0, 2));
     const deleted = () => deleteSession.mock.calls.map(([sessionId]) => sessionId);
-    return { deleteSession, closeSession, store, deleted };
+    return { deleteSession, closeSession, store, asked, deleted };
 }
 
 const off = (store?: string) =>
@@ -68,11 +75,25 @@ function storeOf(setting?: string): string | undefined {
 /** The connection file of a client with no setting. */
 const defaultFile = (home = join(project, "data")) => join(home, "eidnara/run/connection.json");
 
+/** A root with no checkout above it wherever the tests run, so that a refusal there is the last word on a deletion. */
+const TOP = "/no-such-eidnara-project";
+
+/** A connection file of that name below the test's own directory, as a daemon writes it. */
+function standing(name: string): string {
+    const file = join(project, name);
+    writeFileSync(file, "");
+    return file;
+}
+
 /** Notes the deletion of each session while the daemon is off, the first the oldest. */
 async function deleteWhileOff(...sessionIds: string[]): Promise<void> {
+    await deleteWhileOffIn(project, ...sessionIds);
+}
+
+async function deleteWhileOffIn(root: string, ...sessionIds: string[]): Promise<void> {
     for (const [index, sessionId] of sessionIds.entries()) {
         const before = noteFiles();
-        await expect(deleteDaemonSession(off(), sessionId, project)).rejects.toThrow("off");
+        await expect(deleteDaemonSession(off(), sessionId, root)).rejects.toThrow("off");
         const at = new Date(Date.now() - (sessionIds.length - index) * 60_000);
         for (const file of noteFiles()) if (!before.includes(file)) utimesSync(file, at, at);
     }
@@ -82,7 +103,7 @@ describe("deletions the daemon has not confirmed", () => {
     it("leaves no note once the daemon has answered", async () => {
         const client = daemon();
         await deleteDaemonSession(client, "gone", project);
-        expect(client.deleteSession.mock.calls).toEqual([["gone", project]]);
+        expect(client.asked()).toEqual([["gone", project]]);
         expect(client.closeSession.mock.calls).toEqual([["gone"]]);
         expect(noteFiles()).toEqual([]);
     });
@@ -96,7 +117,7 @@ describe("deletions the daemon has not confirmed", () => {
         const client = daemon();
         await resendDeletions(client);
         await resendDeletions(client);
-        expect(client.deleteSession.mock.calls.sort()).toEqual([
+        expect(client.asked().sort()).toEqual([
             ["first", project],
             ["second", project],
         ]);
@@ -104,9 +125,10 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
-    it("is noted ahead of the daemon's answer, by id and directory alone", () => {
-        void deleteDaemonSession(
-            daemon(() => new Promise(() => undefined)),
+    it("is noted ahead of the daemon's answer, by id and directory alone", async () => {
+        const answer = Promise.withResolvers<void>();
+        const deletion = deleteDaemonSession(
+            daemon(() => answer.promise),
             "cut-off",
             project,
         );
@@ -114,12 +136,17 @@ describe("deletions the daemon has not confirmed", () => {
         expect(notes).toEqual([
             { sessionId: "cut-off", projectRoot: project, notedAt: expect.any(Number) },
         ]);
+        answer.resolve();
+        await deletion;
     });
 
-    it("ends the round at a failure, keeps the note and begins the next round with the others", async () => {
+    it.each([
+        ["with no code", new Error("source_retirement_failed")],
+        ["of its store", new HostCallError("terminal", "closed", "store_unavailable")],
+    ])("ends the round at a failure %s, keeps the note and begins the next round with the others", async (_kind, failure) => {
         await deleteWhileOff("refused", "taken");
         const client = daemon(async (sessionId) => {
-            if (sessionId === "refused") throw new Error("source_retirement_failed");
+            if (sessionId === "refused") throw failure;
         });
         await resendDeletions(client);
         expect(client.deleted()).toEqual(["refused"]);
@@ -166,7 +193,7 @@ describe("deletions the daemon has not confirmed", () => {
                 throw new HostCallError("terminal", code, code);
             });
         for (const [age, client, left] of [
-            [29 * day, answers("source_retirement_failed"), 1],
+            [30 * day - 60_000, answers("source_retirement_failed"), 1],
             [31 * day, answers("source_retirement_failed"), 0],
             [31 * day, answers("store_unavailable"), 1],
             [31 * day, off(), 1],
@@ -187,7 +214,7 @@ describe("deletions the daemon has not confirmed", () => {
             if (sessionId === "another")
                 throw new HostCallError("terminal", refused, "session_unresolved");
         });
-        await expect(deleteDaemonSession(client, "another", project)).rejects.toThrow(refused);
+        await expect(deleteDaemonSession(client, "another", TOP)).rejects.toThrow(refused);
         await deleteWhileOff("own");
         for (const file of noteFiles()) {
             const { sessionId } = JSON.parse(readFileSync(file, "utf8"));
@@ -204,6 +231,104 @@ describe("deletions the daemon has not confirmed", () => {
         } finally {
             warned.mockRestore();
         }
+    });
+
+    /** A daemon that keeps each session under the roots of `kept`. As the real one, it refuses a root where another one
+     * alone keeps the session, and refuses none where no root does. */
+    function keeper(kept: Record<string, string[]>) {
+        const asked: string[] = [];
+        const stores = new Set<unknown>();
+        const deleteSession = mock(async (sessionId: string, root: string) => {
+            const roots = kept[sessionId] ?? [];
+            asked.push(root);
+            for (const file of noteFiles())
+                stores.add(JSON.parse(readFileSync(file, "utf8")).store);
+            if (roots.length > 0 && !roots.includes(root))
+                throw new HostCallError("terminal", "another root", "session_unresolved");
+            kept[sessionId] = roots.filter((at) => at !== root);
+        });
+        const closeSession = mock(() => undefined);
+        return { deleteSession, closeSession, store: "/a.json", asked, stores };
+    }
+
+    it("asks the folders above where a session's root was a checkout or is gone, the nearest first, and none once it is deleted", async () => {
+        const outside = realpathSync(mkdtempSync(join(tmpdir(), "session-deletions-link-")));
+        const [checkout, inner, folder] = ["co", "co/inner", "co/inner/folder"].map((path) =>
+            join(project, path),
+        ) as [string, string, string];
+        for (const at of [join(checkout, ".git"), join(inner, ".git"), folder])
+            mkdirSync(at, { recursive: true });
+        symlinkSync(folder, join(outside, "link"));
+        const worktree = join(outside, "worktree");
+        try {
+            for (const [root, keeps, asked] of [
+                [folder, folder, [folder]],
+                [folder, inner, [folder, folder, inner]],
+                [folder, checkout, [folder, folder, inner, inner, checkout]],
+                [
+                    join(worktree, "api"),
+                    worktree,
+                    [join(worktree, "api"), join(worktree, "api"), worktree],
+                ],
+                [
+                    join(outside, "link", "gone"),
+                    inner,
+                    [join(outside, "link", "gone"), join(outside, "link", "gone"), inner],
+                ],
+            ] as const) {
+                const client = keeper({ moved: [keeps] });
+                await deleteDaemonSession(client, "moved", root).catch(() => undefined);
+                for (let turn = 0; turn < 3; turn++) await resendDeletions(client);
+                expect(client.asked).toEqual([...asked]);
+                expect(client.stores).toEqual(new Set(["/a.json"]));
+                expect(noteFiles()).toEqual([]);
+            }
+        } finally {
+            rmSync(outside, { recursive: true });
+        }
+    });
+
+    it("keeps a note for each root of a session, and asks a root that refused again once another one has deleted it", async () => {
+        const [folder, root] = [join(project, "folder"), project];
+        const both = async (client: Parameters<typeof deleteDaemonSession>[0]) => {
+            const first = deleteDaemonSession(client, "both", folder);
+            const second = deleteDaemonSession(client, "both", root, first);
+            const noted = noteFiles().length;
+            await Promise.allSettled([first, second]);
+            return noted;
+        };
+        const client = keeper({ both: [root] });
+        expect(await both(client)).toBe(2);
+        expect(client.asked).toEqual([folder, root]);
+        expect(noteFiles()).toHaveLength(1);
+        await resendDeletions(client);
+        expect(client.asked).toEqual([folder, root, folder]);
+        expect(noteFiles()).toEqual([]);
+
+        await both(off("/a.json"));
+        const open = [folder, root].map((at) => isDeletionOpen(off("/a.json"), at));
+        expect(open).toEqual([true, true]);
+        const later = keeper({ both: [folder, root] });
+        await resendDeletions(later);
+        expect(later.asked.sort()).toEqual([root, folder].sort());
+        expect(noteFiles()).toEqual([]);
+    });
+
+    it("notes each root of a session at once, and asks the second behind the answer of the first", async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const client = daemon(() => promise);
+        const roots = [project, join(project, "below")];
+        const first = deleteDaemonSession(client, "gone", project);
+        const second = deleteDaemonSession(client, "gone", join(project, "below"), first);
+        await Bun.sleep(0);
+        expect(noteFiles()).toHaveLength(2);
+        // A round leaves the second note to the request that waits: an answer closes every route of the session.
+        await resendDeletions(client, 5);
+        expect(client.asked()).toEqual([["gone", project]]);
+        resolve();
+        await Promise.all([first, second]);
+        expect(client.deleteSession.mock.calls.map(([, root]) => root)).toEqual(roots);
+        expect(noteFiles()).toEqual([]);
     });
 
     it("is sent once more where it was refused, by the next client on the data root", async () => {
@@ -227,7 +352,7 @@ describe("deletions the daemon has not confirmed", () => {
             if (code) throw new HostCallError("terminal", code, code);
         });
         const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
-        await deleteWhileOff("another", "old");
+        await deleteWhileOffIn(TOP, "another", "old");
         clock.mockRestore();
         await deleteWhileOff("own");
         await resendDeletions(client);
@@ -245,7 +370,8 @@ describe("deletions the daemon has not confirmed", () => {
     });
 
     it("goes to the store that it names alone, and through any client where it names none", async () => {
-        const [a, b] = [storeOf(), storeOf("/another/connection.json")];
+        const [other, unnoted] = ["another.json", "of-no-note.json"].map(standing);
+        const [a, b] = [storeOf(), storeOf(other)];
         for (const [store, sessionId] of [
             [a, "of a"],
             [undefined, "of none"],
@@ -255,11 +381,11 @@ describe("deletions the daemon has not confirmed", () => {
             await expect(deletion).rejects.toThrow("off");
         }
         const named = noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")).store);
-        expect(named.sort()).toEqual(["/another/connection.json", "managed-default", undefined]);
+        expect(named.sort()).toEqual([other, "managed-default", undefined]);
         // A round that ends at the note it passes over would send none of the others.
         for (const file of noteFiles())
             if (readFileSync(file, "utf8").includes("of a")) utimesSync(file, 0, 0);
-        const clients = [a, b, undefined, "of no note"].map((store) => daemon(undefined, store));
+        const clients = [a, b, undefined, unnoted].map((store) => daemon(undefined, store));
         const [first, second, nameless] = clients;
         const openTo = () => clients.map((client) => isDeletionOpen(client, project));
         expect(openTo()).toEqual([true, true, true, true]);
@@ -375,31 +501,141 @@ describe("deletions the daemon has not confirmed", () => {
     });
 
     it("is open for its own project and its own set store alone", async () => {
-        const [own, other] = ["/a.json", "/b.json"].map((file) => daemon(undefined, storeOf(file)));
-        await expect(deleteDaemonSession(off(storeOf("/a.json")), "gone", project)).rejects.toThrow(
-            "off",
-        );
+        const [a, b] = [join(project, "a.json"), standing("b.json")];
+        const [own, other] = [a, b].map((file) => daemon(undefined, storeOf(file)));
+        const deletion = deleteDaemonSession(off(storeOf(a)), "gone", project);
+        await expect(deletion).rejects.toThrow("off");
         expect(isDeletionOpen(own, project)).toBe(true);
         expect(isDeletionOpen(own, "/elsewhere")).toBe(false);
         expect(isDeletionOpen(other, project)).toBe(false);
+        // So does the file of the noted store, and that one runs.
+        rmSync(b);
+        expect([isDeletionOpen(other, project), otherStoreNotice(other, project)]).toEqual([
+            true,
+            undefined,
+        ]);
+        for (const name of ["a.json", "b.json"]) {
+            standing(name);
+            expect(isDeletionOpen(other, project)).toBe(false);
+            expect(otherStoreNotice(other, project)).toBeUndefined();
+        }
+        rmSync(a);
+        const told = [project, "/elsewhere"].map((root) => otherStoreNotice(other, root)?.message);
+        expect(told).toEqual([expect.stringContaining(`not running: ${a}. `), undefined]);
+    });
+
+    it("ends the round at a failure of the daemon also where the deletion was noted anew meanwhile", async () => {
+        await deleteWhileOff("twice", "next");
+        const client = daemon(async () => {
+            const clock = spyOn(Date, "now").mockReturnValue(1);
+            await deleteWhileOff("twice").finally(() => clock.mockRestore());
+            throw new Error("the daemon is off");
+        });
+        await resendDeletions(client);
+        expect(client.deleted()).toEqual(["twice"]);
+        expect(noteFiles()).toHaveLength(2);
+    });
+
+    // A mode stops nothing of root's.
+    it.if(process.getuid?.() !== 0)(
+        "holds its own project alone once it is confirmed and its note cannot be removed",
+        async () => {
+            await deleteWhileOff("gone");
+            const directory = join(getEidnaraStorageDir(), "deletions");
+            chmodSync(directory, 0o500);
+            try {
+                const client = daemon();
+                await resendDeletions(client);
+                expect(client.deleted()).toEqual(["gone"]);
+                expect(open()).toEqual([true, false]);
+            } finally {
+                chmodSync(directory, 0o700);
+            }
+        },
+    );
+
+    it("goes on behind a refused one whose place among the notes cannot be set", async () => {
+        await deleteWhileOff("refused", "next");
+        const client = daemon(async (sessionId) => {
+            if (sessionId === "refused")
+                throw new HostCallError("terminal", "refused", "source_retirement_failed");
+        });
+        const real = { ...fs };
+        // What is no function throws where it is called.
+        mock.module("node:fs", () => ({ ...real, default: real, utimesSync: undefined }));
+        try {
+            await resendDeletions(client);
+        } finally {
+            mock.module("node:fs", () => ({ ...real, default: real }));
+        }
+        expect(client.deleted()).toEqual(["refused", "next"]);
+        expect(noteFiles()).toHaveLength(1);
+    });
+
+    // A session has a note for each root that it was deleted under, so both are asked. A round asks the note that was
+    // untouched for longest first: here the newest deletion's, which `deleteWhileOff` dates a minute back.
+    it("goes to the project of its newest event, and to the root that an older one named and that is not confirmed", async () => {
+        const older = deleteDaemonSession(off(), "twice", join(project, "launch"));
+        await expect(older).rejects.toThrow("off");
+        await deleteWhileOff("twice");
+        const client = daemon();
+        await resendDeletions(client);
+        expect(client.asked()).toEqual([
+            ["twice", project],
+            ["twice", join(project, "launch")],
+        ]);
+    });
+
+    it("names the default store's file to a project whose deletion waits for that one", async () => {
+        const deletion = deleteDaemonSession(off(storeOf()), "gone", project);
+        await expect(deletion).rejects.toThrow("off");
+        const notice = otherStoreNotice(daemon(undefined, standing("set.json")), project);
+        expect(notice?.message).toContain(`not running: ${defaultFile()}. `);
+    });
+
+    // Rejects a request that goes out for a session which has come back behind another process's answer.
+    it("goes out only while its note stands as it was read, and where none could be written", async () => {
+        await deleteWhileOff("gone", "next");
+        const asked: boolean[] = [];
+        const deleteSession = async (id: string, _root: string, mayGo?: () => boolean) => {
+            asked.push(mayGo?.() === true);
+            for (const file of noteFiles())
+                if (readFileSync(file, "utf8").includes(`"${id}"`)) rmSync(file);
+            asked.push(mayGo?.() === true);
+            throw new Error("withdrawn unsent");
+        };
+        // The one that another process has confirmed holds none of the others up.
+        await resendDeletions({ deleteSession });
+        expect(asked.splice(0)).toEqual([true, false, true, false]);
+        const first = () => deleteDaemonSession({ deleteSession }, "gone", project);
+        await first();
+        expect(asked.splice(0)).toEqual([true, false]);
+        rmSync(getEidnaraStorageDir(), { recursive: true });
+        writeFileSync(getEidnaraStorageDir(), "");
+        await expect(first()).rejects.toThrow("withdrawn");
+        expect(asked).toEqual([true, true]);
     });
 
     it("is read and sent by any client where an earlier build wrote it", async () => {
         const directory = join(getEidnaraStorageDir(), "deletions");
         mkdirSync(directory, { recursive: true });
-        // The SHA-256 of the id.
-        const name = "27d4e21f49fd40bbf18ea0f70033f2aca9ef661176cb12bc154c22207a4f2480.json";
-        const note = {
-            sessionId: "of-an-earlier-build",
-            projectRoot: project,
-            notedAt: Date.now(),
-        };
-        writeFileSync(join(directory, name), JSON.stringify(note));
-        const client = daemon(undefined, storeOf());
-        expect(isDeletionOpen(client, project)).toBe(true);
-        await resendDeletions(client);
-        expect(client.deleteSession.mock.calls).toEqual([["of-an-earlier-build", project]]);
-        expect(noteFiles()).toEqual([]);
+        const note = { sessionId: "of-an-earlier-build", projectRoot: project };
+        // The SHA-256 of the id, and that of the store and the id as a JSON array.
+        for (const [name, named] of [
+            ["27d4e21f49fd40bbf18ea0f70033f2aca9ef661176cb12bc154c22207a4f2480", {}],
+            [
+                "32cde9f7befca0130e0e14ce0d80800076bb4120096b97cebfe3329d2b0d3044",
+                { store: storeOf() },
+            ],
+        ] as const) {
+            const text = JSON.stringify({ ...note, notedAt: Date.now(), ...named });
+            writeFileSync(join(directory, `${name}.json`), text);
+            const client = daemon(undefined, storeOf());
+            expect(isDeletionOpen(client, project)).toBe(true);
+            await resendDeletions(client);
+            expect(client.asked()).toEqual([["of-an-earlier-build", project]]);
+            expect(noteFiles()).toEqual([]);
+        }
     });
 
     it("is sent from the directory it was found in, also where the data home changes meanwhile", async () => {
@@ -418,6 +654,7 @@ describe("deletions the daemon has not confirmed", () => {
     it.each([
         ["its file is named by another session", { sessionId: "another" }],
         ["its file is named without its store", { store: "/a.json" }],
+        ["its file is named by another root", { projectRoot: "/elsewhere" }],
     ])("is dropped as damaged, with nothing sent, where %s", async (_fault, altered) => {
         await deleteWhileOff("named");
         for (const file of noteFiles()) {
@@ -444,12 +681,12 @@ describe("deletions the daemon has not confirmed", () => {
         ["is given up behind thirty days", "source_retirement_failed"],
     ])("stays where it was noted anew while the older one %s", async (_end, code) => {
         const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         clock.mockRestore();
         const answer = Promise.withResolvers<void>();
         const client = daemon(() => answer.promise);
         const round = resendDeletions(client);
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         const newer = noteFiles().map((file) => readFileSync(file, "utf8"));
         if (code) answer.reject(new HostCallError("terminal", code, code));
         else answer.resolve();
@@ -492,7 +729,7 @@ describe("deletions the daemon has not confirmed", () => {
             project,
         );
         clock.mockRestore();
-        await deleteWhileOff("twice");
+        await deleteWhileOffIn(TOP, "twice");
         answer.resolve();
         await first;
         expect(noteFiles()).toHaveLength(1);
@@ -577,5 +814,99 @@ describe("deletions the daemon has not confirmed", () => {
         answer.resolve();
         await resendDeletions(daemon());
         expect(isDeletionOpen(daemon(), project)).toBe(false);
+    });
+});
+
+/** A bound that no test lives to see. */
+const NEVER_MS = 600_000;
+
+describe("the wait of an instance's end for its deletions", () => {
+    it("lasts until each that its client has under way is over, also one that is sent again and one that fails", async () => {
+        await deleteWhileOff("noted");
+        const answers = new Map<string, PromiseWithResolvers<void>>();
+        const client = daemon((sessionId) => {
+            const answer = Promise.withResolvers<void>();
+            answers.set(sessionId, answer);
+            return answer.promise;
+        });
+        void resendDeletions(client);
+        const failing = deleteDaemonSession(client, "failing", project);
+        let isOver = false;
+        const wait = settleDeletions(client, NEVER_MS).then((over) => {
+            isOver = over;
+        });
+        answers.get("failing")?.reject(new Error("the daemon is off"));
+        await expect(failing).rejects.toThrow("off");
+        await Bun.sleep(0);
+        // The one that is sent again holds the wait alone.
+        expect(isOver).toBe(false);
+        answers.get("noted")?.resolve();
+        await wait;
+        expect(isOver).toBe(true);
+        expect(client.deleted()).toEqual(["noted", "failing"]);
+        const left = noteFiles().map((file) => JSON.parse(readFileSync(file, "utf8")).sessionId);
+        expect(left).toEqual(["failing"]);
+    });
+
+    // Rejects a wait for the requests that are out at that instant alone: the one to a session's second root goes out behind
+    // the answer to the first, and an instance that ends between the two would cut it.
+    it("waits for the request to a session's second root too, which goes out behind a first that is refused", async () => {
+        const roots = [join(project, "below"), project];
+        const answered: string[] = [];
+        const deleteSession = async (_id: string, root: string) => {
+            await Bun.sleep(1);
+            answered.push(root);
+            if (root === roots[0])
+                throw new HostCallError("terminal", "another root", "session_unresolved");
+        };
+        const client = { deleteSession };
+        const first = deleteDaemonSession(client, "gone", roots[0] ?? "");
+        const second = deleteDaemonSession(client, "gone", roots[1] ?? "", first);
+        first.catch(() => undefined);
+        expect([await settleDeletions(client, NEVER_MS), answered]).toEqual([true, roots]);
+        await second;
+    });
+
+    it("lasts no longer than its bound where the daemon never answers, and leaves the note", async () => {
+        const answer = Promise.withResolvers<void>();
+        const client = daemon(() => answer.promise);
+        const deletion = deleteDaemonSession(client, "unanswered", project);
+        expect(await settleDeletions(client, 20)).toBe(false);
+        expect(client.deleted()).toEqual(["unanswered"]);
+        expect(noteFiles()).toHaveLength(1);
+        answer.resolve();
+        await deletion;
+    });
+
+    it("is over at once and sends nothing where its client has none under way, beside a note and another client's", async () => {
+        await deleteWhileOff("of an earlier process");
+        const answer = Promise.withResolvers<void>();
+        const others = deleteDaemonSession(
+            daemon(() => answer.promise),
+            "of another client",
+            project,
+        );
+        const client = daemon();
+        expect(await settleDeletions(client, NEVER_MS)).toBe(false);
+        expect(client.deleted()).toEqual([]);
+        expect(noteFiles()).toHaveLength(2);
+        answer.resolve();
+        await others;
+        expect(await settleDeletions(client, NEVER_MS)).toBe(true);
+    });
+
+    it("lasts for a deletion whose session another client has deleted meanwhile", async () => {
+        const answer = Promise.withResolvers<void>();
+        const client = daemon(() => answer.promise);
+        const own = deleteDaemonSession(client, "twice", project);
+        await deleteDaemonSession(daemon(), "twice", project);
+        let isOver = false;
+        const wait = settleDeletions(client, NEVER_MS).then(() => {
+            isOver = true;
+        });
+        await Bun.sleep(0);
+        expect(isOver).toBe(false);
+        answer.resolve();
+        await Promise.all([own, wait]);
     });
 });

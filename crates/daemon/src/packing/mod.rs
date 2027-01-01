@@ -789,7 +789,7 @@ pub mod cost_cache {
 mod tests {
     use super::*;
     use crate::canonical_memory::CanonicalMemory;
-    use crate::m0_compose::trim_user_profile_to_budget;
+    use crate::m0_compose::trim_memories_to_budget;
     use crate::memory_render::render_memory_line;
 
     #[test]
@@ -895,13 +895,18 @@ mod tests {
 
     #[test]
     fn the_retained_malformed_budget_clamp_is_not_inherited() {
-        let profile = || vec!["kept".to_owned(), "also kept".to_owned()];
-        let generous = trim_user_profile_to_budget(profile(), 100.0, |_| 0);
-        assert_eq!(generous, profile());
+        let rows = ["kept", "also kept"].map(|content| CanonicalMemory {
+            object_id: content.to_owned(),
+            category: "PROJECT_RULES".to_owned(),
+            mark: String::new(),
+            content: content.to_owned(),
+        });
+        let count = |text: &str| usize::from(text.ends_with("kept\n"));
+        let trimmed = |budget| trim_memories_to_budget(&rows, budget, count).0;
+        assert_eq!(trimmed(100.0), rows);
+        assert_eq!(trimmed(1.0), rows[..1]);
         for malformed in [f64::NAN, -5.0, f64::NEG_INFINITY] {
-            let clamped = trim_user_profile_to_budget(profile(), malformed, |_| 0);
-            assert_eq!(clamped, trim_user_profile_to_budget(profile(), 1.0, |_| 0));
-            assert_ne!(clamped, generous);
+            assert_eq!(trimmed(malformed), rows[..1]);
             assert!(ClaudeTokens::from_budget(Some(malformed)).is_err());
         }
     }

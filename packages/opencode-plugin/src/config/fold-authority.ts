@@ -1,4 +1,5 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, readlinkSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import { type JSONVisitor, visit } from "jsonc-parser";
 
@@ -210,12 +211,14 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
  * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
  * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
- * the plugin.
+ * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so,
+ * `undefined` where `unreadBesideLine` finds both names to lead to one file. The loaders drop it where the text gives no JSON object
+ * as it is written: memory is off whole then, and the load says so.
  */
 export function readTierFile(
     path: string,
     tier: "user" | "project",
-): { rawText: string; rejections: string[] } {
+): { rawText: string; rejections: string[]; unreadBeside?: string } {
     const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
     const rejections: string[] = [];
     try {
@@ -228,7 +231,41 @@ export function readTierFile(
             "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it",
         );
     }
-    return { rawText: bytes.toString("utf8"), rejections };
+    const unreadBeside = rejections.length === 0 ? unreadBesideLine(path) : undefined;
+    return { rawText: bytes.toString("utf8"), rejections, unreadBeside };
+}
+
+/**
+ * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless both names lead to one file: its
+ * settings are in force then. A look that fails refuses nothing. None follows a link of the `eidnara.json`, whose target can be on a
+ * disk that does not answer: the text of each link is compared by name, as it is written where a `..` or a last `/` or `/.` leaves
+ * the name to the disk, and not at all where it is no UTF-8. So names that meet by a further link or by such a text can keep the line.
+ * Where no name is in force, `takeNameWarnings` opens the user's `eidnara.json` behind this line where it is no link, looks whether
+ * it writes a `principal`, and takes nothing else.
+ */
+function unreadBesideLine(path: string): string | undefined {
+    if (!path.endsWith(".jsonc")) return undefined;
+    const beside = path.slice(0, -1);
+    try {
+        const entry = lstatSync(beside, { bigint: true });
+        const read = statSync(path, { bigint: true });
+        const names = linkedNames(beside);
+        if (entry.dev === read.dev && entry.ino === read.ino) return undefined;
+        if (linkedNames(path).some((name) => names.includes(name))) return undefined;
+        return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+    } catch {
+        return undefined;
+    }
+}
+
+function linkedNames(path: string): string[] {
+    try {
+        const text = readlinkSync(path);
+        if (text.includes("\uFFFD")) return [path];
+        return [path, /(^|\/)\.\.(\/|$)|\/\.?$/.test(text) ? text : resolve(dirname(path), text)];
+    } catch {
+        return [path];
+    }
 }
 
 /** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
