@@ -26,7 +26,8 @@
     {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"write": {"gateway": "i", "source": "host_references", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 3, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
-    {"write": {"gateway": "i", "source": "host_references", "write_id": "an-eighth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 4, "fields": ["lantern"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "an-eighth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 4, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "a-thirteenth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 5, "fields": ["lantern"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"find": {"gateway": "i", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 8}]}}},
     {"close": {"gateway": "i"}},
@@ -35,8 +36,8 @@
     {"find": {"gateway": "j", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"find": {"gateway": "j", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 8}]}}},
     {"write": {"gateway": "j", "source": "host_references", "write_id": "a-ninth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 9, "order": 3, "fields": ["delta"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 8}}}},
-    {"write": {"gateway": "j", "source": "host_references", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 8}}, "order": 4}}, "expect": "written_reference"}},
-    {"write": {"gateway": "j", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 5, "fields": ["harbor"]}}, "expect": "written_reference"}},
+    {"write": {"gateway": "j", "source": "host_references", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 8}}, "order": 5}}, "expect": "written_reference"}},
+    {"write": {"gateway": "j", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 6, "fields": ["harbor"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "j", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"find": {"gateway": "j", "query": "harbor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 8}]}}}
   ]

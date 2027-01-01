@@ -27,6 +27,7 @@
     {"write": {"gateway": "j", "source": "host_references", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-5", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "denied"}},
     {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
     {"write": {"gateway": "i", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
     {"write": {"gateway": "h", "source": "memory", "write_id": "a-twelfth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}, "order": 1}}, "expect": {"refused": "malformed_request"}}}
   ]
 }

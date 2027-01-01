@@ -65,8 +65,10 @@ enum Fault {
     ComparesTheWriteId,
     /// A `refer` at the standing order with the standing fields is `written` at any revision.
     PassesOverTheRevision,
-    /// A `refer` that differs from the last one in a lower order alone is `written`.
+    /// A `refer` that differs from the last one in a lower order alone is `written`, or one that differs from what stands in a
+    /// higher order alone is `changed`.
     PassesOverTheOrder,
+    PassesOverAHigherOrder,
     /// A `refer` is held to the order of its principal's key in another workspace.
     OrdersAcrossWorkspaces,
     /// A `refer` that is `changed` at the pair that stands takes effect all the same.
@@ -120,6 +122,8 @@ enum Fault {
     NamesWhatStood,
     /// A `retire` of this source is taken though it lacks its `order`, or holds one that the source does not take.
     TakesAMisplacedOrder(&'static str),
+    /// A `retire` of this source that is refused takes out what stands all the same.
+    RetiresThoughRefused,
     /// A `retire` takes the pair out of another workspace of its principal.
     RetiresAcrossWorkspaces,
     /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
@@ -501,9 +505,9 @@ impl Provider for Faulty {
         }
         if let Fault::Judges(by, _) = self.fault
             && let WriteForm::Retire(form) = &mut told.request.form
+            && let Some(sent) = form.order
             && let Some((revision, order)) = self.standing(&form.key)
         {
-            let sent = form.order.expect("a `retire` of the source");
             let takes = match by {
                 By::Revision => form.revision == revision,
                 By::OrderAndRevision => form.revision == revision && sent >= order,
@@ -600,16 +604,22 @@ impl Provider for Faulty {
             Fault::RetiresBelow if is_retire && is_below => answer.body = written,
             Fault::Judges(_, false) => {
                 if let WriteForm::Retire(form) = &request.form
+                    && let Some(sent) = form.order
                     && let Some((revision, order)) = self.standing(&key)
                 {
                     let changed = WriteBody::Answered(WriteOutcome::Changed { key, revision });
-                    let is_taken = form.order >= Some(order);
+                    let is_taken = sent >= order;
                     answer.body = if is_taken { written } else { changed };
                 }
             }
             Fault::TakesAMisplacedOrder(source) if is_retire && request.source == source => {
                 if matches!(answer.body, WriteBody::Refused { .. }) {
                     answer.body = written;
+                }
+            }
+            Fault::RetiresThoughRefused if is_retire && request.source == SOURCE => {
+                if matches!(answer.body, WriteBody::Refused { .. }) {
+                    self.sends(gateway, request, retire(&key, revision))?;
                 }
             }
             Fault::NamesWhatStood if is_retire && is_written => {
@@ -631,6 +641,14 @@ impl Provider for Faulty {
                 }
             }
             Fault::PassesOverTheOrder if is_changed && is_the_last => answer.body = written,
+            Fault::PassesOverAHigherOrder if is_written => {
+                if let WriteForm::Refer(sent) = &request.form
+                    && let Some((at, order)) = self.standing(&key)
+                    && (at == revision && order < sent.order)
+                {
+                    answer.body = stands;
+                }
+            }
             Fault::SharesTheFields if is_refer && is_written => {
                 let WriteForm::Refer(form) = &request.form else {
                     unreachable!("it is a `refer`");
@@ -947,7 +965,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 107] = {
+const ROWS: [(Fault, &str, usize); 109] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -996,12 +1014,12 @@ const ROWS: [(Fault, &str, usize); 107] = {
         (Fault::ForgetsAtARestart, again, 21),
         (Fault::OrdersForItsSessionAlone, again, 21),
         (Fault::TakesAMissingRefer, again, 22),
-        (Fault::KeepsEarlierFields(0), again, 26),
-        (Fault::KeepsEarlierFields(12), again, 36),
-        (Fault::LosesAtARestart, again, 32),
-        (Fault::FindsEarlierFieldsAtARestart, again, 31),
-        (Fault::FindsTheFirstRevisionAtARestart, again, 32),
-        (Fault::ForgetsAStandingOrderAtARestart, again, 33),
+        (Fault::KeepsEarlierFields(0), again, 27),
+        (Fault::KeepsEarlierFields(13), again, 37),
+        (Fault::LosesAtARestart, again, 33),
+        (Fault::FindsEarlierFieldsAtARestart, again, 32),
+        (Fault::FindsTheFirstRevisionAtARestart, again, 33),
+        (Fault::ForgetsAStandingOrderAtARestart, again, 34),
         (Fault::OrdersByRevision, order, 3),
         (Fault::OrdersByArrival, order, 3),
         (Fault::TakesALateRefer, order, 6),
@@ -1017,6 +1035,7 @@ const ROWS: [(Fault, &str, usize); 107] = {
         (Fault::PassesOverTheOrder, order, 23),
         (Fault::RetiresBelow, order, 24),
         (Fault::Judges(By::Revision, false), again, 10),
+        (Fault::PassesOverAHigherOrder, order, 25),
         (Fault::Judges(By::Revision, true), order, 26),
         (Fault::Judges(By::Revision, false), order, 27),
         (Fault::Judges(By::OrderAndRevision, true), order, 28),
@@ -1044,7 +1063,8 @@ const ROWS: [(Fault, &str, usize); 107] = {
         (Fault::TakesADenied("retire", "an end"), forms, 24),
         (Fault::TakesADenied("refer", "the operation"), forms, 24),
         (Fault::TakesAMisplacedOrder(SOURCE), forms, 25),
-        (Fault::TakesAMisplacedOrder("memory"), forms, 26),
+        (Fault::RetiresThoughRefused, forms, 26),
+        (Fault::TakesAMisplacedOrder("memory"), forms, 27),
         (Fault::SaysCurrent, stale, 3),
         (Fault::SaysStaleWithNoTerm, stale, 6),
         (Fault::FindsADenied("the operation"), stale, 8),

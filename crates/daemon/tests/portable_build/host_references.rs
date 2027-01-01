@@ -135,7 +135,8 @@ impl Gateway {
 struct Host {
     root: PathBuf,
     records: BTreeMap<&'static str, Record>,
-    handed_in: BTreeMap<&'static str, u64>,
+    /// The revision and the order of each key's newest hand-in.
+    handed_in: BTreeMap<&'static str, (u64, u64)>,
     order: u64,
     /// `None` between two gateways.
     gateway: Option<Gateway>,
@@ -171,15 +172,13 @@ impl Host {
         let order = self.order;
         let told = self.gateway().refer(key, revision, order, &[title]);
         assert_eq!(told, "written", "{key}");
-        self.handed_in.insert(key, revision);
+        self.handed_in.insert(key, (revision, order));
         self.assert_no_body();
     }
 
     fn retire(&mut self, key: &'static str) {
-        let revision = self.handed_in.remove(key).expect("a key that stands");
+        let (revision, order) = self.handed_in.remove(key).expect("a key that stands");
         assert!(self.names(key), "{key} ahead of its `retire`");
-        // One count for every key, so it stands at or above the order of this key's newest hand-in.
-        let order = self.order;
         let told = self.gateway().retire(key, revision, order);
         assert_eq!(told, "written", "{key}");
         assert!(!self.names(key), "{key} behind its `retire`");
@@ -193,7 +192,7 @@ impl Host {
 
     /// Rereads each record that was handed in and tells the store what differs.
     fn reconcile(&mut self) {
-        for (key, revision) in self.handed_in.clone() {
+        for (key, (revision, _)) in self.handed_in.clone() {
             match self.fetch(key) {
                 None => self.retire(key),
                 Some((current, _)) if current != revision => self.hand_in(key),

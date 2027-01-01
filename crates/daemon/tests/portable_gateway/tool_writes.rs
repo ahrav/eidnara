@@ -396,11 +396,13 @@ fn sentence(word: &str) -> String {
                 ),
                 (
                     "of this contract names that cause or tells that it has ended, so the host sends it again, under a new request id \
-                     and with the same `write_id`, form, pair and content, order or fields, on a later binding of the same store, \
-                     workspace identity and principal, when it learns of the end in another way or at times of its own choosing.",
+                     and with the same `write_id`, form, pair and content, order or fields, on a later binding",
                     "names that cause or tells that it has ended, so tell the person, and send it again with the same `write_id`, \
-                     form, pair and content once the workspace is restored or, where memory was off, once memory is on and \
-                     this server is launched anew.",
+                     form, pair and content, on a binding",
+                ),
+                (
+                    "when it learns of the end in another way or at times of its own choosing.",
+                    "once the workspace is restored or, where memory was off, once memory is on and this server is launched anew.",
                 ),
             ];
             let cause = of_a_host
