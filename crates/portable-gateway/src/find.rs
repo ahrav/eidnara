@@ -461,6 +461,17 @@ impl Row {
             && payload.is_some_and(|it| !it.rationale.starts_with('['))
     }
 
+    /// The revision of the reference that the row keeps under `key`, where the page shows it: the position that a host's
+    /// level mark ([`level_mark`]) stands at. A stored revision that was overwritten shows no key and gives none.
+    fn mark(&self, key: &str) -> Option<u64> {
+        let payload = &self.decision.as_ref()?.payload;
+        if self.object.source_kind != REFERENCE_KIND || payload.summary != key {
+            return None;
+        }
+        let (revision, _): (u64, Vec<String>) = serde_json::from_str(&payload.rationale).ok()?;
+        Some(revision)
+    }
+
     /// Whether the contract serves the row and the gateway names it to the daemon: a row the scan ranks
     /// ([`Row::ranks`]) whose object id [`named`] admits.
     pub(crate) fn in_contract(&self) -> bool {
@@ -653,7 +664,8 @@ fn candidates(
     Some(ranked)
 }
 
-/// The references that a Find ranks, and where their report stands, whose freshness is `stale` where a term was searched.
+/// The references that a Find ranks, and where their report stands, whose freshness is `stale` where a term was searched,
+/// but for the prototype's case that [`level_mark`] gives.
 struct Referred {
     /// Ranked as [`candidates`] ranks.
     ranked: Vec<(usize, FindResult)>,
@@ -664,6 +676,9 @@ struct Referred {
     snapshot: Option<u64>,
     /// How many the pages served without their fields.
     withheld: usize,
+    /// The host's level mark stood, in the state that the references were read at, at the position the Find states
+    /// ([`is_level`]).
+    is_level: bool,
 }
 
 impl Referred {
@@ -675,6 +690,7 @@ impl Referred {
             report: Report::Decided(coverage),
             snapshot: None,
             withheld: 0,
+            is_level: false,
         }
     }
 
@@ -732,7 +748,11 @@ impl Referred {
     }
 
     fn coverage(&self) -> Coverage {
-        let freshness = Freshness::Stale;
+        let freshness = if self.is_level {
+            Freshness::Current
+        } else {
+            Freshness::Stale
+        };
         match self.report {
             Report::Decided(coverage) => coverage,
             Report::Open(None) => Coverage::Complete { freshness },
@@ -769,7 +789,14 @@ async fn read_references<D: Daemon>(
         return Ok(Referred::none(in_time.unwrap_or(Coverage::Unavailable)));
     }
     let (terms, matcher) = query.terms();
-    let marked = format!("{terms} {WITHHELD_TERM}");
+    // The prototype of the outside seat h570: the mark's key, and the position that the Find states under it.
+    let mark = level_mark();
+    let stated = mark.and_then(|key| stated_position(query.candidates, key));
+    let mut standing = None;
+    let marked = match mark.filter(|_| stated.is_some()) {
+        Some(key) => format!("{terms} {WITHHELD_TERM} {key}"),
+        None => format!("{terms} {WITHHELD_TERM}"),
+    };
     let fits = marked.len() <= MAX_QUERY_BYTES;
     let (mut ids, mut read) = (Vec::new(), Vec::new());
     let mut withheld = 0;
@@ -797,10 +824,17 @@ async fn read_references<D: Daemon>(
         }
         let next = page.read_on_from(cursor.as_ref());
         let is_misplaced = page.is_misplaced(next.as_ref());
+        if let Some(key) = mark.filter(|_| standing.is_none()) {
+            standing = page.rows.iter().find_map(|row| row.mark(key));
+        }
         let is_asked = |row: &Row| {
             withheld += usize::from(row.is_withheld());
             let payload = row.decision.as_ref().map(|decision| &decision.payload);
-            payload.is_some_and(|it| matcher.matches(&it.summary) || matcher.matches(&it.rationale))
+            // The mark is the host's word on its references and no record of its system, so it is no result.
+            mark.is_none_or(|key| row.mark(key).is_none())
+                && payload.is_some_and(|it| {
+                    matcher.matches(&it.summary) || matcher.matches(&it.rationale)
+                })
         };
         let mut rows = (page.rows.into_iter().filter(is_asked)).filter_map(Row::reference);
         for (id, reference) in rows.by_ref().take(scan_bound - read.len()) {
@@ -830,7 +864,38 @@ async fn read_references<D: Daemon>(
         report: Report::Open(gap),
         snapshot: *snapshot,
         withheld,
+        is_level: is_level(stated, standing),
     })
+}
+
+/// The key of the reference that is a host's level mark, where the gateway's process names one in the variable
+/// `EIDNARA_PROTOTYPE_LEVEL_MARK`: one word of ASCII lower-case letters and digits, which the host hands in as a
+/// reference whose `revision` is the position of its own system at the last hand-in that it settled. A prototype of the
+/// outside seat h570, for measurement alone. A Find states the position the host knows now as the revision of a candidate
+/// under that key, and the `reference` source then reads `current` exactly where the mark stood at that position in the
+/// state its references were read at ([`is_level`]); the mark is no result. With no such variable every answer is the one
+/// the contract document states of this build, and so is every answer to a Find that states no position.
+fn level_mark() -> Option<&'static str> {
+    static KEY: OnceLock<Option<String>> = OnceLock::new();
+    let is_word = |key: &String| {
+        let is_plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+        !key.is_empty() && key.bytes().all(is_plain) && key != WITHHELD_TERM
+    };
+    let named = || std::env::var("EIDNARA_PROTOTYPE_LEVEL_MARK").ok();
+    KEY.get_or_init(|| named().filter(is_word)).as_deref()
+}
+
+/// The position that a Find states: the revision of the one of `sent`, its candidates, that has the mark's `key`.
+fn stated_position(sent: Option<&[Candidate]>, key: &str) -> Option<u64> {
+    let stated = sent?.iter().find(|candidate| candidate.key == key)?;
+    Some(stated.revision)
+}
+
+/// Whether the references agree with the host's records by the host's own two words: the position that its Find
+/// `stated` is the one its mark is `standing` at. A Find that states none, a store with no mark, and a mark at any other
+/// position, a later one among them, are not level.
+fn is_level(stated: Option<u64>, standing: Option<u64>) -> bool {
+    stated.is_some() && stated == standing
 }
 
 /// What one pass of a scan holds of the pages it used.
@@ -1918,5 +1983,53 @@ mod tests {
             .expect("the sentence ends its list and names the bound");
         let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
         assert_eq!(listed, BTreeSet::from(STOP_WORDS));
+    }
+
+    /// The prototype of the outside seat h570. The references read `current` exactly where the position that the Find
+    /// states under the mark's key is the one the mark stands at, and `stale` in every other case, so a build that gives
+    /// `current` for a mark at a later position, for a stated position with no mark, or for a mark with no stated position
+    /// fails here. The word stands beside a gap as beside none.
+    #[test]
+    fn the_references_are_current_where_the_mark_stands_at_the_stated_position() {
+        let sent = |revision| Candidate {
+            source: "host_records".to_owned(),
+            key: "levelmark".to_owned(),
+            revision,
+            fields: Vec::new(),
+        };
+        let other = Candidate {
+            source: "host_records".to_owned(),
+            key: "pr/7".to_owned(),
+            revision: 2302,
+            fields: vec!["harbor crane".to_owned()],
+        };
+        let word = |stated: Option<&[Candidate]>, standing, gap| {
+            let mut referred = Referred::none(COMPLETE);
+            referred.report = Report::Open(gap);
+            referred.is_level = is_level(stated_position(stated, "levelmark"), standing);
+            referred.coverage()
+        };
+        let (current, stale) = (Freshness::Current, Freshness::Stale);
+        let complete = |freshness| Coverage::Complete { freshness };
+        assert_eq!(
+            word(Some(&[other.clone(), sent(2302)]), Some(2302), None),
+            complete(current)
+        );
+        assert_eq!(word(Some(&[sent(2302)]), Some(2186), None), complete(stale));
+        assert_eq!(word(Some(&[sent(2186)]), Some(2302), None), complete(stale));
+        assert_eq!(word(Some(&[sent(2302)]), None, None), complete(stale));
+        assert_eq!(
+            word(Some(&[other.clone()]), Some(2302), None),
+            complete(stale)
+        );
+        assert_eq!(word(None, Some(2302), None), complete(stale));
+        let gap = Gap::ScanBound;
+        assert_eq!(
+            word(Some(&[sent(7)]), Some(7), Some(gap)),
+            Coverage::Partial {
+                gap,
+                freshness: current
+            }
+        );
     }
 }
