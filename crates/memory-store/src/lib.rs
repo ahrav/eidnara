@@ -9333,7 +9333,8 @@ impl MemoryStore {
     /// bind resolved, where an error of this write refuses a pass whose commit stands. `root` is written as it is given:
     /// the caller hands over the root as its route's bind resolved it, and a fresh resolution would put the mark elsewhere
     /// once a link has taken the place of that root or of a directory above it. A session with no cache row gets neither,
-    /// and the answer is `false`.
+    /// and the answer is `false`. So it is where the count has moved since `asked`, [`Self::first_marks`] ahead of the pass's
+    /// last question, and the lineage that stands now refuses the pass: the session is another route's.
     /// The transform is activity of the session, dated `observed_at`: the retention of an earlier build goes by the times
     /// alone, and without that activity it could delete the mark and leave the root's row. A scan receipt is of the root's text: where that row
     /// stands already, the mark is written and no receipt.
@@ -9343,12 +9344,18 @@ impl MemoryStore {
         root: &str,
         person: &str,
         observed_at: i64,
+        asked: Option<u64>,
     ) -> Result<bool, MemoryStoreError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
         write.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
         write.identity("project_root", root)?;
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
+            let is_overtaken = asked.is_some_and(|asked| asked != self.first_marks());
+            let own = is_overtaken.then(|| vec![root.into()]);
+            if refuses_first_state(tx, session_id, own, Some(person))? {
+                return Ok(WriteDisposition::Replay(false));
+            }
             let active = "UPDATE cache_state SET last_activity_at = MAX(last_activity_at, ?2)
                 WHERE session_id = ?1";
             if tx.execute(active, params![session_id, observed_at])? == 0 {
@@ -25424,8 +25431,9 @@ mod tests {
         assert!(pass_at(&store, "ses", "/root-a", Some(HERS), 5).is_err());
         assert_eq!(store.load("ses").unwrap().row_version, None);
         assert_eq!(dated_roots(&store, "ses"), []);
-        let mark =
-            |session, root| store.mark_transform_session_root(session, root, "principal:his", 9);
+        let mark = |session, root| {
+            store.mark_transform_session_root(session, root, "principal:his", 9, None)
+        };
         pass_at(&store, "ses", "/root-a", None, 5).unwrap();
         assert!(mark("ses", "/root-b").is_err());
         assert_eq!(dated_roots(&store, "ses"), [row("/root-a", 5)]);
@@ -25950,7 +25958,7 @@ mod tests {
             pass_at(&store, session, "/root-a", person, 1).unwrap();
         };
         let mark = |session, root| {
-            let marked = store.mark_transform_session_root(session, root, "principal:his", 4);
+            let marked = store.mark_transform_session_root(session, root, "principal:his", 4, None);
             assert_eq!(marked.unwrap(), session != "no-row");
         };
         let by = |person| {
@@ -26090,7 +26098,7 @@ mod tests {
             store.apply_state_sync_by_route(request, nobodys).unwrap();
         };
         let mark = |store: &MemoryStore| {
-            let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6);
+            let marked = store.mark_transform_session_root("marked", "/root-a", HERS, 6, None);
             assert!(marked.unwrap());
         };
         for overtake in [mark as fn(&MemoryStore), row_of_another] {
@@ -26116,7 +26124,7 @@ mod tests {
         let settled = store.load("fork").unwrap().row_version;
         assert!(settled.is_some());
         store
-            .mark_transform_session_root("prior", "/root-a", HERS, 7)
+            .mark_transform_session_root("prior", "/root-a", HERS, 7, None)
             .unwrap();
         assert_eq!(store.first_marks(), asked + 2);
         let replayed = descend(Some(asked), settled).unwrap();
@@ -26205,7 +26213,7 @@ mod tests {
                 assert_eq!(gone.unwrap(), 2);
             }
             for at in [now_ms - DAY_MS, idle] {
-                let marked = store.mark_transform_session_root("ses", "/root-a", HERS, at);
+                let marked = store.mark_transform_session_root("ses", "/root-a", HERS, at, None);
                 assert!(marked.unwrap());
             }
             let root_at = if pruned_ahead { now_ms - DAY_MS } else { idle };

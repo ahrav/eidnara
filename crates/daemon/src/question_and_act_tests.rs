@@ -78,7 +78,7 @@ fn mark_another_session(store: &MemoryStore, root: &Path, at: usize) {
     store.commit(&another, None, &core, &meta).unwrap();
     let root = canonical_root(root);
     let marked =
-        store.mark_transform_session_root(&another, root.to_str().unwrap(), ALICES_TERM, 1);
+        store.mark_transform_session_root(&another, root.to_str().unwrap(), ALICES_TERM, 1, None);
     assert!(marked.unwrap());
 }
 
@@ -412,7 +412,7 @@ async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
             if by_her_pass {
                 return pass();
             }
-            let marked = marked.mark_transform_session_root("ses", &at, ALICES_TERM, 1);
+            let marked = marked.mark_transform_session_root("ses", &at, ALICES_TERM, 1, None);
             assert!(marked.unwrap() && looked.process_marks("ses").is_empty());
         });
         let answer = answer_on(&handler, route, boundary_of_ses()).await;
@@ -1665,6 +1665,45 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
             assert_eq!(answer_on(&handler, OTHER, act).await, ANOTHER_ROOTS_SESSION);
         }
         assert!(held(&handler, &store) == stands, "{case}");
+    }
+}
+
+/// Another project's first to-do list lands between the last question of alice's pass, which stores nothing, and the mark
+/// that the pass leaves at its end: the session is the other project's, with no row or mark of hers. Where the row is of
+/// another session, or her own, her mark is written. Fails for a mark that goes by the session's stored state alone: the
+/// store then holds two owners.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_since() {
+    for (made, is_hers) in [("ses", false), ("ses", true), ("another", false)] {
+        let (handler, store, _dir, mut root) = two_projects_of_one_id();
+        let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
+        binding.principal = Some("alice".to_owned());
+        let her_root = binding.project_root.clone();
+        handler.bind_route(test_route(OTHER), binding);
+        if is_hers {
+            root = her_root.clone();
+        }
+        let (stored, at) = (Arc::clone(&store), root.clone());
+        leave_at(&handler, "marks:ses", move || {
+            first_row(&stored, "ses", &at);
+        });
+        if made == "another" {
+            let stored = Arc::clone(&store);
+            let (at, hers) = (root.clone(), her_root.clone());
+            leave_at(&handler, "marks:ses", move || {
+                first_row(&stored, "another", &at);
+                first_row(&stored, "ses", &hers);
+            });
+        }
+        let passed = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
+        assert!(passed.contains("\"committed\":false"), "{passed}");
+        passes_settled(&handler).await;
+        let owned = if made == "ses" && !is_hers {
+            root_values(&root, &[])
+        } else {
+            root_values(&her_root, &[ALICES_TERM])
+        };
+        assert_eq!(rows_of(&store, "ses").2, owned, "{made}, {is_hers}");
     }
 }
 

@@ -12332,9 +12332,10 @@ impl HandlerCore {
             let held = (Arc::clone(&held._charges), held._page_apply.clone());
             let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
             let asked = tokio::runtime::Handle::current().block_on(asked);
-            asked.inspect_err(|_| {
+            let asked = asked.inspect_err(|_| {
                 env.receipt.take();
             })?;
+            *env.first_marks.lock().expect("first marks mutex") = asked;
         }
         transform::record_stable_pass_trace(&env.store, &env.parsed, &result);
         // The commit of an accepted transform marks the session for the route's person on the root that the route's path
@@ -12365,10 +12366,17 @@ impl HandlerCore {
                 },
             );
             let (store, root) = (&env.store, root.to_string_lossy());
+            // A commit moved the count by itself, and asked in its own transaction.
+            let asked = *env.first_marks.lock().expect("first marks mutex");
+            let asked = asked.filter(|_| !result.response.committed);
+            #[cfg(test)]
+            self.at_step(&format!("marks:{session}"));
             let marked = match gate {
                 None => Err(StoreError::Backend("the capture gate is held".to_owned()).into()),
                 Some(gate) if gate.deleted_since(session, deletes) => Ok(false),
-                Some(_) => store.mark_transform_session_root(session, &root, term, env.pass_now),
+                Some(_) => {
+                    store.mark_transform_session_root(session, &root, term, env.pass_now, asked)
+                }
             };
             person = marked
                 .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error.into()))?
