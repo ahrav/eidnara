@@ -1,0 +1,3 @@
+cell 73240e48fd gateway default: bind {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}; image: memscan pid=1005110: raw=0 text=0 over 1281765376 bytes read, 0 bytes unread; descriptors: 2 memfd listed, 
+cell 73240e48fd gateway narrowed: bind {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}; image: memscan pid=1005137: raw=0 text=0 over 1281830912 bytes read, 0 bytes unread; descriptors: 2 memfd listed, 
+cell 73240e48fd gateway narrowed-closed: bind {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}; image: memscan pid=1005164: maps refused (Permission denied (os error 13)); descriptors: 0 memfd listed, ls: cannot open directory '/proc/1005164/fd': Permission denied

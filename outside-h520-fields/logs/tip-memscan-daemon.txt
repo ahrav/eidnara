@@ -1,0 +1,3 @@
+  20000000000-20040000000 rw-p (anonymous): raw=7 text=2
+  7ffed10db000-7ffed10ff000 rw-p [stack]: raw=13 text=0
+memscan pid=12040: raw=20 text=2 over 1114144768 bytes read, 0 bytes unread

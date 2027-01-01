@@ -1,0 +1,28 @@
+== round 1 tip-root
+handshake: n=150 median=304 p10=293 p90=317 min=272 max=504 (microseconds)
+connect: n=150 median=2286 p10=2196 p90=2403 min=2135 max=2540 (microseconds)
+== round 1 proto-root
+handshake: n=150 median=306 p10=293 p90=324 min=265 max=506 (microseconds)
+connect: n=150 median=2212 p10=2060 p90=2419 min=1998 max=2721 (microseconds)
+== round 1 proto-narrowed-1
+handshake: refused (invalid server auth proof)
+== round 1 proto-narrowed-8
+handshake: n=150 median=396 p10=382 p90=419 min=368 max=454 (microseconds)
+connect: n=150 median=2244 p10=2113 p90=2395 min=2017 max=2607 (microseconds)
+== round 2 tip-root
+handshake: n=150 median=306 p10=296 p90=323 min=258 max=463 (microseconds)
+connect: n=150 median=2242 p10=2110 p90=2400 min=2039 max=2676 (microseconds)
+== round 2 proto-root
+handshake: n=150 median=307 p10=298 p90=330 min=265 max=505 (microseconds)
+connect: n=150 median=2236 p10=2118 p90=2400 min=2000 max=2550 (microseconds)
+== round 2 proto-narrowed-1
+handshake: refused (invalid server auth proof)
+== round 2 proto-narrowed-8
+handshake: n=150 median=371 p10=353 p90=386 min=317 max=439 (microseconds)
+connect: n=150 median=2295 p10=2153 p90=2441 min=2042 max=2615 (microseconds)
+== round 1 proto-narrowed-1
+handshake: n=150 median=354 p10=339 p90=378 min=330 max=542 (microseconds)
+connect: n=150 median=2362 p10=2214 p90=2465 min=2029 max=2783 (microseconds)
+== round 2 proto-narrowed-1
+handshake: n=150 median=357 p10=334 p90=383 min=325 max=489 (microseconds)
+connect: n=150 median=2125 p10=1989 p90=2304 min=1932 max=2759 (microseconds)

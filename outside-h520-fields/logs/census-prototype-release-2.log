@@ -1,0 +1,48 @@
+## prototype-release-7785d6ea4e: 08:24:26 UTC; launcher sha256 af9915829e29bf3f; profile release
+start: {"ok":true,"state":"running","reason":"started"}
+daemon: pid 209506; modes 700 700 700 600 600 
+cell daemon-image: memscan pid=209506: maps refused (Permission denied (os error 13)) 
+cell daemon-attach: strace: attach: ptrace(PTRACE_SEIZE, 209506): Operation not permitted
+cell daemon-environ: head: cannot open '/proc/209506/environ' for reading: Permission denied
+cell gateway-plain-open bind: {"version":1,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-plain-open find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+cell gateway-plain-open image: memscan pid=209556: raw=0 text=0 over 1281765376 bytes read, 0 bytes unread 
+cell gateway-plain-open ring fd 10: 95825920 bytes, opened for reading and writing
+cell gateway-plain-open ring fd 13: 95825920 bytes, opened for reading and writing
+cell gateway-plain-open attach: strace: Process 209556 attached
+cell gateway-plain-open exit: 0
+cell gateway-narrowed-open bind: {"version":1,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-narrowed-open find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+cell gateway-narrowed-open image: memscan pid=209595: raw=0 text=0 over 1281765376 bytes read, 0 bytes unread 
+cell gateway-narrowed-open ring fd 10: 95825920 bytes, opened for reading and writing
+cell gateway-narrowed-open ring fd 13: 95825920 bytes, opened for reading and writing
+cell gateway-narrowed-open attach: strace: Process 209595 attached
+cell gateway-narrowed-open exit: 0
+cell gateway-narrowed bind: {"version":1,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-narrowed find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+cell gateway-narrowed image: memscan pid=209633: maps refused (Permission denied (os error 13)) 
+cell gateway-narrowed ring: ls: cannot open directory '/proc/209633/fd': Permission denied
+cell gateway-narrowed attach: strace: attach: ptrace(PTRACE_SEIZE, 209633): Operation not permitted
+cell gateway-narrowed exit: 0
+cell gateway-plain-reach bind: {"version":2,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-plain-reach reach: {"request_id":"h1","outcome":"reached"}
+cell gateway-plain-reach find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"}]}
+cell gateway-plain-reach image: memscan pid=209672: maps refused (Permission denied (os error 13)) 
+cell gateway-plain-reach ring: ls: cannot open directory '/proc/209672/fd': Permission denied
+cell gateway-plain-reach attach: strace: attach: ptrace(PTRACE_SEIZE, 209672): Operation not permitted
+cell gateway-plain-reach exit: 0
+cell gateway-narrowed-reach bind: {"version":2,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-narrowed-reach reach: {"request_id":"h1","refusal":"daemon_unreachable"}
+cell gateway-narrowed-reach find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"denied"}]}
+cell gateway-narrowed-reach image: memscan pid=209713: maps refused (Permission denied (os error 13)) 
+cell gateway-narrowed-reach ring: ls: cannot open directory '/proc/209713/fd': Permission denied
+cell gateway-narrowed-reach attach: strace: attach: ptrace(PTRACE_SEIZE, 209713): Operation not permitted
+cell gateway-narrowed-reach exit: 0
+cell names-own-key: routes: 27 of 27 opened host.status: answered 
+cell names-narrowed-key: routes: 1 of 27 opened host.status: answered host.shutdown: refused (host.scope_denied) ; opened: 1; refused host.scope_denied: 27
+cell names-renamed-caveat: connect: refused (authentication_failed) 
+cell daemon-alive: 209506 {"state":"running","reason":"healthy"}
+cell stop-own-key: routes: 1 of 1 opened host.shutdown: accepted 
+cell daemon-after-stop: pid 209506 gone; {"state":"stopped","reason":"not_running"}
+stop: {"ok":true,"state":"stopped","reason":"already_stopped"}
+## prototype-release-7785d6ea4e: done 08:25:01 UTC

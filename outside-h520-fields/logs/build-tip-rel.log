@@ -1,0 +1,17 @@
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 19s
+tip bin exit 0
+built production payload at /data/tsw/tmp/h520.1OLYNs/payload-tip-rel (payload-manifest digest 0e4a7cb2c62528558fca66a45f072f9bce9ff9f1346d58ca6466bb8c76aa0bc0, launcher sha256 abb4e171b94561489dad1204df6b08a243a620f7d29fdfc34c8bd024d7398523)
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 1m 19s
+branch bin exit 0
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Finished `release` profile [optimized] target(s) in 13.46s
+branch example exit 0
+0
+121ac44b3f Prototype (outside seat h520): a connection key that can be narrowed, and a closed memory image
+all done

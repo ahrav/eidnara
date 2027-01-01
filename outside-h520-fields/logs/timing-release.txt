@@ -1,0 +1,27 @@
+== release, round 1, root
+handshake: n=200 median=113 p10=103 p90=124 min=96 max=193 (microseconds)
+connect: n=200 median=1073 p10=998 p90=1153 min=937 max=1431 (microseconds)
+== release, round 1, narrowed-1
+handshake: n=200 median=121 p10=111 p90=136 min=105 max=166 (microseconds)
+connect: n=200 median=1058 p10=987 p90=1130 min=837 max=1366 (microseconds)
+== release, round 1, narrowed-8
+handshake: n=200 median=127 p10=115 p90=141 min=104 max=172 (microseconds)
+connect: n=200 median=1104 p10=1013 p90=1180 min=877 max=1327 (microseconds)
+== release, round 2, root
+handshake: n=200 median=114 p10=106 p90=127 min=95 max=149 (microseconds)
+connect: n=200 median=1091 p10=1020 p90=1172 min=948 max=1344 (microseconds)
+== release, round 2, narrowed-1
+handshake: n=200 median=117 p10=94 p90=131 min=82 max=176 (microseconds)
+connect: n=200 median=1066 p10=1002 p90=1158 min=946 max=1289 (microseconds)
+== release, round 2, narrowed-8
+handshake: n=200 median=123 p10=113 p90=136 min=100 max=167 (microseconds)
+connect: n=200 median=1085 p10=991 p90=1180 min=863 max=1337 (microseconds)
+== release, round 3, root
+handshake: n=200 median=110 p10=99 p90=121 min=80 max=155 (microseconds)
+connect: n=200 median=1072 p10=1015 p90=1142 min=973 max=1442 (microseconds)
+== release, round 3, narrowed-1
+handshake: n=200 median=111 p10=92 p90=129 min=73 max=191 (microseconds)
+connect: n=200 median=1059 p10=987 p90=1133 min=895 max=1408 (microseconds)
+== release, round 3, narrowed-8
+handshake: n=200 median=123 p10=112 p90=134 min=90 max=160 (microseconds)
+connect: n=200 median=1064 p10=995 p90=1169 min=935 max=1349 (microseconds)

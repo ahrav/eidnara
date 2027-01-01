@@ -1,0 +1,10 @@
+# 08:50 UTC, a gateway of the tip's release build (pid 657609) bound on the tip's daemon; readers outside and inside a Landlock domain
+tip gateway 657609: {"scope":{"workspace":"ws-a","principal":"alice"}}
+cell outside a domain, the tip gateway's descriptors: 2 memfd listed
+cell domain, the tip gateway's descriptors: /usr/bin/ls: cannot read symbolic link '/proc/657609/fd/0': Permission denied
+cell domain, the tip gateway's image: memscan pid=657609: maps refused (Permission denied (os error 13))
+cell domain, attach to the tip gateway: /usr/bin/strace: attach: ptrace(PTRACE_SEIZE, 657609): Operation not permitted
+# the README's step on the daemon's log (README.md:1229), tip and prototype
+tip daemon: readlink /proc/56145/fd/1 -> /data/tsw/tmp/h520.1OLYNs/t2/.eidnara-coordination/eidnara.log
+prototype daemon: ls: cannot access '/proc/210245/fd/1': Permission denied
+prototype daemon: ls: cannot read symbolic link '/proc/210245/exe': Permission denied

@@ -1,0 +1,47 @@
+   Compiling host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.64s
+     Running unittests src/lib.rs (target/debug/deps/host_runtime-c80ba74870d4db30)
+
+running 23 tests
+test auth::tests::an_unrepresentable_auth_deadline_is_rejected_not_panicked ... ok
+test auth::tests::committed_wire_vectors_pin_the_proof_construction ... ok
+test auth::tests::proof_debug_output_never_carries_the_proof_bytes ... ok
+test auth::tests::only_variants_with_a_named_source_field_report_a_source ... ok
+test auth::tests::over_cap_auth_message_is_rejected_before_allocation ... ok
+test auth::tests::short_key_is_rejected_before_any_read ... ok
+test auth::tests::invalid_server_proof_sends_no_client_auth ... ok
+test auth::tests::daemon_id_mismatch_sends_no_client_auth ... ok
+test auth::tests::authenticate_server_deadline_is_absolute_across_handshake ... ok
+test auth::tests::server_deadline_spans_length_and_body_within_one_stage ... ok
+test auth::tests::client_auth_is_bound_to_the_server_reported_daemon_version ... ok
+test connection_file::tests::daemon_version_must_carry_the_published_prefix ... ok
+test auth::tests::repeated_handshakes_receive_fresh_server_nonces ... ok
+test auth::tests::wrong_client_proof_is_rejected_and_error_carries_no_secrets ... ok
+test connection_file::tests::debug_redacts_key ... ok
+test scope::tests::a_narrowed_key_is_the_keyed_digest_of_the_domain_and_the_caveat ... ok
+test connection_file::tests::extra_publication_fields_are_ignored ... ok
+test scope::tests::a_route_is_admitted_only_where_every_caveat_admits_it ... ok
+test scope::tests::a_hello_whose_caveats_do_not_read_gives_no_scope ... FAILED
+test connection_file::tests::mode_arithmetic_goes_through_the_portable_accessor ... ok
+test connection_file::tests::a_group_writable_directory_above_is_walked_through_in_a_private_group_alone ... ok
+test connection_file::tests::a_fifo_is_rejected_rather_than_blocking_the_open ... ok
+test connection_file::tests::daemon_version_must_fit_the_authentication_frame ... ok
+
+failures:
+
+---- scope::tests::a_hello_whose_caveats_do_not_read_gives_no_scope stdout ----
+
+thread 'scope::tests::a_hello_whose_caveats_do_not_read_gives_no_scope' (24289) panicked at crates/host-runtime/src/scope.rs:214:13:
+assertion `left == right` failed: []
+  left: Ok(Some(([112, 23, 227, 186, 108, 175, 80, 112, 43, 221, 133, 238, 67, 24, 71, 63, 187, 37, 63, 81, 183, 43, 116, 78, 142, 201, 142, 101, 207, 184, 94, 224], Scope { caveats: 1 })))
+ right: Err(Malformed)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    scope::tests::a_hello_whose_caveats_do_not_read_gives_no_scope
+
+test result: FAILED. 22 passed; 1 failed; 0 ignored; 0 measured; 787 filtered out; finished in 0.26s
+
+error: test failed, to rerun pass `-p host-runtime --lib`
+test exit 101

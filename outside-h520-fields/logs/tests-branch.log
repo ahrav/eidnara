@@ -1,0 +1,13 @@
+## head 121ac44b3f 08:11:47
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 19s
+## host-runtime 08:13:06
+      1      Summary [  14.995s] 1401 tests run: 1401 passed, 23 skipped
+## portable-gateway 08:13:53
+      1      Summary [   0.374s] 48 tests run: 48 passed, 0 skipped
+## daemon portable_gateway 08:14:19
+      2         FAIL [   0.023s] (153/476) daemon::portable_gateway process::a_started_gateway_holds_no_huge_page
+      2         FAIL [   0.024s] (137/476) daemon::portable_gateway process::a_hosts_huge_page_option_stands_in_any_case_of_its_name
+      1      Summary [ 169.911s] 476 tests run: 474 passed (12 slow), 2 failed, 0 skipped
+      1 error: test run failed
+## done 08:18:48

@@ -1,0 +1,32 @@
+## keyless: 08:25:19 UTC; kernel 6.12.120-145.220.amzn2023.x86_64; lsm lockdown,capability,landlock,yama,safesetid,selinux,bpf,ima
+minted cred/view-a.json: 1 caveat(s), 525 bytes
+view: drwx------ 3 view;drwx------ 3 view/eidnara;drwx------ 2 view/eidnara/run;srw------- 2 view/eidnara/run/setup.sock;-rw------- 1 view/eidnara/run/connection.json;
+cell domain reads the daemon's publication: /usr/bin/cat: /data/tsw/tmp/h520.1OLYNs/p2/eidnara/run/connection.json: Permission denied
+cell domain connects with the daemon's publication: connect: refused (discovery_failed) 
+cell domain reads the prototype daemon's image: memscan pid=210245: maps refused (Permission denied (os error 13)) 
+cell domain reads the tip daemon's image: memscan pid=56145: maps refused (Permission denied (os error 13)) 
+cell domain attaches to the tip daemon: /usr/bin/strace: attach: ptrace(PTRACE_SEIZE, 56145): Operation not permitted
+cell domain, 8 names with the view's key: routes: 1 of 8 opened host.status: answered host.shutdown: refused (host.scope_denied) 
+cell domain, 3 targets with the view.s key: target tool_provider/context: opened;target management_surface/local_embeddings: refused (host.scope_denied);target management_surface/model_execution: refused (host.scope_denied);targets: 1 of 3 opened;
+cell outside a domain, 3 targets with the prototype daemon.s own key: target tool_provider/context: opened;target management_surface/local_embeddings: opened;target management_surface/model_execution: refused (host.invalid_identity);targets: 2 of 3 opened;
+cell tip-gateway-own-key: {"request_id":"other-project","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"other-user","refusal":null,"scope":{"workspace":"ws-a","principal":"bob"}}
+cell tip-gateway-own-key: {"request_id":"unmapped-workspace","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"other-workspace","refusal":null,"scope":{"workspace":"ws-z","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: 5 of 5 Binds bound
+cell prototype-gateway-own-key: {"request_id":"other-project","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"other-user","refusal":null,"scope":{"workspace":"ws-a","principal":"bob"}}
+cell prototype-gateway-own-key: {"request_id":"unmapped-workspace","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"other-workspace","refusal":null,"scope":{"workspace":"ws-z","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: 5 of 5 Binds bound
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-project","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-user","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"unmapped-workspace","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-workspace","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-in-domain-narrowed-view: 1 of 5 Binds bound
+cell daemons behind it: prototype 210245 tip 56145
+## keyless: done 08:25:44 UTC
+cell domain, attach to the tip gateway: /usr/bin/strace: attach: ptrace(PTRACE_SEIZE, 657609): Operation not permitted

@@ -1,0 +1,29 @@
+## tip-release: 08:00:45 UTC; launcher sha256 abb4e171b9456148; profile release
+start: {"ok":true,"state":"running","reason":"started"}
+daemon: pid 54716; modes 700 700 700 600 600 
+cell daemon-image:   26d0c800000-26d4c800000 rw-p (anonymous): raw=1 text=2   7f90a3dbd000-7f90a3fbd000 rw-p (anonymous): raw=1 text=0   7ffcb6dbc000-7ffcb6ddd000 rw-p [stack]: raw=14 text=0 memscan pid=54716: raw=16 text=2 over 1113763840 bytes read, 0 bytes unread 
+cell daemon-attach: strace: Process 54716 attached
+cell daemon-environ: 
+cell gateway-plain bind: {"version":1,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-plain find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+cell gateway-plain image:   418f6c00000-41936c00000 rw-p (anonymous): raw=0 text=1   7fb166fbc000-7fb1671bc000 rw-p (anonymous): raw=0 text=1 memscan pid=54766: raw=0 text=2 over 1281769472 bytes read, 0 bytes unread 
+cell gateway-plain ring fd 10: 95825920 bytes, opened for reading and writing
+cell gateway-plain ring fd 13: 95825920 bytes, opened for reading and writing
+cell gateway-plain attach: strace: Process 54766 attached
+cell gateway-plain exit: 0
+cell gateway-plain-reach bind: {"version":2,"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell gateway-plain-reach reach: {"request_id":"h1","outcome":"reached"}
+cell gateway-plain-reach find: {"results":0,"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"team","outcome":"complete","freshness":"current"}]}
+cell gateway-plain-reach image:   4e928c00000-4e968c00000 rw-p (anonymous): raw=0 text=1   7f0f8f5bc000-7f0f8f7bc000 rw-p (anonymous): raw=0 text=1 memscan pid=54804: raw=0 text=2 over 1281769472 bytes read, 0 bytes unread 
+cell gateway-plain-reach ring fd 10: 95825920 bytes, opened for reading and writing
+cell gateway-plain-reach ring fd 13: 95825920 bytes, opened for reading and writing
+cell gateway-plain-reach attach: strace: Process 54804 attached
+cell gateway-plain-reach exit: 0
+cell names-own-key: routes: 27 of 27 opened host.status: answered 
+cell names-narrowed-key: connect: refused (authentication_failed) ; opened: 0; refused host.scope_denied: 0
+cell names-renamed-caveat: connect: refused (authentication_failed) 
+cell daemon-alive: 54716 {"state":"running","reason":"healthy"}
+cell stop-own-key: routes: 1 of 1 opened host.shutdown: accepted 
+cell daemon-after-stop: pid  {"state":"stopped","reason":"not_running"}
+stop: {"ok":true,"state":"stopped","reason":"already_stopped"}
+## tip-release: done 08:01:08 UTC

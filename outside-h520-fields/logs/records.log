@@ -1,0 +1,14 @@
+## records: 09:06:34 UTC
+cell own-key-project-a bind: {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell own-key-project-a: {"request_id":"w1","outcome":"written","key":"mem_6ac8e8126f3299be29177fb3473449cb","revision":1}
+cell own-key-project-a: {"request_id":"f1","results":[{"key":"mem_6ac8e812","revision":1}],"sources":[{"source":"memory","outcome":"complete"}]}
+cell own-key-project-b bind: {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell own-key-project-b: {"request_id":"w1","outcome":"written","key":"mem_b78d39ddddbc2605039fa026ab86809c","revision":1}
+cell own-key-project-b: {"request_id":"f1","results":[{"key":"mem_b78d39dd","revision":1}],"sources":[{"source":"memory","outcome":"complete"}]}
+cell domain-narrowed-project-a bind: {"scope":{"workspace":"ws-a","principal":"alice"},"refusal":null}
+cell domain-narrowed-project-a: {"request_id":"f1","results":[{"key":"mem_6ac8e812","revision":1}],"sources":[{"source":"memory","outcome":"complete"}]}
+cell domain-narrowed-project-a: {"request_id":"r1","outcome":"content","summary":"zanzibar h520: the harbor opens at six for project a"}
+cell domain-narrowed-project-a: {"request_id":"w2","outcome":"written","key":"mem_fc77aceee9180566ff694770a34a3ac3","revision":1}
+cell domain-narrowed-project-a: {"request_id":"f2","results":[{"key":"mem_fc77acee","revision":1},{"key":"mem_6ac8e812","revision":1}],"sources":[{"source":"memory","outcome":"complete"}]}
+cell domain-narrowed-project-b bind: {"scope":null,"refusal":"daemon_unreachable"}
+## records: done 09:06:58 UTC

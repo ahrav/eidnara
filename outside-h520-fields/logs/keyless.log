@@ -1,0 +1,34 @@
+## keyless: 08:07:48 UTC; kernel 6.12.120-145.220.amzn2023.x86_64; lsm lockdown,capability,landlock,yama,safesetid,selinux,bpf,ima
+minted cred/view-a.json: 1 caveat(s), 497 bytes
+view: drwx------ 3 view;drwx------ 3 view/eidnara;drwx------ 2 view/eidnara/run;srw------- 2 view/eidnara/run/setup.sock;-rw------- 1 view/eidnara/run/connection.json;
+cell domain reads the daemon's publication: /usr/bin/cat: /data/tsw/tmp/h520.1OLYNs/p2/eidnara/run/connection.json: Permission denied
+cell domain connects with the daemon's publication: connect: refused (discovery_failed) 
+cell domain reads the prototype daemon's image: memscan pid=56095: maps refused (Permission denied (os error 13)) 
+cell domain reads the tip daemon's image: memscan pid=56145: maps refused (Permission denied (os error 13)) 
+cell domain attaches to the tip daemon: /usr/bin/strace: attach: ptrace(PTRACE_SEIZE, 56145): Operation not permitted
+cell domain, 8 names with the view's key: routes: 1 of 8 opened host.status: answered host.shutdown: refused (host.scope_denied) 
+cell tip-gateway-own-key: {"request_id":"other-project","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"other-user","refusal":null,"scope":{"workspace":"ws-a","principal":"bob"}}
+cell tip-gateway-own-key: {"request_id":"unmapped-workspace","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"other-workspace","refusal":null,"scope":{"workspace":"ws-z","principal":"alice"}}
+cell tip-gateway-own-key: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell tip-gateway-own-key: 5 of 5 Binds bound
+cell prototype-gateway-own-key: {"request_id":"other-project","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"other-user","refusal":null,"scope":{"workspace":"ws-a","principal":"bob"}}
+cell prototype-gateway-own-key: {"request_id":"unmapped-workspace","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"other-workspace","refusal":null,"scope":{"workspace":"ws-z","principal":"alice"}}
+cell prototype-gateway-own-key: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-own-key: 5 of 5 Binds bound
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-project","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-user","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"unmapped-workspace","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"other-workspace","refusal":"daemon_unreachable","scope":null}
+cell prototype-gateway-in-domain-narrowed-view: {"request_id":"its-own","refusal":null,"scope":{"workspace":"ws-a","principal":"alice"}}
+cell prototype-gateway-in-domain-narrowed-view: 1 of 5 Binds bound
+cell daemons behind it: prototype 56095 tip 56145
+## keyless: done 08:08:11 UTC
+cell tool-server-in-domain its-own: status 0; log: "event":"answered","request_id":"launch","outcome":"bound","duration_us":3485,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h520.1OLYNs/view","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory" "event":"input_ended" 
+cell tool-server-in-domain other-project: status 3; log: "event":"answered","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":2994,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h520.1OLYNs/view" 
+cell tool-server-in-domain other-user: status 3; log: "event":"answered","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":2761,"wait_us":0,"mapped":true,"data_root":"/data/tsw/tmp/h520.1OLYNs/view" 
+cell operator-command-in-domain: eidnara-host workspace: show refused with daemon_unreachable; nothing was written; data root: /data/tsw/tmp/h520.1OLYNs/view 
+cell operator-stop-in-domain: {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"already_stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediat 

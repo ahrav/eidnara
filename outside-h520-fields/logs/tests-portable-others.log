@@ -1,0 +1,523 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 10s
+────────────
+ Nextest run ID fde5835b-ba51-47e4-88f9-c0168dda8b5c with nextest profile: default
+    Starting 174 tests across 17 binaries (11 tests and 141 binaries skipped)
+        PASS [   0.011s] (  1/174) daemon::portable_build a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own
+        PASS [   0.011s] (  2/174) daemon::portable_build a_data_root_that_is_no_utf_8_is_refused_before_any_start
+        PASS [   0.026s] (  3/174) daemon::portable_build a_launcher_whose_first_bytes_cannot_be_read_gives_no_provider
+        PASS [   0.053s] (  4/174) daemon::portable_build a_directory_that_a_run_left_in_its_data_root_stays_and_refuses_the_next_provider
+        PASS [   0.099s] (  5/174) daemon::portable_build a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced
+        PASS [   0.099s] (  6/174) daemon::portable_build a_line_that_does_not_decode_fails_the_call_in_both_readings
+        PASS [   0.118s] (  7/174) daemon::portable_build open_reads_the_status_again_while_the_store_is_starting
+        PASS [   0.154s] (  8/174) daemon::portable_build an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_case
+        PASS [   0.162s] (  9/174) daemon::portable_build a_stopped_provider_s_drop_leaves_the_next_run_s_directory
+        PASS [   0.164s] ( 10/174) daemon::portable_build a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail
+        PASS [   0.170s] ( 11/174) daemon::portable_build a_client_s_reading_takes_the_answer_and_keeps_the_place_it_passed_over_once
+        PASS [   0.192s] ( 12/174) daemon::portable_build a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone
+        PASS [   0.233s] ( 13/174) daemon::portable_build a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding
+        PASS [   0.248s] ( 14/174) daemon::portable_build a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest
+        PASS [   0.305s] ( 15/174) daemon::portable_build an_ended_gateways_stand_in_answers_a_reach_in_the_gateways_order
+        PASS [   0.338s] ( 16/174) daemon::portable_build a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer
+        PASS [   0.664s] ( 17/174) daemon::portable_build a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway
+        PASS [   1.119s] ( 18/174) daemon::portable_build a_gateway_that_ended_answers_a_later_call_as_its_binding_and_the_form_of_the_line_allow
+        PASS [   1.223s] ( 19/174) daemon::portable_build an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call
+        PASS [   1.810s] ( 20/174) daemon::portable_build a_script_has_no_program_until_one_is_named_and_a_changed_one_fails_the_start
+        PASS [   2.204s] ( 21/174) daemon::portable_build a_provider_whose_process_ended_with_no_stop_leaves_all_it_made_under_its_data_root
+        PASS [   2.212s] ( 22/174) daemon::portable_build the_pinned_build_refuses_a_well_formed_capture_under_its_request_id
+        PASS [   3.149s] ( 23/174) daemon::portable_build a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start
+        PASS [   5.007s] ( 24/174) daemon::portable_build resumed::a_task_saves_the_pair_that_it_read_and_reads_it_first_on_its_next_binding
+        PASS [   5.160s] ( 25/174) daemon::portable_build resumed::behind_a_scripted_gateway_each_end_says_its_line
+        PASS [   6.133s] ( 26/174) daemon::portable_build the_builds_fixture_is_private_under_an_open_umask
+        PASS [   6.277s] ( 27/174) daemon::portable_build a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew
+        PASS [   6.377s] ( 28/174) daemon::portable_build a_directory_name_two_cases_map_reaches_a_project_of_each
+        PASS [   6.793s] ( 29/174) daemon::portable_build an_operators_act_is_repeated_while_a_repeat_can_clear_its_pending
+        PASS [   6.871s] ( 30/174) daemon::portable_build a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_stand
+        PASS [   6.877s] ( 31/174) daemon::portable_build one_find_over_the_six_scopes_passes_on_a_real_build
+        PASS [   7.056s] ( 32/174) daemon::portable_build a_term_is_found_in_either_text_field_in_any_letter_case_and_inside_a_word
+        PASS [   7.095s] ( 33/174) daemon::portable_build a_query_of_forty_six_terms_finds_what_the_query_of_thirty_nine_does_on_a_real_build
+        PASS [   7.223s] ( 34/174) daemon::portable_build every_reach_case_passes_on_a_real_build
+        PASS [   7.478s] ( 35/174) daemon::portable_build resumed::a_task_reaches_a_persons_own_record_under_her_name_alone
+        PASS [   7.530s] ( 36/174) daemon::portable_build the_provider_answers_three_calls_of_the_case_behind_the_end_on_a_real_build
+        PASS [   7.612s] ( 37/174) daemon::portable_build a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call
+        PASS [   7.638s] ( 38/174) daemon::portable_build host_references::a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing
+        PASS [   7.738s] ( 39/174) daemon::portable_build a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it
+        PASS [   7.771s] ( 40/174) daemon::portable_build the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated
+        PASS [   7.789s] ( 41/174) daemon::portable_build a_memory_corrected_twice_reads_its_latest_text_under_its_first_key
+        PASS [   7.840s] ( 42/174) daemon::portable_build resumed::the_reference_client_names_no_result_for_a_decision_of_a_mapped_project
+        PASS [   8.149s] ( 43/174) daemon::portable_build the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop
+        PASS [   8.256s] ( 44/174) daemon::portable_build a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word
+        PASS [   8.523s] ( 45/174) daemon::portable_build a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone
+        PASS [   8.681s] ( 46/174) daemon::portable_build resumed::a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text
+        PASS [   8.805s] ( 47/174) daemon::portable_build a_statement_longer_than_one_argument_is_seeded_in_parts
+        PASS [   8.857s] ( 48/174) daemon::portable_build host_references::a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_again
+        PASS [   9.394s] ( 49/174) daemon::portable_build no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics
+        PASS [  10.028s] ( 50/174) daemon::portable_build host_references::an_export_carries_no_reference_and_counts_none
+        PASS [  10.131s] ( 51/174) daemon::portable_build a_child_output_past_its_bound_or_held_open_fails_the_start
+        PASS [  11.797s] ( 52/174) daemon::portable_build a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files
+        PASS [  11.817s] ( 53/174) daemon::portable_build host_references::an_erase_of_a_memory_leaves_the_reference_under_the_same_key
+        PASS [  12.527s] ( 54/174) daemon::portable_build host_references::a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives
+        PASS [  12.689s] ( 55/174) daemon::portable_build host_references::behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands
+        PASS [  13.250s] ( 56/174) daemon::portable_build shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  13.549s] ( 57/174) daemon::portable_build host_records::a_candidate_stands_in_no_line_of_the_log_and_in_no_file_of_the_data_root
+        PASS [  14.026s] ( 58/174) daemon::portable_build host_records::a_durable_value_is_found_where_a_transient_one_is_absent
+        PASS [  15.347s] ( 59/174) daemon::portable_build one_build_has_one_program_at_the_interface_and_behind_a_program_on_either_side
+        PASS [  24.363s] ( 60/174) daemon::portable_build generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build
+        PASS [  33.189s] ( 61/174) daemon::portable_build every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve
+        PASS [  50.858s] ( 62/174) daemon::portable_build the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build
+        SLOW [> 60.000s] (───────) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [  87.212s] ( 63/174) daemon::portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it
+        PASS [   3.732s] ( 64/174) daemon::portable_build the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon
+        PASS [   2.113s] ( 65/174) daemon::portable_build the_reference_client_ends_a_gateway_that_stays_past_the_end_of_its_input
+        PASS [   0.559s] ( 66/174) daemon::portable_build the_reference_clients_gateway_logs_a_refused_bind_and_the_end_of_its_input
+        PASS [  55.644s] ( 67/174) daemon::portable_build the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place
+        SLOW [> 60.000s] (───────) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [  60.127s] ( 68/174) daemon::portable_build the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
+        PASS [   0.109s] ( 69/174) daemon::portable_gateway_descriptor_shortage a_daemon_reserves_its_descriptor_table_ahead_of_its_envelope
+        FAIL [   0.540s] ( 70/174) daemon::portable_gateway_descriptor_shortage a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit
+  stdout ───
+
+    running 1 test
+    test a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit ... FAILED
+
+    failures:
+
+    failures:
+        a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.53s
+
+  stderr ───
+
+    thread 'a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit' (572171) panicked at crates/daemon/tests/portable_gateway_descriptor_shortage.rs:334:9:
+    the daemon holds /proc/572249/fd/255: Err(PermissionDenied)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.542s] ( 71/174) daemon::portable_gateway_descriptor_shortage a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit
+  stdout ───
+
+    running 1 test
+    test a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit ... FAILED
+
+    failures:
+
+    failures:
+        a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.53s
+
+  stderr ───
+
+    thread 'a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit' (572186) panicked at crates/daemon/tests/portable_gateway_descriptor_shortage.rs:334:9:
+    the daemon holds /proc/572246/fd/255: Err(PermissionDenied)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   0.595s] ( 72/174) daemon::portable_gateway_descriptor_shortage a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow
+  stdout ───
+
+    running 1 test
+    test a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow ... FAILED
+
+    failures:
+
+    failures:
+        a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.59s
+
+  stderr ───
+
+    thread 'a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow' (572177) panicked at crates/daemon/tests/portable_gateway_descriptor_shortage.rs:314:10:
+    the daemon's descriptors: Os { code: 13, kind: PermissionDenied, message: "Permission denied" }
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   1.400s] ( 73/174) daemon::portable_build writer::the_reference_writer_says_what_a_write_did_that_it_cannot_print
+        PASS [   1.403s] ( 74/174) daemon::portable_build writer::the_reference_writer_sends_an_act_only_where_the_binding_serves_it
+        PASS [   1.410s] ( 75/174) daemon::portable_build writer::the_reference_writer_follows_changed_three_times_and_no_more
+        PASS [   1.422s] ( 76/174) daemon::portable_build writer::the_reference_writer_ends_with_1_unbound_and_with_2_for_a_usage_error
+        PASS [   1.668s] ( 77/174) daemon::portable_gateway_ended a_connection_takes_no_more_files_than_the_daemon_counts_for_it
+        PASS [   1.720s] ( 78/174) daemon::portable_gateway_descriptor_shortage a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given
+        PASS [   1.776s] ( 79/174) daemon::portable_gateway_descriptor_shortage the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots
+        PASS [   3.370s] ( 80/174) daemon::portable_build writer::the_reference_writer_writes_corrects_reads_and_retires_on_a_real_build
+        PASS [   4.212s] ( 81/174) daemon::portable_build the_report_over_a_real_build_of_this_commit_passes_over_nothing_in_either_reading
+        PASS [   9.427s] ( 82/174) daemon::portable_build writer::the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more
+        PASS [  15.652s] ( 83/174) daemon::portable_gateway_descriptor_shortage sources_committed_around_a_descriptor_shortage_are_published_without_a_restart
+        PASS [  31.948s] ( 84/174) daemon::portable_build the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build
+        SLOW [> 60.000s] (───────) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [ 105.276s] ( 85/174) daemon::portable_build version_2s_cases_give_the_same_results_through_a_program_on_a_real_build
+        PASS [   6.415s] ( 86/174) daemon::portable_gateway_ended a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_connection
+        PASS [   6.495s] ( 87/174) daemon::portable_gateway_ended a_gateway_that_stalled_in_its_connect_and_was_resumed_costs_the_daemon_no_connection
+        PASS [   0.010s] ( 88/174) daemon::portable_gateway_power_cut a_record_gives_each_file_its_own_writes_and_syncs
+        PASS [   0.011s] ( 89/174) daemon::portable_gateway_runtime_paths a_record_is_read_by_its_calls_their_paths_and_their_threads
+        PASS [   0.015s] ( 90/174) daemon::portable_isolation harness::a_pinned_name_that_did_not_report_is_a_fault
+        PASS [   0.014s] ( 91/174) daemon::portable_isolation harness::a_registered_probe_with_no_row_is_a_fault
+        PASS [   0.014s] ( 92/174) daemon::portable_isolation harness::a_row_with_no_probe_is_a_fault
+        PASS [   0.016s] ( 93/174) daemon::portable_isolation cited::the_ruled_lines_are_of_the_tables_probes
+        PASS [   0.015s] ( 94/174) daemon::portable_isolation harness::a_probe_that_did_not_run_is_a_fault_but_for_nine_on_a_real_build
+        PASS [   0.017s] ( 95/174) daemon::portable_isolation case1::a_member_named_by_the_rule_holds_it
+        PASS [   0.015s] ( 96/174) daemon::portable_isolation harness::a_case_that_leaves_out_its_last_step_fails
+        PASS [   0.015s] ( 97/174) daemon::portable_isolation harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader
+        PASS [   0.014s] ( 98/174) daemon::portable_isolation harness::the_last_step_of_a_case_fails_on_a_fault
+        PASS [   0.015s] ( 99/174) daemon::portable_isolation harness::a_ruling_with_no_probe_is_a_fault
+        PASS [   0.014s] (100/174) daemon::portable_isolation harness::a_row_with_a_verdict_of_neither_word_fails_the_reader
+        PASS [   0.015s] (101/174) daemon::portable_isolation harness::a_ruled_probe_reports_same_with_its_sentence
+        PASS [   0.014s] (102/174) daemon::portable_isolation harness::the_registry_counts_its_rows_by_class
+        PASS [   0.015s] (103/174) daemon::portable_isolation harness::a_registered_probe_under_a_row_of_another_class_fails
+        PASS [   0.015s] (104/174) daemon::portable_isolation harness::a_same_probe_with_a_row_is_a_fault
+        PASS [   0.016s] (105/174) daemon::portable_isolation harness::the_run_prints_the_ruled_figure_and_the_names_behind_its_counts
+        PASS [   0.026s] (106/174) daemon::portable_isolation harness::a_cases_record_holds_its_probes_as_the_registry_classes_them
+        PASS [   0.029s] (107/174) daemon::portable_gateway_file_size_limit a_gateway_whose_log_file_stands_at_its_size_limit_answers_each_line_and_exits_at_its_input_s_end
+        PASS [   0.027s] (108/174) daemon::portable_isolation harness::a_case_writes_its_record_once_its_probes_are_checked
+        PASS [   0.027s] (109/174) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_file_name
+        PASS [   0.030s] (110/174) daemon::portable_isolation harness::a_wrong_answer_fails_the_helper_that_reads_it
+        PASS [   0.036s] (111/174) daemon::portable_isolation harness::a_case_writes_its_record_where_the_variable_names_a_directory
+        PASS [   0.044s] (112/174) daemon::portable_isolation scan::the_scan_finds_the_digest_of_a_carrying_text
+        PASS [   0.049s] (113/174) daemon::portable_isolation harness::a_flood_of_answer_lines_fails_the_next_call
+        PASS [   0.050s] (114/174) daemon::portable_isolation scan::the_scan_reads_the_schema_and_a_table_of_any_name
+        PASS [   0.061s] (115/174) daemon::portable_isolation cited::each_cited_sentence_stands_in_the_contract
+        PASS [   0.077s] (116/174) daemon::portable_gateway_unread_log a_gateway_with_no_data_directory_answers_its_bind_behind_a_full_log
+        PASS [   0.152s] (117/174) daemon::portable_isolation scan::the_scan_finds_a_value_in_a_deflated_cell
+        PASS [   0.273s] (118/174) daemon::portable_gateway_full_volume_log a_start_whose_staged_payload_a_file_size_limit_refuses_answers_its_record
+        PASS [   0.279s] (119/174) daemon::portable_gateway_unread_log a_reader_that_keeps_up_sees_every_log_line_in_order
+        PASS [   0.278s] (120/174) daemon::portable_isolation harness::an_answer_line_with_no_end_fails_at_the_contracts_bound
+        PASS [   0.323s] (121/174) daemon::portable_isolation scan::the_scan_finds_a_value_that_only_a_cell_shows
+        PASS [   0.328s] (122/174) daemon::portable_gateway_slow_store a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does_not
+        PASS [   0.386s] (123/174) daemon::portable_gateway_unread_log a_reader_that_comes_300_ms_behind_the_end_of_the_input_reads_every_queued_line
+        PASS [   0.398s] (124/174) daemon::portable_gateway_unread_log a_late_reader_of_a_pipe_whose_writer_does_not_wait_reads_every_queued_line
+        PASS [   0.415s] (125/174) daemon::portable_isolation cited::an_edit_at_a_cited_sentence_is_seen
+        FAIL [   0.570s] (126/174) daemon::portable_gateway_thread_shortage a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged
+  stdout ───
+
+    running 1 test
+    test a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged ... FAILED
+
+    failures:
+
+    failures:
+        a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.56s
+
+  stderr ───
+
+    thread 'a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged' (596803) panicked at crates/daemon/tests/portable_gateway_thread_shortage.rs:163:9:
+    the daemon ended ahead of the shortage
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.581s] (127/174) daemon::portable_gateway_thread_shortage a_configuration_warning_behind_another_is_logged
+        PASS [   0.814s] (128/174) daemon::portable_gateway_unread_log a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost
+        PASS [   0.927s] (129/174) daemon::portable_gateway_unread_log a_late_reader_of_a_log_that_overflowed_reads_the_queued_lines_and_the_count_of_the_rest
+        PASS [   1.094s] (130/174) daemon::portable_gateway_start_read_fault the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes
+        PASS [   1.772s] (131/174) daemon::portable_gateway_start_read_fault an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_released_once_it_opens
+        PASS [   2.102s] (132/174) daemon::portable_gateway_other_build this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it
+        PASS [   2.333s] (133/174) daemon::portable_gateway_unread_log every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log
+        FAIL [   2.339s] (134/174) daemon::portable_release_root a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+  stdout ───
+
+    running 1 test
+    test a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one ... FAILED
+
+    failures:
+
+    failures:
+        a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 2.33s
+
+  stderr ───
+
+    thread 'a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one' (596880) panicked at crates/daemon/tests/portable_release_root.rs:192:33:
+    this build's daemon runs
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   2.549s] (135/174) daemon::portable_isolation harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third
+        PASS [   2.746s] (136/174) daemon::portable_gateway_start_read_fault a_file_of_another_kind_met_by_a_later_try_ends_the_cache_stores_open_with_its_line
+        PASS [   4.773s] (137/174) daemon::portable_gateway_start_read_fault an_open_that_met_a_lease_and_then_a_closed_directory_tells_of_no_released_lease_once_it_opens
+        PASS [   4.776s] (138/174) daemon::portable_gateway_start_read_fault a_file_of_another_kind_ends_an_open_that_met_a_lease_and_then_a_closed_directory_as_no_lease_wait
+        PASS [   5.139s] (139/174) daemon::portable_gateway_other_build the_fixture_is_private_under_an_open_umask
+        PASS [   5.323s] (140/174) daemon::portable_isolation harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others
+        PASS [   5.445s] (141/174) daemon::portable_gateway_other_build a_gateway_and_the_commands_at_the_daemon_of_their_own_build_answer_as_ever
+        PASS [   5.713s] (142/174) daemon::portable_isolation captured::the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file
+        PASS [   5.736s] (143/174) daemon::portable_isolation case4::case4_a_shared_project
+        PASS [   5.964s] (144/174) daemon::portable_gateway_wrong_bytes_once the_chain_route_answers_its_chains_again_once_the_log_is_whole
+        PASS [   6.278s] (145/174) daemon::portable_isolation case5::case5_a_revoked_membership
+        FAIL [   6.531s] (146/174) daemon::portable_gateway_thread_shortage gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
+  stdout ───
+
+    running 1 test
+    test gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread ... FAILED
+
+    failures:
+
+    failures:
+        gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 6.52s
+
+  stderr ───
+
+    thread 'gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread' (596840) panicked at crates/daemon/tests/portable_gateway_thread_shortage.rs:163:9:
+    the daemon ended ahead of the shortage
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   6.642s] (147/174) daemon::portable_isolation case2::case2_two_overlapping_teams
+        PASS [   6.688s] (148/174) daemon::portable_gateway_full_volume_log a_start_that_finds_its_log_full_and_can_make_no_new_one_goes_on_in_it
+        PASS [   7.131s] (149/174) daemon::portable_release_root a_root_that_this_build_filled_fails_the_first_assertions
+        PASS [   7.237s] (150/174) daemon::portable_isolation case3::case3_two_organizations
+        PASS [   7.440s] (151/174) daemon::portable_gateway_ended tool_servers_that_a_signal_ended_cost_the_daemon_no_connection
+        PASS [   7.936s] (152/174) daemon::portable_gateway_full_volume_log a_finish_that_a_file_size_limit_refuses_keeps_the_upload_for_a_finish_behind_the_limit
+        PASS [   8.061s] (153/174) daemon::portable_gateway_other_build a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store
+        PASS [   8.163s] (154/174) daemon::portable_gateway_start_read_fault a_start_whose_reads_are_watched_and_not_failed_serves
+        PASS [   9.342s] (155/174) daemon::portable_gateway_stopped_peer a_binding_whose_requests_expire_inside_the_stall_is_served_behind_it
+        PASS [  10.732s] (156/174) daemon::portable_gateway_wrong_bytes_once find_serves_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes
+        PASS [  10.820s] (157/174) daemon::portable_gateway_wrong_bytes_once a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes
+        PASS [  11.156s] (158/174) daemon::portable_isolation case1::case1_two_users
+        PASS [  13.227s] (159/174) daemon::portable_isolation case6::case6_identical_names
+        PASS [  15.460s] (160/174) daemon::portable_gateway_stopped_peer a_stopped_client_with_unread_answers_leaves_other_bindings_served
+        PASS [  16.617s] (161/174) daemon::portable_gateway_stopped_peer two_stopped_clients_leave_other_bindings_served_within_twice_the_bound
+        PASS [  17.134s] (162/174) daemon::portable_gateway_full_volume_log a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plugins_reads
+        FAIL [  36.944s] (163/174) daemon::portable_gateway_full_volume_log a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line
+  stdout ───
+
+    running 1 test
+    test a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line ... FAILED
+
+    failures:
+
+    failures:
+        a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 36.93s
+
+  stderr ───
+
+    thread 'a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line' (596775) panicked at crates/daemon/tests/portable_gateway_full_volume_log.rs:403:13:
+    the log met not all of ["daemon: kernel store open failed after "]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  37.072s] (164/174) daemon::portable_gateway_full_volume_log a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line
+  stdout ───
+
+    running 1 test
+    test a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line ... FAILED
+
+    failures:
+
+    failures:
+        a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 37.06s
+
+  stderr ───
+
+    thread 'a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line' (596779) panicked at crates/daemon/tests/portable_gateway_full_volume_log.rs:403:13:
+    the log met not all of ["daemon: kernel store lease held; "]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  37.233s] (165/174) daemon::portable_gateway_full_volume_log a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line
+  stdout ───
+
+    running 1 test
+    test a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line ... FAILED
+
+    failures:
+
+    failures:
+        a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 37.22s
+
+  stderr ───
+
+    thread 'a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line' (596831) panicked at crates/daemon/tests/portable_gateway_full_volume_log.rs:561:13:
+    no line of an open that is tried again: 2027-01-01T08:45:30Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+    2027-01-01T08:45:30Z daemon: memory_reviewer activation gate closed: no activation record
+    2027-01-01T08:45:30Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+    2027-01-01T08:45:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+    2027-01-01T08:45:37Z daemon: memory_reviewer activation gate closed: no activation record
+    2027-01-01T08:45:37Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  37.362s] (166/174) daemon::portable_gateway_full_volume_log a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed
+  stdout ───
+
+    running 1 test
+    test a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed ... FAILED
+
+    failures:
+
+    failures:
+        a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 37.35s
+
+  stderr ───
+
+    thread 'a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed' (596819) panicked at crates/daemon/tests/portable_gateway_full_volume_log.rs:403:13:
+    the log met not all of ["daemon: memory_reviewer activation gate closed: ", "daemon: search lifecycle "]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  40.348s] (167/174) daemon::portable_gateway_ended a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_ended
+        FAIL [  46.516s] (168/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced
+  stdout ───
+
+    running 1 test
+    test an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced ... FAILED
+
+    failures:
+
+    failures:
+        an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 46.51s
+
+  stderr ───
+
+    thread 'an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced' (596764) panicked at crates/daemon/tests/portable_gateway_power_cut.rs:438:5:
+    no kill ended the daemon, or its tracer wrote no whole record
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  46.570s] (169/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes
+  stdout ───
+
+    running 1 test
+    test an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes ... FAILED
+
+    failures:
+
+    failures:
+        an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 46.56s
+
+  stderr ───
+
+    thread 'an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes' (596812) panicked at crates/daemon/tests/portable_gateway_power_cut.rs:438:5:
+    no kill ended the daemon, or its tracer wrote no whole record
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  46.643s] (170/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed
+  stdout ───
+
+    running 1 test
+    test an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed ... FAILED
+
+    failures:
+
+    failures:
+        an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 46.63s
+
+  stderr ───
+
+    thread 'an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed' (596769) panicked at crates/daemon/tests/portable_gateway_power_cut.rs:438:5:
+    no kill ended the daemon, or its tracer wrote no whole record
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        SLOW [> 60.000s] (───────) daemon::portable_gateway_start_read_fault a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use
+        SLOW [> 60.000s] (───────) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_header_at_start
+        SLOW [> 60.000s] (───────) daemon::portable_gateway_start_read_fault the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start
+        SLOW [> 60.000s] (───────) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_file_at_start
+        FAIL [  65.947s] (171/174) daemon::portable_gateway_start_read_fault the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start
+  stdout ───
+
+    running 1 test
+    test the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start has been running for over 60 seconds
+    test the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start ... FAILED
+
+    failures:
+
+    failures:
+        the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 65.93s
+
+  stderr ───
+
+    thread 'the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start' (596842) panicked at crates/daemon/tests/portable_gateway_start_read_fault.rs:349:9:
+    no daemon runs, or no read of eidnara/context/kernel/kernel.sqlite failed
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  66.212s] (172/174) daemon::portable_gateway_start_read_fault a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use
+  stdout ───
+
+    running 1 test
+    test a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use has been running for over 60 seconds
+    test a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use ... FAILED
+
+    failures:
+
+    failures:
+        a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 66.20s
+
+  stderr ───
+
+    thread 'a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use' (596800) panicked at crates/daemon/tests/portable_gateway_start_read_fault.rs:349:9:
+    no daemon runs, or no read of eidnara/context/kernel/kernel.sqlite failed
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  66.254s] (173/174) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_header_at_start
+  stdout ───
+
+    running 1 test
+    test the_cache_store_opens_behind_one_failed_read_of_its_header_at_start has been running for over 60 seconds
+    test the_cache_store_opens_behind_one_failed_read_of_its_header_at_start ... FAILED
+
+    failures:
+
+    failures:
+        the_cache_store_opens_behind_one_failed_read_of_its_header_at_start
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 66.24s
+
+  stderr ───
+
+    thread 'the_cache_store_opens_behind_one_failed_read_of_its_header_at_start' (596870) panicked at crates/daemon/tests/portable_gateway_start_read_fault.rs:349:9:
+    no daemon runs, or no read of eidnara/context/store.db failed
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  66.326s] (174/174) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_file_at_start
+  stdout ───
+
+    running 1 test
+    test the_cache_store_opens_behind_one_failed_read_of_its_file_at_start has been running for over 60 seconds
+    test the_cache_store_opens_behind_one_failed_read_of_its_file_at_start ... FAILED
+
+    failures:
+
+    failures:
+        the_cache_store_opens_behind_one_failed_read_of_its_file_at_start
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 66.31s
+
+  stderr ───
+
+    thread 'the_cache_store_opens_behind_one_failed_read_of_its_file_at_start' (596858) panicked at crates/daemon/tests/portable_gateway_start_read_fault.rs:349:9:
+    no daemon runs, or no read of eidnara/context/store.db failed
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [ 393.903s] 174 tests run: 157 passed (3 slow), 17 failed, 11 skipped
+        FAIL [   0.540s] ( 70/174) daemon::portable_gateway_descriptor_shortage a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit
+        FAIL [   0.542s] ( 71/174) daemon::portable_gateway_descriptor_shortage a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit
+        FAIL [   0.595s] ( 72/174) daemon::portable_gateway_descriptor_shortage a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow
+        FAIL [   0.570s] (126/174) daemon::portable_gateway_thread_shortage a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged
+        FAIL [   2.339s] (134/174) daemon::portable_release_root a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+        FAIL [   6.531s] (146/174) daemon::portable_gateway_thread_shortage gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
+        FAIL [  36.944s] (163/174) daemon::portable_gateway_full_volume_log a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line
+        FAIL [  37.072s] (164/174) daemon::portable_gateway_full_volume_log a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line
+        FAIL [  37.233s] (165/174) daemon::portable_gateway_full_volume_log a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line
+        FAIL [  37.362s] (166/174) daemon::portable_gateway_full_volume_log a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed
+        FAIL [  46.516s] (168/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced
+        FAIL [  46.570s] (169/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes
+        FAIL [  46.643s] (170/174) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed
+        FAIL [  65.947s] (171/174) daemon::portable_gateway_start_read_fault the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start
+        FAIL [  66.212s] (172/174) daemon::portable_gateway_start_read_fault a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use
+        FAIL [  66.254s] (173/174) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_header_at_start
+        FAIL [  66.326s] (174/174) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_file_at_start
+error: test run failed
+exit 100

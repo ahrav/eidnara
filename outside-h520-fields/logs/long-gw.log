@@ -1,0 +1,5 @@
+at 2 s, 0 Finds sent: memscan pid=351486: raw=0 text=2 over 1281769472 bytes read, 0 bytes unread
+at 30 s, 20 Finds sent: memscan pid=351486: raw=0 text=2 over 1281761280 bytes read, 0 bytes unread
+at 60 s, 40 Finds sent: memscan pid=351486: raw=0 text=2 over 1281761280 bytes read, 0 bytes unread
+at 90 s, 60 Finds sent: memscan pid=351486: raw=0 text=2 over 1281761280 bytes read, 0 bytes unread
+answers: 61 lines; exit 0

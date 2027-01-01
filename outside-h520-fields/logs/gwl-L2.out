@@ -1,0 +1,5 @@
+{"request_id":"other-project","refusal":"daemon_unreachable"}
+{"request_id":"other-user","refusal":"daemon_unreachable"}
+{"request_id":"unmapped-workspace","refusal":"daemon_unreachable"}
+{"request_id":"other-workspace","refusal":"daemon_unreachable"}
+{"request_id":"its-own","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"alice"}}

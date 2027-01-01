@@ -1,0 +1,6 @@
+{"event":"answered","request_id":"other-project","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":3132,"wait_us":385}
+{"event":"answered","request_id":"other-user","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":2586,"wait_us":46}
+{"event":"answered","request_id":"unmapped-workspace","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":2435,"wait_us":90}
+{"event":"answered","request_id":"other-workspace","outcome":"daemon_unreachable","cause":"route_not_opened","duration_us":2484,"wait_us":43}
+{"event":"answered","request_id":"its-own","outcome":"bound","duration_us":2829,"wait_us":49,"data_root":"/data/tsw/tmp/h520.1OLYNs/view"}
+{"event":"input_ended"}

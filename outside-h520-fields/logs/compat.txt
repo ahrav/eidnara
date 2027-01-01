@@ -1,0 +1,2 @@
+[prototype-narrowed-gateway-on-tip-daemon] bind: {"version":null,"scope":null,"refusal":"daemon_unreachable"}
+[prototype-narrowed-gateway-on-tip-daemon] log: "outcome":"daemon_unreachable","cause":"authentication_failed","duration_us":690,"wait_us":364 

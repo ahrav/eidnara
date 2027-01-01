@@ -1,0 +1,5 @@
+connect: ok in 7447 us
+route root=/data/tsw/tmp/h520.1OLYNs/proj/b harness=pi principal=bob: opened
+routes: 1 of 1 opened
+host.status: answered
+host.shutdown: accepted
