@@ -1480,10 +1480,16 @@ members name what ran, to which the crates of the default branch add `case_set`,
 version of the contract that the release states, `build` is the name that the provider gave its build, for
 `from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
 not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
-or the release of the host or the client that ran the suite. In the crates of the default branch three more members say
+or the release of the host or the client that ran the suite. In the crates of the default branch four more members say
 what ran. `program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it
 is `null` where a script starts the build and the provider was not told which program that is, and a compiled launcher
-of your own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first
+of your own that names none stands there itself. `suite` is one SHA-256 over the source files that made the verdicts,
+those of the conformance crate, those of the contract crate and the one file of the lease crate that the suite compiles:
+the first word that
+`(export LC_ALL=C; sha256sum $(find lease/src/ancestry.rs portable-contract/src portable-conformance/src -name '*.rs' | sort)) | sha256sum`
+prints in the directory `crates` of the checkout that the crates were compiled from. It names the loader and the checker
+that judged, and the scripted provider where that one answered, whose `build` is `scripted-provider-0.1.0` at every
+commit. `case_set` holds the count of the case files and one digest, the first
 word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. A case file that runs alone and
 the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
 the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,

@@ -916,6 +916,7 @@ fn report(cases: &[(&str, CaseResult)]) -> Report {
         passed: true,
         passed_over: Vec::new(),
         program: None,
+        suite: "s".to_owned(),
         case_set: None,
         answered_in_place: 0,
     }

@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
+use std::sync::OnceLock;
 
 use portable_contract::{
     Attribution, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -21,6 +22,7 @@ use portable_contract::{
 };
 use serde::Serialize;
 use serde_json::Map;
+use sha2::{Digest as _, Sha256};
 
 use crate::case::{
     BindCall, BindExpect, CaptureCall, CaptureCallForm, CaptureExpect, Case, CaseError, CaseSet,
@@ -75,6 +77,13 @@ pub struct Report {
     /// that is not the build, and `None` behind a script. For one made from a build file it is the launcher in that file,
     /// also where that is a script.
     pub program: Option<String>,
+    /// One SHA-256, in 64 lower-case hexadecimal digits, over the source files that made this run's verdicts, as they were
+    /// compiled: this crate's, the contract crate's, and the one file of the lease crate that this crate compiles. It is the
+    /// first word that
+    /// `(export LC_ALL=C; sha256sum $(find lease/src/ancestry.rs portable-contract/src portable-conformance/src -name '*.rs' | sort)) | sha256sum`
+    /// prints in the directory `crates` of the checkout that this crate was compiled from. It names the loader and the
+    /// checker that judged, and the scripted provider where that one answered, whose `build` holds the crate's version alone.
+    pub suite: String,
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     /// The case files that [`run_dir`] ran, or `None` behind [`run`], which is given cases and no directory.
@@ -141,6 +150,98 @@ pub enum Lacked {
 pub struct NotServed {
     pub case: String,
     pub capability: Lacked,
+}
+
+/// Each source file that makes a verdict, by its path under `crates`, with its bytes as they were compiled.
+const SOURCES: &[(&str, &[u8])] = &[
+    (
+        "lease/src/ancestry.rs",
+        include_bytes!("../../lease/src/ancestry.rs"),
+    ),
+    (
+        "portable-conformance/src/build_provider.rs",
+        include_bytes!("build_provider.rs"),
+    ),
+    (
+        "portable-conformance/src/case.rs",
+        include_bytes!("case.rs"),
+    ),
+    (
+        "portable-conformance/src/case/tests.rs",
+        include_bytes!("case/tests.rs"),
+    ),
+    (
+        "portable-conformance/src/decoded.rs",
+        include_bytes!("decoded.rs"),
+    ),
+    ("portable-conformance/src/lib.rs", include_bytes!("lib.rs")),
+    (
+        "portable-conformance/src/provider.rs",
+        include_bytes!("provider.rs"),
+    ),
+    (
+        "portable-conformance/src/scripted.rs",
+        include_bytes!("scripted.rs"),
+    ),
+    (
+        "portable-conformance/src/suite.rs",
+        include_bytes!("suite.rs"),
+    ),
+    (
+        "portable-conformance/src/through_client.rs",
+        include_bytes!("through_client.rs"),
+    ),
+    (
+        "portable-conformance/src/through_program.rs",
+        include_bytes!("through_program.rs"),
+    ),
+    (
+        "portable-contract/src/answer.rs",
+        include_bytes!("../../portable-contract/src/answer.rs"),
+    ),
+    (
+        "portable-contract/src/client.rs",
+        include_bytes!("../../portable-contract/src/client.rs"),
+    ),
+    (
+        "portable-contract/src/expiry.rs",
+        include_bytes!("../../portable-contract/src/expiry.rs"),
+    ),
+    (
+        "portable-contract/src/held.rs",
+        include_bytes!("../../portable-contract/src/held.rs"),
+    ),
+    (
+        "portable-contract/src/json.rs",
+        include_bytes!("../../portable-contract/src/json.rs"),
+    ),
+    (
+        "portable-contract/src/lib.rs",
+        include_bytes!("../../portable-contract/src/lib.rs"),
+    ),
+    (
+        "portable-contract/src/rank.rs",
+        include_bytes!("../../portable-contract/src/rank.rs"),
+    ),
+    (
+        "portable-contract/src/request.rs",
+        include_bytes!("../../portable-contract/src/request.rs"),
+    ),
+];
+
+/// The digest that [`Report::suite`] holds: of one line for each source file, in the order of the paths' bytes, which holds
+/// the SHA-256 of the file's bytes, two spaces, its path under `crates` and a line feed.
+pub fn suite_source() -> &'static str {
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    DIGEST.get_or_init(|| {
+        let mut files = SOURCES.to_vec();
+        files.sort_unstable();
+        let mut sums = Sha256::new();
+        for (path, bytes) in files {
+            sums.update(format!("{:x}  {path}\n", Sha256::digest(bytes)));
+        }
+        format!("{:x}", sums.finalize())
+    })
 }
 
 /// Reads and checks every case file of `dir` as [`load_cases`](crate::load_cases) does, then runs them all; a refused
@@ -253,6 +354,7 @@ fn report(
         bound_versions: run.bound,
         build: run.provider.build_identity(),
         program: run.provider.program(),
+        suite: suite_source().to_owned(),
         host_revision: host_revision.to_owned(),
         case_set: None,
         cases,
