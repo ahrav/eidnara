@@ -734,8 +734,9 @@ paragraph gives.
 
 A `reference` source reports `stale` wherever a term was searched: the provider is not told what the host's records
 are. No request of this contract lists all the references that stand, and no answer says whether they agree with the
-host's records. The host keeps them level from its own list of the keys it handed in and from its own access to the
-records, after a restart as at any other time. For a query in which the provider finds no term it reports
+host's records. While the store stands as the host left it, the host keeps them level from its own list of the keys it
+handed in and from its own access to the records, after a restart as at any other time. For a query in which the
+provider finds no term it reports
 `complete` and `current`, as the rule "No term" gives.
 `complete` for it speaks of the references that stand for the binding's principal; a Find on a binding that reaches no
 memory names none of them. It says nothing of the host's records. A candidate of `host_records` and a reference of
