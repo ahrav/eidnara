@@ -1313,6 +1313,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         client: moduleClient,
         drawsEntries: statusEntryRendererAvailable,
         isNamedDaemon: daemonSessionDeps.isNamedDaemon === true,
+        isNameUnread: loaded.unreadUserFile !== undefined,
         lifetimes: commandLifetimes,
         projectRoot: rootOfProject,
     });
@@ -1682,9 +1683,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
         // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
         const file = ctx.sessionManager.getSessionFile?.();
+        if (!file || !existsSync(file)) return;
         const projectRoot = resolveProjectRootDirectory(ctx.cwd);
-        if (file && existsSync(file))
-            rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
+        rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**

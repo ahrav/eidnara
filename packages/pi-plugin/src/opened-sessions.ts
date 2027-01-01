@@ -52,14 +52,15 @@ function read(file: string): Place | undefined {
     try {
         const text = readRegularFileSync(file, MAX_NOTE_BYTES, { noFollow: true });
         const place = JSON.parse(text) as Place;
-        return noteFile(place) === file && !canBeAnothers(place.sessionId) ? place : undefined;
+        const isRead = noteFile(place) === file && !canBeAnothers(place.sessionId);
+        return isRead && ["string", "undefined"].includes(typeof place.name) ? place : undefined;
     } catch {
         return undefined;
     }
 }
 
 /** Pi makes the file with the first message, and nothing is noted until then. */
-export function noteOpened(opened: Omit<Place, "resolvedFile">): void {
+export function noteOpened(opened: Omit<Place, "resolvedFile"> & Record<"name", unknown>): void {
     if (canBeAnothers(opened.sessionId) || !existsSync(opened.sessionFile)) return;
     // Pi has a file of it again, so a later deletion of it is told of anew.
     rmSync(toldFile(opened.sessionId, opened.name), { force: true });
@@ -107,7 +108,7 @@ export function goneSessions(
     const isAnothers = (place?: Place) =>
         isHere(place) && person !== undefined && ![person, undefined].includes(place?.name);
     const seen = [...bySession.values()].map((places) =>
-        places.some((place) => place?.name === person)
+        places.some((place) => isHere(place) && place?.name === person)
             ? places.filter((place) => !isAnothers(place))
             : places,
     );

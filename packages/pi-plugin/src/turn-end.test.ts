@@ -294,7 +294,10 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     expect(await forget("yes")).toBe(0);
     writeFileSync(file, "{}\n");
     await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    // Under the name that noted it, which the file alone holds back.
+    asking = "mira";
     expect(await forget("yes")).toBe(0);
+    asking = "otto";
     rmSync(file);
     await pi.emit("agent_end");
     // The turn noted the name that its session goes by.

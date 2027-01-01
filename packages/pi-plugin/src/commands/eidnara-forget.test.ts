@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import {
     cpSync,
     existsSync,
@@ -11,6 +12,7 @@ import {
     renameSync,
     rmSync,
     symlinkSync,
+    unlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,6 +59,7 @@ const fileIn = (directory: string, id: string) => join(directory, `2026-12-28_${
 /** A session that Pi has a file of, and ended a turn in. */
 function opened(sessionId: string, given: Partial<Place> = {}): Place {
     const place = {
+        name: undefined,
         sessionId,
         projectRoot: project,
         sessionFile: fileIn(sessions, sessionId),
@@ -91,6 +94,7 @@ function forgetting(
     answer: () => Promise<void> = async () => undefined,
     isNamedDaemon = false,
     name?: string,
+    isNameUnread = false,
 ) {
     const sent: [string, string][] = [];
     /** What happens elsewhere behind the yes, while the call waits for its lane and its route. */
@@ -119,6 +123,7 @@ function forgetting(
                     : undefined,
         },
         isNamedDaemon,
+        isNameUnread,
         lifetimes,
         projectRoot: ({ cwd }) => (cwd === root ? undefined : cwd),
         drawsEntries: true,
@@ -360,6 +365,59 @@ describe("/eidnara-forget", () => {
             expect([own, other].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
         });
 
+        // Rejects a run that goes by no name since it could not read one: it would be shown the sessions of every name.
+        it("shows and deletes nothing where the run could not read whose it is", async () => {
+            gone("his", { name: "otto" });
+            const { run, sent } = forgetting(undefined, false, undefined, true);
+            const { asked, told } = await run();
+            expect([asked, sent]).toEqual([undefined, []]);
+            expect(told).toStartWith(
+                `${HEAD}Nothing was deleted: your user file could not be read`,
+            );
+            expect((await as().run({ typed: "no" })).asked).toBeDefined();
+        });
+
+        it("says ahead of the yes, to whoever has a name, that what waits under another can stay", async () => {
+            gone("nobodys");
+            const asked = async (name?: string) => (await as(name).run({ typed: "no" })).asked;
+            const STAYS = "goes with them. One that waits under another name can stay. It does";
+            expect(await asked("mira")).toContain(STAYS);
+            expect(await asked()).toBe(
+                (await asked("mira"))?.replace(STAYS, "goes with them. It does"),
+            );
+        });
+
+        // Rejects a name that is none read as another person's, whose file holds nothing back from her.
+        it("takes a note whose name is no name for one that it cannot read", async () => {
+            const own = gone("standup", { name: "mira" });
+            const other = opened("standup", { sessionFile: fileIn(sessions, "still-there") });
+            writeFileSync(noteFile(other), JSON.stringify({ ...other, name: null }));
+            expect((await as("mira").run()).asked).toBeUndefined();
+            noteOpened({ ...other, name: "otto" });
+            expect(named((await as("mira").run({ typed: "no" })).asked)).toBe(own.sessionFile);
+        });
+
+        // Rejects a removal in the order of the notes' file names: one that ends between two leaves the older note alone.
+        it("shows another name nothing of a session whose notes went in part", async () => {
+            // Two files whose notes go by name in the other order than the removal has to.
+            const places = [fileIn(sessions, "a"), fileIn(sessions, "b")].map((sessionFile) => ({
+                ...{ sessionId: "half", projectRoot: project, sessionFile },
+                resolvedFile: sessionFile,
+            }));
+            const [first, second] = places.sort((a, b) => (noteFile(a) < noteFile(b) ? -1 : 1));
+            const own = gone("half", { name: "mira", sessionFile: first?.sessionFile });
+            const older = gone("half", { sessionFile: second?.sessionFile });
+            const removals = spyOn(fs, "rmSync").mockImplementation((file) => {
+                if (!existsSync(noteFile(older)) || !existsSync(noteFile(own)))
+                    throw new Error("the second removal failed");
+                unlinkSync(file);
+            });
+            await as("mira").run();
+            removals.mockRestore();
+            expect([older, own].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
+            expect((await as("otto").run()).asked).toBeUndefined();
+        });
+
         // Rejects a look past his note alone, which leaves the older one of his session to be shown to her.
         it("shows her no session that he noted under his name behind a note under none", async () => {
             const before = gone("his");
@@ -378,6 +436,9 @@ describe("/eidnara-forget", () => {
             // Nor is it counted where he used it in another project too.
             gone("his", { name: "otto", projectRoot: folder("other") });
             expect((await as("otto").run()).told).toContain("in another project too: 1.");
+            expect((await as("mira").run()).told).not.toContain("Left out");
+            // Nor for a note of hers that is of another project alone.
+            gone("his", { name: "mira", projectRoot: folder("third") });
             expect((await as("mira").run()).told).not.toContain("Left out");
         });
     });
@@ -581,7 +642,7 @@ describe("the note of where Pi keeps a session", () => {
     it("begins once Pi has made the file, and stands beside those of other places", () => {
         const count = notes().length;
         const sessionFile = fileIn(sessions, "grows");
-        noteOpened({ sessionId: "grows", projectRoot: project, sessionFile });
+        noteOpened({ sessionId: "grows", projectRoot: project, sessionFile, name: undefined });
         expect(notes()).toHaveLength(count);
         for (let turn = 0; turn < 2; turn += 1) opened("grows");
         expect(notes()).toHaveLength(count + 1);
@@ -607,6 +668,7 @@ describe("the note of where Pi keeps a session", () => {
         expect(marked()).toEqual(["told"]);
         // Another name has a queue and a mark of its own, which a turn's end under that name takes.
         noteGoneTold(project, "open-now", "mira", ["told"]);
+        expect(existsSync(toldFile("told", "mira"))).toBe(true);
         opened("told", { name: "mira" });
         expect(existsSync(toldFile("told", "mira"))).toBe(false);
         expect(marked()).toEqual(["told"]);
