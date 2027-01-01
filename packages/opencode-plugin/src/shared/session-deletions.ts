@@ -243,8 +243,15 @@ function dropNote(file: string, deletion: Deletion): void {
 
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. One that `isNoted` is
  * withdrawn where its note does not stand in the moment ahead of the send: once another process has it confirmed, its
- * session can have come back. */
-async function send(client: DeletingClient, file: string, deletion: Deletion, isNoted = true) {
+ * session can have come back. It counts as under way from here on, also while it waits for `earlier`, so that the end
+ * of an instance waits for the whole chain of a session's roots. */
+async function send(
+    client: DeletingClient,
+    file: string,
+    deletion: Deletion,
+    isNoted = true,
+    earlier?: Promise<void>,
+) {
     const { sessionId, projectRoot } = deletion;
     const { promise: ended, resolve } = Promise.withResolvers<void>();
     const out = { file, client, deletion, ended };
@@ -255,6 +262,7 @@ async function send(client: DeletingClient, file: string, deletion: Deletion, is
         return !isWithdrawn;
     };
     try {
+        if (earlier) await earlier.catch(() => undefined);
         await client.deleteSession?.(sessionId, projectRoot, mayGo);
         dropNote(file, deletion);
     } catch (error) {
@@ -288,8 +296,7 @@ export async function deleteDaemonSession(
     } catch (error) {
         sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
     }
-    if (earlier) await earlier.catch(() => undefined);
-    await send(client, file, deletion, isNoted);
+    await send(client, file, deletion, isNoted, earlier);
 }
 
 /**

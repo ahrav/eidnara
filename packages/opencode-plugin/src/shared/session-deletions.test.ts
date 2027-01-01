@@ -847,6 +847,25 @@ describe("the wait of an instance's end for its deletions", () => {
         expect(left).toEqual(["failing"]);
     });
 
+    // Rejects a wait for the requests that are out at that instant alone: the one to a session's second root goes out behind
+    // the answer to the first, and an instance that ends between the two would cut it.
+    it("waits for the request to a session's second root too, which goes out behind a first that is refused", async () => {
+        const roots = [join(project, "below"), project];
+        const answered: string[] = [];
+        const deleteSession = async (_id: string, root: string) => {
+            await Bun.sleep(1);
+            answered.push(root);
+            if (root === roots[0])
+                throw new HostCallError("terminal", "another root", "session_unresolved");
+        };
+        const client = { deleteSession };
+        const first = deleteDaemonSession(client, "gone", roots[0] ?? "");
+        const second = deleteDaemonSession(client, "gone", roots[1] ?? "", first);
+        first.catch(() => undefined);
+        expect([await settleDeletions(client, NEVER_MS), answered]).toEqual([true, roots]);
+        await second;
+    });
+
     it("lasts no longer than its bound where the daemon never answers, and leaves the note", async () => {
         const answer = Promise.withResolvers<void>();
         const client = daemon(() => answer.promise);
