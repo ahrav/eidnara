@@ -12155,6 +12155,56 @@ describe("eidnara hook", () => {
         }
     });
 
+    // Rejects a guidance call whose wait ends with a question of the folder that was open ahead of it, since the message's
+    // offer or the request's pass, and one that asks anew for a whole five seconds behind such a question. The daemon is on
+    // its way up: a question's calls wait, and end as the transport ends a call whose time is over.
+    it.each([
+        ["is answered by a daemon that comes up inside them", true],
+        ["ends five seconds behind its own begin where no daemon comes", false],
+    ])("gives the guidance call its five seconds from its own begin where a question of the folder is open: it %s", async (_, comesUp) => {
+        useTempDataHome("hook-guidance-own-");
+        const tree = checkoutTree();
+        try {
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "guidance.get" ? { bytes: "guidance" } : { ok: true },
+            );
+            const late = () => Object.assign(new Error("deadline"), { code: "ETIMEDOUT" });
+            let open: PromiseWithResolvers<never> | undefined = Promise.withResolvers<never>();
+            const { call } = fake.client;
+            fake.client.call = async (asked) => {
+                await open?.promise;
+                return call(asked);
+            };
+            fake.folders.holds = () => {
+                if (comesUp) return { memories: 1 };
+                throw late();
+            };
+            const sessionID = `ses-guidance-own-${comesUp}`;
+            const client = createClientMock(undefined, tree.below);
+            const deps = createDeps({ client, rustModeModuleClient: fake.client });
+            const hook = requireHook(createEidnaraHook(deps));
+            const turn = runTurn(hook, sessionID);
+            await Bun.sleep(100);
+            const prompt = { system: ["host"] };
+            const prompted = hook["experimental.chat.system.transform"]({ sessionID }, prompt);
+            // The question that was open ends without an answer one second into the call's five.
+            await Bun.sleep(1_000);
+            const ended = open;
+            open = undefined;
+            ended.reject(late());
+            await Promise.all([turn, prompted]);
+            const guided = fake.calls.flatMap((asked) =>
+                asked.method === "guidance.get" ? [asked.projectRoot] : [],
+            );
+            expect(guided).toEqual(comesUp ? [tree.below] : []);
+            // The call asked once more, for what was left of its five seconds.
+            const [limit] = fake.folders.limits as number[];
+            expect(limit).toBeWithin(3_700, 4_050);
+        } finally {
+            tree.remove();
+        }
+    });
+
     it("asks for as long as a message does where it comes beside a poll of a daemon that is slow to start", async () => {
         useTempDataHome("hook-beside-a-poll-");
         const tree = checkoutTree();
