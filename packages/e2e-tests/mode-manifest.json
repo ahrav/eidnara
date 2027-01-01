@@ -711,17 +711,17 @@
             ]
         },
         {
-            "path": "tests/whole-history.test.ts",
-            "tier": "pi-rust",
-            "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
+            "path": "tests/stop-ends-the-awaited-summary.test.ts",
+            "tier": "rust-only",
+            "rationale": "the stop key ends the summary that the stopped request waits for (`session.summary.cancel`): over a real daemon and the plugin's own transport the model's call is cancelled and the session has no run and no summary, and the next request, sent at once, stands behind the answer to the stop, begins the summary anew, waits for it and goes out with it",
             "contract_refs": [
                 "U5-PORT"
             ]
         },
         {
-            "path": "tests/stop-ends-the-awaited-summary.test.ts",
-            "tier": "rust-only",
-            "rationale": "the stop key ends the summary that the stopped request waits for (`session.summary.cancel`): over a real daemon and the plugin's own transport the model's call is cancelled and the session has no run and no summary, and the next request, sent at once, stands behind the answer to the stop, begins the summary anew, waits for it and goes out with it",
+            "path": "tests/whole-history.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
             "contract_refs": [
                 "U5-PORT"
             ]
