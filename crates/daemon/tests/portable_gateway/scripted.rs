@@ -5390,8 +5390,9 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
-/// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
+/// But for a record of what holds no longer, the label is the word the chain lookup gave the head, whatever mark the scanned row carries: a
+/// row scanned with the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark,
+/// has no label,
 /// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
 /// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
@@ -5508,6 +5509,130 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
+}
+
+/// Ended work and a changed statement are labeled `outdated` by their head's own row, found and read, with no call
+/// beyond the lookup and the read of the head. The record of ended work is that of the plugins' standing tests of
+/// their scan, member for member (`route-search.test.ts`, the object 2), and the next is the same with JSON escapes
+/// in its strings. A change is `replaced` or `moot`, and names the later memory or none, as the scan's tests have
+/// both. A record that holds both marks is labeled too, and where one of them is no whole mark it goes by the other.
+/// Every other row keeps the word of its lookup: a record with no whole mark, `ended_by` on what is no `current_work`
+/// or an unknown `effect` among them, a record of another source, a rationale that is no JSON, a head whose caution
+/// is another word and a head served with no labeled mark. It rejects a gateway that labels every inferred head
+/// `outdated`, one that goes by `ended_by` alone or by the word `current_work` anywhere in the record, one that reads
+/// no string that holds a JSON escape, one that takes a list for a mark's object, one that asks a change for a memory
+/// or for a `lifetime`, one that lets a broken mark hide the other, and one that fails on a rationale it cannot read.
+#[tokio::test]
+async fn what_holds_no_longer_is_labeled_outdated_by_its_heads_own_record() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let end = json!({"memory": format!("mem_{:032}", 1), "session": "s2"});
+    let ended = json!({"source": "memory_capture", "lifetime": "current_work", "ended_by": end});
+    let with = |member: &str, value: Value| {
+        let mut record = ended.clone();
+        record[member] = value;
+        record.to_string()
+    };
+    let without = |member: &str| {
+        let mut record = ended.clone();
+        record.as_object_mut().unwrap().remove(member);
+        record.to_string()
+    };
+    let whole = ended.to_string();
+    let escaped = whole
+        .replace("current_work", r"current\u005fwork")
+        .replace("s2", r#"s\"2"#);
+    let mut request = ended.clone();
+    request["lifetime"] = json!("request");
+    request["quote"] = json!("Print the retry budget of this current_work run.");
+    let change = |effect: &str| json!({"effect": effect, "session": "s2", "message": "n6"});
+    let changed = |by: Value| json!({"source": "memory_capture", "changed_by": by}).to_string();
+    let (moot, mut replaced) = (change("moot"), change("replaced"));
+    replaced["memory"] = json!("mem_1");
+    let both = with("changed_by", moot.clone());
+    let mut broken_end = ended.clone();
+    broken_end["ended_by"] = json!({"memory": "mem_1"});
+    broken_end["changed_by"] = change("replaced");
+    let inferred = Some("inferred");
+    let kept = [
+        changed(change("settled")),
+        changed(json!({"session": "s2", "message": "n6"})),
+        changed(json!({"effect": "moot", "message": "n6"})),
+        changed(json!({"effect": "moot", "session": "s2"})),
+        changed(json!({"effect": "moot", "session": "s2", "message": 6})),
+        changed(json!(["moot", "s2", "n6"])),
+        json!({"source": "agent", "changed_by": moot}).to_string(),
+        without("ended_by"),
+        without("lifetime"),
+        without("source"),
+        request.to_string(),
+        with("lifetime", json!("current_work_later")),
+        with("lifetime", json!({"current_work": true})),
+        with("source", json!("agent")),
+        with("ended_by", json!({"memory": "mem_1"})),
+        with("ended_by", json!({"session": "s2"})),
+        with("ended_by", json!({"memory": 1, "session": "s2"})),
+        with("ended_by", json!({"memory": "mem_1", "session": 2})),
+        with("ended_by", json!(["mem_1", "s2"])),
+        with("ended_by", json!("mem_1")),
+        with("ended_by", Value::Null),
+        "current_work, ended_by a remark".to_owned(),
+        format!("{whole} and a note behind it"),
+    ];
+    let mut rows = vec![
+        (whole.clone(), inferred, true, Some("outdated")),
+        (escaped, inferred, true, Some("outdated")),
+        (changed(moot.clone()), inferred, true, Some("outdated")),
+        (changed(replaced), inferred, true, Some("outdated")),
+        (both, inferred, true, Some("outdated")),
+        (broken_end.to_string(), inferred, true, Some("outdated")),
+        (
+            with("changed_by", change("settled")),
+            inferred,
+            true,
+            Some("outdated"),
+        ),
+        (
+            changed(moot.clone()),
+            Some("disputed"),
+            true,
+            Some("disputed"),
+        ),
+        (changed(moot), inferred, false, inferred),
+        (whole.clone(), Some("disputed"), true, Some("disputed")),
+        (whole.clone(), inferred, false, inferred),
+        (whole, None, false, None),
+    ];
+    rows.extend(kept.map(|rationale| (rationale, inferred, true, inferred)));
+    for (rationale, caution, labeled, label) in rows {
+        let marked = |row: Value| if labeled { row } else { unlabeled(row) };
+        let mut served = heads(0, &["m-1"]);
+        let row = marked(memory(SCANNED, "m-1", "the head"));
+        served.body.as_mut().unwrap()["rows"][0] = with_rationale(row, &rationale);
+        fixture.script(vec![
+            read(0, page(vec![memory(1, "m-1", "alpha")], false)),
+            with_caution(lookup(0, &["m-1"]), 0, caution),
+            served,
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+        let mut expected = json!({"source": "memory", "key": "first-m-1", "revision": 1});
+        if let Some(label) = label {
+            expected["label"] = json!(label);
+        }
+        assert_eq!(found, answer(vec![expected], complete()), "{rationale}");
+        assert_eq!(fixture.calls().len(), 3, "{rationale}");
+
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
+            head_rows(vec![with_rationale(marked(head("h-1", 7)), &rationale)]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["outcome"], "content", "{read}");
+        let provenance = read["provenance"].as_object().expect("a provenance");
+        let label = label.map(|label| json!(label));
+        assert_eq!(provenance.get("label"), label.as_ref(), "{rationale}");
+        assert_eq!(fixture.calls().len(), 2, "{rationale}");
+    }
 }
 
 /// Only scanned rows the contract serves count toward the result limit: a row within the byte bounds for its source

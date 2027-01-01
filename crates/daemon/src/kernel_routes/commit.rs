@@ -1508,7 +1508,9 @@ fn apply(
 
 /// Under the key of a commit that wrote a since-erased decision every digest answers as a reused key. No erase wrote one.
 /// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
-/// stands can answer an error, and its repeat runs none.
+/// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
+/// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
+/// and whose walk counted no failed candidate.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1545,6 +1547,7 @@ fn run(
         },
     );
     if overwrote {
+        store.owe_log_truncation();
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
             .deadline()

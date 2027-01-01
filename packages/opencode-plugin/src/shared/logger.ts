@@ -14,8 +14,10 @@ export const FLUSH_INTERVAL_MS = 500;
 const BUFFER_SIZE_LIMIT = 50;
 const MAX_FIELD_CHARS = 2048;
 /**
- * A log of this size is set aside, in the place of the one before it, so two of them are the most that a harness
- * keeps. A temporary directory can be memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
+ * A managed log that has reached this size is set aside, in the place of the one before it, so a harness keeps two of
+ * them for each data home that a launch named, and nothing takes away those of a data home that is gone. A log at a
+ * path that the caller chose is set aside only where it stands below the per-user root. A temporary directory can be
+ * memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
  */
 export const MAX_LOG_BYTES = 16 * 1024 * 1024;
 
@@ -110,7 +112,8 @@ const GROUP_OTHER_BITS = 0o077;
 function managedDirChain(dir: string): string[] | null {
     const root = path.resolve(getEidnaraTempRoot());
     const relative = path.relative(root, path.resolve(dir));
-    if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+        return null;
     const chain = [root];
     let current = root;
     for (const segment of relative.split(path.sep)) {
@@ -147,8 +150,9 @@ function ensureLogDir(dir: string): boolean {
         fs.mkdirSync(dir, { recursive: true });
         return false;
     }
-    fs.mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
+    // Each directory is made behind the check of the one above it, so nothing is made below one that fails it.
     for (const owned of chain) {
+        fs.mkdirSync(owned, { recursive: true, mode: PRIVATE_DIR_MODE });
         assertPrivateDir(owned);
     }
     return true;

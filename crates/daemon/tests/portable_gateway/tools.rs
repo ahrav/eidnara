@@ -19,7 +19,7 @@ use super::memory_off::{ON, checkout, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::tool_writes::{sentence as sentence_of_a_write, write_call};
 use super::write_effects::put as put_form;
-use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
+use super::{ALPHA_ROOT, Daemon, captured, label, served_to_tools};
 use crate::support::gateway_process::{
     GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, put,
     read, text,
@@ -118,8 +118,9 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
 /// its first two tools under one that does not; each bound a description states is the
 /// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
 /// of the contract. No description passes the 2,048 characters behind which a harness cut one. The third tool says that it
-/// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind or two
-/// labels' words exchanged in both copies fails. The handshake is the same under both launches.
+/// is not read-only and what becomes of a record that it wrote. A fourth tool, one out of its place, a drifted schema, a bound written by hand that the constant left behind, two
+/// labels' words exchanged in both copies, an `outdated` that names the stale mark alone or a description that does not
+/// say that a result with no label holds over a labeled one fails. The handshake is the same under both launches.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let (_, listing) = tool_mode_section()
@@ -187,8 +188,9 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             ),
             (
                 "outdated",
-                "the store holds it as stale, as after the user's `mark_stale`: use it as history and look for the \
-                 current fact",
+                "the store holds it as stale, as after the user's `mark_stale`, or as work in progress that \
+                 was ended, such as finished or cancelled, or as a statement that a later one replaced or made \
+                 moot: use it as history and look for the current fact",
                 "Use it as history, and look for the current fact",
             ),
             (
@@ -201,6 +203,10 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             assert!(described.contains(&says), "{says}: {described}");
             assert!(action(label).contains(of_row), "{label}");
         }
+        let unlabeled = "a result without one is served with no caution and holds over a labeled one, whatever their \
+                         order; where one labeled `inferred` on the same matter says something else, tell the user \
+                         that both stand.";
+        assert!(described.contains(unlabeled), "{described}");
     }
 
     let member = |tool: usize, member: &str| {
@@ -1653,6 +1659,24 @@ async fn an_answer_that_carries_a_label_carries_the_labels_row() {
     let found = ask(asked, &[sentence("complete"), two]);
     let newest_first = json!([null, "outdated", "inferred"]);
     assert_eq!(json!(labels(&found)), newest_first, "{found}");
+    assert_eq!((server.finish().0, plain.finish().0), (0, 0));
+}
+
+/// O3.1: tool mode's Read of a plan that a later remark of the user ended says what the label `outdated` asks and calls
+/// the content current nowhere. A mode that serves the ended plan under `inferred`, or beside the row of `content`, fails.
+#[tokio::test]
+async fn a_read_of_an_ended_plan_carries_the_row_of_outdated() {
+    let daemon = Daemon::start().await;
+    let (key, revision) = captured::ended_plan(&daemon).await;
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", "ws-alpha")), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-alpha")]);
+    let asked = read("r", &handle, &key, revision);
+    let behind = [
+        sentence_of_an_outdated_record().to_owned(),
+        label_block("outdated"),
+    ];
+    compared(&mut plain, &mut server, 1, asked, &behind);
     assert_eq!((server.finish().0, plain.finish().0), (0, 0));
 }
 

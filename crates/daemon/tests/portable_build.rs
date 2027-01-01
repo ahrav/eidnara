@@ -326,7 +326,7 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
 /// hidden memory and shared case 3 behind a hide among them, which a `run` reports as not served. Two are not served:
 /// `hide.json` for its own Find on the cautioned source, and shared case 2's delayed search for Find on the derived one.
 ///
-/// So a scripted provider and a real build both run ten of the eleven shared files: the five here and the five of version
+/// So a scripted provider and a real build both run fourteen of the fifteen shared files: the five here and the nine of version
 /// 2, which `every_case_of_version_2_that_a_real_build_serves_passes_on_it` runs. The delayed search is the one named
 /// exception: this build searches the records themselves, so no derived state of it can lag, and by the contract no
 /// build of release 1 reaches `stale`.
