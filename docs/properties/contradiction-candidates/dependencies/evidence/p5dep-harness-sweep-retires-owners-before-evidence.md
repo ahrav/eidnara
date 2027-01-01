@@ -86,8 +86,9 @@ record).
 Candidate selection under a reader, retirement under the writer; a
 MemoryReviewer hold or citation added in between is seen by the writer recheck. Pages of 64; the
 loop interval decides latency to retirement: with `pending_ahead` expired
-captures older than a given one, retirement takes about
-`ceil(pending_ahead / 64)` advancing passes at 5 s each.
+captures ahead of a given one in the sweep's order, and while no hold changes and
+none of them is refused, retirement takes
+`floor(pending_ahead / 64) + 1` advancing passes at about 5 s each.
 
 ## What a test must construct
 

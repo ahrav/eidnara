@@ -796,7 +796,8 @@ and
 hold recheck, page rollback, and one retirement; no test observes the order
 of owner and evidence invalidation within one commit or a descriptor's
 `invalidated_commit_seq` after the sweep.
-Guarantee: for each `harness_capture` evidence row whose `retain_until <=
+Guarantee: for each `harness_capture` evidence row of the page that the sweep
+selected, a row whose `retain_until <=
 now`, that no live MemoryReviewer hold pins, and whose registry object is a live evidence
 object, the sweep retires every live `source_descriptor` observation citing
 it (setting each descriptor's `invalidated_commit_seq`), then retires the
@@ -834,8 +835,11 @@ a `dispute` whose evidence is not live as `not_found`. A candidate older than
 30 days cannot be confirmed once its evidence is retired.
 Open questions:
 - Liveness bound (L1): an expired, uncited capture that no live
-  MemoryReviewer hold pins is retired within `ceil(pending_ahead / 64)` passes at 5 s retry interval while passes
-  advance. No test measures this; a record would need a fault-free window
+  MemoryReviewer hold pins is retired within `floor(pending_ahead / 64) + 1` passes that advance, at the 5 s retry
+  interval, where `pending_ahead` counts the candidates that sort ahead of it by deadline and then by evidence id, and
+  while no hold changes, no candidate joins ahead of it and the store refuses none of those ahead, since a refused
+  capture keeps its place in each page.
+  No test measures this; a record would need a fault-free window
   with the lifecycle loop running. Should it be a separate liveness record?
   (needs human input)
 

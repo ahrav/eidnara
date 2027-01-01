@@ -539,7 +539,8 @@ tests cover receipts and rechecks
 Guarantee: The capture expiry sweeps retire at most 64 captures per call, oldest
 deadline first, each under a reserved-producer receipt keyed by cutoff and id
 and rechecked under the writer.
-Check: `always` - one call retires at most one page; a backlog of N drains in
+Check: `always` - one call retires at most one page; a backlog of N that no
+MemoryReviewer hold, refusal or standing receipt of that cutoff touches drains in
 ceil(N / 64) calls.
 Fault/timing angle: A MemoryReviewer hold taken after selection; a replayed
 receipt.
@@ -577,10 +578,13 @@ Guarantee: Capture expiry keeps evidence a live MemoryReviewer hold pins and
 evidence another live row cites, and no other hold keeps evidence past its
 deadline.
 Check: `always` - after any sweep, no retired evidence row had a live
-MemoryReviewer hold or a live citation at its retiring commit, and a sweep that
-leaves its page short leaves no due, uncited capture live that no live
-MemoryReviewer hold pins, but for one whose retirement the store refused or whose
-receipt at that cutoff stood already.
+MemoryReviewer hold or a live citation at its retiring commit, and each capture
+of the page that the sweep selected which is due, uncited and under no live
+MemoryReviewer hold at its recheck under the writer is retired, whatever other
+pin names it, but for one whose retirement the store refused or whose receipt at
+that cutoff stood already. The check speaks of the selected page alone: a
+capture that comes due, or whose hold ends, behind the selection waits for a
+later sweep, and a short result shows nothing of what the store still holds.
 Fault/timing angle: A citation or MemoryReviewer hold that appears after
 selection.
 Required faults and enabling state: An expired capture cited by a live
