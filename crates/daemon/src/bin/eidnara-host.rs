@@ -3995,14 +3995,14 @@ fn real_main() -> i32 {
             return 2;
         }
     };
-    // A prototype of the outside seat h520: the daemon and a serving gateway close their memory image to the other
-    // processes of their user, as `ssh-agent` does for its keys: no `/proc/<pid>/mem`, no attach and no core file.
-    // `EIDNARA_KEEP_IMAGE_OPEN` leaves the image as it is, so that the seat's probe can count what a closed image holds.
+    // A prototype of the outside seat h520: a serving gateway whose launch's environment holds `EIDNARA_CLOSE_IMAGE=1`
+    // closes its memory image to the other processes of its user, as `ssh-agent` does for its keys: no
+    // `/proc/<pid>/mem`, no descriptor through `/proc/<pid>/fd`, no attach and no core file. The commit before this one
+    // closed the image of the daemon and of every serving gateway; that failed 19 of the tree's tests, which read a real
+    // daemon's `/proc/<pid>/fd` or trace its start, and the README's step that reads `/proc/<process>/fd/1`.
     #[cfg(target_os = "linux")]
-    if matches!(
-        command,
-        Command::Serve | Command::Gateway(GatewayMode::Serve { .. })
-    ) && std::env::var_os("EIDNARA_KEEP_IMAGE_OPEN").is_none()
+    if matches!(command, Command::Gateway(GatewayMode::Serve { .. }))
+        && std::env::var_os("EIDNARA_CLOSE_IMAGE").is_some_and(|value| value == "1")
     {
         let _ =
             rustix::process::set_dumpable_behavior(rustix::process::DumpableBehavior::NotDumpable);
