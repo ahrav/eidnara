@@ -2434,11 +2434,13 @@ impl CaptureWork {
                 }
             }
         }
-        // A prototype of the outside seat h545. Where the caller stated its room, the piece is cut to it by the build's
-        // own order for its own bound, with the room in that bound's place: the stored rows give way first, then the
-        // last source. A source that does not fit alone, with no stored row beside it, is handed to this caller in no
-        // piece and waits for one with more room, and the sources behind it have their turn. No dispatch and no failure
-        // is recorded for it.
+        // A prototype of the outside seat h545. Where the caller stated its room, the piece is cut to it. Its sources
+        // take at most half of what the room leaves beside the system text, so that the stored rows which they are
+        // compared with, the ones a correction names among them, have the other half; the rows then give way from their
+        // end, as for the build's own bound, and their first are those that rank highest against a message. A source
+        // alone may take more than the half. One that does not fit alone, with no stored row beside it, is handed to this
+        // caller in no piece and waits for one with more room, and the sources behind it have their turn. No dispatch and
+        // no failure is recorded for it.
         let bound = self.prompt_bound(CAPTURE_SYSTEM_PROMPT);
         if self.room.is_some() {
             let mut fitting = Vec::with_capacity(unprepared.len());
@@ -2452,10 +2454,9 @@ impl CaptureWork {
             if unprepared.is_empty() {
                 return nothing_new;
             }
-            // The sources alone say how many of them a piece can hold at most, with no look at the store.
             while unprepared.len() > 1
                 && render_capture_prompt_with_existing(&messages_for(&unprepared), &[])?.len()
-                    > bound
+                    > bound / 2
             {
                 unprepared.pop();
             }

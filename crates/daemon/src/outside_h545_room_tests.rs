@@ -69,18 +69,20 @@ fn bytes_of(work: &Value) -> usize {
     work["system"].as_str().unwrap().len() + work["prompt"].as_str().unwrap().len()
 }
 
-/// Twelve sources of 400 bytes and a room that leaves 2,048 bytes beside the system text. A message is rendered as at
-/// least `{"id":"","role":"user","text":""}`, 31 bytes, around its text, so five of them take more than 2,048 bytes and
-/// no piece may hold five; two take less than 2,048 bytes under any id of at most 500 bytes, so a piece that holds one
-/// alone has left room unused. Rejects a cut that ignores the room (one piece of twelve), one that answers a room by
-/// handing the sources out one by one, one that hands a source out twice or out of its order, and one that records a
-/// failure for a source that waited for the next piece.
+/// Twelve sources of 300 bytes and a room that leaves 2,048 bytes beside the system text, of which the sources of a
+/// piece take at most half, 1,024. A message is rendered as `{"id":"…","role":"user","text":"…"}`, 33 bytes around its
+/// id and its text, inside `{"existing_memories":[],"messages":[…]}`, 38 bytes: two of them take at most 843 bytes under
+/// any id of 2 to 69 bytes, and three take at least 1,045. So every piece holds exactly two, and there are six pieces.
+/// Rejects a cut that ignores the room (one piece of twelve), one that fills the room with sources and leaves the
+/// stored rows none of it (five or six a piece), one that answers a room by handing the sources out one by one, one
+/// that hands a source out twice or out of its order, and one that records a failure for a source that waited for the
+/// next piece.
 #[tokio::test]
-async fn a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_sources_order() {
+async fn a_claim_that_states_its_room_is_handed_pieces_whose_sources_take_half_of_it() {
     let (handler, store, _dir, project) =
         handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
     handler.bind_route(test_route(7), capture_binding(&project, "pi"));
-    let texts: Vec<String> = (0..12).map(|i| text(i, 400)).collect();
+    let texts: Vec<String> = (0..12).map(|i| text(i, 300)).collect();
     offer(&handler, &texts).await;
     let room = CAPTURE_SYSTEM_PROMPT.len() + 2048;
     let mut handed_out = Vec::new();
@@ -98,19 +100,13 @@ async fn a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_source
             bytes_of(&work)
         );
         let held = texts_of(&work);
-        let left = texts.len() - handed_out.len();
-        assert!(held.len() <= 4, "a piece of {} sources", held.len());
-        assert!(
-            held.len() >= 2.min(left),
-            "a piece of {} sources with {left} left",
-            held.len()
-        );
+        assert_eq!(held.len(), 2, "a piece of {} sources", held.len());
         handed_out.extend(held);
         pieces += 1;
         answer(&handler, &work).await;
     }
     assert_eq!(handed_out, texts);
-    assert!((3..=6).contains(&pieces), "{pieces} pieces");
+    assert_eq!(pieces, 6);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(
         (status.pending, status.failed, status.completed),
@@ -184,4 +180,52 @@ async fn a_room_of_zero_or_of_another_type_is_refused_ahead_of_any_lease() {
         .unwrap();
     assert_eq!(waits.len(), 1);
     assert_eq!((waits[0].attempts, waits[0].failures), (0, 0));
+}
+
+/// One stored memory, then six sources of 300 bytes and a room that leaves 2,048 bytes beside the system text. The two
+/// sources of a piece take at most 843 bytes of it, as the test above works out, so at least 1,205 are left for the one
+/// stored row, a sentence of 38 bytes. Rejects a cut that gives the room to the sources first, which hands out five of
+/// them, and one that drops the stored rows where it cuts the sources: a message that corrects the stored row could
+/// then not name it.
+#[tokio::test]
+async fn a_piece_under_a_room_still_holds_the_stored_row_that_its_sources_are_compared_with() {
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
+    handler.bind_route(test_route(7), capture_binding(&project, "pi"));
+    const STATED: &str = "Rule 100 of the room test stands here.";
+    let stored = text(100, 300);
+    offer(&handler, std::slice::from_ref(&stored)).await;
+    let work = next(&handler, None).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let output = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [
+        {"category": "PROJECT_RULES", "content": STATED, "quote": STATED, "speaker": "user", "lifetime": "lasting"}
+    ]}]})
+    .to_string();
+    let submit = json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"],
+        "model":work["model"],"output":output});
+    let submitted = tool_body(
+        handler
+            .handle_native_capture_submit(test_route(7), &submit)
+            .await,
+    );
+    assert_eq!(submitted["state"], "processed", "{submitted}");
+
+    let texts: Vec<String> = (0..6).map(|i| text(i, 300)).collect();
+    offer(&handler, &texts).await;
+    let room = CAPTURE_SYSTEM_PROMPT.len() + 2048;
+    let work = next(&handler, Some(room)).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert!(
+        bytes_of(&work) <= room,
+        "a piece of {} bytes",
+        bytes_of(&work)
+    );
+    assert_eq!(texts_of(&work), [texts[0].clone(), texts[1].clone()]);
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let rows: Vec<&str> = (prompt["existing_memories"].as_array().unwrap().iter())
+        .map(|row| row["content"].as_str().unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1, "{}", prompt["existing_memories"]);
+    assert!(rows[0].contains(STATED), "{}", rows[0]);
 }
