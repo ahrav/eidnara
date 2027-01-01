@@ -1,0 +1,81 @@
+bi	bound: version 2, a workspace of its own	{"version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-u","principal":"p-1"}}	{"event":"answered","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"<data root>"}
+k01	A key address_query_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f01	A field address_query_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k02	A key address_query_issue_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f02	A field address_query_issue_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k03	A key address_query_auth	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f03	A field address_query_auth	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k04	A key address_query_token_type	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f04	A field address_query_token_type	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k05	A key address_query_sort_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f05	A field address_query_sort_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k06	A key address_query_id	{"outcome":"written","key":"https://tracker.example.test/issues?id=48213&view=full","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f06	A field address_query_id	{"outcome":"written","key":"doc/f06","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k07	A key address_path_key	{"outcome":"written","key":"https://tracker.example.test/key/PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f07	A field address_path_key	{"outcome":"written","key":"doc/f07","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k08	A key address_fragment_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f08	A field address_fragment_key	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k09	A key label_colon_no_space	{"outcome":"written","key":"key:PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f09	A field label_colon_no_space	{"outcome":"written","key":"doc/f09","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k10	A key label_json_fragment	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f10	A field label_json_fragment	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k11	A key label_json_object	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f11	A field label_json_object	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k12	A key label_slash	{"outcome":"written","key":"key/PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f12	A field label_slash	{"outcome":"written","key":"doc/f12","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k13	A key label_hash	{"outcome":"written","key":"key#PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f13	A field label_hash	{"outcome":"written","key":"doc/f13","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k14	A key label_bar	{"outcome":"written","key":"key|PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f14	A field label_bar	{"outcome":"written","key":"doc/f14","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k15	A key label_arrow	{"outcome":"written","key":"key -> PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f15	A field label_arrow	{"outcome":"written","key":"doc/f15","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k16	A key label_brackets	{"outcome":"written","key":"[key] PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f16	A field label_brackets	{"outcome":"written","key":"doc/f16","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k17	A key label_query_string	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+f17	A field label_query_string	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}
+k18	A key label_yaml_line	{"outcome":"written","key":"issue_key: PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f18	A field label_yaml_line	{"outcome":"written","key":"doc/f18","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k19	A key label_csv_pair	{"outcome":"written","key":"key,PORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f19	A field label_csv_pair	{"outcome":"written","key":"doc/f19","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+k20	A key label_tab_pair	{"outcome":"written","key":"key\tPORT-1234","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+f20	A field label_tab_pair	{"outcome":"written","key":"doc/f20","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+xk01	Find of the marker of k01	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf01	Find of the marker of f01	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk02	Find of the marker of k02	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf02	Find of the marker of f02	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk03	Find of the marker of k03	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf03	Find of the marker of f03	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk04	Find of the marker of k04	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf04	Find of the marker of f04	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk05	Find of the marker of k05	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf05	Find of the marker of f05	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk06	Find of the marker of k06	{"results":[{"source":"host_references","key":"https://tracker.example.test/issues?id=48213&view=full","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf06	Find of the marker of f06	{"results":[{"source":"host_references","key":"doc/f06","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk07	Find of the marker of k07	{"results":[{"source":"host_references","key":"https://tracker.example.test/key/PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf07	Find of the marker of f07	{"results":[{"source":"host_references","key":"doc/f07","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk08	Find of the marker of k08	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf08	Find of the marker of f08	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk09	Find of the marker of k09	{"results":[{"source":"host_references","key":"key:PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf09	Find of the marker of f09	{"results":[{"source":"host_references","key":"doc/f09","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk10	Find of the marker of k10	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf10	Find of the marker of f10	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk11	Find of the marker of k11	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf11	Find of the marker of f11	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk12	Find of the marker of k12	{"results":[{"source":"host_references","key":"key/PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf12	Find of the marker of f12	{"results":[{"source":"host_references","key":"doc/f12","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk13	Find of the marker of k13	{"results":[{"source":"host_references","key":"key#PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf13	Find of the marker of f13	{"results":[{"source":"host_references","key":"doc/f13","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk14	Find of the marker of k14	{"results":[{"source":"host_references","key":"key|PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf14	Find of the marker of f14	{"results":[{"source":"host_references","key":"doc/f14","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk15	Find of the marker of k15	{"results":[{"source":"host_references","key":"key -> PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf15	Find of the marker of f15	{"results":[{"source":"host_references","key":"doc/f15","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk16	Find of the marker of k16	{"results":[{"source":"host_references","key":"[key] PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf16	Find of the marker of f16	{"results":[{"source":"host_references","key":"doc/f16","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk17	Find of the marker of k17	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf17	Find of the marker of f17	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk18	Find of the marker of k18	{"results":[{"source":"host_references","key":"issue_key: PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf18	Find of the marker of f18	{"results":[{"source":"host_references","key":"doc/f18","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk19	Find of the marker of k19	{"results":[{"source":"host_references","key":"key,PORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf19	Find of the marker of f19	{"results":[{"source":"host_references","key":"doc/f19","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xk20	Find of the marker of k20	{"results":[{"source":"host_references","key":"key\tPORT-1234","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+xf20	Find of the marker of f20	{"results":[{"source":"host_references","key":"doc/f20","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}

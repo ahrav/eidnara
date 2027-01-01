@@ -1,0 +1,20 @@
+address_query_key	A	denied	denied	-	0	https://tracker.example.test/issues?key=PORT-1234
+address_query_issue_key	A	denied	denied	-	0	https://tracker.example.test/browse?issue_key=PORT-1234&view=full
+address_query_auth	A	denied	denied	-	0	https://wiki.example.test/page?id=48213&auth=sso
+address_query_token_type	A	denied	denied	-	0	https://app.example.test/view?doc=48213&token_type=refresh
+address_query_sort_key	A	denied	denied	-	0	https://app.example.test/list?sort_key=title&page=2
+address_query_id	A	written	written	same	1	https://tracker.example.test/issues?id=48213&view=full
+address_path_key	A	written	written	same	1	https://tracker.example.test/key/PORT-1234
+address_fragment_key	A	denied	denied	-	0	https://tracker.example.test/issues#key=PORT-1234
+label_colon_no_space	A	written	written	same	1	key:PORT-1234
+label_json_fragment	A	denied	denied	-	0	"key":"PORT-1234"
+label_json_object	A	denied	denied	-	0	{"key":"PORT-1234","status":"open"}
+label_slash	A	written	written	same	1	key/PORT-1234
+label_hash	A	written	written	same	1	key#PORT-1234
+label_bar	A	written	written	same	1	key|PORT-1234
+label_arrow	A	written	written	same	1	key -> PORT-1234
+label_brackets	A	written	written	same	1	[key] PORT-1234
+label_query_string	A	denied	denied	-	0	project=PORT&key=PORT-1234&status=open
+label_yaml_line	A	written	written	same	1	issue_key: PORT-1234
+label_csv_pair	A	written	written	same	1	key,PORT-1234
+label_tab_pair	A	written	written	same	1	key	PORT-1234

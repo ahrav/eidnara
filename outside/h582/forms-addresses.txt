@@ -1,0 +1,21 @@
+# Outside seat h582: addresses of records whose query or path names a key, and other spellings of a label, all made up. name ;; class ;; value
+address_query_key ;; A ;; https://tracker.example.test/issues?key=PORT-1234
+address_query_issue_key ;; A ;; https://tracker.example.test/browse?issue_key=PORT-1234&view=full
+address_query_auth ;; A ;; https://wiki.example.test/page?id=48213&auth=sso
+address_query_token_type ;; A ;; https://app.example.test/view?doc=48213&token_type=refresh
+address_query_sort_key ;; A ;; https://app.example.test/list?sort_key=title&page=2
+address_query_id ;; A ;; https://tracker.example.test/issues?id=48213&view=full
+address_path_key ;; A ;; https://tracker.example.test/key/PORT-1234
+address_fragment_key ;; A ;; https://tracker.example.test/issues#key=PORT-1234
+label_colon_no_space ;; A ;; key:PORT-1234
+label_json_fragment ;; A ;; "key":"PORT-1234"
+label_json_object ;; A ;; {"key":"PORT-1234","status":"open"}
+label_slash ;; A ;; key/PORT-1234
+label_hash ;; A ;; key#PORT-1234
+label_bar ;; A ;; key|PORT-1234
+label_arrow ;; A ;; key -> PORT-1234
+label_brackets ;; A ;; [key] PORT-1234
+label_query_string ;; A ;; project=PORT&key=PORT-1234&status=open
+label_yaml_line ;; A ;; issue_key: PORT-1234
+label_csv_pair ;; A ;; key,PORT-1234
+label_tab_pair ;; A ;; key	PORT-1234
