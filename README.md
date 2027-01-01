@@ -1839,28 +1839,42 @@ node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace eras
 
 Where the erase is applied, the command prints one JSON line on standard output, and behind it one line on standard
 error that says what an erase leaves; that line is no error. The command exits 0 for `"state":"done"` alone, which
-says that the log of the store that holds your memories was written back behind this run, that this log's file is empty, and that no search file
-stands that may have been built before the erase, and that no copy made for search stands, unless something else in
-the store holds the same words. With `"state":"pending"` it exits 1:
+says that the logs of both stores, the one that holds your memories and the one that holds your sessions, were written
+back behind this run and were empty then, that no search file stands that may have been built before the erase, and
+that no copy made for search stands, unless something else in the store holds the same words. With `"state":"pending"`
+it exits 1:
 
-- The memory's text is replaced in the store, and with the cause `write_ahead_log` the store's log may still hold
-  it. Run the same command again.
+- The memory's text is replaced in the store, and with the cause `write_ahead_log` a log of one of the two stores may
+  still hold it. Run the same command again.
 - The memory's text is replaced in the store, and with the cause `search_projection` a search file that may have been
-  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until its
-  `record` has the state `current`, and run the same command again. Where the status keeps saying `did not advance`,
-  it says why; where that names a search file that is gone or damaged, this release may have no command that ends the
-  `pending`. The memory's text is replaced in the store all the same. The search files in use are one set for every
-  project on this data root, so the rebuild makes them again for all of these. Where the rebuild answers `not_current`
-  or `unavailable`, see [Disable and recovery](docs/search-projection.md#disable-and-recovery).
-- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its
-  work behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may
-  still stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
-  `eidnara-host search status` shows whether search is blocked or was disabled. Where its `record` has the state
-  `disabled` and `deregistered` is `false`, run `eidnara-host search abandon --operator <id> --reason <text>`, which
-  stores both values, so put no text of the memory in them; where it answers `abandoned`, run the same erase command again.
-  Where memory review is turned on, a review can hold such a copy, also a review of another project whose memory had
-  the same words. The erase then stays `pending` until that review lets go, at the latest seven days behind its
-  proposal; run the same command again then.
+  built before the erase still stands. Run `eidnara-host search rebuild`, run `eidnara-host search status` until it
+  reads `admitted` under `admission` and `current` under `record`, with the `attempt_id` that the rebuild printed, and
+  run the same command again. Behind a start of the daemon run no rebuild, also where one was `refused`: the daemon
+  builds the search files again by itself. Wait until the status reads `admitted` under `admission` and `current` under
+  `record`, and run the same command again; where it still names this cause, run the rebuild. Where the status keeps
+  saying `did not advance`, it says why; where it keeps saying so behind a rebuild that you asked for, whatever reason
+  it names, this release may have no command that ends the `pending`. The memory's text is replaced in the store all the
+  same. The search files in use are one set for every project on this data root, so the rebuild makes them again for all
+  of these. Where the rebuild answers `not_current` or `unavailable`, see [Disable and
+  recovery](docs/search-projection.md#disable-and-recovery). Where the status shows the `record` as `disabled`, search
+  is turned off. Run the same command once more; where it still names this cause,
+  `eidnara-host search recover --authorization <word>` alone ends the `pending`: it turns search on again and stores the
+  word, so put no text of the memory in it. Then wait for the status as behind a start, and run the erase again. Behind
+  `done` the search file that the rebuild made can still hold the SHA-256 of the erased text, in its record of what the
+  rebuild took out; one more `eidnara-host search rebuild` takes it away.
+- The memory's text is replaced in the store, and with the cause `claim_artifacts` the daemon had yet to finish its work
+  behind the erase when its wait ended, or a copy made for search, or a source message that the memory cited, may still
+  stand. Run the same command again after a few seconds; where it keeps answering so for a minute,
+  `eidnara-host search status` shows whether search is blocked or was disabled. Where `eidnara daemon status` reads
+  `kernel_ingestion_fail_closed`, the daemon takes no new stored file until it is started again, as behind one that it
+  could not write or remove. First put right what stopped it, where something did, such as the rights of the directories
+  under `eidnara/context/kernel/artifacts` in the data home or a volume that is read-only; then run
+  `eidnara daemon restart` and the same command again. Where the `record` of the search status has the state `disabled`
+  and `deregistered` is `false` and `through` is a number, run
+  `eidnara-host search abandon --operator <id> --reason <text>`, which stores both values, so put no text of the memory
+  in them; where it answers `abandoned`, run the same erase command again. Where memory review is turned on, a review
+  can hold such a copy, also a review of another project whose memory had the same words. The erase then stays `pending`
+  until that review lets go, at the latest seven days behind its proposal; run the same command again then.
 
 Any other cause means that the text is replaced, and the same command is run again.
 
@@ -1877,8 +1891,8 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a page that
 an earlier build freed in the store's file, or a gap that a moved row left there. Nor does it reach a message of yours
 that still waits to be read for memory, which can bring the words back as a new memory: `workspace delete-memory` takes
-those of a project. The log of the store that holds your sessions can keep the words until the daemon has ended by a
-stop or Eidnara has deleted a session.
+those of a project. Until the erase prints `done`, the log of the store that
+holds your sessions can keep the words, unless the daemon has ended by a stop or Eidnara has deleted a session.
 A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
@@ -1937,9 +1951,9 @@ A memory that is put back so is found by a search as it was before. It stands in
 stood there before. To have a rule there, state it again in a session of that project, and for a rule kept for one
 principal in a session that names that principal: in one that names none it is kept for the whole project.
 
-A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
-workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
-the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for three things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; and the text of each message that
+waited. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, the source messages of its sessions, which are stored where source
 capture or memory review was turned on, and the record of which memories each session was shown. A source message of a

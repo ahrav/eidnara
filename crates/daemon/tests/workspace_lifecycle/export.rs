@@ -934,7 +934,7 @@ pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, 
 }
 
 pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
-const WAITING: &str = "The waiting message names harbor 8765zq.";
+pub const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that
 /// waits or of another workspace. Less the texts of its lines, it is searched for the daemon's key, the ids of another
