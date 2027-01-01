@@ -2,7 +2,8 @@
  * OpenCode 1.19.6 shortens a large result, saves the whole to a file and names that file in the result. What the agent
  * reads from the file is the result of another tool. With the first tool in `retention.transient_tools`, no file below
  * Eidnara's data directory holds a line that the agent read there. With no tool listed one does, which also shows that the
- * search sees it.
+ * search sees it, and so does one where the list names another tool alone: a rule by the directory of the saved files, or
+ * for each later read, keeps nothing there.
  */
 
 import { describe, expect, it } from "bun:test";
@@ -42,8 +43,9 @@ function filesWith(root: string, text: string): string[] {
 describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a result", () => {
     it.each([
         { listed: ["bash"] },
+        { listed: ["glob"] },
         { listed: [] },
-    ])("leaves its text in a file of Eidnara's only where no tool is listed: $listed", async ({
+    ])("leaves its text in a file of Eidnara's only where the list does not name the tool: $listed", async ({
         listed,
     }) => {
         const config = {
@@ -101,7 +103,7 @@ describe.skipIf(!rustPrereqs.ok)("a read of the file to which OpenCode saved a r
             };
             // The turn behind the read is stored and captured, so its pass, which offers the read too, was.
             expect(placesOf("close the session")).toMatchObject({ row: true, source: true });
-            const isKept = listed.length === 0;
+            const isKept = !(listed as readonly string[]).includes("bash");
             const planted = placesOf(PLANTED);
             expect(planted).toMatchObject({ row: isKept, source: isKept });
             expect(planted.files.length > 0, planted.files.join("\n")).toBe(isKept);
