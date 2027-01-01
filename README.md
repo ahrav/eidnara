@@ -2231,7 +2231,7 @@ this file.
 
 Under the other data root, read the id first with `eidnara-host workspace show`: an id that holds memory takes the
 file's memories beside its own, and the import does not say so. Then store the file: `eidnara-host workspace import
---workspace <id> --operator <id> --from <file> [--principal <old>=<new>]...`. For a project that a
+--workspace <id> --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]`. For a project that a
 harness works in, give the import `--directory` with the project's root, which then names
 the project in the id's place. Each memory keeps its revisions. It keeps its key where the file is read in under the
 workspace that it was written from: the same id with no `--directory` on either side, or with `--directory` a project
@@ -2242,8 +2242,13 @@ under the old one brings each memory as a new record: a memory that still stands
 a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
-and a later import does not give it back, so name each person in the first import. A live memory that
+keeps its author only where the import that stores it names that person; where the person has the same name in both
+places, that is `--principal ana=ana`. Where a line of such a memory that is not stored yet has an author whom no
+`--principal` names, as behind a mistyped name, the import is refused and nothing is written: its line says how many
+lines of the file and how many persons that is. Name each of them, or give `--drop-unnamed-authors`, which stores those
+lines with no author. A correction of such a memory whose `lineage` is not `eidnara_memory` is stored with no author
+whoever is named, so the import asks for no name for it. The command's line counts as `authors_dropped` each line that
+stands with no author though the file gives it one, and a later import does not give an author back. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

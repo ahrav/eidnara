@@ -63,6 +63,9 @@ pub struct WorkspaceImport {
     /// The persons whose memories come along: the name of each where the file was written, once, and the name that the
     /// person has here. Two names can become one.
     pub principals: Vec<(String, String)>,
+    /// Whether a line of the workspace's memories whose author no pair of `principals` names is stored with no author.
+    /// Without it the import refuses such a line ahead of its first write.
+    pub drops_unnamed_authors: bool,
 }
 
 /// What stands in the workspace behind an import and what the import left in the file, with the members of the operator's
@@ -73,6 +76,8 @@ pub struct Imported {
     revisions: usize,
     carried_for_one_person: usize,
     pub left_behind: usize,
+    /// The carried lines that stand here with no author though the file gives them one.
+    authors_dropped: usize,
     state: &'static str,
 }
 
@@ -140,7 +145,7 @@ impl WorkspaceImport {
             .collect();
         let sent = self.send_on(config, &route, &carried, &people).await;
         route.close().await;
-        sent?;
+        let authors_dropped = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
         let records = firsts.clone().count();
         Ok(Imported {
@@ -148,17 +153,19 @@ impl WorkspaceImport {
             revisions: carried.len(),
             carried_for_one_person: firsts.filter(|(_, row)| row.own.is_some()).count(),
             left_behind: rows.iter().filter(|row| row.replaces.is_none()).count() - records,
+            authors_dropped,
             state: "done",
         })
     }
 
+    /// Sends what is missing, and counts the lines that stand with no author behind it though the file gives them one.
     async fn send_on(
         &self,
         config: &GatewayConfig,
         route: &Route,
         carried: &[(usize, &Revision)],
         people: &People<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let refused = |word: &str| refused_with(ACT, word);
         let page = page_of(route).await.map_err(|word| refused(&word))?;
         if page.is_archived {
@@ -166,7 +173,8 @@ impl WorkspaceImport {
         }
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
-        let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
+        let (missing, mut stored, mut authorless) =
+            compared(carried, &held, people).map_err(because)?;
         let is_long = |row: &Revision| {
             row.object_id.len() > ID_BYTES
                 || row.lineage.len() > LINEAGE_BYTES
@@ -176,6 +184,16 @@ impl WorkspaceImport {
             return Err(because(
                 "a memory of the file has a longer key, lineage or rationale than this build stores",
             ));
+        }
+        // The lines whose author the daemon would store, were that person named: it takes none for the others.
+        let unnamed = (missing.iter()).filter(|line| !line.retires && line.writer.is_none());
+        let unnamed = unnamed.filter_map(|line| writer(line.row, false).as_deref());
+        let unnamed: Vec<&str> = unnamed.collect();
+        if !self.drops_unnamed_authors && !unnamed.is_empty() {
+            let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
+            return Err(because(&format!(
+                "the file gives memories of the workspace authors whom no --principal names (lines: {lines}, persons: {persons}); name each person with --principal <old>=<new>, or give --drop-unnamed-authors to store these lines with no author"
+            )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
         let binds = names.iter().map(|name| {
@@ -215,6 +233,7 @@ impl WorkspaceImport {
                     .is_err_and(|Unstored(_, is_elsewhere)| *is_elsewhere)
             {
                 sent = commit(route, &line).await;
+                authorless += usize::from(sent.is_ok() && !line.retires);
             }
             let number = line.number;
             sent.map_err(|Unstored(said, _)| {
@@ -222,7 +241,7 @@ impl WorkspaceImport {
             })?;
             stored += usize::from(!line.retires);
         }
-        Ok(())
+        Ok(authorless)
     }
 }
 
@@ -323,19 +342,20 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
     )
 }
 
-/// What of the lines `carried` is missing in what the workspace shows, `held`, and how many of them stand there; or the
-/// reason of a refusal where it holds one of them with another text, for another person or in another history, or has
-/// itself changed the revision that a missing line follows.
+/// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
+/// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
+/// where it holds one of them with another text, for another person or in another history, or has itself changed the
+/// revision that a missing line follows.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
     held: &'a [Revision],
     people: &People<'a>,
-) -> Result<(Vec<Missing<'a>>, usize), &'static str> {
+) -> Result<(Vec<Missing<'a>>, usize, usize), &'static str> {
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
     let is_retired = |row: &Revision| row.state == RevisionState::Retired;
-    let (mut missing, mut stand, mut classes) = (Vec::new(), 0, HashMap::new());
+    let (mut missing, mut stand, mut classes, mut authorless) = (Vec::new(), 0, HashMap::new(), 0);
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
         if stands.is_some_and(|stands| told(stands) != told(row)) {
@@ -373,11 +393,14 @@ fn compared<'a>(
             Some(_) => stand += 1,
             None => missing.push(act(false)),
         }
+        // The author behind the import: the one that stands, or the person on whose route the line goes.
+        let author = stands.map_or(act(false).writer, |stands| stands.author.as_deref());
+        authorless += usize::from(row.author.is_some() && author.is_none());
         if retires {
             missing.push(act(true));
         }
     }
-    Ok((missing, stand))
+    Ok((missing, stand, authorless))
 }
 
 /// Why a line that was sent is not stored, in the operator's words, and whether nobody's route can hold the receipt that

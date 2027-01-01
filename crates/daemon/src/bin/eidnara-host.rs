@@ -583,7 +583,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         ["restore", rest @ ..] => return parse_memory_order(MemoryAct::Restore, "restore", rest),
         ["export", rest @ ..] => return parse_export(rest).map(Command::ExportWorkspace),
         ["import", rest @ ..] => return parse_import(rest).map(Command::ImportWorkspace),
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]...".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]... [--drop-unnamed-authors]".to_owned()),
     };
     let names = ERASE_NAMES;
     let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
@@ -702,9 +702,12 @@ fn parse_export(args: &[&str]) -> Result<portable_gateway::WorkspaceExport, Stri
 }
 
 /// The arguments of `workspace import`: those of [`workspace_values`], and any number of `--principal`, whose value gives a
-/// person's name where the file was written, up to its first `=`, and the name that the person has here. The operator is
-/// asked for as by [`parse_export`], and is sent nowhere.
+/// person's name where the file was written, up to its first `=`, and the name that the person has here, and
+/// `--drop-unnamed-authors`, which takes no value and is read wherever it stands. The operator is asked for as by
+/// [`parse_export`], and is sent nowhere.
 fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, String> {
+    let (drops, args): (Vec<&str>, Vec<&str>) =
+        (args.iter()).partition(|arg| **arg == "--drop-unnamed-authors");
     let (persons, rest): (Vec<&[&str]>, Vec<_>) =
         args.chunks(2).partition(|pair| pair[0] == "--principal");
     let mut principals: Vec<(String, String)> = Vec::new();
@@ -733,6 +736,7 @@ fn parse_import(args: &[&str]) -> Result<portable_gateway::WorkspaceImport, Stri
         directory,
         from: PathBuf::from(required(from, "--from")?),
         principals,
+        drops_unnamed_authors: !drops.is_empty(),
     })
 }
 
@@ -1445,10 +1449,12 @@ usage: eidnara-host <command>
       (writes one archived workspace's memories to a file with their keys and revisions)
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
-      [--principal <old>=<new>]...
+      [--principal <old>=<new>]... [--drop-unnamed-authors]
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
        the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
+      (refuses a file that gives a memory of the workspace an author whom no --principal names;
+       --drop-unnamed-authors stores such a memory with no author)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
@@ -1458,7 +1464,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 18] = [
+const OPTIONS: [&str; 19] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1472,6 +1478,7 @@ const OPTIONS: [&str; 18] = [
     "--directory",
     "--key",
     "--principal",
+    "--drop-unnamed-authors",
     "--to",
     "--from",
     "--version",

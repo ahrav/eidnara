@@ -479,7 +479,8 @@ fn an_export_carries_no_reference_and_counts_none() {
     for word in ["quarrylark", "saxifrage", "heliotrope"] {
         assert!(!text.contains(word), "{word}");
     }
-    act(&to, "import", &["--from", file.to_str().unwrap()]);
+    let named = ["--from", file.to_str().unwrap(), "--principal", "p-1=p-1"];
+    act(&to, "import", &named);
     let mut gateway = Gateway::bound(&to);
     assert_eq!(gateway.find("heliotrope"), []);
     assert_eq!(
