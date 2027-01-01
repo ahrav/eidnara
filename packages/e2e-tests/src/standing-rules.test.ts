@@ -98,6 +98,16 @@ describe("standing rules", () => {
             expect(standingRules(request(elsewhere, "")), elsewhere).not.toContain(rule);
     });
 
+    it("takes the handle and its minute off a rule, and no word of the rule", () => {
+        for (const handle of ["1", "a:b", "1 [2026-12-31T12:56Z]", "1 [at an unknown time]"]) {
+            const dated = block("[draft]: keep it").replace("1: ", `${handle}: `);
+            expect(standingRules(request(dated, "")), handle).toEqual(["[draft]: keep it"]);
+        }
+        const odd = "1 [2026-1-1T1:5Z]: keep it";
+        const row = block("keep it").replace("1: keep it", odd);
+        expect(standingRules(request(row, ""))).toEqual([odd]);
+    });
+
     it("tells a fold by the history that the scripted summary wrote, with its messages gone", () => {
         const fold = history("## 1-12 · messages 1 to 12");
         expect(foldHeading(request(`${fold}go on`, ""))).toBe("1-12");

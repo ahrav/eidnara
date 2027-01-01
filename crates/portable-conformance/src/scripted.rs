@@ -1889,6 +1889,41 @@ mod tests {
         }
     }
 
+    /// An outcome moves the parts of its own piece and no other. A part of a piece whose output was taken is leased to
+    /// nobody again, and a part that was handed in while the lease stood is leased behind each outcome: alone behind
+    /// `refused`, and beside the piece's own part behind `cancelled` and `failed`. Rejects a provider that gives up at a
+    /// `refused` every part that waits, and one that hands out again behind the two others every part it ever held.
+    #[test]
+    fn an_outcome_moves_the_parts_of_its_own_piece_alone() {
+        for (outcome, again) in [
+            ("refused", &["lamp"][..]),
+            ("cancelled", &["kite", "lamp"]),
+            ("failed", &["kite", "lamp"]),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let own = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let jar = [["j", "user", "jar"]];
+            assert_eq!(offered(&mut provider, "g", &own, &jar), ACCEPTED);
+            let worked = asked(&mut provider, "g", &own).expect("a piece");
+            let taken = returns(&mut provider, "g", &own, &worked.work_id, "[]");
+            assert_eq!(taken, TAKEN);
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let leased = asked(&mut provider, "g", &own).expect("a second piece");
+            let lamp = [["l", "user", "lamp"]];
+            assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+            let form = json!({"work_id": leased.work_id, "outcome": outcome});
+            let answered = sends(&mut provider, "g", &own, "result", form);
+            assert_eq!(answered, TAKEN, "{outcome}");
+            let next = asked(&mut provider, "g", &own).expect("the parts that wait");
+            let texts = ["jar", "kite", "lamp"];
+            let held: Vec<&str> = (next.prompt.lines())
+                .filter(|line| texts.contains(line))
+                .collect();
+            assert_eq!(held, again, "{outcome}");
+        }
+    }
+
     /// A `lapse` ends the lease that it names and no other one, and errs where none of that name stands. The piece is leased
     /// again with no wait, under another `work_id`, and the ended lease takes no result.
     #[test]

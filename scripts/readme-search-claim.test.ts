@@ -86,7 +86,7 @@ describe("README search claim", () => {
 
     test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
         expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
-            "a second clone, a second worktree (`git worktree add`), a submodule. Within one data root no command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
+            "a second clone, a second worktree (`git worktree add`), a submodule. Within one data root no command brings the statements of another one into the `<project-memory>` block; [an export and an import](#handing-one-workspaces-memory-to-another-data-root) copy them for a search alone. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
         );
     });
 

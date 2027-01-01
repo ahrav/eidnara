@@ -17,7 +17,7 @@ import {
     type PromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "../../shared/prompt-surface-runtime";
-import { deleteDaemonSession, physical } from "../../shared/session-deletions";
+import { deleteDaemonSession } from "../../shared/session-deletions";
 import type { WindowGeometryResult } from "../../shared/window-geometry";
 import {
     type AddedParts,
@@ -58,10 +58,9 @@ import {
     answeredSessionRoot,
     askRootAgain,
     askRootOnceMore,
-    knownSessionDirectory,
+    deletionRoots,
     knownSessionRoot,
     resolveSessionDirectory,
-    rootOf,
     type SessionDirectoryDeps,
 } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
@@ -1206,8 +1205,7 @@ export function createRustModeTransform(
             // The root that `run` used. Where none did, or another process went by the other one, the roots below take in both.
             const projectRoot =
                 client.clear(sessionId) ?? options.projectRoot ?? knownSessionRoot(deps, sessionId);
-            const named = deps.namedDirectoryBySession?.get(sessionId);
-            const at = knownSessionDirectory(deps, sessionId);
+            const roots = deletionRoots(deps, sessionId, projectRoot);
             turns.delete(sessionId);
             shown.delete(sessionId);
             summarizing.delete(sessionId);
@@ -1219,8 +1217,7 @@ export function createRustModeTransform(
             const { moduleClient } = options;
             moduleClient.closeSession?.(sessionId);
             let earlier: Promise<void> | undefined;
-            const roots = [named ?? at, at, projectRoot, rootOf(deps, named ?? at)];
-            for (const root of new Set(roots.map(physical))) {
+            for (const root of roots) {
                 earlier = deleteDaemonSession(moduleClient, sessionId, root, earlier);
                 earlier.catch((error) => {
                     sessionLog.warn(sessionId, "rust module session deletion failed:", error);
