@@ -1,0 +1,54 @@
+OUTSIDE explore: result table, part 2 of 2 (for and against the statement, the sentences, the bet, what is not established)
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead.
+
+## What I have
+
+Seat h568 (explore, fields), for the source's statement O4.2: a local index of host-owned records is a disposable copy, reconciled for changed and deleted records after a restart. The letters A to K name the sections of part 1 (`OUTSIDE-explore-result-table.md`).
+
+**L. For the statement, each a case in which it was met.**
+
+1. Behind every history and a restart the copy answers as one made anew: 12 of 12 copies of 1,000 to 100,000 records, behind up to 30 changes of each record or 10 generations of deleted ones, name the same keys with the same report (B).
+2. A host that keeps nothing but its records brings the copy level by a hand-in of every record in `level`, `emptied` and `deleted`, on the tip (H). The contract's own answer carries the third: at its old orders every hand-in is answered `missing`, and at a new count `written` (F, H).
+3. A host that kept a journal and a list is level 2.7 s behind a restart of 10,000 records with 300 changes (J), as the landed test `a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives` holds for a host of four records, and `a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_again` for a host that knows what it retired since.
+4. On the prototype, all eight cases are level behind a pass with its end, for a host with no list and no journal (H, J), and the hand-in of an unchanged record leaves nothing (G).
+
+**Against the statement, each a case in which it was not met on the tip.**
+
+1. `away`, `lost-retire`, `rolled-back` and `second-writer` for a host with no list (H), and the same at 10,000 records (J: "10100 references stand for 10000 records"): behind the hand-in of every record a deleted record's reference stands. "Reconciled for ... deleted records after a restart" then rests on a list that the host has to carry through its own restart. (h529 found the same for `lost-list` and `lost-retire` with a host that had a list and lost it; these rows are of a host that never kept one, which is the host that the README's sentence on a store put back describes.)
+2. "Disposable": no act throws the copy away. `workspace delete-memory` ends the references, keeps every row and adds 4.4 MB; the copy made anew in the same workspace finds slower than the one thrown away (1,655 against 1,431 microseconds); a workspace of its own finds like a fresh copy and leaves the first one's rows and bytes in the store (F). Only a new data root is without them.
+3. The copy's cost is set by its history and not by what it holds: 17.5 ms against 9.2 for a Find at 10,000 records behind three changes each, 9.3 against 1.0 at 1,000 behind thirty (B, no memory in the workspace); 325 MB against 65 MB (E). Where the workspace holds memory the ended rows cost a fifth of that and the standing ones half as much again (C).
+4. The copy is not its host's own affair: with memory in the workspace, every reader of the data root that holds a row of its own pays for each reference of any other workspace, 49 ms a Find at 100,000 (C).
+5. The one reconciliation that needs no list, every record handed in again, costs a commit a record where nothing changed: 23.7 s and 16.1 MB at 10,000 (G), 25 s and 18.0 MB in the restart run (J).
+
+**M. The sentences.** No sentence of the documents is contradicted word for word by a run of mine. These are the sentences that the runs lean on, or that say less than a host needs:
+
+- README, line 1494 at `6925c2742b`: "Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no answer says so: the host hands each record in again and retires again what it retired since." The first half is what `again` runs: level for the records that stand, and a commit each (G, J). The second half asks for a journal of retirements since the copy's time; in `rolled-back` a host without one leaves `rec-000002` standing (H).
+- `docs/portable-contract.md`: "the host keeps them level from its own list of the keys it handed in and from its own access to the records, after a restart as at any other time", and "The host keeps the last `order` of each key, and each `refer` and `retire` of it whose outcome is unknown or that is still owed, also across its own restarts." These are the list. My host took each order from the record itself, its own count at the record's last change, and was answered as Section 7.22 of `docs/host-wire-protocol.md` gives for a hand-in "equal in every member to the reference that stands"; the contract's "`order` ... rises with each new hand-in, also where the revision stays" does not say whether a record that did not change may be handed in at the order it has. One sentence there would say so.
+- `docs/host-wire-protocol.md`, Section 7.22: "A request sent again under its operation key and digest ... is answered from the receipt of its commit", with the landed test's "a send is a commit of its own": the sentence that the first change of the prototype would restate.
+- README, "What keeps two organizations apart is a data root each": C adds a reason of cost that the section does not name.
+- No document says what a reference leaves in the store, that a Find of `memory` reads past a principal's references, or that `workspace delete-memory` gives no bytes back; the candidate sentence stands in `OUTSIDE-explore-a-reconciled-copy-pays-for-every-change.md`.
+
+**N. Against the bet's three expectations.**
+
+(1) "A copy reconciled in place answers as a fresh one and pays for what died: a Find's time, a `refer`'s time and the store's bytes grow with the dead rows." Found for the answers, the Find and the bytes (B, E). Not found for the `refer`: a hand-in over a standing reference took 12.3 to 12.9 ms on fresh copies and 13.3 to 14.2 behind 3 to 30 earlier revisions of each key, a `retire` 9.7 to 9.9 and 10.6 to 11.5 (D), a tenth at most. Two things I did not expect: the size of the Find's share depends on whether the workspace holds memory (B against C), and the cost reaches other readers (C). The curve I bet on, "0 to 10 dead rows each" at 1,000 to 100,000, I made to 30 at 1,000, to 3 at 10,000 and not at all at 100,000: a changed hand-in takes 12.5 ms, and I ended five copies that I had begun (10,000 behind ten changes and behind ten deleted generations; 100,000 behind one change, behind three and behind one deleted generation) once I saw that copies made side by side share the disk's syncs.
+
+(2) "Inside today's requests and commands the copy can be made anew in two ways, and neither gives back what the first took." Found (F), and more: the operator's delete adds bytes. The part I named and did not run: the cases `lost-list`, `lost-retire`, store put back and store emptied through a workspace of its own for each generation. Such a copy holds what was handed in and nothing else, so it is level by its making; I measured its Find and its rows (F) and no case.
+
+(3) "A prototype of the smallest disposal inside the daemon brings the reconciled copy's Find and bytes back toward the fresh copy's." Not met. I built none of the three forms that I named so that it collects what real changes leave: the end of a pass is a sweep in one commit, and it retires what no hand-in named; it takes no ended row and no byte out of the store. What I built in its place keeps the garbage from being made where nothing changed (G) and levels the copy without a list (H, I, J). For the ended rows I have the measured ceilings of an index and of a walk by domain and no build (part 1, B and C; avenues below).
+
+**O. What is not established.** Any of it on a production build, on another device or file system, or under load from other clients. References of more than one field or of long fields; more than one principal with many references; a workspace with more than two memories; a Read; the tool mode (it serves no `host_references`). The prototype on a route whose memory is off; two gateways of one host inside one pass; a Find while the end's commit runs; the daemon killed inside that commit; marks kept by store (the prototype keeps them by project and principal, which is wrong for a process that holds two stores); an end in parts. Why the file of one history is 16.3 MB made slowly and 22.1 MB made fast. Whether a host with many records can afford to walk them all at each start: the pass reads each (0.32 ms here), and the host's own reading of its records is not in any row. The other fields' practices in the findings are named from what I know; I read nothing of the open web.
+
+**P. Avenues, one line each.**
+
+1. `crates/kernel/src/admission.rs`, `matching_decisions_within_budget`: where two scopes of a route can match, a merge of two walks by scope in place of `walk_commits` over every decision of the store; prompted by 49.2 ms against 0.18 ms for a Find beside 100,000 references of another workspace (C).
+2. `crates/kernel/src/schema.rs`, `idx_decisions_scope_fk`: the life column in the scope's index, or a partial one; at most 47 percent of a Find at 10,000 records behind three changes each without memory in the workspace, 9 percent with (B, C).
+3. `crates/daemon/src/kernel_routes/read.rs`, `matching_page`: a walk by domain, so that a page of `memory` tests no reference; 9.2 of 9.35 ms at 10,000 references (B).
+4. A store of its own for references, outside the append-only log, as a database keeps an unlogged table: of the 6.4 KB that a first hand-in leaves, 0.46 are the reference's row (E); it is also the only form in which "disposable" has an act, since the file can go.
+5. The pass as a form of the contract with a capability, an end in parts, marks by store, the scripted provider's pass and its case files (`OUTSIDE-explore-a-pass-with-an-end-levels-the-copy.md`).
+6. h529's level with the pass: a Find that states the host's level and reports `stale` is the moment for a pass, and the level then says whether the pass is needed at all; the two were built on two branches and not run together.
+7. The pace of writes and the file's size: 16.3 MB against 22.1 MB for one history (E).
+
+**Added 17:56 UTC to N (2).** The part that I had named and not run, I ran: five generations of 1,000 records, each in a workspace of its own with one memory, for a host that keeps no list (`h568_generations`, tip; the rows stand in `OUTSIDE-explore-a-reconciled-copy-pays-for-every-change.md`, last addition). Each generation is level by its making, with no list, no journal and no `retire`; each costs 4.4 to 5.2 s and 8.5 MB, and the earlier generations stand and are paid at every Find of the new workspace, 1.48 ms for a Find of `memory` in the first generation and 3.17 in the fifth. So expectation (2) holds for this way too: it levels, and it gives nothing back.

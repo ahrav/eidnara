@@ -1,0 +1,139 @@
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	0	fresh	writes=0	built_ms=10	rows_all=0	rows_live=0	commits=3	store_bytes=892928	first_find_us=555	first=0:e3b0c442	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	0	fresh	154	143	348	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	0	fresh	152	144	163	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	0	fresh	152	141	482	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	0	fresh	152	146	293	[{"freshness":"current","outcome":"complete","source":"memory"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 1.09s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	1000	fresh	writes=1000	built_ms=28920	rows_all=1000	rows_live=1000	commits=1003	store_bytes=9310208	first_find_us=4678	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	fresh	942	910	1197	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	fresh	1004	957	1168	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	fresh	181	166	448	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	fresh	145	135	279	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	fresh	1225	1185	1564	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	fresh	14889	13893	15702	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	1000	changed:1	writes=2000	built_ms=205019	rows_all=2000	rows_live=1000	commits=2037	store_bytes=16297984	first_find_us=5027	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:1	1139	1082	1891	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:1	1211	1142	1343	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:1	173	159	481	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	changed:1	155	150	341	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:1	1419	1371	1789	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:1	16268	15702	16507	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 2.94s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	1000	changed:10	writes=11000	built_ms=1222512	rows_all=11000	rows_live=1000	commits=11235	store_bytes=93188096	first_find_us=8058	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:10	3215	3085	6644	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:10	3310	3144	3693	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:10	182	168	525	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	changed:10	153	148	304	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:10	3505	3386	4331	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:10	19184	18505	21562	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	1000	changed:30	writes=31000	built_ms=2412614	rows_all=31000	rows_live=1000	commits=31659	store_bytes=266022912	first_find_us=14910	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:30	9123	8893	20306	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:30	9212	8985	9669	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:30	173	163	559	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	changed:30	154	146	317	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:30	8626	8408	11475	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:30	28899	27914	30347	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	1000	deleted:10	writes=21000	built_ms=1300662	rows_all=11000	rows_live=1000	commits=21214	store_bytes=113598464	first_find_us=9045	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	deleted:10	3233	3155	8261	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	deleted:10	3324	3248	3872	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	deleted:10	187	170	477	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	deleted:10	156	149	298	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	deleted:10	3515	3400	4474	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	deleted:10	20435	19763	22176	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 11.28s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	10000	fresh	writes=10000	built_ms=489418	rows_all=10000	rows_live=10000	commits=10003	store_bytes=65159168	first_find_us=28930	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	fresh	9212	8890	13251	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	fresh	9240	9021	9751	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	fresh	181	167	348	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	fresh	158	151	475	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	fresh	9748	9466	10752	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	fresh	158551	157650	176514	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 4.13s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	10000	fresh	writes=10000	built_ms=491548	rows_all=10000	rows_live=10000	commits=10002	store_bytes=64720896	first_find_us=28827	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	fresh	9095	8800	12777	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	fresh	9326	9075	9596	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	fresh	184	176	324	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	fresh	154	148	475	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	fresh	9802	9420	10796	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	fresh	157854	153560	175783	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 4.12s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	10000	changed:1	writes=20000	built_ms=1480341	rows_all=20000	rows_live=10000	commits=20199	store_bytes=150781952	first_find_us=36082	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	changed:1	11761	11413	16506	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	changed:1	11809	11634	12395	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	changed:1	179	170	343	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	changed:1	164	149	458	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	changed:1	13044	12401	14495	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	changed:1	171019	166492	187633	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	10000	changed:3	writes=40000	built_ms=2501726	rows_all=40000	rows_live=10000	commits=40617	store_bytes=325181440	first_find_us=48283	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	changed:3	17415	16739	23339	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	changed:3	17576	17333	18210	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	changed:3	183	172	395	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	changed:3	158	151	507	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	changed:3	20488	17801	21311	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	changed:3	187241	178357	202263	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	10000	deleted:1	writes=30000	built_ms=1610856	rows_all=20000	rows_live=10000	commits=30217	store_bytes=170209280	first_find_us=35497	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	deleted:1	11663	11414	16139	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	deleted:1	11820	11577	11921	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	deleted:1	181	167	336	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	deleted:1	152	139	472	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	deleted:1	12867	12524	13919	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	deleted:1	169320	165122	187485	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	copy	10000	deleted:3	writes=70000	built_ms=2594165	rows_all=40000	rows_live=10000	commits=70601	store_bytes=395264000	first_find_us=46958	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	deleted:3	17532	17111	22872	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	deleted:3	17481	16564	19876	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	deleted:3	180	163	319	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	10000	deleted:3	151	143	465	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	deleted:3	19131	17437	20716	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	deleted:3	183790	177857	200629	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 29.43s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	100000	fresh	writes=100000	built_ms=2518949	rows_all=100000	rows_live=100000	commits=100002	store_bytes=645660672	first_find_us=284023	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	100000	fresh	110990	108920	128454	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	100000	fresh	110308	109213	111747	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	100000	fresh	185	169	1110	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	100000	fresh	162	150	295	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	100000	fresh	110697	109563	112566	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	100000	fresh	1870117	1856619	1992988	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 84 filtered out; finished in 36.00s
+
+exit 0
+18:08:14
