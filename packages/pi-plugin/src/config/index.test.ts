@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import * as fs from "node:fs";
 import {
+    linkSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -671,6 +673,7 @@ describe("loadPiConfig", () => {
             project: Record<string, unknown>;
             read: (config: ReturnType<typeof loadPiConfig>["config"]) => unknown;
             expected: unknown;
+            said?: string;
         }> = [
             {
                 key: "language",
@@ -692,6 +695,7 @@ describe("loadPiConfig", () => {
                 project: { principal: "mallory" },
                 read: (config) => config.principal,
                 expected: undefined,
+                said: 'writes a "principal", and Eidnara does not read a name there.',
             },
             {
                 key: "allow_home_project",
@@ -718,7 +722,9 @@ describe("loadPiConfig", () => {
             const result = loadPiConfig({ cwd });
 
             expect(row.read(result.config)).toBe(row.expected);
-            expect(result.warnings.join("\n")).toContain(`Ignoring ${row.key} from project config`);
+            expect(result.warnings.join("\n")).toContain(
+                row.said ?? `Ignoring ${row.key} from project config`,
+            );
         }
     });
 
@@ -1177,6 +1183,56 @@ describe("loadPiConfig", () => {
                 ...(isUnread[tier] && { unread: true }),
             })),
         );
+    });
+
+    // Rejects a later load that goes by the user's file of now alone, one that keeps memory off for a file that names nobody,
+    // and one that names the file of now in the place of the start's.
+    it("turns every memory switch off behind a start that did not read the user's file, where the file names a person by now", () => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-project-");
+        withHome(home);
+        const file = writeUserConfig(home, '{ "memory": {');
+        const { unreadUserFile: unreadAtStart } = loadPiConfig({ cwd });
+        expect(unreadAtStart).toBe(file);
+        const user = { tier: "user", shownPath: file, unread: true };
+        const off = '{ "memory": { "enabled": false } }';
+        const project = { tier: "project", shownPath: writeProjectConfig(cwd, off) };
+        const loads = () => loadPiConfig({ cwd, unreadAtStart });
+        const unrepaired = loads();
+        const named = '{ "principal": "alice", "memory": { "auto_search": { "enabled": true } } }';
+        writeUserConfig(home, named);
+        const repaired = loads();
+        writeUserConfig(home, "{}");
+        const unnamed = loads();
+        rmSync(file);
+        const gone = loads();
+        writeConfig(file.slice(0, -1), named);
+        for (const { config } of [unrepaired, repaired, loads()]) {
+            expect(config.memory).toEqual(MEMORY_OFF);
+            expect(config.memoryOffSources).toEqual([user, project] as never);
+        }
+        // The project's file alone says no then, to memory and not to what is captured beside it.
+        for (const { config } of [unnamed, gone]) {
+            expect(config.memory).toEqual({ ...MEMORY, enabled: false, auto_search: AUTO_SEARCH });
+            expect(config.memoryOffSources).toEqual([project] as never);
+        }
+        rmSync(file.slice(0, -1));
+        // A start that found no file, one that read a no in it, and one that did not read the project's file alone name none.
+        const start = () => loadPiConfig({ cwd }).unreadUserFile;
+        expect(start()).toBeUndefined();
+        writeUserConfig(home, off);
+        expect(start()).toBeUndefined();
+        writeProjectConfig(cwd, "{");
+        expect(start()).toBeUndefined();
+        // A file that parses once its token is replaced counts as unread, and gives the start its person where it names one.
+        writeConfig(join(home, ".config", "eidnara", "ms"), "4000");
+        writeUserConfig(home, '{ "toast_duration_ms": {file:./ms} }');
+        expect(start()).toBe(file);
+        writeUserConfig(home, '{ "principal": "alice", "toast_duration_ms": {file:./ms} }');
+        expect(start()).toBeUndefined();
+        // A home that no path leads to is one whose file is not read.
+        process.env.XDG_CONFIG_HOME = `${home}/gone/../.config`;
+        expect(start()).toBe("$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
     });
 
     describe("project memory switches", () => {
@@ -1809,8 +1865,8 @@ describe("project-docs parity fixture", () => {
 describe("what a file turns off stays off in both loaders", () => {
     const loaders = {
         opencode: (cwd: string) => {
-            const { config } = loadPluginConfigDetailed(cwd);
-            return { config, warnings: config.configWarnings ?? [] };
+            const { config, loadOutcome, person } = loadPluginConfigDetailed(cwd);
+            return { config, person, warnings: config.configWarnings ?? [], loadOutcome };
         },
         pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
     };
@@ -2345,6 +2401,326 @@ describe("what a file turns off stays off in both loaders", () => {
             }
         } finally {
             delete process.env.EIDNARA_TEST_PI_SWITCH;
+        }
+    });
+
+    /** A load beside an `eidnara.json` without capture and a `kept/` one without promotion; `on` says which of the two is on, c or p. */
+    function loadPair(
+        load: (typeof loaders)[keyof typeof loaders],
+        tier: "user" | "project",
+        make: (jsonc: string, home: string) => void,
+    ) {
+        // The roots hold a `.jsonc` in their names: the second name is the file's own, less its last letter, and no other part's.
+        const home = makeTempRoot("eidnara-pi.jsonc-home-");
+        const cwd = makeTempRoot("eidnara-pi.jsonc-cwd-");
+        withHome(home);
+        const noCapture = '{ "memory": { "auto_capture": false } }';
+        const json =
+            tier === "user"
+                ? writeUserConfig(home, noCapture, "json")
+                : writeProjectConfig(cwd, noCapture, "json");
+        writeConfig(join(json, "../kept/eidnara.json"), '{ "memory": { "auto_promote": false } }');
+        symlinkSync("eidnara.json", join(json, "../to-json"));
+        symlinkSync("eidnara.jsonc", join(json, "../to-jsonc"));
+        make(`${json}c`, home);
+        const { config, warnings, loadOutcome } = load(cwd);
+        const line = `[${tier} config] ${json}c: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const on =
+            (config.memory.auto_capture ? "c" : "") + (config.memory.auto_promote ? "p" : "");
+        return { on, warnings, line, loadOutcome };
+    }
+
+    // Rejects a line behind the files' own warnings or behind those on switches that are no boolean, of which the doctor prints the
+    // first four alone, and a loader that names the pair of one tier.
+    it("an_unread_json_beside_a_jsonc_is_named_once_ahead_of_five_keys_written_twice", () => {
+        const twice = ["enabled", "auto_promote", "auto_capture", "auto_inject", "auto_search"]
+            .map((key) => `"${key}": 1, "${key}": 1`)
+            .join(", ");
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const tier of ["user", "project"] as const) {
+                const whole = loadPair(load, tier, (jsonc) => writeConfig(jsonc, "{}"));
+                const { on, line: alone, loadOutcome } = whole;
+                const said = [loader, tier, on, loadOutcome, ...whole.warnings];
+                expect(said).toEqual([loader, tier, "cp", "ok", alone]);
+                const { warnings, line } = loadPair(load, tier, (jsonc, home) => {
+                    writeUserConfig(home, "{}", "json");
+                    for (const path of [jsonc, join(home, ".config/eidnara/eidnara.jsonc")])
+                        writeConfig(path, `{ "memory": { ${twice} } }`);
+                });
+                const pairs = tier === "user" ? 1 : 2;
+                const repeats = warnings.filter((warning) => /more than once/.test(warning));
+                expect(repeats).toHaveLength(5 * pairs);
+                const named = warnings.filter((warning) => /beside it/.test(warning));
+                expect(named).toHaveLength(pairs);
+                expect(named[0]).toStartWith("[user config]");
+                expect(named.at(-1)).toBe(line);
+                expect(warnings.slice(0, pairs)).toEqual(named);
+            }
+            const listed = loadPair(load, "user", (jsonc) =>
+                writeConfig(jsonc, '{ "retention": { "transient_tools": "bash" } }'),
+            );
+            expect(listed.warnings).toEqual([
+                expect.stringContaining("tool's result"),
+                listed.line,
+            ]);
+        }
+    });
+
+    // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that finds nothing at a
+    // link that leads nowhere, a line on an `eidnara.json` that leads to the file that was read, whose settings are in force, and a
+    // stat, an open, a read, a look by `existsSync`, `accessSync`, `realpathSync` or its `native` at the `eidnara.json` where the
+    // `eidnara.jsonc` was read. With no name in force the user's `eidnara.json` is opened for its `principal`, and no link is followed.
+    it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
+        const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
+        const kept = "kept/eidnara.json";
+        const up = `kept/../${kept}`;
+        const latin = (name: string) => Buffer.from(name, "latin1");
+        const byLatin = (path: string) => {
+            writeFileSync(Buffer.concat([Buffer.from(join(path, "../")), latin("\u00e8")]), "{}");
+            symlinkSync(latin("\u00e8"), path);
+        };
+        const link = (to: string) => (path: string) => symlinkSync(join(path, "..", to), path);
+        const beside =
+            (put: (json: string) => void, make = text("{}")) =>
+            (path: string) => {
+                rmSync(path.slice(0, -1));
+                put(path.slice(0, -1));
+                make(path);
+            };
+        const besideLink = (target: string | Buffer, make = text("{}")) =>
+            beside((json) => symlinkSync(target, json), make);
+        const unset = '{ "toast_duration_ms": "{env:EIDNARA_TEST_PI_UNSET}" }';
+        const sealed = (json: string) => writeFileSync(json, "{}", { mode: 0 });
+        const linked = (make: (jsonc: string) => void) => (path: string) => {
+            fs.renameSync(join(path, ".."), join(path, "../../real"));
+            symlinkSync("real", join(path, ".."));
+            make(path);
+        };
+        type Row = [string, (jsonc: string) => void, user: string, project: string, on: string];
+        const rows: Row[] = [
+            [
+                "a refused setting",
+                text('{"compaction":{"edits":1,"__proto__":{}}}'),
+                "both",
+                "both",
+                "cp",
+            ],
+            ["a link to a third file", link(kept), "line", "refusal", "c"],
+            ["beside a link to a third file", besideLink(kept), "line", "line", "cp"],
+            ["beside a link to nothing", besideLink("gone"), "line", "line", "cp"],
+            ["beside a link to itself", besideLink("eidnara.json"), "line", "line", "cp"],
+            // Anything at the name is told of, whatever it is and holds, and a token with no value leaves the file a JSON object.
+            ["beside a directory", beside((json) => mkdirSync(json)), "line", "line", "cp"],
+            ["beside an empty file", beside(text("")), "line", "line", "cp"],
+            ["beside a file of no access", beside(sealed), "line", "line", "cp"],
+            ["a token with no value", text(unset), "line", "line", "cp"],
+            ["empty", text(""), "refusal", "refusal", ""],
+            ["no JSONC", text("{"), "refusal", "refusal", ""],
+            [
+                "no JSONC as written",
+                text('{"enabled":{env:EIDNARA_TEST_PI_SWITCH}}'),
+                "refusal",
+                "refusal",
+                "",
+            ],
+            ["no object", text("[]"), "refusal", "refusal", ""],
+            ["no UTF-8", text(latin("{/*\u00e9*/}")), "refusal", "refusal", "cp"],
+            ["over 1 MiB", text(`{}${" ".repeat(1 << 20)}`), "refusal", "refusal", ""],
+            ["a directory", (path) => mkdirSync(path), "refusal", "refusal", ""],
+            ["a link to nothing", link("gone"), "refusal", "refusal", ""],
+            ["one file", (path) => linkSync(path.slice(0, -1), path), "", "", "p"],
+            // A second name of the file that is read is not the `eidnara.json`, and a directory behind a link is the same one.
+            ["one file with a third", (p) => linkSync(join(p, "..", kept), p), "line", "line", "c"],
+            ["in a linked directory", linked(besideLink("./eidnara.jsonc")), "", "", "cp"],
+            ["a link to it", link("eidnara.json"), "", "refusal", "p"],
+            ["beside a link to it", besideLink("./eidnara.jsonc"), "", "", "cp"],
+            ["a link to a link to it", link("to-json"), "", "refusal", "p"],
+            // The limit: which file a further link leads to is not asked.
+            ["beside a link to a link to it", besideLink("to-jsonc"), "line", "line", "cp"],
+            ["beside a link up", besideLink("gone/../eidnara.jsonc"), "line", "line", "cp"],
+            ["beside a link below it", besideLink("eidnara.jsonc/"), "line", "line", "cp"],
+            ["beside a link into it", besideLink("eidnara.jsonc/."), "line", "line", "cp"],
+            ["both by one text", besideLink(up, (p) => symlinkSync(up, p)), "", "refusal", "c"],
+            ["by texts not UTF-8", besideLink(latin("\u00e9"), byLatin), "line", "refusal", "cp"],
+            ["a link to a link", besideLink(kept, link("eidnara.json")), "", "refusal", "c"],
+            ["both links to one", besideLink(kept, link(kept)), "", "refusal", "c"],
+            // A look beside the `eidnara.json` would find this `eidnara.jso`.
+            ["absent", (path) => writeFileSync(path.slice(0, -2), ""), "", "", "p"],
+        ];
+        const readsTheJson = ["over 1 MiB", "a directory", "a link to nothing", "absent"];
+        const real = fs.realpathSync;
+        const follows = [
+            spyOn(fs, "statSync"),
+            spyOn(fs, "existsSync"),
+            spyOn(fs, "accessSync"),
+            spyOn(fs, "readFileSync"),
+            spyOn(fs, "openSync"),
+            spyOn(real, "native"),
+            spyOn(fs, "realpathSync"),
+        ];
+        // The spy of `realpathSync` has no `native` of its own, and gets the watched one.
+        Object.assign(fs.realpathSync, { native: real.native });
+        process.env.EIDNARA_TEST_PI_SWITCH = "true";
+        try {
+            for (const [loader, load] of Object.entries(loaders)) {
+                for (const tier of ["user", "project"] as const) {
+                    for (const [state, make, user, project, counts] of rows) {
+                        // Other systems than Linux have no names that are no UTF-8.
+                        if (state === "by texts not UTF-8" && process.platform !== "linux")
+                            continue;
+                        const said = tier === "user" ? user : project;
+                        for (const follow of follows) follow.mockClear();
+                        const { on, warnings, line } = loadPair(load, tier, make);
+                        const followed = follows.flatMap(({ mock }) =>
+                            mock.calls
+                                .filter(([, flags]) => !(Number(flags) & fs.constants.O_NOFOLLOW))
+                                .map(String),
+                        );
+                        const asks = /\.json(,|$)/.test(followed.join());
+                        const named = warnings.filter(
+                            (w) => said === "" || w.includes("beside it"),
+                        );
+                        const refused = warnings.some((w) =>
+                            w.includes("configuration unresolved"),
+                        );
+                        expect({ loader, state, tier, on, asks, named, refused }).toEqual({
+                            loader,
+                            state,
+                            tier,
+                            on: counts,
+                            asks: readsTheJson.includes(state),
+                            named: /line|both/.test(said) ? [line] : [],
+                            refused: /refusal|both/.test(said),
+                        });
+                    }
+                    const unknown = () => loadPair(load, tier, text('{ "no_such_key": 1 }'));
+                    const file =
+                        tier === "user"
+                            ? /\.config\/eidnara\/eidnara\.jsonc$/
+                            : /\.eidnara\/eidnara\.jsonc$/;
+                    const configPath = expect.stringMatching(file);
+                    expect(unknown).toThrow(
+                        expect.objectContaining({ configPath, keys: ["no_such_key"] }),
+                    );
+                }
+            }
+        } finally {
+            for (const follow of follows) follow.mockRestore();
+            delete process.env.EIDNARA_TEST_PI_SWITCH;
+        }
+    });
+
+    // Rejects a warning where a name is in force, one behind another warning, one beside the line whose place it takes, a look at an
+    // unread file by its text alone, one that takes a key with no text for unwritten or stops a byte below a tier's bound, the
+    // places in another order, and a warning that shows the name in such a file.
+    it("a_name_not_in_force_is_the_first_warning_for_each_place_in_both_loaders", () => {
+        const home = makeTempRoot("eidnara-pi-home-");
+        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        withHome(home);
+        process.env.XDG_CONFIG_HOME = join(home, "xdg");
+        const user = join(home, "xdg", "eidnara", "eidnara.jsonc");
+        const beside = user.slice(0, -1);
+        const own = join(home, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const unread = (tier: string, file: string, place = user) =>
+            `[${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
+        const pair = `[user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const ignored =
+            "[project config] Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).";
+        const literal = `[user config] The name in force is "$USER", as it is written in ${user}: nothing in it was replaced. Everyone who writes the same is one person to Eidnara, and each is given what the other states. To read a name from the environment, write {env:NAME}.`;
+        // The line on this list stands ahead of every other line of the loaders.
+        const list = '"retention": { "transient_tools": "bash" }';
+        const nobody = `{ ${list} }`;
+        const mirel = `{ ${list}, "principal": "mirel" }`;
+        const tovik = '{ "principal": "tovik" }';
+        const rows: [files: { [path: string]: string }, told: string[]][] = [
+            [{ [user]: nobody, [project]: tovik }, [unread("project", project)]],
+            [{ [user]: mirel, [project]: tovik }, [ignored]],
+            [{ [project]: tovik }, [unread("project", project)]],
+            [{ [beside]: "{}", [project]: tovik }, [unread("project", project, beside)]],
+            [{ [user]: nobody, [project]: '{ /* "principal": 1 */ }' }, []],
+            ...[tovik, '{ "principal": 7 }', tovik.padEnd(1 << 20)].map(
+                (text): (typeof rows)[number] => [
+                    { [user]: nobody, [beside]: text },
+                    [unread("user", beside)],
+                ],
+            ),
+            [{ [user]: mirel, [beside]: tovik }, [pair]],
+            [
+                { [user]: nobody, [beside]: tovik, [own]: tovik, [project]: tovik },
+                [unread("project", project), unread("user", beside), unread("user", own)],
+            ],
+            ...[
+                `// "principal": "tovik"\n{}`,
+                `{ "language": "en" // "principal": "tovik"\n}`,
+                '{ /* "principal": "tovik" */ }',
+                '{ "memory": { "principal": "tovik" } }',
+                '{ "principal": "tovik"',
+                tovik.padEnd((1 << 20) + 1),
+            ].map((text): (typeof rows)[number] => [{ [user]: nobody, [beside]: text }, [pair]]),
+            [{ [user]: mirel.replace("mirel", "$USER") }, [literal]],
+            [{ [user]: nobody, [own]: tovik }, [unread("user", own)]],
+            [{ [own]: tovik }, [unread("user", own)]],
+            [{ [user]: mirel, [own]: tovik }, []],
+            [{ [user]: nobody, [own]: `// "principal": 1\n{}` }, []],
+        ];
+        for (const [loader, load] of Object.entries(loaders)) {
+            for (const [files, told] of rows) {
+                for (const path of [user, beside, own, project]) rmSync(path, { force: true });
+                for (const [path, text] of Object.entries(files)) writeConfig(path, text);
+                const { warnings, person, config } = load(cwd);
+                const others = warnings.filter((line) => !line.includes("transient_tools"));
+                expect({ loader, files, told: others }).toEqual({ loader, files, told });
+                expect(others.length < warnings.length).toBe(!!files[user]?.includes(list));
+                const name = /"principal": "([^"]+)"/.exec(files[user] ?? "")?.[1];
+                expect([person?.name, config.principal]).toEqual([name, name]);
+                if (/writes a|as it is written/.test(told.join()))
+                    expect(warnings.slice(0, told.length)).toEqual(told);
+                expect(warnings.join()).not.toContain("tovik");
+            }
+            // Rejects a look that follows a link at a file that is not read: its target can be on a disk that does not answer.
+            for (const path of [user, beside, own, project]) rmSync(path, { force: true });
+            writeConfig(user, "{}");
+            writeConfig(join(home, "kept.json"), tovik);
+            for (const [path, told] of [
+                [beside, [pair]],
+                [own, []],
+            ] as const) {
+                symlinkSync(join(home, "kept.json"), path);
+                expect([loader, path, load(cwd).warnings]).toEqual([loader, path, told]);
+                rmSync(path);
+            }
+            symlinkSync(join(home, ".config"), join(home, "linked"));
+            process.env.XDG_CONFIG_HOME = join(home, "linked");
+            writeConfig(own, '{ "principal": "mirel" }');
+            const { person, warnings } = load(cwd);
+            expect([loader, person?.name, warnings]).toEqual([loader, "mirel", []]);
+            rmSync(join(home, "linked"));
+            writeConfig(own, tovik);
+            writeConfig(project, tovik);
+            // The last is her file with no name in it, refused whole for its 128th open container; with a name no harness starts.
+            const deep = `{ "deep": ${"[".repeat(127)}${"]".repeat(127)} }`;
+            for (const [xdg, text] of [
+                [join(home, "xdg"), "{"],
+                [join(home, "xdg"), '{ "enabled": {env:EIDNARA_TEST_UNSET}true }'],
+                [`${home}/gone/../xdg`, "{}"],
+                [join(home, "xdg"), deep],
+            ] as const) {
+                writeConfig(user, text);
+                process.env.XDG_CONFIG_HOME = xdg;
+                const { warnings } = load(cwd);
+                expect(warnings).toContain(ignored);
+                expect(warnings.join()).not.toMatch(/writes a|tovik/);
+            }
+            process.env.XDG_CONFIG_HOME = join(home, "xdg");
+            process.env.HOME = `${home}/gone/..`;
+            writeConfig(user, "{}");
+            expect(load(cwd).warnings.join()).not.toContain(own);
+            withHome("");
+            const nowhere = unread("project", project, "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc");
+            expect(load(cwd).warnings).toEqual([nowhere]);
+            process.env.HOME = home;
+            process.env.XDG_CONFIG_HOME = join(home, "xdg");
         }
     });
 });

@@ -14,7 +14,7 @@
 
 use crate::canonical_memory::{
     CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, MayJoin, MemoryInventory,
-    ServedSet,
+    ServedSet, Stood,
 };
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
@@ -30,13 +30,14 @@ use crate::injection::{
     capture_todo_state_on_bust, id_digest, injection_pending_after_capture, is_synthetic_todo_id,
     note_the_place_of_the_list,
 };
-use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
     m1_revision_signal_timed, note_block, settle_note_anchors,
 };
 use crate::memory_render::{
-    M0Inputs, M1_PLACEHOLDER, render_delivered_memory_block_with, render_m0,
+    CHANGED_SINCE_STATED_SECTION, M0Inputs, M1_PLACEHOLDER, delivered_changes,
+    render_delivered_memory_block_with, render_m0,
 };
 use crate::project_docs::read_project_docs_canonical;
 pub use crate::prompt_surface::PromptSurfacePreset;
@@ -103,6 +104,8 @@ const SYNTH_REGION_KIND: &str = "synthesized-region";
 const M0_INVENTORY_KEY: &str = "m0-inventory";
 /// Whether the folding path freezes an own session's m0 inventory and holds m0 across a
 /// project-memory epoch, as the additive path does. Off in every build; tests set the field.
+/// The inventory that a hold goes by leaves out the lines of `CHANGED_SINCE_STATED`: with it on, one that changed or went would
+/// stand until the next HARD.
 pub(crate) const FOLDING_EPOCH_HOLD: bool = false;
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
 /// redaction that grows the text stays inside it. A larger inventory is stored as its
@@ -169,6 +172,7 @@ pub struct UserHintTrace {
 pub enum UserHintSkip {
     NoEligibleTail,
     ExemptTail,
+    /// Also where the text is a transient shell line, whose output would choose what is stored.
     NoTextBlock,
     AlreadyDecided,
     BehindFrontier,
@@ -243,8 +247,10 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a harness's own summary that is withheld.
     holds_an_answer: bool,
+    /// The ids of the calls whose results are withheld in it.
+    withheld_results: Box<[String]>,
 }
 
 impl ServedMessage {
@@ -334,6 +340,13 @@ impl ServedMessage {
                     _ => true,
                 }
         });
+        let withheld = projected.iter().filter(|block| block.transient);
+        let withheld_results = withheld.filter_map(|block| match block.wire.kind() {
+            wire::BlockKind::ToolResult { id, .. } => Some(id.clone()),
+            _ => None,
+        });
+        let withheld_results: Box<[String]> = withheld_results.collect();
+        let ids: usize = withheld_results.iter().map(String::capacity).sum();
         let message = Arc::new(message);
         let block_fingerprints: Arc<[(String, usize)]> = Arc::from(block_fingerprints);
         let retained_bytes =
@@ -342,9 +355,10 @@ impl ServedMessage {
             message,
             canonical_bytes,
             block_fingerprints,
-            retained_bytes,
+            retained_bytes: retained_bytes + size_of_val(&*withheld_results) + ids,
             nesting_depth,
             holds_an_answer,
+            withheld_results,
         }
     }
 
@@ -609,10 +623,8 @@ pub struct ProducerContext<'a> {
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
     pub history_budget_tokens: f64,
-    pub user_profile_budget_tokens: f64,
     pub memory_enabled: bool,
-    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory and
-    /// user-profile blocks.
+    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory block.
     pub memory_auto_inject: bool,
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
@@ -668,7 +680,7 @@ pub struct ProducerContext<'a> {
 
 /// [`crate::canonical_memory::with_own_statements`] for the session of a pass, withheld where it fails.
 pub(crate) type OwnStatements<'a> =
-    dyn Fn(&CanonicalMemorySnapshot, &[String], Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
+    dyn Fn(&CanonicalMemorySnapshot, &Stood, Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
 
 /// The bound that an m0 with statements of its own session stays under. The rest of the store's bound is for what counts
 /// with m0 where a session is copied: the list of them, the other units, and the escapes of their JSON.
@@ -708,19 +720,37 @@ impl ProducerContext<'_> {
         self.injected_memory().map(CanonicalMemoryRead::composition)
     }
 
+    /// Whether the read has statements of the session's own, or keeps the ids of some that changed.
     fn has_own_statements(&self) -> bool {
         matches!(self.injected_memory(), Some(CanonicalMemoryRead::Available(read)) if !read.inventory().own.is_empty())
     }
 
     /// The context whose read has the session's own statements as well: those that stand in the m0 of `stored`, and with
-    /// `joins` each one that it admits. `None` where there is none to ask for.
-    fn with_own(&self, stored: &CoreState, joins: Option<&MayJoin<'_>>) -> Option<Self> {
+    /// `joins` each one that it admits. The lines that tell of changed ones stand as `standing` has them, the context
+    /// of [`Self::as_stored`], or else as that m0 has them. `None` where there is none to ask for.
+    fn with_own(
+        &self,
+        stored: &CoreState,
+        standing: Option<&Self>,
+        joins: Option<&MayJoin<'_>>,
+    ) -> Option<Self> {
         let stood = m0_inventory(stored).filter(|stood| stood.project == self.memory_project);
         let stood = stood.map_or_else(Vec::new, |stood| stood.own);
         let ask = (self.own_statements).filter(|_| joins.is_some() || !stood.is_empty())?;
         let CanonicalMemoryRead::Available(common) = self.injected_memory()? else {
             return None;
         };
+        let told = |ctx: &Self| {
+            let rows = ctx.project_memory_block().0.iter();
+            let told = rows.filter(|row| row.category == CHANGED_SINCE_STATED_SECTION);
+            told.map(|row| row.content.clone()).collect()
+        };
+        let read = standing.filter(|ctx| ctx.project_memory_revision().is_some());
+        let lines = read.map(told).unwrap_or_else(|| {
+            let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
+            m0.map_or_else(Vec::new, |m0| delivered_changes(&m0.frozen_payload))
+        });
+        let stood = Stood { ids: stood, lines };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
             ..self.clone()
@@ -731,7 +761,7 @@ impl ProducerContext<'_> {
     /// or reads otherwise now, changes the block as any other line does. A look that fails does not prove that it
     /// stands, so it withholds the read of the pass.
     fn as_stored(&self, stored: &CoreState) -> Self {
-        (self.with_own(stored, None)).unwrap_or_else(|| self.clone())
+        (self.with_own(stored, None, None)).unwrap_or_else(|| self.clone())
     }
 
     /// The context for an m0 whose history ends at message `end`. An own statement joins unless its message stands in the
@@ -754,7 +784,7 @@ impl ProducerContext<'_> {
         let sent = |id: &str| window().any(|message| message.ordinal > end && message.mid == id);
         let seen = |id: &str| window().chain(cut.clone()).any(|message| message.mid == id);
         let joins = |stood: bool, id: &str| !sent(id) && (stood || !req.suffix_follows || seen(id));
-        match self.with_own(stored, Some(&joins)) {
+        match self.with_own(stored, Some(standing), Some(&joins)) {
             Some(folded) if folded.project_memory_revision().is_none() => standing.clone(),
             folded => folded.unwrap_or_else(|| self.clone()),
         }
@@ -1654,7 +1684,9 @@ pub struct TransformTimings {
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
 /// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
-/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
+/// route names, and for a descent), the session lane wait, the walk of the transient answers where the route lists a tool (which reads the window's
+/// stored identities and, for a subagent's report that no pass has stored, whether that session waits), and the unit
+/// permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -2178,6 +2210,7 @@ struct ActiveTagForNudge {
     tag_number: i64,
     kind: String,
     token_count: i64,
+    refuses_drop: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -3424,7 +3457,7 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-/// A transient result, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+/// A transient result, one that brings what such a one held, and each block of a message that holds a transient answer but the results of its other calls, has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
 fn served_output_fingerprints(
     messages: &[ServedMessage],
     tools: &TransientTools,
@@ -3470,7 +3503,9 @@ fn served_output_fingerprints(
                             repeats_its_call(tool_name)
                         }
                         _ => true,
-                    });
+                    })
+                || matches!(block.kind(), wire::BlockKind::ToolResult { id, .. }
+                    if message.withheld_results.contains(id));
             let (content_hash, serialized_len) = match is_withheld {
                 true => (TRANSIENT_DIGEST, 0),
                 // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
@@ -3876,22 +3911,11 @@ struct AdditiveM0Composition {
 }
 
 fn compose_additive_m0(
-    store: &MemoryStore,
     session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
-) -> Result<AdditiveM0Composition, TransformError> {
+) -> AdditiveM0Composition {
     let (selected_memories, row_handle) = ctx.project_memory_block();
-    let user_profile = if ctx.injects_memory() {
-        store.load_active_user_memories()?
-    } else {
-        Vec::new()
-    };
-    let user_profile = trim_user_profile_to_budget(
-        user_profile,
-        ctx.user_profile_budget_tokens,
-        crate::decay_render::counting(estimate_tokens),
-    );
     let mut docs = if ctx.inject_docs {
         read_project_docs_canonical(ctx.project_directory, ctx.project_doc_files)
     } else {
@@ -3901,7 +3925,6 @@ fn compose_additive_m0(
     let mut m0_bytes = render_m0(
         &M0Inputs {
             project_docs: &docs.rendered_block,
-            user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
             names_left_out: false,
@@ -3915,9 +3938,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition {
+    AdditiveM0Composition {
         m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
-    })
+    }
 }
 
 fn apply_additive_only(
@@ -4223,7 +4246,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(&req.session_id, ctx, estimate_tokens);
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -4302,11 +4325,8 @@ fn apply_additive_only(
                 &req.session_id,
                 &additive_meta,
                 meta.expiry_cutoff_ms,
-                ctx.injects_memory(),
-                ctx.user_profile_budget_tokens,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
-                crate::token_cache::cached_estimate_tokens,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -4314,7 +4334,6 @@ fn apply_additive_only(
             let Some(m1_body) = m1.body.as_deref() else {
                 return Err(TransformError::HistorySegmentSetMoved);
             };
-            let profile_rendered = m1.profile_rendered;
             core.step(PassInput {
                 proposed: cache_stability::Action::Soft,
                 boundary_present: "-".to_string(),
@@ -4338,9 +4357,6 @@ fn apply_additive_only(
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
-            if profile_rendered {
-                meta.m1_user_profile_version = meta.user_profile_version;
-            }
             meta.m1_pending_since_ms = None;
             meta.soft_refresh_pending = false;
             commit_history_segment_max_seq = Some(applied_m1_signal.max_history_segment_seq);
@@ -5122,7 +5138,13 @@ fn apply_once(
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
         req.terse_text_compression_enabled && !req.is_subagent;
-    if (tagging_active || terse_text_compression_tagging_requested)
+    // A session of the user's own in OpenCode has its rows also without the tool, whatever took it: OpenCode's
+    // configuration, the first prompt's own tools, or an answer of the plugin that is not final yet. The message typed
+    // last is carried behind a summary from them, and no tag is rendered without `tagging_active`. A session that gets
+    // the agent's drops alone is not summarized and stores none.
+    let opencode_mints = serializer_profile == Some(SerializerProfile::OpencodeAiSdk)
+        && !(req.is_subagent || req.tool_present || ctx.agent_drops_alone);
+    if (tagging_active || terse_text_compression_tagging_requested || opencode_mints)
         && !loaded.core.reconcile_pending
         && (loaded.meta.pending_rewrite.is_none() || clear_pending_rewrite_on_present)
     {
@@ -5134,7 +5156,8 @@ fn apply_once(
             tag_rows: &tag_rows,
             temporal_rows: &mut temporal_marks,
             overlay_frontier,
-            tag_mint_enabled: tagging_active || terse_text_compression_tagging_requested,
+            // Each way into this block mints.
+            tag_mint_enabled: true,
             temporal_enabled: temporal_active,
             mutation_exempt_mid,
             lineage_anchor_mid,
@@ -5144,6 +5167,17 @@ fn apply_once(
         timings.tag_mint_tokenized_bytes = pending_overlays.tag_mint_tokenized_bytes;
         timings.tag_overlay += pending_overlays.tag_mint_ms;
         timings.temporal += pending_overlays.temporal_ms;
+        // The store scans each text by itself. Without the tool the rows are new with OpenCode's own sessions, so a message
+        // whose texts tell together of a secret that none of them tells alone keeps its numbers there and stores no text.
+        let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
+        for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
+            let mid = of(&rows[0]).unwrap_or_default();
+            let mut texts = stored_texts(&tag_rows, &mid);
+            texts.extend(stored_texts(rows, &mid));
+            if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
+                (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
+            }
+        }
         let tag_overlay_started_at = Instant::now();
         if !pending_overlays.tag_mints.is_empty() {
             tag_rows = baseline_tag_rows
@@ -5217,9 +5251,6 @@ fn apply_once(
     let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
-    let memory_gate_digest_transition = !ctx.memory_enabled
-        && !loaded.meta.memory_disabled
-        && current_m1_digest != loaded.meta.m1_revision;
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
@@ -5394,7 +5425,10 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
+    // The rows that are stored without the tool show no tag, so they tell no size: the choice of the cuts here and the
+    // count of what the tail can give back go by the blocks of the window alone.
+    let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, counted);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -5453,7 +5487,7 @@ fn apply_once(
             todo_meta.synthetic_todo.as_ref(),
             todo_synthesis_verdict(req),
         );
-    let tag_window_protected_block_ids = if tagging_surface_requested {
+    let tag_window_protected_block_ids = if tagging_surface_requested || opencode_mints {
         let protection_tags = if suppress_bootstrap_reduction_tag_overlay {
             baseline_tag_rows.as_ref()
         } else {
@@ -5733,9 +5767,13 @@ fn apply_once(
         &identity_enforcement,
         &held_edits,
     );
-    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
-    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
+    // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    // A harness's own summary is known by its native row.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
+        && !req.transient_answers.is_a_summary(mid)
         && let Some(vector) = projection.identity_by_mid.get(mid)
+        && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
     }
@@ -5747,8 +5785,11 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
+            // A shell line of the user's and a harness's own summary need no row to be known again, as an answer does.
             if message.ordinal <= newest_end
-                && !req.transient_answers.include(&message.mid)
+                && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || req.transient_answers.is_a_summary(&message.mid)
+                    || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -5939,7 +5980,6 @@ fn apply_once(
         history_budget_tokens: ctx.history_budget_tokens,
         covered_system_messages: &[],
         inject_memory: ctx.injects_memory(),
-        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
         inject_docs: ctx.inject_docs,
         project_doc_files: ctx.project_doc_files,
         document_reads: ctx.document_reads,
@@ -6166,7 +6206,6 @@ fn apply_once(
                                     history_budget_tokens: ctx.history_budget_tokens,
                                     covered_system_messages: &recut_covered_system_messages,
                                     inject_memory: ctx.injects_memory(),
-                                    user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                                     inject_docs: ctx.inject_docs,
                                     project_doc_files: ctx.project_doc_files,
                                     document_reads: ctx.document_reads,
@@ -6337,12 +6376,11 @@ fn apply_once(
                     &req.session_id,
                     &meta,
                     meta.expiry_cutoff_ms,
-                    ctx.injects_memory(),
-                    ctx.user_profile_budget_tokens,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
-                    crate::token_cache::cached_estimate_tokens,
                 )?;
+                #[cfg(test)]
+                run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
                 note_deliveries = m1.note_deliveries.clone();
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
@@ -6393,7 +6431,6 @@ fn apply_once(
                             history_budget_tokens: ctx.history_budget_tokens,
                             covered_system_messages: &covered_system_messages,
                             inject_memory: ctx.injects_memory(),
-                            user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                             inject_docs: ctx.inject_docs,
                             project_doc_files: ctx.project_doc_files,
                             document_reads: ctx.document_reads,
@@ -6597,13 +6634,15 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
-                    if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = m1_digest(&applied_m1_signal);
-                    }
+                    // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
+                    // moves the next pass's digest.
+                    meta.m1_revision = if m1_body == M1_PLACEHOLDER {
+                        current_m1_digest
+                    } else {
+                        m1_digest(&applied_m1_signal)
+                    };
+                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
-                    if m1.profile_rendered {
-                        meta.m1_user_profile_version = loaded.meta.user_profile_version;
-                    }
                     meta.m1_pending_since_ms = None;
                 }
             }
@@ -6786,7 +6825,7 @@ fn apply_once(
         timings.compose_m0m1 += elapsed_ms(compose_started_at);
     }
     let hygiene_tag_rows =
-        tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
+        tag_rows_for_hygiene(&projection, counted, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
     let hygiene_measurement = crate::tail_hygiene::hygiene_memos().with_session(
         store.tag_cache_namespace(),
@@ -7540,7 +7579,7 @@ fn enforce_block_identity(
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
-        // No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's. One that is stored is of a pass
+        // No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld. One that is stored is of a pass
         // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
         // that can compare the two: it takes the identity away.
         let is_provisional = provisional_tail_mid == Some(mid.as_str());
@@ -7739,7 +7778,9 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results. A session that the harness folds stores no other.
+/// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
+/// transient shell lines and of the harness's own summaries, by which none is told. A pass of a session that the harness
+/// folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7750,7 +7791,10 @@ fn new_answer_identities(
     if req.transient_answers.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let mids = req.transient_answers.mids();
+    let mids: Vec<&str> = mids
+        .filter(|mid| projection.identity_by_mid.contains_key(*mid))
+        .collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
@@ -7765,7 +7809,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
+/// native-folds session writes those alone that [`new_answer_identities`] names.
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
@@ -7797,7 +7841,7 @@ fn apply_ingress_identities(
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's, so that one says nothing here.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for one that holds something withheld, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -8702,6 +8746,14 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
     texts.collect()
 }
 
+/// Whether the `texts` of one message, as they came and with a break between them, tell together of a secret that none
+/// of them tells alone: the whole masks a place that a text by itself keeps. A value with no quotes ends at the break,
+/// so a text that ends in its own secret tells nothing of the next one. A mask ahead of the look would hide a larger
+/// secret behind a smaller one. A message of one text needs no look at the whole. A scan that fails tells of one.
+fn tell_a_secret_together(texts: &[&str]) -> bool {
+    texts.len() > 1 && served_text::masks_more_together(texts, "\n") != Some(false)
+}
+
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
 /// stands in the window. A secret can stand across two of its texts, so each is masked by what the whole tells of it as
 /// well. None is served where a scan fails, or where the texts without a break tell of something else, since a harness can
@@ -8803,6 +8855,9 @@ fn covered_system_messages_for_coverage(
         .live_messages()
         .filter(|message| message.ck.role == "system" && covered(message.ordinal))
     {
+        // A result that stays withheld under another list is one of a tool that this one does not name.
+        let every = (req.transient_answers.include(&message.mid)).then(TransientTools::every);
+        let tools = every.as_ref().unwrap_or(tools);
         let Some(content) = system_content_for_m0(&message.ck, tools) else {
             continue;
         };
@@ -8903,12 +8958,38 @@ fn first_applied_pending_command_ids(
         .collect()
 }
 
-/// Splits off the requests to drop text of a message that is not the assistant's, which the daemon
-/// refuses. What a harness wrote beside a user's words reads the same here, so it stays with them.
+/// Whether the daemon refuses an agent's request to drop `block`: text of a message that is not the
+/// assistant's, and either half of an exchange in `questions` ([`question_arcs`]), since a drop of a
+/// call takes its result along. What a harness wrote beside a user's words reads the same here, so it
+/// stays with them.
+fn refuses_agent_drop(block: &FlatBlock, questions: &HashSet<&str>) -> bool {
+    match block.wire.kind() {
+        wire::BlockKind::Text { .. } => block.role != "assistant",
+        _ => questions.contains(exchange_id(block)),
+    }
+}
+
+/// The exchanges of which the call or the result names [`crate::tool_vocabulary::QUESTION_TOOL`], whose
+/// result the answer that a person typed is in. A result of Pi can name another tool than its call, or
+/// none. The block of a result holds the tool's name and its output and no metadata that tells a typed
+/// answer from a chosen option, so each exchange with a tool of that name is one.
+fn question_arcs(projection: &FlatProjection) -> HashSet<&str> {
+    let named = projection.blocks.iter().filter(|block| {
+        matches!(
+            block.wire.kind(),
+            wire::BlockKind::ToolCall { name, .. } | wire::BlockKind::ToolResult { tool_name: name, .. }
+                if name == crate::tool_vocabulary::QUESTION_TOOL
+        )
+    });
+    named.map(exchange_id).collect()
+}
+
+/// Splits off the requests that the daemon refuses ([`refuses_agent_drop`]).
 /// The refusal is about an agent's request alone: the strip of host reminders, terse text compression
-/// where it is on, and a seed can still change the text a user's message is served with. A transform
-/// that commits takes a refused request out of the queue, and the request never reaches the selector,
-/// where it would let a held drop ride along.
+/// where it is on, and a seed can still change the text a user's message is served with, and the
+/// selection by age and at an emergency can still take a result of the question tool. A full pass that
+/// commits takes a refused request out of the queue where its window holds the target, and the request
+/// never reaches the selector, where it would let a held drop ride along.
 pub(crate) fn split_user_text_drops(
     pending: Vec<PendingAgentDrop>,
     projection: &FlatProjection,
@@ -8916,17 +8997,16 @@ pub(crate) fn split_user_text_drops(
     if pending.is_empty() {
         return (Vec::new(), pending);
     }
-    let user_text = projection
+    let questions = question_arcs(projection);
+    let refused = projection
         .blocks
         .iter()
-        .filter(|block| {
-            block.role != "assistant" && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
-        })
+        .filter(|block| refuses_agent_drop(block, &questions))
         .map(FlatBlock::id)
         .collect::<HashSet<_>>();
     pending
         .into_iter()
-        .partition(|drop| user_text.contains(drop.target_id.as_str()))
+        .partition(|drop| refused.contains(drop.target_id.as_str()))
 }
 
 fn consumed_pending_drop_ids(
@@ -9792,7 +9872,10 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: block.kept(source).as_bytes().to_vec(),
+            source_bytes: match block.line_without_output() {
+                Some(line) if block.transient => line.into_bytes(),
+                _ => block.kept(source).as_bytes().to_vec(),
+            },
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -9995,7 +10078,10 @@ fn newest_active_tag_block_ids(
                 || if row.source_bytes.is_empty() && row.token_count > 0 {
                     crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
                 } else {
+                    // The row of a shell line that was transient as it came has no output, also once it is durable.
                     row.source_bytes == source.as_bytes()
+                        || (block.line_without_output())
+                            .is_some_and(|line| row.source_bytes == line.as_bytes())
                 };
             row.kind == kind.as_store_kind() && is_of_this_text
         })
@@ -10735,6 +10821,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
+            && !block.transient
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));
@@ -12045,6 +12132,7 @@ fn active_tags_for_nudge(
         .map(|row| (row.block_id.as_str(), row))
         .collect::<BTreeMap<_, _>>();
     let frozen_targets = frozen_red_targets(core);
+    let questions = question_arcs(projection);
     let mut out = Vec::new();
     for block in projection.blocks.iter().filter(|block| {
         taggable_kind(block).is_some()
@@ -12057,6 +12145,7 @@ fn active_tags_for_nudge(
                 tag_number: row.tag_number,
                 kind: row.kind.clone(),
                 token_count: count_as_it_stands(block, row),
+                refuses_drop: refuses_agent_drop(block, &questions),
             });
         }
     }
@@ -12076,6 +12165,7 @@ fn active_tags_for_channel2(
         return stored;
     }
     let frozen_targets = frozen_red_targets(core);
+    let questions = question_arcs(projection);
     let mut next_tag = 1i64;
     let mut derived = Vec::new();
     for block in projection.blocks.iter().filter(|block| {
@@ -12091,6 +12181,7 @@ fn active_tags_for_channel2(
             tag_number: next_tag,
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
+            refuses_drop: refuses_agent_drop(block, &questions),
         });
         next_tag = next_tag.saturating_add(1);
     }
@@ -12321,7 +12412,7 @@ fn oldest_channel2_hint(
     let protected_cutoff = protected_tag_cutoff(active_tags, protected_tags);
     active_tags
         .iter()
-        .filter(|tag| tag.kind == "tool_result")
+        .filter(|tag| tag.kind == "tool_result" && !tag.refuses_drop)
         .filter(|tag| protected_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff))
         .filter(|tag| tag.token_count >= 100)
         .take(4)
@@ -12615,6 +12706,7 @@ fn oldest_reclaimable_hint(
         .iter()
         .filter(|tag| {
             tag.kind == "tool_result"
+                && !tag.refuses_drop
                 && configured_cutoff.is_none_or(|cutoff| tag.tag_number < cutoff)
         })
         .take(4)
@@ -13537,6 +13629,16 @@ fn preserve_transition_consumed_marker(
     }
 }
 
+/// The one id of a call and its result. A provider can give one call id to two exchanges of a window, so
+/// that id names neither alone. Two calls of one message under one call id share this one too, so a drop
+/// of either takes both out. Of the exchanges that are served, [`drop_later_tool_uses`] keeps the first
+/// call, also one without a result, and takes each later pair out. A result whose call is not in the
+/// window has its own.
+fn exchange_id(block: &FlatBlock) -> &str {
+    block.arc_id.as_deref().unwrap_or(block.id())
+}
+
+/// The exchanges ([`exchange_id`]) that a frozen drop takes out of the window whole.
 fn full_drop_tool_ids(
     frozen_units: &FrozenUnitLookup<'_>,
     projection: &FlatProjection,
@@ -13549,17 +13651,17 @@ fn full_drop_tool_ids(
     };
     let mut call_kind_by_id = HashMap::new();
     for block in &projection.blocks {
-        let wire::BlockKind::ToolCall { id, .. } = block.wire.kind() else {
+        let wire::BlockKind::ToolCall { .. } = block.wire.kind() else {
             continue;
         };
         call_kind_by_id
-            .entry(id.as_str())
+            .entry(exchange_id(block))
             .or_insert_with(|| frozen_kind(block.id()));
     }
 
     let mut remove = HashSet::new();
     for block in &projection.blocks {
-        let (wire::BlockKind::ToolCall { id, .. } | wire::BlockKind::ToolResult { id, .. }) =
+        let (wire::BlockKind::ToolCall { .. } | wire::BlockKind::ToolResult { .. }) =
             block.wire.kind()
         else {
             continue;
@@ -13574,6 +13676,7 @@ fn full_drop_tool_ids(
         if frozen_kind(block.id()) != Some("drop") {
             continue;
         }
+        let id = exchange_id(block).to_string();
         if matches!(block.wire.kind(), wire::BlockKind::ToolCall { .. }) {
             remove.insert(id.clone());
             continue;
@@ -13798,7 +13901,9 @@ fn enforce_unique_tool_use_ids<'a>(
     drop_later_tool_uses(slots, &duplicates)
 }
 
-/// A tool result leaves with its call only when the call's message keeps no other block.
+/// A tool result leaves with its call: a result that the provider finds no call for is refused. It stands in the call's own
+/// message or ahead of the next message that holds a call. Where the call's own message holds an earlier call under the id,
+/// the first result under it is that call's and not this one's.
 fn drop_later_tool_uses<'a>(
     slots: Vec<ServedSlot<'a>>,
     duplicates: &[(String, usize, usize)],
@@ -13807,28 +13912,32 @@ fn drop_later_tool_uses<'a>(
         .iter()
         .map(|(_, message_index, block_index)| (*message_index, *block_index))
         .collect::<HashSet<_>>();
-    for (id, message_index, _) in duplicates {
-        let owner_becomes_empty = slots[*message_index]
-            .content()
-            .iter()
-            .enumerate()
-            .all(|(block_index, _)| remove_positions.contains(&(*message_index, block_index)));
-        if !owner_becomes_empty {
-            continue;
-        }
-        if let Some(result) = slots.get(message_index + 1) {
+    for (id, message_index, block_index) in duplicates {
+        let call_id = |block: &WireBlock| match block.kind() {
+            wire::BlockKind::ToolCall { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        let ahead = slots[*message_index].content()[..*block_index].iter();
+        let mut kept = ahead.filter_map(call_id).filter(|own| own == id).count();
+        for (at, result) in slots.iter().enumerate().skip(*message_index) {
+            if at > *message_index && result.content().iter().find_map(call_id).is_some() {
+                break;
+            }
             for (block_index, block) in result.content().iter().enumerate() {
                 if matches!(
                     block.kind(),
                     wire::BlockKind::ToolResult { id: result_id, .. } if result_id == id
                 ) {
-                    remove_positions.insert((message_index + 1, block_index));
+                    if kept == 0 {
+                        remove_positions.insert((at, block_index));
+                    }
+                    kept = kept.saturating_sub(1);
                 }
             }
         }
     }
 
-    // Each removal position names a duplicate's message or the message after it, both in `slots`.
+    // Each removal position names a duplicate's message or one behind it, both in `slots`.
     let mut loses_a_block = vec![false; slots.len()];
     for (message_index, _) in &remove_positions {
         loses_a_block[*message_index] = true;
@@ -14440,8 +14549,10 @@ fn build_output_with_tags(
                     let drop_indexes: HashSet<usize> = blocks
                         .iter()
                         .filter(|block| match block.wire.kind() {
-                            wire::BlockKind::ToolCall { id, .. }
-                            | wire::BlockKind::ToolResult { id, .. } => full_drop_ids.contains(id),
+                            wire::BlockKind::ToolCall { .. }
+                            | wire::BlockKind::ToolResult { .. } => {
+                                full_drop_ids.contains(exchange_id(block))
+                            }
                             _ => false,
                         })
                         .map(|block| block.block_index)
@@ -16386,6 +16497,164 @@ pub(crate) mod tests {
         assert_eq!(tail_bytes(&replay, "image-user"), "");
     }
 
+    /// The rows that an OpenCode session stores without the tool show no tag, so the count of what its tail can give back
+    /// goes by the blocks of the window, as before the rows and as with the tool. Rejects a build in which the row of a
+    /// message that left the window stands for the whole tail.
+    #[test]
+    fn the_reclaimable_count_of_opencode_without_the_tool_goes_by_the_window() {
+        let measured = |has_left: bool, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let output = "x".repeat(900);
+            let mut messages = vec![item("head", 1, "raw")];
+            for n in 0..6 {
+                let (call, out) = (format!("call_{n}"), format!("result_{n}"));
+                messages.push(assistant_tool_call(&format!("arc_{n}"), 2 * n + 2, &call));
+                messages.push(tool_result(&out, 2 * n + 3, &call, &output));
+            }
+            let mut request = opencode_req("count", "cfg0", messages);
+            request.tool_present = tool_present;
+            request.protected_tags = 1;
+            if has_left {
+                let mut earlier = request.clone();
+                earlier
+                    .messages
+                    .0
+                    .insert(0, Arc::new(item("gone", 0, "An earlier word.")));
+                run(&s, &earlier, &spine());
+                request.render_config = "cfg1".to_string();
+            }
+            run(&s, &request, &spine());
+            let baseline = s.load("count").unwrap().meta.tail_hygiene_baseline.unwrap();
+            (baseline.baseline_u, baseline.baseline_t)
+        };
+        let fresh = measured(false, false);
+        assert!(fresh.0 > 0, "{fresh:?}");
+        assert_eq!(measured(true, false), fresh);
+        assert_eq!(measured(true, true), fresh);
+    }
+
+    /// A person who turned the tool off in OpenCode's configuration kept the newest `protected_tags` texts and outputs from
+    /// Eidnara's own cuts, since the plugin reported the tool present. They stay kept. Rejects a build that keeps nothing
+    /// in OpenCode without the tool, and one that keeps them in Pi without it, where the cut goes on as before.
+    #[test]
+    fn the_newest_outputs_stay_from_own_cuts_in_opencode_without_the_tool() {
+        let cuts = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let output = "x".repeat(900);
+            let mut messages = vec![item("head", 1, "raw")];
+            for n in 0..12 {
+                let (call, out) = (format!("call_{n}"), format!("result_{n}"));
+                messages.push(assistant_tool_call(&format!("arc_{n}"), 2 * n + 2, &call));
+                messages.push(tool_result(&out, 2 * n + 3, &call, &output));
+            }
+            let mut request = with_usage(req("kept", "cfg0", messages), 96_000, 100_000);
+            request.emergency_recovery_armed = true;
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 100;
+            let context = pctx("git:proj", "/nonexistent-docs", 0);
+            transform(&s, &request, &context).unwrap();
+            let units = s.load("kept").unwrap().core.frozen_units;
+            let cut = |unit: &&FrozenUnit| unit.key.starts_with("red:");
+            units.iter().filter(cut).count()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        // The 100 newest hold every output of the session, so nothing of it may be cut where they are kept.
+        assert_eq!(cuts(opencode, true), 0);
+        assert_eq!(cuts(opencode, false), 0);
+        assert!(cuts(SerializerProfile::Pi, false) > 0);
+    }
+
+    /// The rows that an OpenCode session stores without the tool tell Eidnara's own cuts no size, so a tool call behind
+    /// the watermark is cut by its age whatever its size, as before the rows and as in Pi without the tool. With the tool
+    /// the size decides: a small output stays and a large one goes. Rejects a build in which the rows' sizes reach the
+    /// choice without the tool: it cuts nothing there, so a pass that rewrote for the cut rewrites no longer.
+    #[test]
+    fn an_old_small_call_is_cut_by_its_age_in_opencode_without_the_tool() {
+        let is_cut = |profile: SerializerProfile, tool_present: bool, output: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("aged", &[comp(1, 1, 1, "head", "SUMMARY")])
+                .unwrap();
+            let messages = vec![
+                item("head", 1, "raw"),
+                assistant_tool_call("old-call", 2, "old"),
+                tool_result("old-result", 3, "old", output),
+                item("tail", 4, "stable tail"),
+            ];
+            let mut request = req("aged", "cfg0", messages);
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 1;
+            let mut context = pctx("git:proj", "/nonexistent-docs", 0);
+            context.cache_ttl = "never".to_string();
+            transform(&s, &with_usage(request.clone(), 10, 100), &context).unwrap();
+            // The watermark stands behind the call, and a rewrite is due under pressure.
+            let loaded = s.load("aged").unwrap();
+            let mut meta = loaded.meta.clone();
+            (meta.last_execute_ordinal, meta.soft_refresh_pending) = (3, true);
+            s.commit("aged", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            transform(&s, &with_usage(request, 70, 100), &context).unwrap();
+            frozen_red_payload(&s.load("aged").unwrap().core, "old-result#0").is_some()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        let (small, large) = ("a small output", "a line of an output\n".repeat(200));
+        assert!(!is_cut(opencode, true, small));
+        assert!(is_cut(opencode, true, &large));
+        assert!(is_cut(opencode, false, small));
+        assert!(is_cut(SerializerProfile::Pi, false, small));
+    }
+
+    /// OpenCode's rows are minted without the tool as well, so an answered image has its tag number there and stays as
+    /// long as with the tool: below the age of its tag through a rewrite, and gone at the rewrite that reaches the age.
+    /// Rejects a build whose rows change nothing for the image, and one that mints them for Pi, where the image leaves at
+    /// the first rewrite as before.
+    #[test]
+    fn an_answered_image_stays_in_opencode_without_the_tool_as_with_it() {
+        let shown = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let media = wire::MediaBlock {
+                kind: wire::MediaKind::Image,
+                media_type: "image/png".to_string(),
+                filename: None,
+                source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+            };
+            let mut image = wire_item("user", "image-user", 1, &["Look."]);
+            let picture = WireBlock::bare(wire::BlockKind::Media(media));
+            image.ck.content_mut().push(picture);
+            let answer = wire_item("assistant", "image-answer", 2, &["processed"]);
+            let mut request = req("image", "cfg0", vec![image, answer]);
+            request.provider_id = Some("anthropic".to_string());
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.clear_reasoning_age = 2;
+            let has_image = |response: &TransformResponse| {
+                let served = &response.messages()[message_index(response, "image-user")];
+                let is_image =
+                    |block: &WireBlock| matches!(block.kind(), wire::BlockKind::Media(_));
+                served.content().iter().any(is_image)
+            };
+            let first = run(&store, &request, &spine());
+            request
+                .messages
+                .push(wire_item("user", "later", 3, &["And now?"]));
+            request.render_config = "cfg1".to_string();
+            let second = run(&store, &request, &spine());
+            let third = run(&store, &request, &spine());
+            assert_eq!(second.action, "HARD", "the pass at the age rewrites");
+            [&first, &second, &third].map(has_image)
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        // The image's text has tag 1 and the age is 2: of two tags it stays, of three it leaves, and it stays away.
+        assert_eq!(shown(opencode, true), [true, false, false]);
+        assert_eq!(shown(opencode, false), [true, false, false]);
+        assert_eq!(shown(SerializerProfile::Pi, false), [false; 3]);
+    }
+
     /// On ACTIVE passes, the overlay strips imitation prefixes at every assistant-text line start but preserves mid-prose references; on false passes, ingress bytes remain unchanged.
     #[test]
     fn assistant_tag_imitation_prefixes_strip_on_active_passes_only() {
@@ -16705,7 +16974,6 @@ pub(crate) mod tests {
             note_project_path: project,
             project_directory: dir,
             history_budget_tokens: 60_000.0,
-            user_profile_budget_tokens: 4_000.0,
             memory_enabled: true,
             memory_auto_inject: true,
             inject_docs: true,
@@ -16768,23 +17036,31 @@ pub(crate) mod tests {
         serde_json::to_string(response.messages()).unwrap()
     }
 
+    /// Lays `line` in the stored m0 of `session` as the user's profile, where an earlier build put it: at the start, or right
+    /// behind the project's documents.
+    pub(crate) fn lay_profile_in_stored_m0(store: &MemoryStore, session: &str, line: &str) {
+        let loaded = store.load(session).unwrap();
+        let mut core = loaded.core.clone();
+        let mut units = core.frozen_units.iter_mut();
+        let m0 = &mut units.find(|unit| unit.key == "m0").unwrap().frozen_payload;
+        let documents = "</project-docs>\n\n";
+        let at = m0.find(documents).map_or(0, |at| at + documents.len());
+        m0.insert_str(
+            at,
+            &format!("<user-profile>\n- {line}\n</user-profile>\n\n"),
+        );
+        store
+            .commit(session, loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+    }
+
     #[test]
-    fn auto_inject_off_composes_m0_without_either_memory_block() {
+    fn auto_inject_off_composes_m0_without_the_memory_block() {
         let request = req("auto-inject", "cfg", vec![item("u1", 1, "live prompt")]);
         let mut served = Vec::new();
         for auto_inject in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             ctx.memory_auto_inject = auto_inject;
             ctx.project_memory = canonical_read(
@@ -16796,49 +17072,47 @@ pub(crate) mod tests {
             let bytes = served_bytes(&response);
             served.push((
                 bytes.contains("<project-memory>"),
-                bytes.contains("Prefers short commit subjects."),
                 response.project_memory.is_some(),
             ));
         }
         assert_eq!(
             served,
-            [(true, true, true), (false, false, false)],
-            "the switch removes both blocks and records no composition for them"
+            [(true, true), (false, false)],
+            "the switch removes the block and records no composition for it"
         );
     }
 
     #[test]
-    fn switching_auto_inject_off_rebuilds_m0_without_the_profile_block() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        let request = req(
-            "auto-inject-toggle",
-            "cfg",
-            vec![item("u1", 1, "live prompt")],
-        );
-        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
-        ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
-            crate::kernel_routes::KernelOutcome::unavailable(
-                crate::kernel_routes::UnavailableReason::StoreStarting,
-            ),
-        ));
-        let first = transform(&store, &request, &ctx).unwrap();
-        assert!(served_bytes(&first).contains("Prefers short commit subjects."));
-        assert_ne!(transform(&store, &request, &ctx).unwrap().action, "HARD");
-        ctx.memory_auto_inject = false;
-        let off = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(off.action, "HARD", "the switch alone rebuilds m0");
-        assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+    fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
+        for folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let request = req(
+                "auto-inject-toggle",
+                "cfg",
+                vec![item("u1", 1, "live prompt")],
+            );
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ),
+            ));
+            assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
+            lay_profile_in_stored_m0(
+                &store,
+                "auto-inject-toggle",
+                "Prefers short commit subjects.",
+            );
+            let on = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(on.action, "HARD");
+            assert!(served_bytes(&on).contains("Prefers short commit subjects."));
+            ctx.memory_auto_inject = false;
+            let off = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(off.action, "HARD", "the switch alone, folds {folds}");
+            assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+        }
     }
 
     #[test]
@@ -16903,7 +17177,7 @@ pub(crate) mod tests {
 
     /// Where Eidnara folds, a subagent's first pass puts the project-memory block at the head of
     /// its prompt, also where the scheduler defers that pass. The block is all of that message:
-    /// no document, profile, or history stands beside it and no `m1` follows. A later pass serves
+    /// no document or history stands beside it and no `m1` follows. A later pass serves
     /// the same bytes, whatever the project holds by then.
     #[test]
     fn a_folding_subagent_takes_the_memory_block_once_at_its_start() {
@@ -16914,16 +17188,6 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             let rule = [(
                 "mem_rule",
@@ -17050,23 +17314,13 @@ pub(crate) mod tests {
     }
 
     /// The plugin can learn late that a session has a parent. From then on nothing of the head that
-    /// the session got as the user's own is served: no document, profile, history or `m1`. The
+    /// the session got as the user's own is served: no document, history or `m1`. The
     /// messages that the history stood for are served again, also to a window that began behind them.
     #[test]
     fn a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
         let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
         store
             .replace_history_segments("late", &[comp(1, 1, 2, "u2", "What was settled.")])
             .unwrap();
@@ -17086,12 +17340,7 @@ pub(crate) mod tests {
         let own = transform(&store, &req("late", "cfg", window()), &ctx).unwrap();
         assert_eq!(own.action, "HARD");
         let head = text_of(&own.messages()[0]);
-        for text in [
-            "# Layers",
-            "Prefers short commit subjects.",
-            "What was settled.",
-            "First rule.",
-        ] {
+        for text in ["# Layers", "What was settled.", "First rule."] {
             assert!(head.contains(text), "{text}: {head}");
         }
         assert_eq!(text_of(&own.messages()[1]), M1_PLACEHOLDER);
@@ -21511,13 +21760,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: true,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,
             project_memory_epoch: Some(7),
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -21594,13 +21840,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: false,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(state_json.to_string()),
             project_memory_epoch: None,
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -24231,6 +24474,17 @@ pub(crate) mod tests {
 
     #[test]
     fn reasoning_cutoff_batches_on_one_fold_and_survives_restart() {
+        reasoning_cutoff_batches(true);
+    }
+
+    /// A session of the user's own in OpenCode without the tool has its rows, so its old reasoning is cleared by the age
+    /// of its tag as with the tool. Rejects a build that leaves such a session with no cutoff.
+    #[test]
+    fn reasoning_cutoff_batches_in_opencode_without_the_tool_as_with_it() {
+        reasoning_cutoff_batches(false);
+    }
+
+    fn reasoning_cutoff_batches(tool_present: bool) {
         fn signed_assistant(mid: &str, ordinal: u64) -> IngressMessage {
             IngressMessage {
                 mid: mid.to_string(),
@@ -24256,12 +24510,13 @@ pub(crate) mod tests {
             }
         }
 
-        fn request(messages: Vec<IngressMessage>) -> TransformRequest {
-            let mut request = active_opencode_req("reasoning-batch", "cfg0", messages);
+        let request = |messages: Vec<IngressMessage>| {
+            let mut request = opencode_req("reasoning-batch", "cfg0", messages);
+            request.tool_present = tool_present;
             request.provider_id = Some("anthropic".to_string());
             request.clear_reasoning_age = 3;
             with_usage(request, 70, 100)
-        }
+        };
 
         fn reasoning_text<'a>(response: &'a TransformResponse, mid: &str) -> &'a str {
             response
@@ -24583,6 +24838,9 @@ pub(crate) mod tests {
         request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
         request.provider_id = Some("anthropic".to_string());
         request.clear_reasoning_age = 5;
+        // A subagent's, which stores no row. In the user's own session the texts that fill this window have rows without
+        // the tool as well, nine with the user's, and the age of 5 gives a cutoff of 4.
+        request.is_subagent = true;
 
         let first = transform(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0)).unwrap();
         assert_eq!(
@@ -25466,6 +25724,53 @@ pub(crate) mod tests {
         }
     }
 
+    /// A pass of a conversation that goes on under a new key asks nothing of the folds, so it holds back an edit under one.
+    /// Where the edited message is the turn's newest and holds a listed result, its row stays as it was, and the next pass
+    /// that asks finds the edit. A pass that writes the row there leaves the fold standing over the old text.
+    #[test]
+    fn a_held_edit_beside_a_listed_result_is_found_by_the_next_pass_that_asks() {
+        let every = TransientTools::every();
+        for answer in ["as sent", "edited"] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let window = |answer: &str| {
+                let content = json!([{ "kind": { "type": "text", "text": answer } },
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault", "output": { "kind": { "type": "text", "text": "amber" } } } }]);
+                let step = json!({ "mid": "step", "ordinal": 2, "ck": { "role": "assistant", "content": content } });
+                vec![
+                    item("ask", 1, "a question"),
+                    serde_json::from_value(step).unwrap(),
+                ]
+            };
+            let pass = |request: &TransformRequest| {
+                let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
+                ctx.transient_tools = &every;
+                transform(&s, request, &ctx).unwrap()
+            };
+            pass(&req("ses", "cfg0", window("as sent")));
+            let row = || s.all_block_identities_for_test("ses")["step"].clone();
+            let stood = row();
+            assert_eq!(stood[2].byte_fingerprint, TRANSIENT_DIGEST);
+            s.append_history_segments("ses", &[comp(1, 1, 2, "step", "S1")])
+                .unwrap();
+            let mut later = req("ses", "cfg0", window(answer));
+            later.mid_turn = true;
+            pass(&switched(later.clone()));
+            assert_eq!(s.load_history_segments("ses").unwrap().len(), 1, "{answer}");
+            assert_eq!(row(), stood, "{answer}");
+            s.arm_soft_refresh("ses").unwrap();
+            let served = pass(&later);
+            let is_edited = answer == "edited";
+            assert_eq!(
+                s.load_history_segments("ses").unwrap().is_empty(),
+                is_edited
+            );
+            let served = serde_json::to_string(&served.messages).unwrap();
+            assert_eq!(served.contains("edited"), is_edited, "{served}");
+        }
+    }
+
     /// OpenCode keeps the numbers of a step in a part of its own beside the answer. No run of the summarizer reads it, so
     /// a fold that no request has held yet stays where these alone are others, and goes where the text is.
     #[test]
@@ -25548,8 +25853,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// The result of a listed `question` is transient by the list. What the step says beside it is no answer, so a pass sees
-    /// a change of that.
+    /// The result of a listed `question` is transient by the list, and one that the walk withholds by itself is where the list
+    /// does not name its tool. What the step says beside it is no answer, so a pass sees a change of that.
     #[test]
     fn a_durable_step_with_a_listed_question_keeps_its_own_fingerprints() {
         let content = json!([{ "kind": { "type": "text", "text": "t" } },
@@ -25558,14 +25863,16 @@ pub(crate) mod tests {
         let step =
             json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
         let request = req("ses", "cfg", vec![serde_json::from_value(step).unwrap()]);
-        let tools = TransientTools::every();
-        let projection = window_projection(&request).project(&tools).unwrap();
-        let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
-        let step = request.messages[0].ck.clone();
-        let served = ServedMessage::from_message_reusing(step, Some(&blocks));
-        let served = served_output_fingerprints(&[served], &tools).into_iter();
-        let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
-        assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        for tools in [&TransientTools::every(), TransientTools::none()] {
+            let mut projection = window_projection(&request).project(tools).unwrap();
+            projection.blocks[2].transient = true;
+            let blocks: Vec<&FlatBlock> = projection.blocks.iter().collect();
+            let step = request.messages[0].ck.clone();
+            let served = ServedMessage::from_message_reusing(step, Some(&blocks));
+            let served = served_output_fingerprints(&[served], tools).into_iter();
+            let withheld = served.map(|block| block.content_hash == TRANSIENT_DIGEST);
+            assert_eq!(withheld.collect::<Vec<_>>(), [false, false, true]);
+        }
     }
 
     /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
@@ -25864,6 +26171,51 @@ pub(crate) mod tests {
                 protected.contains("a#1"),
                 tools.matches("vault"),
                 "{rows:?}"
+            );
+        }
+    }
+
+    fn listed(name: &str) -> TransientTools {
+        let user = json!({ "retention": { "transient_tools": [name] } });
+        TransientTools::read(Some(&user)).unwrap()
+    }
+
+    /// Pi's row of a shell line that the user runs, as its codec gives it.
+    fn shell_line(mid: &str, ordinal: u64, command: &str, output: &str) -> IngressMessage {
+        let row = json!({ "type": "message", "id": mid, "message": { "role": "bashExecution",
+            "command": command, "output": output, "exitCode": 0, "timestamp": 1 } });
+        let mut line = crate::codec::pi::derive_pi_window(&[Arc::new(row)]).unwrap();
+        line[0].ordinal = ordinal;
+        line.remove(0)
+    }
+
+    /// The row of a shell line that was transient as it came holds the line without its output. It speaks for the whole
+    /// line once `bash` is off the list, and for no line whose output has another size.
+    #[test]
+    fn a_shell_line_holds_its_protected_slot_once_bash_is_off_the_list() {
+        let request = |output: &str| {
+            let line = shell_line("a", 1, "ls", output);
+            req("ses", "cfg0", vec![line])
+        };
+        let (bash, none) = (listed("bash"), TransientTools::none());
+        let core = CoreState::empty();
+        let minted = request("amber maps");
+        let minted = window_projection(&minted).project(&bash).unwrap();
+        let work = tag_mint_inputs(&minted, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], work.inputs, 1);
+        for (output, tools, is_protected) in [
+            ("amber maps", &bash, true),
+            ("amber maps", none, true),
+            ("other maps than these", none, false),
+        ] {
+            let now = request(output);
+            let now = window_projection(&now).project(tools).unwrap();
+            let meta = ModuleMeta::default();
+            let protected = newest_active_tag_block_ids(&core, &meta, &now, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#0"),
+                is_protected,
+                "{output}: {rows:?}"
             );
         }
     }
@@ -27112,25 +27464,35 @@ pub(crate) mod tests {
         let s = store(dir.path());
         let [look_fails, question_fails] = [false; 2].map(Cell::new);
         let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
-        let ask =
-            |common: &CanonicalMemorySnapshot, stood: &[String], joins: Option<&MayJoin<'_>>| {
-                let fails = joins.map_or(&look_fails, |_| &question_fails);
-                if fails.get() {
-                    let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
-                    let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
-                    return CanonicalMemoryRead::Withheld(outcome);
-                }
-                let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
-                let own = recorded.get().iter().filter(stands);
-                let own = own.map(|id| CanonicalMemory {
-                    object_id: (*id).to_owned(),
-                    category: "PROJECT_RULES".to_owned(),
-                    mark: String::new(),
-                    content: format!("Rule {id}."),
-                });
-                let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
-                CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
-            };
+        let lines_that_stood = std::cell::RefCell::new(Vec::new());
+        let told = "gone: marked stale: \"a < b\"";
+        let found = Cell::new(told);
+        let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+            lines_that_stood.borrow_mut().push(stood.lines.clone());
+            let stood = &stood.ids;
+            let fails = joins.map_or(&look_fails, |_| &question_fails);
+            if fails.get() {
+                let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
+                let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
+                return CanonicalMemoryRead::Withheld(outcome);
+            }
+            let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
+            let own = recorded.get().iter().filter(stands);
+            let own = own.map(|id| CanonicalMemory {
+                object_id: (*id).to_owned(),
+                category: "PROJECT_RULES".to_owned(),
+                mark: String::new(),
+                content: format!("Rule {id}."),
+            });
+            let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
+            let block = common.with_own(own.showing_its_rows(), 4_000.0);
+            CanonicalMemoryRead::Available(block.telling(vec![CanonicalMemory {
+                object_id: "gone".to_owned(),
+                category: crate::memory_render::CHANGED_SINCE_STATED_SECTION.to_owned(),
+                mark: String::new(),
+                content: found.get().to_owned(),
+            }]))
+        };
         let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
         ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
         ctx.own_statements = Some(&ask);
@@ -27159,6 +27521,11 @@ pub(crate) mod tests {
             (first.action.as_str(), rules),
             ("HARD", [true, true, false])
         );
+        let asked = lines_that_stood.take();
+        assert!(
+            !asked.is_empty() && asked.iter().all(Vec::is_empty),
+            "{asked:?}"
+        );
 
         recorded.set(&["own_a", "own_b"]);
         question_fails.set(true);
@@ -27166,6 +27533,12 @@ pub(crate) mod tests {
         assert_eq!(
             (second.action.as_str(), rules),
             ("SOFT", [true, true, false])
+        );
+        // What the stored block tells of changed statements goes with each question.
+        let asked = lines_that_stood.take();
+        assert!(
+            asked.len() >= 2 && asked.iter().all(|lines| lines == &[told]),
+            "{asked:?}"
         );
         question_fails.set(false);
         let (third, rules) = pass(3);
@@ -27175,7 +27548,9 @@ pub(crate) mod tests {
         look_fails.set(true);
         assert_eq!(pass(3).1, [true; 3], "the question alone finds them again");
         question_fails.set(true);
+        lines_that_stood.take();
         let (withheld, rules) = pass(3);
+        assert_eq!(lines_that_stood.take().last(), Some(&vec![told.to_owned()]));
         assert_eq!(rules, [false; 3]);
         assert!(matches!(
             withheld.project_memory,
@@ -27185,6 +27560,12 @@ pub(crate) mod tests {
         question_fails.set(false);
         assert_eq!(pass(3).1, [true; 3]);
         assert_ne!(pass(3).0.action, "HARD");
+
+        // What became of a statement changes. The question of the fold goes with what the look of its own pass has found.
+        lines_that_stood.take();
+        found.set("taken out: gone");
+        assert_eq!(pass(3).0.action, "HARD");
+        assert_eq!(lines_that_stood.take(), [[told], ["taken out: gone"]]);
     }
 
     #[test]
@@ -27902,6 +28283,7 @@ pub(crate) mod tests {
         expected.remove(8);
         expected[7] = message("result-beside-text", "tool", vec![text("trailer")]);
         expected.remove(6);
+        expected.remove(3);
         expected[2] = message("call-beside-text", "assistant", vec![text("note")]);
         for slots in [ready(window.clone()), rendered(window)] {
             let duplicates = duplicate_tool_use_locations(&slots);
@@ -29937,7 +30319,7 @@ pub(crate) mod tests {
     }
 
     /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
-    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, Pi stores no such row.
     /// This reads those rows and no other table.
     #[test]
     fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
@@ -29955,7 +30337,8 @@ pub(crate) mod tests {
                     .iter()
                     .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
                     .collect();
-                let expected: &[_] = match tool_present {
+                let is_stored = tool_present || profile == SerializerProfile::OpencodeAiSdk;
+                let expected: &[_] = match is_stored {
                     true => &[("m1#0", typed.as_bytes())],
                     false => &[],
                 };
@@ -30097,11 +30480,9 @@ pub(crate) mod tests {
                 .unwrap()
                 .contains("§1§")
         );
-        assert!(
-            s.load_tags_for_session("opencode-inactive")
-                .unwrap()
-                .is_empty()
-        );
+        // The row is minted for what is carried behind a summary, and no tag is rendered of it.
+        let rows = s.load_tags_for_session("opencode-inactive").unwrap();
+        assert_eq!(rows.len(), 1);
     }
 
     #[test]
@@ -30126,10 +30507,10 @@ pub(crate) mod tests {
             let transitioned_config = s.load(session).unwrap().meta.last_render_config;
             assert_eq!(transition.action, "HARD", "{session}");
             assert_eq!(tail_bytes(&transition, "m1"), "hello", "{session}");
-            assert!(
-                s.load_tags_for_session(session).unwrap().is_empty(),
-                "{session}"
-            );
+            // OpenCode has minted the row without the tool, and renders no tag of it in this pass.
+            let minted = usize::from(session == "opencode-flip");
+            let rows = s.load_tags_for_session(session).unwrap();
+            assert_eq!(rows.len(), minted, "{session}");
             assert_ne!(transitioned_config, before_config, "{session}");
             assert!(transitioned_config.contains("tfe:4:tfe3"), "{session}");
 
@@ -30646,6 +31027,74 @@ pub(crate) mod tests {
             run(&s, &request, &spine());
             assert_eq!(USER_HINT_LEXICAL_QUERY_COUNT.with(std::cell::Cell::get), 1);
         });
+    }
+
+    /// The fingerprint of a window that no stored anchor meets is stored and logged, so it says nothing of a transient shell
+    /// line either.
+    #[test]
+    fn the_shape_of_an_absent_window_says_nothing_of_a_transient_shell_line() {
+        let shape = |output: &str, tools: &TransientTools| {
+            let messages = [Arc::new(shell_line("line", 1, "ls", output))];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(tools)
+                .unwrap();
+            absent_shape_fingerprint(&projection.blocks.iter().collect::<Vec<_>>())
+        };
+        let (bash, vault) = (listed("bash"), listed("vault"));
+        assert_eq!(shape("amber maps", &bash), shape("quiet lanterns", &bash));
+        assert_ne!(shape("amber maps", &vault), shape("quiet lanterns", &vault));
+    }
+
+    /// A place that does not fit the text is a codec's fault. Of such a line no text is kept, and the pass goes on.
+    #[test]
+    fn a_shell_line_whose_place_does_not_fit_is_withheld_whole() {
+        // The text ends at byte 24, and a letter of the output takes bytes 15 and 16.
+        let reversed = std::ops::Range { start: 20, end: 13 };
+        for place in [40..99, 13..99, 16..20, reversed] {
+            let mut line = shell_line("line", 1, "ls", "größe");
+            line.ck.content_mut()[0].shell_output = Some(place);
+            let messages = [Arc::new(line)];
+            let projection = wire::MessageProjection::new(&messages)
+                .project(&listed("bash"))
+                .unwrap();
+            let work = tag_mint_inputs(&projection, &CoreState::empty(), None, &HashSet::new());
+            assert_eq!(work.inputs[0].source_bytes, b"");
+            let shown = projection.blocks[0].shown_text(&projection.blocks);
+            assert_eq!(shown, "[answer withheld; bytes=24]");
+        }
+    }
+
+    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.
+    #[test]
+    fn a_transient_shell_line_at_the_end_of_the_window_asks_for_no_hint() {
+        for (tools, hints) in [(listed("vault"), 1), (listed("bash"), 0)] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            // Words that more than half of the folds hold choose none.
+            let folds = [
+                comp(1, 1, 1, "a", "granite whistle umbrella"),
+                comp(2, 2, 2, "b", "copper kettle"),
+                comp(3, 3, 3, "c", "velvet orchard"),
+            ];
+            s.replace_history_segments("ses", &folds).unwrap();
+            let mut messages = vec![
+                item("a", 1, "one"),
+                item("b", 2, "two"),
+                item("c", 3, "three"),
+            ];
+            messages.push(shell_line("line", 4, "ls", "granite whistle umbrella"));
+            let request = active_opencode_req("ses", "cfg0", messages);
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            transform(&s, &request, &ctx).unwrap();
+            let served = transform(&s, &request, &ctx).unwrap();
+            let stored = s.load_user_hints("ses").unwrap();
+            assert_eq!(stored.len(), hints, "{stored:?}");
+            assert!(stored.iter().all(|hint| hint.hint_text.contains("granite")));
+            let served =
+                first_block_text(&served.messages()[message_index(&served, "line")].content()[0]);
+            assert_eq!(served.unwrap().contains("eidnara-search-hint"), hints > 0);
+        }
     }
 
     #[test]
@@ -32401,6 +32850,402 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) fn answered_call(
+        call: &str,
+        result: &str,
+        names: [&str; 2],
+        text: &str,
+    ) -> [IngressMessage; 2] {
+        let mut asked = assistant_tool_call(call, 0, call);
+        let mut answered = tool_result(result, 0, call, text);
+        for (message, name) in [&mut asked, &mut answered].into_iter().zip(names) {
+            match message.ck.content_mut()[0].kind_mut() {
+                wire::BlockKind::ToolCall { name: tool, .. }
+                | wire::BlockKind::ToolResult {
+                    tool_name: tool, ..
+                } => *tool = name.to_string(),
+                other => unreachable!("{other:?}"),
+            }
+        }
+        [asked, answered]
+    }
+
+    /// A typed message, answered calls of `question`, `read` and `todowrite`, and 20 more messages, as `profile`'s window
+    /// holds them, and the blocks of the first four texts. OpenCode's window has a call and its result in one message of
+    /// the assistant's, and Pi's has the result in a message of its own. Under Pi a tool named `question` is an
+    /// extension's, so its result is without OpenCode's sentence. The result of the question names the tool `answered_as`.
+    pub(crate) fn window_with_a_typed_answer(
+        profile: SerializerProfile,
+        answered_as: &str,
+    ) -> (Vec<IngressMessage>, [&'static str; 4]) {
+        let (answer, blocks) = match profile {
+            SerializerProfile::OpencodeAiSdk => (
+                "User has answered your questions: \"What comes before a merge?\"=\"Rebase onto wallaby-1013.\". You can now continue with the user's answers in mind.",
+                ["typed#0", "ask#1", "look#1", "list#1"],
+            ),
+            _ => (
+                "Rebase onto wallaby-1013.",
+                ["typed#0", "answer#0", "output#0", "listed#0"],
+            ),
+        };
+        let mut messages = vec![item("typed", 0, "Squash with the taipan-1012 template.")];
+        for (call, result, names, text) in [
+            ("ask", "answer", ["question", answered_as], answer),
+            ("look", "output", ["read"; 2], "old tool output"),
+            ("list", "listed", ["todowrite"; 2], "old to-do list"),
+        ] {
+            let [mut asked, mut answered] = answered_call(call, result, names, text);
+            if profile == SerializerProfile::OpencodeAiSdk {
+                asked.ck.content_mut().append(answered.ck.content_mut());
+                messages.push(asked);
+            } else {
+                messages.extend([asked, answered]);
+            }
+        }
+        messages.extend((1..=20).map(|n| item(&format!("m{n}"), 0, &format!("text {n}"))));
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        (messages, blocks)
+    }
+
+    /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
+    /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
+    /// another tool, that goes by OpenCode's sentence or by the result's own name alone, or that drops the call and its
+    /// result with it. The rule goes by the tool's name and by no harness, so one that holds it for OpenCode and Pi alone
+    /// fails under the third profile.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
+        for (profile, answered_as) in [
+            (SerializerProfile::OpencodeAiSdk, "question"),
+            (SerializerProfile::Pi, "question"),
+            (SerializerProfile::Pi, "tool"),
+            (SerializerProfile::ClaudeCodeAnthropic, "question"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let (messages, [typed, answer, output, listed]) =
+                window_with_a_typed_answer(profile, answered_as);
+            let targets = [typed, answer, "ask#0", output, listed];
+            let request = |cfg: &str| {
+                let mut request = profile_req(profile, "answered", cfg, messages.clone());
+                request.tool_present = true;
+                request
+            };
+            // The second pass serves the tags the first one minted, so the newest 20 are protected.
+            run(&store, &request("cfg0"), &spine());
+            run(&store, &request("cfg0"), &spine());
+            store
+                .append_pending_agent_drops("answered", &targets.map(str::to_string), 1)
+                .unwrap();
+
+            let served = run(&store, &request("cfg1"), &spine());
+            let profile = format!("{}, {answered_as}", profile.wire_id());
+            assert_eq!(served.action, "HARD", "{profile}");
+            let wire = serde_json::to_string(served.messages()).unwrap();
+            assert!(
+                wire.contains("taipan-1012"),
+                "the typed message is served: {profile}"
+            );
+            assert!(
+                wire.contains("wallaby-1013"),
+                "the typed answer is served: {profile}"
+            );
+            for other in ["old tool output", "old to-do list"] {
+                assert!(
+                    !wire.contains(other),
+                    "the other tool's result is dropped: {profile}: {other}"
+                );
+            }
+            let frozen = frozen_red_targets(&store.load("answered").unwrap().core);
+            for (target, dropped) in targets.iter().zip([false, false, false, true, true]) {
+                assert_eq!(frozen.contains(*target), dropped, "{profile}: {target}");
+            }
+            let pending = store.load_pending_agent_drops("answered").unwrap();
+            assert!(pending.is_empty(), "{profile}: {pending:?}");
+        }
+    }
+
+    /// A daemon that names the oldest results as reclaimable by their kind alone fails here: it asks for the drop of
+    /// four answers that it refuses. One that takes a tool of a like name for the question tool leaves out a result that
+    /// it would drop. A number that stands for no stored tag is no handle of a drop, so of those the refusal alone is read.
+    #[test]
+    fn an_agent_drop_of_an_answer_to_the_question_tool_is_asked_for_by_no_reminder() {
+        let mut messages = Vec::new();
+        let asked = [
+            ["question"; 2],
+            ["question", "tool"],
+            ["tool", "question"],
+            ["question"; 2],
+        ];
+        let others = [
+            "Question",
+            "mcp_question",
+            "questionnaire",
+            "read",
+            "read",
+            "read",
+        ];
+        for (n, names) in (1..).zip(asked.into_iter().chain(others.map(|name| [name; 2]))) {
+            let text = format!("output {n} {}", "word ".repeat(150));
+            messages.extend(answered_call(
+                &format!("c{n}"),
+                &format!("r{n}"),
+                names,
+                &text,
+            ));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("reminded", "cfg0", messages).messages).unwrap();
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let minted = tag_mint_inputs(&projection, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], minted.inputs, 100);
+        let named =
+            |hint: Vec<(i64, String)>| hint.into_iter().map(|(tag, _)| tag).collect::<Vec<_>>();
+
+        let tags = active_tags_for_nudge(&core, &meta, &projection, &rows, None);
+        assert_eq!(named(oldest_reclaimable_hint(&tags, 1)), [5, 6, 7, 8]);
+        let tags = active_tags_for_channel2(&core, &meta, &projection, &rows, None);
+        assert_eq!(named(oldest_channel2_hint(&tags, 1)), [5, 6, 7, 8]);
+        let derived = active_tags_for_channel2(&core, &meta, &projection, &[], None);
+        let refused = derived.iter().map(|tag| tag.refuses_drop);
+        assert!(refused.eq((1..=10).map(|n| n <= 4)));
+    }
+
+    /// A provider can give a later call the id of an earlier one. A daemon that takes an exchange out by the call's id takes
+    /// the answer along with the old result and fails here.
+    #[test]
+    fn an_agent_drop_of_an_old_result_leaves_an_answer_under_the_same_call_id() {
+        for later in ["question", "grep"] {
+            one_later_exchange_under_the_id(later);
+        }
+    }
+
+    fn one_later_exchange_under_the_id(name: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut messages = Vec::from(answered_call("same", "looked", ["read"; 2], "old output"));
+        messages.extend((1..=21).map(|n| item(&format!("m{n}"), 0, &format!("text {n}"))));
+        let mut pass = |cfg: &str, more: Vec<IngressMessage>| {
+            messages.extend(more);
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            let mut request = profile_req(SerializerProfile::Pi, "call-id", cfg, messages.clone());
+            request.tool_present = true;
+            serde_json::to_string(run(&store, &request, &spine()).messages()).unwrap()
+        };
+        pass("cfg0", Vec::new());
+        pass("cfg0", Vec::new());
+        store
+            .append_pending_agent_drops("call-id", &["looked#0".to_string()], 1)
+            .unwrap();
+        assert!(!pass("cfg1", Vec::new()).contains("old output"));
+
+        let later = under_one_id("ask", [name; 2], "wallaby-1013");
+        let served = pass(
+            "cfg1",
+            [Vec::from(later), vec![item("last", 0, "go on")]].concat(),
+        );
+        assert!(
+            !served.contains("old output"),
+            "the old result stays dropped"
+        );
+        assert!(
+            served.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !served.contains(r#""name":"read""#),
+            "its call went with it"
+        );
+        assert!(served.contains(&format!(r#""name":"{name}""#)), "{name}");
+    }
+
+    fn under_one_id(mid: &str, names: [&str; 2], text: &str) -> [IngressMessage; 2] {
+        let [mut asked, answered] = answered_call("same", &format!("{mid}-result"), names, text);
+        asked.mid = mid.to_string();
+        asked.ck.meta.harness_id = Some(mid.to_string());
+        [asked, answered]
+    }
+
+    /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`. One message
+    /// of the assistant's can ask the person and read a file, and a daemon that refuses each tool block of such a message
+    /// refuses the call of that `read` too. Text is refused in a message of any role but the assistant's, and a daemon that
+    /// refuses it in the user's alone leaves out `told`.
+    #[test]
+    fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
+        let mut messages = Vec::new();
+        for (mid, names) in [
+            ("look", ["read", "read"]),
+            ("ask", ["question", "question"]),
+            ("odd", ["tool", "question"]),
+            ("list", ["tool", "read"]),
+        ] {
+            messages.extend(under_one_id(mid, names, "text"));
+        }
+        let [mut both, answer] = answered_call("both", "both-answer", ["question"; 2], "text");
+        let [mut beside, output] = answered_call("beside", "beside-output", ["read"; 2], "text");
+        both.ck.content_mut().append(beside.ck.content_mut());
+        messages.extend([both, answer, output]);
+        for (mid, role) in [("told", "system"), ("said", "assistant")] {
+            let mut text = item(mid, 0, "text");
+            text.ck.role = role.to_string();
+            messages.push(text);
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("split", "cfg0", messages).messages).unwrap();
+        let queued = projection
+            .blocks
+            .iter()
+            .zip(1..)
+            .map(|(block, id)| PendingAgentDrop {
+                id,
+                target_id: block.id.clone(),
+                queued_at_ms: 1,
+                command_id: None,
+                command_first_applied_at_ms: None,
+            });
+        let (refused, _) = split_user_text_drops(queued.collect(), &projection);
+        let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
+        assert_eq!(
+            refused,
+            [
+                "ask#0",
+                "ask-result#0",
+                "odd#0",
+                "odd-result#0",
+                "both#0",
+                "both-answer#0",
+                "told#0"
+            ]
+        );
+    }
+
+    /// A dropped result leaves its call where that call stands as a skeleton or as an edit marker, and takes it along
+    /// otherwise. Two exchanges can have one call id. A daemon that reads the call's kind under that id spares the later
+    /// exchange for the skeleton of the earlier one, and one that finds no call's kind takes the skeleton out.
+    #[test]
+    fn an_agent_drop_of_a_result_goes_by_the_kind_of_its_own_call() {
+        let mut messages = Vec::new();
+        for mid in ["early", "late"] {
+            messages.extend(under_one_id(mid, ["read"; 2], "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("kinds", "cfg0", messages).messages).unwrap();
+        let frozen = [
+            red_unit("early#0", "skeleton", "[skeleton]"),
+            red_unit("early-result#0", "drop", "[dropped]"),
+            red_unit("late-result#0", "drop", "[dropped]"),
+        ];
+        let frozen = FrozenUnitLookup::Scan(&frozen);
+        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
+        assert_eq!(taken, HashSet::from(["late#0".to_string()]));
+    }
+
+    /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
+    /// text, and `.` stands for a block that the guard takes out. The guard sees what a drop has left of the exchanges under
+    /// one id. A provider refuses a result without its call, so a guard that leaves one fails here, and so does one that
+    /// takes out the result of the call that stays or changes a window with no id twice.
+    #[test]
+    fn an_agent_drop_of_one_of_three_exchanges_leaves_no_result_without_its_call() {
+        for (window, left) in [
+            (&["a", "A", "-a", "A"][..], &["a", "A", "-.", "."][..]),
+            (&["a", "A", "-ab", "B", "A"], &["a", "A", "-.b", "B", "."]),
+            (
+                &["a", "A", "a", "A-", "a", "A"],
+                &["a", "A", ".", ".-", ".", "."],
+            ),
+            (&["a", "A", "-", "aA"], &["a", "A", "-", ".."]),
+            (&["aa", "A", "A"], &["a.", "A", "."]),
+            (&["aAa-A"], &["aA.-."]),
+            (
+                &["a", "A", "b", "B-", "-c", "C"],
+                &["a", "A", "b", "B-", "-c", "C"],
+            ),
+        ] {
+            let message = |(at, letters): (usize, &&str)| {
+                let block = |(index, letter): (usize, char)| {
+                    let text = format!("text {at} {index}");
+                    let id = letter.to_lowercase().to_string();
+                    Some(wire::WireBlock::bare(match letter {
+                        '.' => return None,
+                        '-' => wire::BlockKind::Text { text },
+                        'A'..='Z' => wire::BlockKind::ToolResult {
+                            id,
+                            tool_name: "read".to_string(),
+                            output: wire::ToolOutput::bare(wire::OutputKind::Text { text }),
+                            provider_executed: false,
+                        },
+                        _ => wire::BlockKind::ToolCall {
+                            id,
+                            name: "read".to_string(),
+                            input: json!({ "path": text }),
+                            provider_executed: false,
+                        },
+                    }))
+                };
+                let content: Vec<_> = letters.chars().enumerate().filter_map(block).collect();
+                let (extras, meta) = (wire::ProviderExtras::new(), wire::HarnessMeta::default());
+                WireMessage::from_parts("assistant", content, None, extras, meta)
+            };
+            let slots = |letters: &[&str]| -> Vec<ServedSlot<'static>> {
+                let messages = letters.iter().enumerate().map(message);
+                let held = messages.filter(|message| !message.content().is_empty());
+                held.map(|message| ServedSlot::Rendered(message, None))
+                    .collect()
+            };
+            let served = |slots: Vec<ServedSlot<'_>>| -> Vec<Vec<u8>> {
+                let served = slots.into_iter().map(ServedSlot::into_served);
+                served
+                    .map(|message| message.canonical_bytes().to_vec())
+                    .collect()
+            };
+            let duplicates = duplicate_tool_use_locations(&slots(window));
+            let healed = served(drop_later_tool_uses(slots(window), &duplicates));
+            assert_eq!(healed, served(slots(left)), "{window:?}");
+        }
+    }
+
+    /// Pi's own rows, whose results name no tool. A daemon that goes by the result's name alone drops the answer and fails
+    /// here, and so does one that refuses each result without a name.
+    #[test]
+    fn an_agent_drop_of_an_answer_that_names_no_tool_is_refused() {
+        let mut rows = Vec::new();
+        for (name, text) in [("question", "wallaby-1013"), ("read", "old output")] {
+            rows.push(json!({ "id": name, "message": { "role": "assistant", "usage": {}, "stopReason": "toolUse", "timestamp": 1,
+                "content": [{ "type": "toolCall", "id": name, "name": name, "arguments": {} }] } }));
+            rows.push(json!({ "id": text, "message": { "role": "toolResult", "toolCallId": name, "isError": false, "timestamp": 1,
+                "content": [{ "type": "text", "text": text }] } }));
+        }
+        rows.extend((1..=21).map(|n| {
+            json!({ "id": format!("m{n}"), "message": { "role": "user", "content": "text", "timestamp": 1 } })
+        }));
+        let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let messages = crate::codec::pi::decode_pi_rows(&rows).unwrap().messages;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let pass = |cfg: &str| {
+            let mut request = profile_req(SerializerProfile::Pi, "unnamed", cfg, messages.clone());
+            request.tool_present = true;
+            serde_json::to_string(run(&store, &request, &spine()).messages()).unwrap()
+        };
+        pass("cfg0");
+        pass("cfg0");
+        let targets = ["wallaby-1013#0", "old output#0"].map(str::to_string);
+        (store.append_pending_agent_drops("unnamed", &targets, 1)).unwrap();
+        let served = pass("cfg1");
+        assert!(served.contains("wallaby-1013") && !served.contains("old output"));
+        assert!((store.load_pending_agent_drops("unnamed").unwrap()).is_empty());
+    }
+
     #[test]
     fn newest_tag_block_set_isolates_protected_and_applied_pending_rows() {
         let dir = tempfile::tempdir().unwrap();
@@ -33219,10 +34064,7 @@ pub(crate) mod tests {
                             &meta,
                             0,
                             true,
-                            10_000.0,
-                            true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                            tokenizer::estimate_tokens,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -33262,10 +34104,7 @@ pub(crate) mod tests {
                         &loaded.meta,
                         0,
                         true,
-                        10_000.0,
-                        true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                        tokenizer::estimate_tokens,
                     )
                     .unwrap();
                     assert_eq!(
@@ -33354,7 +34193,6 @@ pub(crate) mod tests {
                     body: Some(body.to_string()),
                     new_coverage: None,
                     note_deliveries: Vec::new(),
-                    profile_rendered: false,
                     notes_block: String::new(),
                 };
                 let observed = std::cell::RefCell::new(Vec::new());
@@ -33632,13 +34470,10 @@ pub(crate) mod tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],
@@ -33981,6 +34816,51 @@ pub(crate) mod tests {
             let units =
                 new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
             assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
+    }
+
+    /// The shortened text is stored, and the output of a shell line of the user's stands in it word for word, since a code
+    /// fence is left as it is. So where the user lists `bash`, such a line is served whole and no unit of it is stored.
+    #[test]
+    fn terse_text_compression_leaves_a_transient_shell_line_alone() {
+        let output = "granite whistle borrows a slow umbrella";
+        let command = terse_text_compression_test_source("`ls`\n");
+        let mut messages = vec![
+            item("anchor", 1, "covered"),
+            shell_line("line", 2, &command, output),
+        ];
+        messages.extend((3..=6).map(|ordinal| item(&format!("later-{ordinal}"), ordinal, "go on")));
+        let whole = format!("Ran `{command}`\n```\n{output}\n```");
+        for (tools, is_shortened) in [(listed("bash"), false), (listed("vault"), true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let mut request = req("ses", "cfg0", messages.clone());
+            request.terse_text_compression_enabled = true;
+            request.terse_text_compression_min_chars = 100;
+            request.protected_tags = 0;
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            let served = transform(&store, &request, &ctx).unwrap();
+            let served = &served.messages()[message_index(&served, "line")];
+            let served = first_block_text(&served.content()[0]).unwrap();
+            let units = stored_terse_text_compression_units(&store, "ses");
+            let units: Vec<_> = units
+                .iter()
+                .map(|unit| unit.frozen_payload.as_str())
+                .collect();
+            if is_shortened {
+                assert_eq!(units, [served]);
+                assert!(
+                    served.len() < whole.len() && served.contains(output),
+                    "{served}"
+                );
+            } else {
+                assert_eq!(units, [""; 0]);
+                assert_eq!(served, whole);
+            }
         }
     }
 

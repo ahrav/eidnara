@@ -7,7 +7,7 @@
 //! the next model of the chain, behind the second with the stored rows a correction can name alone, and the third lets it
 //! rest for as long as a pause. The others have their turn meanwhile. A harness ends its run at the first request without an answer, so a
 //! dozen such sources at the head would use up its requests: behind its third rest, which is where nine recorded failures
-//! would have ended it, a source goes behind the others.
+//! would have ended it, a source goes behind the others. Among such sources the one whose last try is longest ago leads.
 //!
 //! Where nobody was reached the ends say nothing of the source. As long as no other source of the queue was answered
 //! since its first such end, or since the start of the daemon, that cannot be told. So such a rest is half an hour at
@@ -328,6 +328,9 @@ mod tests {
             attempts: failures,
             failures,
             rowid,
+            created_at_ms: 0,
+            said_at_ms: None,
+            retry_at_ms: 0,
         }
     }
 

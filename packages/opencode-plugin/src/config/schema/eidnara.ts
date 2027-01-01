@@ -19,6 +19,8 @@ export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
 /** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
 export const MAX_TRANSIENT_TOOLS = 64;
 export const MAX_TRANSIENT_TOOL_BYTES = 256;
+/** The daemon counts a transient tool's name in bytes. Zod's `max` counts code points and stays for the generated schema. */
+const fitsToolBytes = (name: string) => Buffer.byteLength(name) <= MAX_TRANSIENT_TOOL_BYTES;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -621,7 +623,7 @@ export const EidnaraConfigSchema = z
                 skip_signatures: ["<!-- eidnara: skip -->"],
             })
             .describe(
-                "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
+                "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
             ),
         sqlite: z
             .strictObject({
@@ -682,7 +684,7 @@ export const EidnaraConfigSchema = z
         retention: z
             .strictObject({
                 transient_tools: z
-                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES).refine(fitsToolBytes))
                     .max(MAX_TRANSIENT_TOOLS)
                     .optional()
                     .describe(
@@ -719,7 +721,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning. A session that names its person is left out.",
+                        "Review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing. A session that names its person is left out.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
@@ -744,7 +746,9 @@ export const EidnaraConfigSchema = z
                     ),
             })
             .default({ enabled: false, apply: "contest", review: "session" })
-            .describe("User-only model review of stored memories."),
+            .describe(
+                "Model review of stored memories. Set in the user's file. A project's file may say `false`, which turns the review off for that project; any other value of a project's file changes nothing.",
+            ),
         project_docs: z
             .strictObject({
                 files: z
@@ -782,7 +786,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs/user-profile/key-files injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed. With compaction.edits set to true, tagging and the agent's drops go on, and subagents receive no docs.",
+                        "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed. With compaction.edits set to true, tagging and the agent's drops go on, and subagents receive no docs.",
                     ),
                 edits: z
                     .boolean()
@@ -867,7 +871,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only, from the next pass that builds the session's opening anew; capture and search are unchanged. Project values are ignored with a warning.",
                             ),
                     })
                     .default({ enabled: true })
@@ -1381,19 +1385,24 @@ class EidnaraConfigIssues {
 }
 
 /**
- * Zod's own error class sets its message to the JSON of every issue, which repeats each unknown key
- * and each record key on an issue path. `z.core._safeParse` is Zod 4's parse entry that takes the
- * failure class.
+ * The message of Zod's own error class is the JSON of every issue, which repeats each unknown key
+ * and each record key on an issue path; Zod 4.6.7 builds it when it is first read. A failure of
+ * this class has no message for a caller to read or log. `z.core._safeParse` is Zod 4's parse
+ * entry that takes the failure class.
  */
 const safeParseToIssues = z.core._safeParse(
-    // SAFETY: `_safeParse` only calls `new Err(issues)` with the finalized issue list and returns
-    // the instance as `error`; `EidnaraConfigParse` exposes that instance as `{ issues }` alone.
+    // SAFETY: Zod uses the class for one call: the first read of the result's `error` runs
+    // `new Err(issues)` with the finalized issue list. `EidnaraConfigParse` exposes that instance
+    // as `{ issues }` alone.
     EidnaraConfigIssues as unknown as z.core.$ZodErrorClass,
 );
 
+/** English texts for stock issues, whatever locale the process's shared Zod configuration holds: a loader tells a stock text by its English beginning. */
+const ENGLISH_ISSUE_TEXTS = { error: z.locales.en().localeError };
+
 /** Parses `raw` with `EidnaraConfigSchema`; the work grows with the issues, since no message joins them. */
 export function parseEidnaraConfig(raw: unknown): EidnaraConfigParse {
-    return safeParseToIssues(EidnaraConfigSchema, raw);
+    return safeParseToIssues(EidnaraConfigSchema, raw, ENGLISH_ISSUE_TEXTS);
 }
 
 /**
@@ -1424,7 +1433,7 @@ export function assertKnownConfigKeys(
     return parse;
 }
 
-function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
+export function parseWrittenConfig(writtenText: string): Record<string, unknown> | undefined {
     try {
         const written = parseConfigJsonc(writtenText);
         return isRecord(written) ? written : undefined;

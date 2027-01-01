@@ -27,11 +27,13 @@ import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { pinnedReleases } from "@eidnara/opencode/shared/runner-notice";
+import { CAPTURE_QUEUE } from "@eidnara/opencode/testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { expectStoreFromBefore } from "../lib/__tests__/store-from-before";
 import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import * as piHelpers from "../lib/pi-helpers";
@@ -374,6 +376,77 @@ describe("Pi doctor", () => {
         ]);
         expect(await run(more, true)).toEqual(await run(more));
         expect((await run({}, true))[1]).toBe("outro:Doctor repair complete");
+    });
+
+    it("the_doctor_warns_where_messages_wait_behind_failed_tries", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        writeFileSync(join(cwd, ".eidnara", "eidnara.jsonc"), "{}\n");
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        const history_summarizer = { model: "openai/gpt-6" };
+        writeFileSync(user, JSON.stringify({ history_summarizer }));
+        const healthy = storageResult("pass", "healthy", null) as object;
+        const run = async (more: object) => {
+            const prompts = new MockPrompts();
+            await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                daemonStorage: observeDaemonStorage(async () => ({ ...healthy, ...more }) as never),
+            });
+            return [
+                ...prompts.messages.filter(
+                    (line) => line.includes("WARN ") && !/Summary/.test(line),
+                ),
+                prompts.messages.at(-1),
+            ];
+        };
+        const failing = { memory_capture: { ...CAPTURE_QUEUE, retrying: 2, paused: 1 } };
+        expect(await run(failing)).toEqual([
+            expect.stringMatching(
+                /WARN 3 messages on this data root were tried and still wait to be read for memory;/,
+            ),
+            "outro:Nothing failed, but 1 warning stands above. Look for WARN.",
+        ]);
+        const praise = ["outro:Doctor complete"];
+        expect(await run({})).toEqual(praise);
+        expect(await run({ memory_capture: { ...CAPTURE_QUEUE, waiting: 4 } })).toEqual(praise);
+        const host = { connection_file: "/srv/x/connection.json" };
+        writeFileSync(user, JSON.stringify({ history_summarizer, host }));
+        expect(await run(failing)).toEqual(praise);
+    });
+
+    it("a_store_from_before_is_named_with_its_place_and_day", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        let output = "";
+        const run = async (more: Partial<RunDoctorOptions> = {}) => {
+            const prompts = new MockPrompts();
+            const options = { ...baseOptions(root, cwd, prompts), prompts, ...more };
+            ({ output } = await runCapturing(options));
+            return output
+                .split("\n")
+                .flatMap((line) => line.split(/INFO (?=A store from)/)[1] ?? []);
+        };
+        await expectStoreFromBefore(process.env.XDG_DATA_HOME ?? "", run);
+        const told = (status: string) => ({
+            daemonStorage: observeDaemonStorage(async () =>
+                storageResult(status, "storage_unavailable", "inspect_storage"),
+            ),
+        });
+        expect(await run(told("warn"))).toHaveLength(1);
+        expect(await run(told("fail"))).toEqual([]);
+        expect(output).toContain(FAILING_STORAGE_LINE);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        writeFileSync(
+            user,
+            JSON.stringify({ host: { connection_file: "/srv/x/connection.json" } }),
+        );
+        expect(await run()).toEqual([]);
+        writeFileSync(user, JSON.stringify({ no_such_key: 1 }));
+        expect(await run()).toEqual([]);
+        expect(output).toContain('Unknown Eidnara configuration key "no_such_key"');
     });
 
     it("warns that the daemon may open too few files", async () => {
@@ -970,12 +1043,21 @@ describe("Pi doctor", () => {
             writeFileSync(user, JSON.stringify({ history_summarizer }));
             const prompts = new MockPrompts();
             await runDoctor(baseOptions(root, cwd, prompts));
-            return prompts.messages.filter((message) => /no effect|thinking_level/.test(message));
+            return prompts.messages.filter((message) =>
+                /no effect|thinking_level|memory_reviewer/.test(message),
+            );
         };
         const model = "github-copilot/gpt-5.4";
         expect(await run({ model })).toEqual([]);
         expect(await run({ model, thinking_level: "medium" })).toEqual([
             expect.stringContaining("have no effect: history_summarizer.thinking_level."),
+        ]);
+        writeFileSync(
+            join(cwd, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ memory_reviewer: { enabled: false } }),
+        );
+        expect(await run({ model })).toEqual([
+            "warn:WARN [project config] memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
         ]);
     });
 
@@ -1026,6 +1108,60 @@ describe("Pi doctor", () => {
             await runDoctor(baseOptions(root, cwd, prompts));
             expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
         }
+    });
+
+    it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {
+        const root = makeTempRoot();
+        const cwd = realpathSync(makeTempRoot("eidnara-pi-doctor-cwd-"));
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(cwd, ".git"));
+        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const said = (tier: string, path: string) =>
+            `warn:WARN [${tier} config] ${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const line = said("user", user);
+        const run = async () => {
+            const prompts = new MockPrompts();
+            const { code, summary } = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+            });
+            const named = prompts.messages.filter((m) => /beside it|more config warning/.test(m));
+            return { code, named, warned: Number(summary?.match(/WARN (\d+)/)?.[1]) };
+        };
+        const alone = await run();
+        expect(alone).toMatchObject({ code: 0, named: [] });
+        expect(alone.warned).toBeGreaterThanOrEqual(0);
+        writeFileSync(user.slice(0, -1), '{ "memory": { "auto_capture": false } }');
+        expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+        // A project's pair is printed behind the user's, and the doctor looks at each run: a line goes with its file.
+        writeFileSync(project.slice(0, -1), "{}");
+        const both = [line, said("project", project)];
+        expect(await run()).toEqual({ code: 0, named: both, warned: alone.warned + 2 });
+        for (const path of [user, project]) rmSync(path.slice(0, -1));
+        expect(await run()).toEqual(alone);
+        // The doctor cuts a configuration's warnings off behind four, and the pair's is the first of them.
+        writeFileSync(user.slice(0, -1), "{}");
+        writeFileSync(
+            user,
+            '{ "memory": { "auto_capture": 1, "auto_capture": 1, "auto_promote": 1, "auto_promote": 1 } }',
+        );
+        const more = expect.stringContaining("more config warning(s)");
+        expect(await run()).toMatchObject({ code: 0, named: [line, more] });
+    });
+
+    it("a_name_not_in_force_is_a_warning_of_the_doctor", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        writeFileSync(project, '{ "principal": "tovik" }');
+        const prompts = new MockPrompts();
+        const { code } = await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+        expect(code).toBe(0);
+        expect(prompts.messages.filter((message) => /principal|tovik/.test(message))).toEqual([
+            `warn:WARN [project config] ${project} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${join(root, ".config", "eidnara", "eidnara.jsonc")}, then start Pi or OpenCode again.`,
+        ]);
     });
 
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {

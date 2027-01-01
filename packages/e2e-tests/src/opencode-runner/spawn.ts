@@ -552,6 +552,8 @@ function isInheritableEnvKey(key: string): boolean {
     if (key === "OPENCODE_DB" || key === "OPENCODE_CONFIG" || key === "OPENCODE_CONFIG_CONTENT") {
         return false;
     }
+    // An ambient permission overlay would come behind the fixture's own `permission` and `tools`, and decide in their place.
+    if (key === "OPENCODE_PERMISSION") return false;
     // Ambient secrets are never forwarded.
     // Ambient secrets would be exposed through the unauthenticated API to any process that reaches the port.
     // The child uses the mock provider; credentialed spawns pass credentials through `extraEnv`.

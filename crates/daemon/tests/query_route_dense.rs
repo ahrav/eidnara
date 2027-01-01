@@ -17,8 +17,8 @@ use retrieval::eligibility::Authority;
 use retrieval::fusion::{Lane, RawScore};
 use storage::GuardedConn;
 use support::query_route::{
-    DIMENSION, Fixture, GENERATION, QUERY, dense_reference, entry_ids, limits, query_vector,
-    request_budget, vector_for,
+    DIMENSION, Fixture, GENERATION, NOW_MS, QUERY, dense_reference, entry_ids, limits,
+    query_vector, request_budget, vector_for,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -56,6 +56,7 @@ fn run(
             generation_id: GENERATION,
             producer,
         },
+        NOW_MS,
         before_phase,
     )
 }
@@ -73,6 +74,7 @@ fn degraded(fixture: &Fixture, shared: &SharedBudget, reason: &'static str) -> Q
         shared,
         QUERY,
         DenseLane::Unavailable(reason),
+        NOW_MS,
         |_| {},
     )
     .unwrap()
@@ -392,6 +394,7 @@ async fn a_request_without_prose_leaves_a_ready_dense_lane_undeclared_and_runs_n
                 generation_id: GENERATION,
                 producer: &counting,
             },
+            NOW_MS,
             |_| {},
         )
         .unwrap();
@@ -434,6 +437,7 @@ async fn a_request_without_prose_leaves_a_ready_dense_lane_undeclared_and_runs_n
                 generation_id: GENERATION,
                 producer: &counting,
             },
+            NOW_MS,
             |_| {},
         );
         match query {
@@ -499,6 +503,7 @@ async fn a_ready_dense_lane_serves_alone_when_the_lexical_lane_refuses_the_prose
             generation_id: GENERATION,
             producer: &producer,
         },
+        NOW_MS,
         |_| {},
     );
     let outcome = match outcome {
@@ -537,6 +542,7 @@ async fn a_ready_dense_lane_serves_alone_when_the_lexical_lane_refuses_the_prose
         budget.shared(),
         &query,
         DenseLane::Undeclared,
+        NOW_MS,
         |_| {},
     );
     assert!(

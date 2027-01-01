@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import type { ContextResearcherConfig } from "../../config/schema/eidnara";
 import { runContextResearcher } from "../../features/context/context-researcher/agent";
+import { augmentationBlock } from "../../features/context/context-researcher/core";
 import { clearSessionPollCaches } from "../../plugin/rpc-handlers";
 import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
 import { beginAugmentationWait } from "../../shared/augmentation-wait";
+import { newNameLine } from "../../shared/changed-name";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -21,7 +23,9 @@ import {
     type PluginFoldAuthority,
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
+import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
+import { unavailable } from "../../shared/kernel-client/state";
 import {
     captureStatusText,
     editorPromptMark,
@@ -29,6 +33,7 @@ import {
     memoryOffBeside,
     memoryStatusText,
     type sessionMemoryOff,
+    statusOfRoot,
     TYPED_AT,
     unreadCommandLinesText,
 } from "../../shared/memory-capture";
@@ -41,6 +46,7 @@ import {
     parseMemoryListArgs,
     projectMemoryReach,
     renderMemoryList,
+    unreadList,
 } from "../../shared/memory-list";
 import {
     formatMemoryMarkOutcome,
@@ -58,7 +64,7 @@ import { renderMemoryShow } from "../../shared/memory-show";
 import { modelUsageLines } from "../../shared/model-usage";
 import { getSdkWindowUnderFloor, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
-import { personLine } from "../../shared/named-person";
+import { sessionNameLines } from "../../shared/named-person";
 import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
@@ -71,7 +77,7 @@ import {
 } from "../../shared/tail-hygiene-status";
 import { formatWindowDerivationLine, noWindowLine } from "../../shared/window-geometry";
 import { resolveContextWindowGeometry } from "./event-resolvers";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { answersLater, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { isStatusNotUp, NOT_UP_STATUS, STAYS_OFF_STATUS, statusTimeoutMs } from "./not-up";
 import type { NotificationParams, TuiToast } from "./send-session-notification";
 import { PromptRefusedError, sendUserPrompt, wholeToast } from "./send-session-notification";
@@ -402,11 +408,12 @@ async function executeAugmentation(
         context_researcher?: {
             config: ContextResearcherConfig;
             projectPath: string;
-            /** The ContextResearcher child runs in the session's own directory, not the plugin launch directory. */
-            resolveSessionDirectory?: (sessionId: string) => Promise<string> | string;
             client: PluginContext["client"];
             language?: string;
         };
+        /** Where it names none, no researcher runs: the block says that it holds the memory of the session's project. */
+        namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+        sessionDirectory?: (sessionId: string) => string | false | undefined;
         /** Whether the host serves an editor by now, which puts an attachment into the arguments. */
         servesEditor?: () => boolean;
     },
@@ -434,14 +441,14 @@ async function executeAugmentation(
     );
 
     sessionLog(sessionId, "/eidnara-aug: running context_researcher");
+    // A lookup that failed must not keep the wait from its end.
+    const root = await deps.namedProjectRoot?.(sessionId).catch(() => undefined);
+    if (!root) sessionLog(sessionId, "/eidnara-aug: OpenCode named no directory for it");
     const context_researcherResult = await runContextResearcher({
         client: deps.context_researcher.client,
         sessionId,
         projectPath: deps.context_researcher.projectPath,
-        // A lookup that failed must not keep the wait from its end. The researcher then runs in the plugin's directory.
-        sessionDirectory: await Promise.resolve(
-            deps.context_researcher.resolveSessionDirectory?.(sessionId),
-        ).catch(() => undefined),
+        sessionDirectory: root ? deps.sessionDirectory?.(sessionId) || root : null,
         userMessage: prompt,
         config: deps.context_researcher.config,
         language: deps.context_researcher.language,
@@ -455,7 +462,7 @@ async function executeAugmentation(
 
     const augmentation =
         context_researcherResult.kind === "found"
-            ? `<context_researcher-augmentation>\n${context_researcherResult.text}\n</context_researcher-augmentation>`
+            ? augmentationBlock(context_researcherResult.text)
             : undefined;
     if (context_researcherResult.kind === "found") {
         sessionLog(
@@ -624,6 +631,7 @@ async function executeMemoryList(
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
+        directory: deps.sessionDirectory?.(sessionId) || undefined,
         request,
         memoryNotice: offers === false ? undefined : deps.memoryNotice,
         offersCapture: offers,
@@ -699,16 +707,19 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
     memoryOffSources?: readonly MemoryOffSource[];
-    /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
+    /** The daemon keys session state by `(session, project_root)`; commands route by the same root as the transform of the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
-    /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
+    /** The root for a call. It throws where the session has none yet, so that a command fails as its call would. */
+    answeredRoot?: (sessionId: string) => string;
+    /** The same root, where OpenCode itself named the session's directory and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+    /** The session's directory, once one of the two has resolved. It can lie below that root. */
+    sessionDirectory?: (sessionId: string) => string | false | undefined;
     /** What `/eidnara-aug` says where `context_researcher` is absent. */
     researcherOffText: string;
     context_researcher?: {
         config: ContextResearcherConfig;
         projectPath: string;
-        resolveSessionDirectory?: (sessionId: string) => Promise<string> | string;
         client: PluginContext["client"];
         language?: string;
     };
@@ -736,7 +747,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
         return moduleResponseValue(
             await deps.moduleClient.call({
                 sessionId,
-                projectRoot,
+                projectRoot: deps.answeredRoot?.(sessionId) ?? projectRoot,
                 method,
                 body,
                 ...(timeoutMs === undefined ? {} : { timeoutMs }),
@@ -799,6 +810,17 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const listed = show?.ok ? show : parseMemoryListArgs(input.arguments);
                 const drops = parseDropWaitingArgs(input.arguments);
                 const answer = await lifetimes.run(sessionId, async (signal) => {
+                    // The kernel's connection can answer where the question had none, and a guess lists or marks another memory.
+                    await deps.namedProjectRoot?.(sessionId);
+                    try {
+                        deps.answeredRoot?.(sessionId);
+                    } catch (error) {
+                        const isStarting = answersLater(error) === "starting";
+                        const state = isStarting ? "store_starting" : "daemon_absent";
+                        const isRefused = unconfirmedDaemonOf(error) !== undefined;
+                        const reason = isRefused ? "daemon_unconfirmed" : state;
+                        return memoryListReply(unreadList(unavailable(reason)));
+                    }
                     if (listed) {
                         return memoryListReply(
                             await executeMemoryList(deps, sessionId, listed, signal),
@@ -888,6 +910,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     statusError = error instanceof Error ? error.message : String(error);
                 }
                 statusRead = rustStatus !== undefined;
+                const queue = statusRead ? await deps.moduleClient.captureQueue?.() : undefined;
                 const liveModelKey = deps.getLiveModelKey?.(sessionId);
                 const modelSlash = liveModelKey?.indexOf("/") ?? -1;
                 const liveModel =
@@ -959,25 +982,34 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", personLine(deps.moduleClient.personOf?.(sessionId, projectRoot)));
-                lines.push("", ...statusProjectLines(projectRoot));
+                const named = await deps.namedProjectRoot?.(sessionId);
+                const person = deps.moduleClient.personOf?.(sessionId, projectRoot);
+                // As the memory commands do, which refuse a session whose directory OpenCode did not name.
+                const client = named
+                    ? deps.kernelClient?.({ sessionId, projectRoot: named })
+                    : undefined;
+                const changed = newNameLine(person);
+                lines.push("", sessionNameLines(person, client) + changed);
+                const folder = deps.sessionDirectory?.(sessionId) || undefined;
+                lines.push("", ...statusProjectLines(projectRoot, undefined, folder));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
+                const isRootKnown = named === projectRoot;
+                const counted = statusOfRoot(rustStatus, isRootKnown);
                 const noFold =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
                     unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers === true),
+                    captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers, noFold),
+                    memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
-                const named = await deps.namedProjectRoot?.(sessionId);
-                const usage = modelUsageLines(rustStatus, named === projectRoot);
+                const usage = modelUsageLines(rustStatus, isRootKnown);
                 if (usage.length > 0) lines.push("", ...usage);
                 const combinedStatus = lines.join("\n");
                 result += result ? `\n\n${combinedStatus}` : combinedStatus;

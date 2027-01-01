@@ -139,9 +139,12 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
-    /// The result of a transient tool of the route, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text.
+    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer or of a harness's own summary ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
+    /// Whether the block is transient as one of a harness's own summary. Its role does not say so: Pi's stands under the user's.
+    #[serde(skip_serializing)]
+    of_a_withheld_summary: bool,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -193,9 +196,22 @@ impl FlatBlock {
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is transient.
+    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
+    }
+
+    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place, or whole where the line gave none. `None` for any other block, and for a line whose place does not fit its text.
+    pub(crate) fn line_without_output(&self) -> Option<String> {
+        let output = self.wire.shell_output.clone()?;
+        let text = self.text();
+        Some(match text.get(output.clone())?.len() {
+            0 => text.to_owned(),
+            bytes => {
+                let (ahead, behind) = (&text[..output.start], &text[output.end..]);
+                format!("{ahead}[output withheld; bytes={bytes}]{behind}")
+            }
+        })
     }
 
     /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.
@@ -203,7 +219,7 @@ impl FlatBlock {
         if self.transient { &Value::Null } else { input }
     }
 
-    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. The first text of a transient answer stands for all of them, by their size alone.
+    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
     pub(crate) fn shown_text<'t>(
         &'t self,
         message: impl IntoIterator<Item = &'t FlatBlock>,
@@ -211,13 +227,20 @@ impl FlatBlock {
         if !self.transient || self.text().is_empty() {
             return Cow::Borrowed(self.text());
         }
+        if let Some(line) = self.line_without_output() {
+            return Cow::Owned(line);
+        }
         let withheld = message.into_iter().filter(|block| block.transient);
         let mut texts = withheld.filter(|block| !block.text().is_empty()).peekable();
         if texts.peek().is_none_or(|first| first.id != self.id) {
             return Cow::Borrowed("");
         }
         let bytes: usize = texts.map(|block| block.text().len()).sum();
-        Cow::Owned(format!("[answer withheld; bytes={bytes}]"))
+        let what = match self.of_a_withheld_summary {
+            true => "harness summary",
+            false => "answer",
+        };
+        Cow::Owned(format!("[{what} withheld; bytes={bytes}]"))
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
@@ -452,6 +475,7 @@ fn project_messages_from_state<'a>(
                 .ok();
             let mut flat = flatten_block(receipt, &msg, index, arc_id)?;
             flat.transient = tools.marks(&flat.wire) || ingress.answers.hold(&msg.mid, index);
+            flat.of_a_withheld_summary = ingress.answers.is_a_summary(&msg.mid);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
@@ -515,7 +539,7 @@ pub fn split_block_id(id: &str) -> Option<(&str, usize)> {
     Some((mid, index))
 }
 
-/// Preserves tool identity and provider extras while replacing reducible content.
+/// Preserves tool identity, the tools that the tool called and provider extras while replacing reducible content.
 ///
 /// A tool result keeps its success, error, or denial classification. Failure state
 /// lives in the `OutputKind` variant, not in a sibling flag; collapsing error outputs
@@ -583,7 +607,9 @@ pub fn reduced_block(block: &WireBlock, reduced: &str, file_path: Option<&str>) 
             text: reduced.to_string(),
         },
     };
-    WireBlock::with_provider_extras(kind, block.provider_extras.clone())
+    let mut reduced = WireBlock::with_provider_extras(kind, block.provider_extras.clone());
+    reduced.called_tools.clone_from(&block.called_tools);
+    reduced
 }
 
 pub fn text_from_message(msg: &WireMessage) -> Option<&str> {
@@ -649,6 +675,7 @@ fn flatten_block(
         bytes,
         content_hash,
         transient: false,
+        of_a_withheld_summary: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,
@@ -1324,7 +1351,7 @@ mod tests {
             (OutputKind::ExecutionDenied { reason: None }, reduced_denied),
         ];
         for (original, expected) in cases {
-            let block = WireBlock::with_provider_extras(
+            let mut block = WireBlock::with_provider_extras(
                 BlockKind::ToolResult {
                     id: "c0".into(),
                     tool_name: "bash".into(),
@@ -1336,6 +1363,7 @@ mod tests {
                 },
                 block_extras.clone(),
             );
+            block.called_tools = ["vault".to_owned()].into();
             let reduced = reduced_block(&block, "reduced", None);
             assert_eq!(
                 *reduced.kind(),
@@ -1352,6 +1380,8 @@ mod tests {
                 original.tag()
             );
             assert_eq!(reduced.provider_extras, block_extras);
+            // By them a dropped result is still known for a transient one.
+            assert_eq!(reduced.called_tools, block.called_tools);
         }
     }
 

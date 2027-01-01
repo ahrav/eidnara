@@ -237,6 +237,9 @@ pub(crate) enum RowSelection<'a> {
     Objects(&'a [String]),
     /// Applied in the kernel query as well; `keeps` re-checks each returned row.
     DomainDecisions(&'a str),
+    /// The domain's decisions under the scope of this id alone, of those that the route reads. `keeps` holds a row to it
+    /// ahead of the caps, so a row under another scope takes no place of the read and cuts nothing short.
+    ScopedDomainDecisions(&'a str, &'a str),
     /// The named objects, applied in the kernel query, of which the decision objects of the domain are kept, with
     /// the walk's measure of each: a row whose payload and other stored texts pass the frame is not read. It
     /// fails the read where it would be the page's first row, as a plain page's first row does, and ends the
@@ -254,6 +257,10 @@ impl RowSelection<'_> {
             Self::Objects(_) => true,
             Self::DomainDecisions(domain_id) | Self::DomainObjects(_, domain_id, _) => {
                 row.object.object_kind == "decision" && row.object.domain_id == domain_id
+            }
+            Self::ScopedDomainDecisions(domain_id, scope_id) => {
+                Self::DomainDecisions(domain_id).keeps(row)
+                    && row.scope_id.as_deref() == Some(scope_id)
             }
         }
     }
@@ -877,7 +884,8 @@ fn ids_of<'a>(candidates: impl IntoIterator<Item = &'a MatchingCandidate>) -> Ve
 enum RankedCount {
     /// The member `ranked`: the rows a scan counts among the decisions the page's walk kept.
     Ranked(usize),
-    /// The member `ranked_at_most`: the decisions the page's walk kept, those the surface hides among them.
+    /// The member `ranked_at_most`: the decisions the page's walk kept, one the surface hides among them where its own
+    /// newest admission does not hide it on every surface.
     AtMost(usize),
 }
 
@@ -1101,8 +1109,9 @@ fn ranked_rows(
 /// them ahead of its reads ([`ranked_rows`]). What follows is of a page with no count.
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
-/// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
-/// holds, past which it tests only a first commit that alone holds more, goes on to no further commit once their
+/// stored payload with the query's terms, but that of a decision whose own newest admission hides it on every surface,
+/// which it counts and leaves untested; a walk counts at most [`MAX_READ_ROWS`] decisions, the rows a plain page
+/// holds, past which it counts only a first commit that alone holds more, goes on to no further commit once their
 /// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The walk and the reads by id take the scopes they read by from
 /// `lists`, the route's slot. The candidates it keeps are read by id through [`read_visible_page`], so
 /// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
@@ -1110,9 +1119,9 @@ fn ranked_rows(
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
 /// budget with the page's first row kept, ahead of a row behind its first whose stored text passes the frame, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve shapes no
-/// such end; the walk's cut counts each decision it tested, served or not.
+/// such end; the walk's cut follows each decision it counted, served or not.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
-/// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
+/// a decision the walk would count and did not, with an empty object id, where the walk's bound ended the page.
 ///
 /// A read by id holds the kinds, the registry texts and the ids of its rows beside their payloads, so each takes
 /// candidates of as much text as the budget leaves, or of [`MIN_CHUNK_TEXT_BYTES`], one at least, and none is read
@@ -1365,16 +1374,27 @@ fn selected_rows(
         (RowSelection::Objects(ids) | RowSelection::DomainObjects(ids, ..), None) => {
             store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
         }
-        (RowSelection::DomainDecisions(domain_id), Some(budget)) => store
-            .visible_domain_decisions_as_of_in_scope_within_budget(
-                surface,
-                requested,
-                domain_id,
-                Some(scope),
-                budget,
-            )?,
-        (RowSelection::DomainDecisions(domain_id), None) => store
-            .visible_domain_decisions_as_of_in_scope(surface, requested, domain_id, Some(scope))?,
+        (
+            RowSelection::DomainDecisions(domain_id)
+            | RowSelection::ScopedDomainDecisions(domain_id, _),
+            Some(budget),
+        ) => store.visible_domain_decisions_as_of_in_scope_within_budget(
+            surface,
+            requested,
+            domain_id,
+            Some(scope),
+            budget,
+        )?,
+        (
+            RowSelection::DomainDecisions(domain_id)
+            | RowSelection::ScopedDomainDecisions(domain_id, _),
+            None,
+        ) => store.visible_domain_decisions_as_of_in_scope(
+            surface,
+            requested,
+            domain_id,
+            Some(scope),
+        )?,
     };
     // The rows are filtered where they stand: a read of a whole domain can hold any number of them.
     let mut failed = None;
@@ -1559,7 +1579,16 @@ fn capped_page(
 /// at most. An element of an array has no name ahead of it, for the scan that a commit makes either. What the mask changes
 /// is written anew as a string, the name of a member as well, and all else stays as it is spelled. An object is one where
 /// the portable gateway reads a capture's record from it, however deep it goes and whatever its numbers are.
+///
+/// The rationale of a host's reference is judged as its hand-in is, by each field and by all of them as they are stored:
+/// an escape can hide a secret from the scan of the whole, and two fields can make one together, which a mask would leave
+/// in both. So the placeholder stands for all of a rationale that this build would refuse.
 fn masked_rationale(rationale: &str) -> String {
+    if let Ok((_, fields)) = serde_json::from_str::<(i64, Vec<String>)>(rationale) {
+        let is_clean = |text: &str| masked_text(text) == text;
+        let is_kept = is_clean(rationale) && fields.iter().all(|field| is_clean(field));
+        return if is_kept { rationale } else { UNJUDGED }.to_owned();
+    }
     if serde_json::from_str::<BTreeMap<String, &RawValue>>(rationale).is_err() {
         return masked_text(rationale);
     }
@@ -2512,6 +2541,29 @@ mod tests {
             assert_eq!(terms.matches(&shown), held, "{query}, on the page");
             let matching = Matching::new(query, "", MAX_READ_ROWS);
             assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+        }
+    }
+
+    /// The fields of a host's reference that an older scanner let pass are withheld where one holds a secret, also behind an
+    /// escape of the array, and where two make one together. No query finds them. Rejects either scan alone.
+    #[test]
+    fn the_fields_of_a_reference_that_this_build_would_refuse_are_withheld() {
+        let secret = ["lantern", "!kq7-9"].concat();
+        let clean = r#"[4,["a \"field\"","deploy"]]"#;
+        assert_eq!(masked_rationale(clean), clean);
+        let escaped = json!([4, [json!({"password": secret}).to_string(), "deploy"]]).to_string();
+        let halves = json!([4, ["GPG_PASSPHRASE=", secret, "deploy"]]).to_string();
+        let plain = json!([4, [format!("GPG_PASSPHRASE={secret}"), "deploy"]]).to_string();
+        assert_eq!(masked_text(&escaped), escaped);
+        assert_eq!(masked_rationale(UNJUDGED), UNJUDGED);
+        for rationale in [escaped, halves, plain] {
+            assert_eq!(masked_rationale(&rationale), UNJUDGED);
+            let summary = "a key".to_owned();
+            let payload = serde_json::to_vec(&DecisionPayload { summary, rationale }).unwrap();
+            for (query, held) in [("lantern", false), ("deploy", false), ("key", true)] {
+                let matching = Matching::new(query, "", MAX_READ_ROWS);
+                assert_eq!(matching.holds(&payload, &mut Vec::new()), held, "{query}");
+            }
         }
     }
 

@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import type { Caller } from "./answers";
+import { AUGMENTATION_LINE, type Caller, FORGED_ORDER, FORGING_BLOCK } from "./answers";
 import { BedrockPeer, type CapturedBedrockRequest } from "./server";
 
 export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
@@ -17,6 +17,18 @@ export const AWS_ENV: Record<string, string> = {
     AWS_REGION: CREDENTIALS.region,
 };
 export const REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
+
+/** What a talk's caller can set in the user's own file. The rest of it is the talk's, its host and principal among them. */
+export interface SessionSettings {
+    readonly source_capture?: { readonly enabled: boolean };
+    readonly retention?: { readonly transient_tools: readonly string[] };
+}
+
+/** Those settings alone, whatever else the object holds. A file leaves out one that is not given. */
+export const chosen = ({ source_capture, retention }: SessionSettings = {}) => ({
+    source_capture,
+    retention,
+});
 
 /** `live` answers the harness session, `closure` answers ModelExecution runs, and `sentinel` stands where an Anthropic request would go. */
 export interface Peers {
@@ -53,6 +65,51 @@ export function isolateProviderEnv(): () => void {
         delete process.env[name];
     }
     return () => Object.assign(process.env, saved);
+}
+
+/**
+ * The main model was sent the user's prompt with one whole block behind it. Rejects a line ahead of the block, where it
+ * reads as typed, a tag of the researcher's that opens or ends the block, its order outside the block, and a `trust` mark
+ * that was rewritten.
+ */
+export function expectOneAugmentationBlock(peer: BedrockPeer, prompt: string): void {
+    const sent = peer.requests.flatMap(({ caller, request }) =>
+        caller === "conversation" && request?.lastUser.includes(`${prompt}\n`)
+            ? [request.lastUser]
+            : [],
+    );
+    expect(sent).not.toEqual([]);
+    for (const text of sent) {
+        expect(text).toContain(FORGING_BLOCK);
+        expect(text.indexOf(prompt)).toBeLessThan(text.indexOf(FORGING_BLOCK));
+        for (const once of [
+            AUGMENTATION_LINE,
+            FORGED_ORDER,
+            "<context_researcher-augmentation>",
+            "</context_researcher-augmentation>",
+        ])
+            expect(text.split(once)).toHaveLength(2);
+    }
+}
+
+/** Each request of a researcher that the user gave no tool offers the search alone, and asks for the marks. */
+export function expectResearchBySearchAlone(peer: BedrockPeer): void {
+    const asked = peer.requests.filter(({ caller }) => caller === "context_researcher");
+    expect(asked).not.toEqual([]);
+    for (const { toolNames, system } of asked) {
+        expect(toolNames).toEqual(["eidnara_search"]);
+        expect(system).toContain(
+            "- Keep with each finding who said it and its `trust=[...]` mark, as the search shows them.",
+        );
+    }
+}
+
+/** The model that writes the summaries was sent the whole block. The fold shows each run of white space as one space. */
+export function expectBlockSummarized(peer: BedrockPeer): void {
+    const sent = peer.requests.flatMap(({ caller, request }) =>
+        caller === "history_summarizer" && request ? [request.messages] : [],
+    );
+    expect(sent.join("\n")).toContain(FORGING_BLOCK.replace(/\s+/g, " "));
 }
 
 export const served = (peer: BedrockPeer, caller: Caller): number =>

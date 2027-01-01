@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { CaptureQueue } from "../../shared/capture-queue";
 import { isHostCallError } from "../../shared/host-client/errors";
 import type { KernelStoreRefusal } from "../../shared/host-lifecycle/start-notice";
 import type { PASS_DECLINE_REASONS } from "../../shared/log-facts";
@@ -100,12 +101,16 @@ export interface RustModeModuleClient {
         body: unknown;
         signal?: AbortSignal;
         generationSensitive?: boolean;
+        /** The name that the route which carries the call has to go by. Over a route of another name nothing is sent. */
+        expectedPerson?: { name: string | undefined };
         /** Capture flush waits up to 20 seconds in the daemon; its transport must outlive that wait. */
         timeoutMs?: number;
     }): Promise<unknown>;
     /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
     deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession?(sessionId: string): void;
+    /** Closes the session's route to `projectRoot`, leaves its other ones, and waits a moment for the close. */
+    forgetRoute?(sessionId: string, projectRoot: string): Promise<void>;
     /**
      * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.
@@ -117,8 +122,15 @@ export interface RustModeModuleClient {
     endStarts?(): void;
     /** A number for the connection that the next call uses. Behind another number the daemon can be another one. */
     generation?(): number;
+    /**
+     * What the daemon that this client has met last sampled of its capture queue. It waits half a second, never rejects, and
+     * answers `undefined` without a live connection and behind a failed or late read.
+     */
+    captureQueue?(): Promise<CaptureQueue | undefined>;
     /** Lets the next call ask for a daemon that did not answer without waiting out the time between two tries. */
     endBackoff?(): void;
+    /** Whether the next call could only wait for the daemon's first start under its data root. */
+    awaitsFirstStart?(): boolean;
 }
 
 /** Retained outputs are bounded to the sessions one process keeps active. An evicted session captures its next pass in full and has no `previous` source. */
@@ -139,6 +151,12 @@ if (DISCOVERY_BUDGET_MS <= 0) throw new Error("the transform deadline leaves no 
  * request without a boundary that did not fit, since no answer has come since.
  */
 const FIRST_DISCOVERY_BUDGET_MS = DISCOVERY_BUDGET_MS + 2_000;
+/**
+ * What a walk has whose call could only wait for the daemon's first start under its data root: the time to ask for
+ * that start, which goes on by itself. It bounds the wait for the start, and not the copy of the launcher that this
+ * process makes ahead of its own first one.
+ */
+const FIRST_START_BUDGET_MS = 100;
 /** Charged on top of the heuristic estimate because the estimator undercounts relative to the provider's tokenizer. */
 const INVOCATION_HEADROOM_PERMILLE = 250;
 const HOST_BYTES_BEFORE_CHUNK = 32;
@@ -205,6 +223,8 @@ interface RetainedOutput {
     readonly disowned?: boolean;
     /** One charge for the whole record, the applied output's included. */
     readonly charge: number;
+    /** The name of the person whose route gave this output, and `undefined` for a route that named nobody. */
+    readonly person: string | undefined;
 }
 
 /** The fields `RetainedOutputs` alone may change, keeping `used` equal to the summed charges. */
@@ -1289,7 +1309,7 @@ export type TransformPassOutcome =
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
           readonly sessionStateUnsupported?: true;
-          /** The daemon refused the pass with `session_unresolved`, and this is its message. */
+          /** The daemon refused the pass, or the discovery ahead of it, with `session_unresolved`, and this is its message. */
           readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
@@ -2148,6 +2168,18 @@ export function createTransformSessionClient(
                   inputLengths?: readonly number[];
               }
             | undefined;
+        /** The root of this pass's route, as soon as it is known. */
+        let routeRoot = options.projectRoot;
+        const personNow = (): string | undefined =>
+            options.moduleClient.personOf?.(sessionId, routeRoot ?? "")?.name;
+        /**
+         * What this session was served last, for the person whom its route names by now. A route can be opened anew under
+         * another name while the plugin runs, and one person's summaries and memory go to no other.
+         */
+        const lastOutput = (): RetainedOutput | undefined => {
+            const last = retainedOutputs.peek(sessionId);
+            return last?.person === personNow() ? last : undefined;
+        };
         /**
          * Without native compaction a raw fail-open can overflow the provider window, so a failed
          * pass declared at the retained basis republishes the applied output followed by the window
@@ -2163,7 +2195,7 @@ export function createTransformSessionClient(
             // The harness keeps what comes of its summary call. Any other request gets it only while nothing better fits.
             if (applied.isWithoutHistory && (source.summarizes || !isStillTooLong())) return false;
             try {
-                if (retainedOutputs.peek(sessionId) !== failOpen.previous) return false;
+                if (lastOutput() !== failOpen.previous) return false;
                 const { members } = failOpen.captured;
                 const { prefix } = failOpen;
                 const from = failOpen.previous.rawCount - (applied.values.length - prefix);
@@ -2385,20 +2417,22 @@ export function createTransformSessionClient(
         };
         /**
          * Walks `transform.boundary` newest first to an anchor the host holds; an empty
-         * page sends `null`. Budget (from the pass start, so a rerun gets what is left), timeout, a
-         * malformed or repeated page, or a daemon without the method declines, never `null`.
+         * page sends `null`. Budget (from the pass start, so a rerun gets what is left; from the walk's
+         * own where it only asks for a first start), timeout, a
+         * malformed or repeated page, or a daemon without the method declines, never `null`. The daemon's
+         * refusal of the session is thrown as it came.
          */
         const discover = async (
             projectRoot: string,
         ): Promise<{ boundary: TransformBoundary | null; index: number }> => {
             const waitsLonger = state.passCount === 1 || state.unanswered !== false;
-            // A daemon that needs longer than a look has would never answer one that waits for it.
-            const budgetMs = rerun?.absent
-                ? TRANSFORM_SEND_TIMEOUT_MS
-                : waitsLonger
-                  ? FIRST_DISCOVERY_BUDGET_MS
-                  : DISCOVERY_BUDGET_MS;
-            const deadline = passStartedAt + budgetMs;
+            const deadline = rerun?.absent
+                ? // A daemon that needs longer than a look has would never answer one that waits for it.
+                  passStartedAt + TRANSFORM_SEND_TIMEOUT_MS
+                : options.moduleClient.awaitsFirstStart?.()
+                  ? // Also behind a slow step: with no time left the walk would place no call.
+                    performance.now() + FIRST_START_BUDGET_MS
+                  : passStartedAt + (waitsLonger ? FIRST_DISCOVERY_BUDGET_MS : DISCOVERY_BUDGET_MS);
             let filter: Uint32Array | undefined;
             let before: number | undefined;
             for (;;) {
@@ -2424,6 +2458,8 @@ export function createTransformSessionClient(
                     });
                 } catch (error) {
                     assertCurrentPass();
+                    // The daemon refuses the session to this route, so the pass ends as one that it refuses.
+                    if (isHostCallError(error) && error.code === "session_unresolved") throw error;
                     const failed = new PassDeclined(
                         sessionId,
                         "discovery_declined",
@@ -2499,7 +2535,7 @@ export function createTransformSessionClient(
             | undefined => {
             // A harness that keeps its own array on a failed pass gets nothing from the search.
             if (source.failOpen === false) return undefined;
-            const last = retainedOutputs.peek(sessionId);
+            const last = lastOutput();
             if (!last?.applied || last.disowned) return undefined;
             const boundary = last.basis;
             if (boundary && host.holds?.(boundary.mid) === false) return undefined;
@@ -2508,6 +2544,8 @@ export function createTransformSessionClient(
         };
         /** The window begins at the first message, and the host is all that this pass has to go by. */
         let startsAtFirst = false;
+        /** What the daemon answered in the place of an output, where the pass goes on to look at what was served last. */
+        let ended = rerun?.ended;
         try {
             assertCurrentPass();
             // The next prompt waits until a stopped pass has given up its place, so no step of one that
@@ -2516,6 +2554,7 @@ export function createTransformSessionClient(
                 ? untilAborted(source.preflight(), signal)
                 : source.preflight());
             assertCurrentPass();
+            routeRoot ??= directory;
             // An unknown boundary, or one the scan cannot find, needs a discovery walk.
             const known = asksWhole(state.unanswered) ? null : state.boundary;
             let boundary = known ?? null;
@@ -2524,7 +2563,6 @@ export function createTransformSessionClient(
                 : host.holds?.(known.mid) === false
                   ? -1
                   : scan((id) => id === known.mid);
-            let ended = rerun?.ended;
             if (ended) {
                 const last = lastServedAt();
                 if (!last) throw ended.error;
@@ -2539,8 +2577,9 @@ export function createTransformSessionClient(
                     const isDeclined =
                         error instanceof PassDeclined && error.reason === "discovery_declined";
                     // What was served last can go out again from where it began, so the pass goes on to the
-                    // capture that shows whether it still fits, and ends behind it.
-                    const last = isDeclined ? lastServedAt() : undefined;
+                    // capture that shows whether it still fits, and ends behind it. `discover` throws one error of the
+                    // daemon as it is, its refusal of the session.
+                    const last = isDeclined || isHostCallError(error) ? lastServedAt() : undefined;
                     if (!last) throw error;
                     ended = { error };
                     ({ boundary, index: boundaryIndex } = last);
@@ -2556,7 +2595,11 @@ export function createTransformSessionClient(
             // behind the window, and asks for the whole where it would have to.
             const flags = source.sessionFlags?.();
             const hostLength = host.length;
-            const previous = retainedOutputs.get(sessionId);
+            const previous = lastOutput() && retainedOutputs.get(sessionId);
+            // The pass goes out over a route of this name alone, and its output is kept as this person's. A name that is
+            // asked for behind the answer can be another's: a second lane of the session can open the route anew while this
+            // one waits, and the answer still comes over the old route.
+            const person = personNow();
             const isAtBasis = previous !== undefined && sameBoundary(previous.basis, boundary);
             const isWhole =
                 rerun?.toEnd || state.nativeAuthority === true || flags?.is_subagent === true;
@@ -2654,6 +2697,7 @@ export function createTransformSessionClient(
                     lease.refund();
                     return execute(sessionId, source, lease, {
                         ...rerun,
+                        ...(ended ? { ended } : {}),
                         deliveries,
                         timings,
                         startedAt: passStartedAt,
@@ -2820,13 +2864,14 @@ export function createTransformSessionClient(
                             body: page,
                             signal,
                             generationSensitive: paged && index > 0,
+                            expectedPerson: { name: person },
                         });
                     } catch (error) {
                         if (paged && isTransformPageAttemptMismatch(error))
                             return restart("attempt_mismatch");
                         throw error;
                     }
-                    if (paged && isModuleTransportGenerationChangedResult(moduleResponse))
+                    if (isModuleTransportGenerationChangedResult(moduleResponse))
                         return restart("reconnect");
                     if (paged && isTransformPageAttemptMismatch(moduleResponse))
                         return restart("attempt_mismatch");
@@ -3187,6 +3232,7 @@ export function createTransformSessionClient(
                 }
                 const record: RetainedOutput = {
                     basis: boundary,
+                    person,
                     ...(sentAs ? { sentAs } : {}),
                     rawCount: messages.length,
                     rawHistory: captured.history,
@@ -3337,6 +3383,10 @@ export function createTransformSessionClient(
                     ...(servedAs ? { window: servedAs } : {}),
                     ...(servedFrom === "raw" && firstId !== undefined ? { hostHead: firstId } : {}),
                 });
+            // The daemon's refusal is told also where the look at what was served last has failed since. A pass that was cut
+            // short ends as that alone.
+            const isCut = isOver || signal.aborted || reason === "cleared";
+            const refusal = ended && !isCut ? ended.error : error;
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
@@ -3351,11 +3401,11 @@ export function createTransformSessionClient(
                 deliveries.attempted.size === 0
                     ? { overLimit }
                     : {}),
-                ...(isHostCallError(error) && error.code === "session_state_unsupported"
+                ...(isHostCallError(refusal) && refusal.code === "session_state_unsupported"
                     ? { sessionStateUnsupported: true as const }
                     : {}),
-                ...(isHostCallError(error) && error.code === "session_unresolved"
-                    ? { sessionUnresolved: error.message }
+                ...(isHostCallError(refusal) && refusal.code === "session_unresolved"
+                    ? { sessionUnresolved: refusal.message }
                     : {}),
             };
             // What goes out now is the harness's own array. Where the model may not take that, the request waits for a

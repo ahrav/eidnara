@@ -311,7 +311,9 @@ charge of up to an eighth of the budget can displace lasting facts. The
 pass's work on them runs in this order. It reads the project's records of the
 domain at the pass's tip: the Kernel query has no row limit and returns every
 served decision of the domain that its scope prefilter keeps, the daemon drops
-each of them whose scope does not name the project, and then keeps the newest
+each of them whose scope does not name the project and each that stands under
+another scope than the reader's own, the route's principal's or, on a route
+that names none, the project's, and then keeps the newest
 8,192 within the read's payload budget
 and parses the rationale of each kept row the recorder wrote. A session writes
 one record for each path it records and the recorder retires none, so this

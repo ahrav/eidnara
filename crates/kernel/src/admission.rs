@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "843f87567f4b51afdba9888ad4197f7411f91cdbb0fa97e2ecf2b4cd9a177d84";
+    "ff0a71b9287a9837df54b5f93dd3b3ada4b3455741b627db38849c322ca256fd";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -244,11 +244,11 @@ impl ServingPosition<'_> {
 pub struct MatchingDecisions {
     /// The tip of the walk's read.
     pub tip: i64,
-    /// Each decision the test kept or whose payload is too long to be tested, in serving order, but for those that are
-    /// erased by now, which no surface serves.
+    /// Each decision the test kept or whose payload is too long to be tested, in serving order; none whose own newest
+    /// admission hides it on every surface, and none that is erased by now.
     pub candidates: Vec<MatchingCandidate>,
-    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
-    /// oldest; the walk tested every decision it would test of each newer commit it reached.
+    /// The newest commit that holds a decision the walk would count and did not, where its bound ended it before the
+    /// oldest; the walk counted every decision it would count of each newer commit it reached.
     pub cut: Option<i64>,
     /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
     pub by_scope: bool,
@@ -275,7 +275,7 @@ pub struct MatchingCandidate {
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WalkBounds {
-    /// The most decisions it tests, where its first commit alone holds no more.
+    /// The most decisions it counts, where its first commit alone holds no more.
     pub decisions: usize,
     /// The stored payload bytes past which it goes on to no further commit.
     pub payload_bytes: u64,
@@ -1304,7 +1304,7 @@ impl Envelope<'_> {
 
     /// Most subjects are not decision objects, and the chain walk cannot make one an
     /// authority. Settling the object kind first keeps the recursive query off the
-    /// path of every ordinary admission.
+    /// path of every ordinary admission. The answer is of the stored rows alone, for the cascade.
     pub(super) fn subject_grants_authority(
         &self,
         subject_object_id: Option<&str>,
@@ -1315,12 +1315,12 @@ impl Envelope<'_> {
         if !subject_is_accepted_decision(self, Some(subject))? {
             return Ok(false);
         }
-        validate_approval(self, Some(subject), None)
+        chain_rows_valid(self, subject, None)
     }
 
     /// Quarantine, contradiction, rejection, and supersession break an approval's
     /// authority exactly as revocation does, so dependents still citing it follow.
-    /// Returns how many dependents were demoted and how many were deferred, both zero when the subject still grants authority.
+    /// Returns how many dependents were demoted and how many were deferred, both zero while [`chain_rows_valid`] holds.
     pub(super) fn demote_dependents_if_authority_lost(
         &mut self,
         subject_object_id: Option<&str>,
@@ -1329,7 +1329,7 @@ impl Envelope<'_> {
         let Some(subject) = subject_object_id else {
             return Ok((0, 0));
         };
-        if validate_approval(self, Some(subject), None)? {
+        if chain_rows_valid(self, subject, None)? {
             return Ok((0, 0));
         }
         let subject = subject.to_string();
@@ -2848,6 +2848,20 @@ fn validate_approval(
         return Ok(false);
     };
     let approval_object_id = identity(approval_object_id)?;
+    Ok(
+        chain_rows_valid(envelope, &approval_object_id, subject_object_id)?
+            && chain_cites_normal(envelope.tx, &approval_object_id, i64::MAX)?,
+    )
+}
+
+/// Whether the stored rows of the approval's chain are valid. The gates of the cascade ask this alone. A gate that asked
+/// for the class too would pass over the dependents of an approval that is withdrawn while a class has ended its support,
+/// and they could regain it once a later decision made the rows valid again and the class had ended.
+fn chain_rows_valid(
+    envelope: &Envelope<'_>,
+    approval_object_id: &str,
+    subject_object_id: Option<&str>,
+) -> Result<bool, KernelError> {
     // Authority is transitive: an approval promoted by another approval holds no
     // authority once that ancestor loses its own. Deriving this from the chain makes
     // validity intrinsic, so revocation's demotion fan-out only has to restore
@@ -2873,6 +2887,48 @@ fn validate_approval(
             |row| row.get::<_, bool>(0),
         )
         .map_err(map_sqlite)
+}
+
+/// Whether no member of a valid `approval`'s chain cites bytes that the project of its scope, or one of the scope's set,
+/// has given a class stricter than normal. Only a member that cites evidence and whose scope names a project, by an exact
+/// value or a set, is asked: one that cites nothing, that has no scope, or whose scope has no such term gives no row and
+/// stands. The predicate reads the class of the cited row alone, and an ingest by the project leaves that row as it is
+/// where its holder cannot be told. The chain is the one at the commit `at`, which is today's at `i64::MAX`; a class is
+/// always today's. For a member that is asked, the answer is no as well where the address of its cited row has been
+/// overwritten, which a read at an earlier commit can meet and where nothing tells what class the project gave the bytes,
+/// and where the scope's stored set is JSON of another shape than an array of strings, which names no project to ask
+/// about; its set that is no JSON is an error.
+fn chain_cites_normal(tx: &Transaction<'_>, approval: &str, at: i64) -> Result<bool, KernelError> {
+    static SQL: LazyLock<String> = LazyLock::new(|| {
+        let as_of = AuthorityAsOf::Snapshot(":governing_as_of");
+        let chain = authority_chain_cte(":approval", as_of);
+        format!(
+            "WITH RECURSIVE {chain}
+             SELECT DISTINCT iif(p.operator='exact',p.exact_value,iif(m.type='text'
+                AND json_type(CAST(p.set_values AS TEXT))='array',m.value,NULL)),e.artifact_digest
+             FROM chain CROSS JOIN decisions d ON d.object_id=chain.object_id
+             CROSS JOIN evidence_meta e ON e.evidence_id=d.evidence_id
+             CROSS JOIN scope_term p ON p.scope_id=d.scope_id
+                AND p.dimension='project' AND p.operator IN ('exact','set')
+             LEFT JOIN json_each(CAST(p.set_values AS TEXT)) m ON p.operator='set'"
+        )
+    });
+    let mut statement = tx.prepare_cached(&SQL).map_err(map_sqlite)?;
+    let bound = rusqlite::named_params! { ":governing_as_of": at, ":approval": approval };
+    let cited = statement.query_map(bound, |row| row.try_into());
+    for row in cited.map_err(map_sqlite)? {
+        let (project, digest): (Option<String>, String) = row.map_err(map_sqlite)?;
+        let Some(project) = project else {
+            return Ok(false);
+        };
+        let open = (Sensitivity::Normal, crate::ProviderEgress::LocalOnly);
+        if crate::cas::is_forgotten_address(&digest)
+            || crate::cas::class_given_by(tx, &project, &digest, open)?.0 != Sensitivity::Normal
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The recursive table `chain(object_id,depth)` of approvals reachable from
@@ -2948,6 +3004,8 @@ fn approval_chain_valid_at_snapshot_sql(approval_column: &str) -> String {
 
 /// The snapshot-bound authority check as SQL for readers outside this module.
 /// Binds `:governing_as_of`; the policy digest covers the definition it wraps.
+/// It judges the stored rows alone: the serving read also asks
+/// [`chain_cites_normal`], so it can take an approval that this one calls valid as none.
 pub(crate) fn supporting_approval_valid_sql(approval_column: &str) -> String {
     approval_chain_valid_at_snapshot_sql(approval_column)
 }
@@ -3702,19 +3760,22 @@ impl KernelStore {
     /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
     /// candidates of a read by ids. `keeps` is asked in no promised order.
     ///
-    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts and the commit
-    /// its registry row names, where it has one, so a decision costs its step and the caller's test of its payload, and
-    /// no join of the served read. It does not compare that commit with the decision's own.
-    /// It tests no visibility and no snapshot bound beyond the creating
-    /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
-    /// serves, at the snapshot.
+    /// The walk reads the table `decisions`, the admissions of each decision it counts, and of a candidate the lengths of
+    /// its registry texts and the commit its registry row names, where it has one, so a decision costs its step, a look
+    /// at its own admissions, with its registry row where one of them hides it, and the caller's test of its payload,
+    /// and no join of the served read. It does not compare that commit with the decision's own.
+    /// A decision whose own newest admission at the snapshot hides it on every surface (one rejected, contradicted or
+    /// quarantined, or of the class `secret`) is no candidate, and `keeps` is not handed its payload; it counts toward
+    /// both bounds as one tested does. The walk tests no other visibility and no snapshot bound beyond the creating and
+    /// the invalidating commit: a candidate is a row to read by id, and that read decides what a surface serves, at the
+    /// snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
-    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
+    /// the decisions it counted past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
-    /// not copied or tested: its decision is a candidate whatever it holds, so the read by id judges it, and it counts
-    /// toward both bounds. So does an erased one ([`DecisionRow::erased`](crate::DecisionRow::erased)), which is no
-    /// candidate.
+    /// not copied or tested: its decision is a candidate whatever it holds, unless its admission hides it as above, so
+    /// the read by id judges it, and it counts toward both bounds. So does an erased one
+    /// ([`DecisionRow::erased`](crate::DecisionRow::erased)), which is no candidate.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3744,7 +3805,7 @@ impl KernelStore {
     ///
     /// The walk tests a commit's decisions once it has listed the commit whole and its bounds keep it, and tests each
     /// decision once. The bounds are the call's: where a walk of one scope's rows gives way to the commit index, what
-    /// the first walk tested counts for both. The second still tests its first commit whole, so the decisions of
+    /// the first walk counted counts for both. The second still tests its first commit whole, so the decisions of
     /// that commit which stand out of the order of the commits can take the call past either bound; the kernel's one
     /// writer produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
     /// row and holds one commit's payloads at a time, at most 32 MiB of them; every other payload is read by its row
@@ -3799,6 +3860,13 @@ impl KernelStore {
             let mut tests = CommitTests {
                 test: &mut *keeps,
                 by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
+                may_hide: tx
+                    .prepare_cached(&ANY_HIDING_ADMISSION_SQL)
+                    .map_err(map_sqlite)?,
+                hides: tx
+                    .prepare_cached(&OWN_ADMISSION_HIDES_SQL)
+                    .map_err(map_sqlite)?,
+                requested,
                 largest_payload: bounds.largest_payload,
                 budget,
                 judged: HashMap::new(),
@@ -3956,23 +4024,62 @@ struct ListedDecision {
     kept: bool,
 }
 
-/// The test of a matching walk's decisions, with the statement that reads a payload by its row.
+/// Whether the admission `a` alone hides its object on every surface: its visibility is one that no surface serves, or
+/// its class is `secret`. The served read only restricts what an object's own newest admission allows.
+fn hides_everywhere_sql() -> String {
+    format!(
+        "(a.visibility NOT IN ('{}','{}') OR a.sensitivity_class='{}')",
+        VisibilityRow::Automatic.as_str(),
+        VisibilityRow::ExplicitLabeled.as_str(),
+        Sensitivity::Secret.as_str(),
+    )
+}
+
+/// Whether any admission of the object `:object_id` at the snapshot hides it so. Where none does, its newest one does
+/// not, and a walk asks no more.
+static ANY_HIDING_ADMISSION_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT EXISTS(SELECT 1 FROM admission_decisions a
+             WHERE a.subject_object_id=:object_id AND a.commit_seq<=:governing_as_of AND {})",
+        hides_everywhere_sql()
+    )
+});
+
+/// Whether the admission that the served read takes for the newest of the object `:object_id` itself hides it so.
+static OWN_ADMISSION_HIDES_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT EXISTS(SELECT 1 FROM object_registry o
+             JOIN admission_decisions a ON a.admission_decision_id={}
+             WHERE o.object_id=:object_id AND {})",
+        served_own_decision_sql("own"),
+        hides_everywhere_sql()
+    )
+});
+
+/// The test of a matching walk's decisions, with the statements that read a payload by its row and judge a decision's
+/// own admissions at the snapshot `requested`.
 struct CommitTests<'a, 't> {
     test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
+    may_hide: rusqlite::CachedStatement<'t>,
+    hides: rusqlite::CachedStatement<'t>,
+    requested: i64,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
-    /// What a walk of one scope's rows that gave way found of the decisions it tested, by row, so that the walk
-    /// by commits behind it tests none of them again.
+    /// What a walk of one scope's rows that gave way found of the decisions it counted, by row, so that the walk
+    /// by commits behind it counts and tests none of them again.
     judged: HashMap<i64, bool>,
-    /// The decisions tested and their payload bytes, over both walks where one gave way: what the bounds are held to.
+    /// The decisions counted, those left untested among them, and their payload bytes, over both walks where one gave
+    /// way: what the bounds are held to.
     tested: usize,
     tested_bytes: u64,
 }
 
 impl CommitTests<'_, '_> {
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
-    /// keeps. `read` is its payload where the listing read it with the row; any other is read here by its row.
+    /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
+    /// the time of a walk does not follow whether it holds a term of the query; its length still counts. `read` is its
+    /// payload where the listing read it with the row; any other is read here by its row.
     fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
         // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
         // takes few, so the walk asks it here, before each decision it tests.
@@ -3984,6 +4091,16 @@ impl CommitTests<'_, '_> {
         }
         self.tested += 1;
         self.tested_bytes += row.payload_bytes;
+        let at_snapshot = rusqlite::named_params! {
+            ":object_id": row.object_id, ":governing_as_of": self.requested,
+        };
+        let asks = |statement: &mut rusqlite::CachedStatement<'_>| {
+            (statement.query_row(at_snapshot, |answer| answer.get::<_, bool>(0)))
+                .map_err(map_sqlite)
+        };
+        if asks(&mut self.may_hide)? && asks(&mut self.hides)? {
+            return Ok(false);
+        }
         if row.payload_bytes > self.largest_payload {
             return Ok(true);
         }
@@ -4051,8 +4168,8 @@ impl<'a> MatchingWalk<'a> {
     }
 
     /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless those
-    /// not tested yet would bring the decisions tested past the bound, or the payloads tested have passed theirs, where
-    /// the walk ends before that commit; the first commit a walk lists and one with none left to test end no walk. The
+    /// not counted yet would bring the decisions counted past the bound, or the payloads counted have passed theirs, where
+    /// the walk ends before that commit; the first commit a walk lists and one with none left to count end no walk. The
     /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
     fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
         let left = |row: &&ListedDecision| !tests.judged.contains_key(&row.rowid);
@@ -5847,7 +5964,8 @@ fn approval_validity<'a>(
         return Ok(HashMap::new());
     }
     let ids = serde_json::to_string(&distinct).map_err(|_| KernelError::InvalidInput)?;
-    tx.prepare_cached(&SQL)
+    let mut judged = tx
+        .prepare_cached(&SQL)
         .map_err(map_sqlite)?
         .query_map(
             rusqlite::named_params! { ":governing_as_of": requested, ":ids": ids },
@@ -5855,7 +5973,11 @@ fn approval_validity<'a>(
         )
         .map_err(map_sqlite)?
         .collect::<rusqlite::Result<HashMap<_, _>>>()
-        .map_err(map_sqlite)
+        .map_err(map_sqlite)?;
+    for (approval, valid) in &mut judged {
+        *valid = *valid && chain_cites_normal(tx, approval, requested)?;
+    }
+    Ok(judged)
 }
 // policy-digest:serving-end
 

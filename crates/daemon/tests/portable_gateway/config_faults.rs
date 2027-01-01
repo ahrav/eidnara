@@ -137,7 +137,7 @@ async fn a_binding_made_inside(fault: Fault, tier: fn(&Daemon, &Path) -> PathBuf
         return;
     };
     let request = mapped("b-1", "ws-fault", &project);
-    let mut inside = daemon.gateway().with_clock(start);
+    let mut inside = daemon.unhurried().with_clock(start);
     let handle = handle_of(&inside.bind(&request).await);
     fault.end(&file);
 
@@ -245,7 +245,7 @@ async fn a_binding_made_over_an_emptied_file_serves_nothing_once_the_file_leaves
     let file = user_tier(&daemon, &project);
     Fault::Empty.begin(&file);
     let request = mapped("b-1", "ws-fault", &project);
-    let mut inside = daemon.gateway().with_clock(start);
+    let mut inside = daemon.unhurried().with_clock(start);
     let handle = handle_of(&inside.bind(&request).await);
     switch_memory(&daemon, &project, &file, ON).await;
     assert_served(&served(&daemon, &request, KEPT).await, KEPT);
@@ -424,7 +424,7 @@ async fn a_second_route_reads_a_projects_switch_as_a_first_does() {
     let file = project_tier(&daemon, &wrong);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, r#"{"memory":{"enabled":"false"}}"#).unwrap();
-    let mut first = daemon.gateway().with_clock(start);
+    let mut first = daemon.unhurried().with_clock(start);
     let handle = handle_of(&first.bind(&of_plain).await);
     assert_served(&answers(&first, &handle, KEPT).await, KEPT);
     assert_none(&served(&daemon, &of_wrong, OTHER).await);

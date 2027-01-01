@@ -1386,7 +1386,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, or export --workspace <id> [--directory <dir>] --operator <id> --to <file>",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, restore --workspace <id> [--directory <dir>] --operator <id>, export --workspace <id> [--directory <dir>] --operator <id> --to <file>, or import --workspace <id> [--directory <dir>] --operator <id> --from <file> [--principal <old>=<new>]...",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");
@@ -1518,7 +1518,7 @@ fn unreachable_cause(data_root: &Path) -> Value {
 }
 
 /// A process halted by a signal, which goes on once this is dropped, also where a test fails in between.
-struct Halted(rustix::process::Pid);
+pub(super) struct Halted(rustix::process::Pid);
 
 impl Halted {
     fn new(process: u32) -> Self {
@@ -1528,6 +1528,18 @@ impl Halted {
         rustix::process::kill_process(process, rustix::process::Signal::STOP)
             .expect("the process is halted");
         Self(process)
+    }
+
+    /// Halts a child of this process and returns once the kernel reports it stopped, and fails where it has ended instead.
+    /// The child's status is left for its owner to take.
+    pub(super) fn stopped(child: u32) -> Self {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+        let halted = Self::new(child);
+        let told = WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+        let changed = waitid(WaitId::Pid(halted.0), told);
+        let stopped = matches!(&changed, Ok(Some(status)) if status.stopped());
+        assert!(stopped, "the process stands stopped: {changed:?}");
+        halted
     }
 }
 

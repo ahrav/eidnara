@@ -12,7 +12,7 @@
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
 //! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
-//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
+//! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request whose run the host classed as transient, or that ended by a lost connection, is sent again inside its own wait (`HostExecution::complete_resending`). One that ends on a provider's error that can be about its content is not sent again, and its messages are recorded covered as behind the last attempt. Another one that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request left the daemon for a run, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection), the messages the pass considered are recorded covered without completing their review; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -35,6 +35,7 @@ use tokio_util::sync::CancellationToken;
 use super::broker::{check_json, check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
 use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
+use super::lifecycle::MemoryReviewerStatus;
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
@@ -54,11 +55,11 @@ pub const MAX_MESSAGE_BYTES: usize = 24 * 1024;
 pub const MAX_ONE_MESSAGE_BYTES: usize = 6 * 1024;
 /// The statement text one request carries. Statements split by section into requests of at most this many bytes and at most 64 statements, each with the same messages.
 pub const MAX_STATEMENT_BYTES: usize = 24 * 1024;
-/// Requests one pass sends at most, so at most 256 statements a pass. Statements past them are loaded and left out of the prompts, and the pass counts them in its log line.
+/// Requests one pass sends at most, a request sent again counted once, so at most 256 statements a pass. Statements past them are loaded and left out of the prompts, and the pass counts them in its log line.
 pub const MAX_REQUESTS_PER_PASS: usize = 4;
 /// The answer's output cap. An answer lists only the statements that changed.
 pub const MAX_TOKENS: u32 = 4096;
-/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered with no answer, and its log line says so.
+/// Attempts at one frontier: after the last failed one the messages the pass considered are recorded covered without completing their review, and its log line says so.
 pub const MAX_ATTEMPTS: u32 = 3;
 /// The wait after a failed attempt before the next, doubled at each further failure.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -66,7 +67,7 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 pub const CAPTURE_WAIT: Duration = Duration::from_secs(30 * 60);
 /// Recent sessions of a project a pass considers for one whose user messages no pass covered: the newest four that hold a user message, by their newest message.
 pub const MAX_SESSIONS_CONSIDERED: usize = 4;
-/// The longest a request waits for its answer.
+/// The longest a request waits for its answer, its further sends behind a refusal included.
 const REQUEST_WAIT: Duration = Duration::from_secs(90);
 /// Changes one answer may carry; an answer with more is read as cut short. [`chunks`] closes a request at this many statements, so an answer that names each listed statement once fits the count.
 const MAX_CHANGES_PER_ANSWER: usize = 64;
@@ -135,7 +136,7 @@ struct Frontier {
 /// The failed attempts at one frontier and when the next may run.
 #[derive(Default)]
 struct Retry {
-    /// Failures that count toward [`MAX_ATTEMPTS`]: a request reached the model, or a verdict or the delivered block could not be read.
+    /// Failures that count toward [`MAX_ATTEMPTS`]: a request left the daemon for a run, or a verdict or the delivered block could not be read.
     counted: u32,
     /// Failures of any kind, which set the wait.
     failures: u32,
@@ -236,6 +237,11 @@ impl DetectionMemory {
         self.update_retry(frontier, now_ms, |retry| {
             retry.counted += u32::from(counted)
         })
+    }
+
+    /// Spends the attempts at `frontier` behind a provider's error that can be about the content of a request: the same request is not sent again.
+    fn note_doubt(&self, frontier: &Frontier, now_ms: i64) {
+        self.update_retry(frontier, now_ms, |retry| retry.counted = MAX_ATTEMPTS);
     }
 
     /// Records that a pass at `frontier` settled everything but its receipt, observed at `now_ms`.
@@ -794,11 +800,11 @@ pub struct PassOutcome {
     pub covered: bool,
     /// A provider's rejection, which closes review for the rest of the process.
     pub rejection: Option<Rejection>,
-    /// Whether the receipt records a frontier whose attempts were spent with no complete answer; the receipt's payload carries it.
+    /// Whether the attempts at the frontier were spent before the review of its messages was complete, also behind complete answers whose changes were not written; the receipt's payload carries it.
     pub exhausted: bool,
 }
 
-/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written with no complete answer from one written on every answer.
+/// The payload of a pass's receipt: the pass's counts, as the outcome of a pass that covered its messages. A receipt exists only for such a pass, so the payload states `covered` as true; `exhausted` tells a receipt written at the end of the attempts from one written on every answer.
 fn receipt_payload(outcome: &PassOutcome) -> String {
     format!(
         "{:?}",
@@ -1744,13 +1750,15 @@ pub struct PassSettings<'a> {
     /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
     /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
+    /// Where the pass counts itself, its requests, and a session it gives up.
+    pub status: &'a MemoryReviewerStatus,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
     pub writes: Writes,
 }
 
-/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled. Returns the outcome; zero requests when nothing was left to read.
+/// One pass for one project: reads one ended session's user messages and the delivered statements, asks `host` per chunk of statements, writes each grounded change, and records the pass's receipt once every request answered and every change settled, or once the attempts at its messages are spent. Returns the outcome; zero requests when nothing was left to read.
 pub async fn pass(
     store: &KernelStore,
     ledger: &memory_store::MemoryStore,
@@ -1993,7 +2001,7 @@ pub async fn pass(
                 () = cancel.cancelled() => {
                     break;
                 }
-                answered = host.complete_gated(
+                answered = host.complete_resending(
                     &session,
                     (SYSTEM_TEXT, &prompt),
                     MAX_TOKENS,
@@ -2003,6 +2011,10 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
+            // An answer of any model came, or nothing that the host said of the failure rules a model out.
+            if (answered.as_ref().err()).is_none_or(|failure| failure.reached) {
+                settings.status.session_review().session_requests += 1;
+            }
             let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
                 Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
@@ -2046,6 +2058,14 @@ pub async fn pass(
                         break;
                     }
                     sent_any |= failure.sent;
+                    if failure.error == SendError::ContentDoubt {
+                        // Remembered at once, so that nothing that comes between sends the request again.
+                        memory.note_doubt(&frontier, crate::now_ms());
+                        reportln!(
+                            "daemon: memory_reviewer change detection request is not sent again: session={session} model={} content_doubt",
+                            host.model_ref()
+                        );
+                    }
                     let recheck = *locked(&gated);
                     match recheck {
                         Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
@@ -2161,12 +2181,12 @@ pub async fn pass(
     let is_open = || archive::refuse(store, project.digest()).is_ok();
     let failed = settled && !complete && !exhausted && !answered_before;
     if failed && tokio::task::block_in_place(is_open) {
-        // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
+        // A failure counts toward the bound when a request left the daemon for a run or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting, unless an earlier send of the same request was refused as transient or ended by a lost connection.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
     }
     outcome.exhausted = gave_up || exhausted;
-    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered with no answer.
+    // A pass whose requests all answered and whose changes all settled covers the session's messages it considered, up to `read.newest`; one cut short is asked again after its wait, and one whose attempts are spent records those messages covered without completing their review.
     if settled && (complete || gave_up || exhausted || answered_before) {
         let covered = tokio::task::block_in_place(|| {
             store.commit(
@@ -2177,6 +2197,11 @@ pub async fn pass(
         match covered {
             Ok(_) => {
                 outcome.covered = true;
+                if outcome.exhausted {
+                    let mut counts = settings.status.session_review();
+                    counts.sessions_given_up += 1;
+                    counts.session_given_up_at_ms = Some(crate::now_ms());
+                }
                 memory.clear_failures(&frontier);
             }
             Err(error) => {
@@ -2188,6 +2213,7 @@ pub async fn pass(
             }
         }
     }
+    settings.status.session_review().session_passes += 1;
     let digest = format!("{:x}", Sha256::digest(read.session.as_bytes()));
     reportln!(
         "daemon: memory_reviewer change detection session={} messages={} withheld={} unjudged={} left_out={} statements={} omitted={} requests={} render_refused={} findings={} ungrounded={} replaced={} contested={} retired={} ended={} refused={} covered={}{}",
@@ -3477,7 +3503,7 @@ mod tests {
         assert_eq!(
             memory.note_failure(&frontier("n"), false, now + 5 * first),
             1,
-            "an attempt that never reached the model waits without counting"
+            "a request that did not leave the daemon waits without counting"
         );
         assert!(
             memory.backing_off(&frontier("n"), now + 7 * first - 1),

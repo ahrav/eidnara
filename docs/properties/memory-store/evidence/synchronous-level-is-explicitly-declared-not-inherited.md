@@ -69,7 +69,7 @@ crate), a `NORMAL` store acknowledges writes that are lost on power failure for
 an unbounded amount of write volume. The verifier would report zero violations
 for that store. At HEAD
 `crates/memory-store/src/lib.rs#truncate_log` now forces one: behind the
-deletion of a session or of a project's memory, behind a write that cleared the text
+deletion of a session, of a project's memory or of one record, behind a write that cleared the text
 of a queued message, and once where the store was opened over a log that was not empty,
 to take old frames out of the log. No commit waits for it to
 be durable: each fenced write runs at `FULL`
