@@ -59883,7 +59883,8 @@ mod tests {
             .cloned()
             .expect("a live run");
         let let_go = async {
-            run.stopped.cancelled().await;
+            // A stop that never reaches the run lets it go all the same, and what the caller asserts then fails.
+            let _ = tokio::time::timeout(TEST_WAIT_BUDGET, run.stopped.cancelled()).await;
             held.store(false, Ordering::SeqCst);
             producer.notify.notify_waiters();
         };

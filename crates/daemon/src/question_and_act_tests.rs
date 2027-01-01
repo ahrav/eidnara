@@ -265,6 +265,28 @@ async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
     }
 }
 
+/// The second question of a stop stands ahead of its act: with her pass behind his first question the stop is refused, and
+/// the run that was live is not told to end. It rejects a stop that ends the run and is refused then.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stop_that_her_first_pass_stands_behind_ends_no_run() {
+    let (handler, _store, _dir, _root) = session_of_nobody().await;
+    let run = LiveHistorySummarizerSession {
+        token: Arc::new(()),
+        completion: Arc::new(Notify::new()),
+        cancel: CancellationToken::new(),
+        wrapup_generation: None,
+        retired: CancellationToken::new(),
+        stopped: CancellationToken::new(),
+        waited_for: false,
+    };
+    let live = &handler.live_history_summarizer_sessions;
+    live.lock().unwrap().insert("ses".to_owned(), run.clone());
+    leave_at(&handler, BOUND, her_first_pass(&handler));
+    let stop = status_of("session.summary.cancel", json!("ses"));
+    assert_eq!(answer_on(&handler, HIS, stop).await, ANOTHER_ROOTS_SESSION);
+    assert!(!run.stopped.is_cancelled());
+}
+
 /// What a wrap-up and a recomp answer ahead of any write tells of the session as well: the stored outcome of a command, a
 /// run under way with its rounds, and who folds the session. Each such answer is refused behind her pass. The control:
 /// nobody's route is given it. It rejects a compare that stands ahead of the write alone.
