@@ -1356,14 +1356,14 @@ Open questions:
 ### every-declared-cli-reason-id-has-a-producer
 
 Type: safety
-Reachability: test-only - neither the CLI binary that emits the reason ids
-(`crates/daemon/src/bin/eidnara-host.rs`) nor the plugin surface that consumes
-them (`packages/plugin/src/shared/host-lifecycle/paths.ts`) is in this tree; the
-`packages/` directory holds only `shm-native`. The daemon is scheduled for U4
-(`docs/properties/README.md:52`); reclassify in the wave that lands it. The
-TypeScript producer and mis-mapping findings below are source-repository evidence.
+Reachability: test-only - by the dated note of the scope section, which keeps the
+labels of the daemon-path records until they move together. The production callers
+stand: `crates/daemon/src/bin/eidnara-host.rs` emits the ids, and
+`packages/opencode-plugin/src/shared/host-lifecycle/policy.ts#HostLifecyclePolicy`
+takes them for both plugins and the command line, and emits ids of its own. The
+mis-mapping below was found in the source repository and read again in this tree.
 Status: active
-Exercised: not yet - the TypeScript producer tests are in the source repository; nothing in this tree enumerates the declared ids against Rust producers, and the CLI and plugin surfaces are absent.
+Exercised: partial - `crates/daemon/tests/lifecycle_cli.rs` has the daemon's spawn refused and, beside it, fail for another reason, at `start` and at `restart`, and `packages/opencode-plugin/src/shared/host-lifecycle/policy.test.ts` does so for the launcher's copy, at `start` and at `doctor`. Nothing enumerates the declared ids against their producers, and nothing constructs the three conditions of the generation store named below.
 Guarantee: Each reason id the release contract declares is emitted by the layer
 the remediation implies, and a condition that maps to one id is not reported under
 another.
@@ -1384,8 +1384,8 @@ same-filesystem exchange, with a corrupt unprotected occupant at the digest name
 promotion reaches the exchange.
 Confidence: high - [evidence](evidence/every-declared-cli-reason-id-has-a-producer.md). the TypeScript producer and the Rust mis-mapping were both
 verified. 25 of the 37 declared ids have Rust producers: 20 of the 31 that the survey met, and 5 of the 6 added since.
-Existing check: the TypeScript side has targeted tests, and `spawn_failure` a unit test. Nothing
-checks that the generation store's classification uses `unsupported_filesystem`.
+Existing check: the TypeScript side has targeted tests. A unit test holds `spawn_failure`, and
+`crates/daemon/tests/lifecycle_cli.rs#a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_failure_is_not` its answer. Nothing checks that the generation store's classification uses `unsupported_filesystem`.
 Impact: an operator-facing diagnosis exists but the generation store cannot emit it, so
 the same root cause produces different advice depending on which layer noticed.
 Open questions:

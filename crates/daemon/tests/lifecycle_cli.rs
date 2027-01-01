@@ -3646,9 +3646,14 @@ fn a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_fai
             0o644,
             "unsupported_filesystem",
             "set_data_directory",
-            "Permission denied",
+            "Permission denied (os error 13)",
         ),
-        (0o700, "internal_error", "report_bug", "Exec format error"),
+        (
+            0o700,
+            "internal_error",
+            "report_bug",
+            "Exec format error (os error 8)",
+        ),
     ] {
         let root = tempfile::tempdir().expect("root");
         let data = root.path().join("data");
@@ -3671,7 +3676,12 @@ fn a_daemon_binary_that_may_not_be_run_is_the_file_systems_fault_and_another_fai
             let answer = failed.json();
             assert_result(&answer, command, false, "stopped", reason);
             assert_eq!(answer["remediation"], remediation);
-            assert!(failed.stderr.contains(cause), "{:?}", failed.stderr);
+            let line = format!("eidnara-host: daemon child failed before exec ({cause})");
+            assert!(
+                failed.stderr.lines().any(|said| said == line),
+                "{:?}",
+                failed.stderr
+            );
             if command == "restart" {
                 assert_eq!(effects(&answer), (false, false));
             }
