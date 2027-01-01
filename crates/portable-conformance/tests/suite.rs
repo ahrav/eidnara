@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use portable_conformance::{
     BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Lacked, Needed, NotServed, Provider, Report,
     ScriptedProvider, Sent, Step, UNWRITTEN_KEY, fixtures_dir, fixtures_version_2_dir, load_cases,
-    run, run_dir,
+    run, run_dir, run_with_marks,
 };
 use portable_contract::{
     Candidate, Capability, Coverage, FindBody, FindRequest, Freshness, Gap, HOST_RECORDS_SOURCE,
@@ -1214,12 +1214,25 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
         r#""source": "Derived", "operation""#,
     );
     let case: portable_conformance::Case = serde_json::from_str(&no_source_name).unwrap();
-    let report = run(&mut stub, &[case], HOST_REVISION);
-    assert!(
-        matches!(&report.cases[0].result, CaseResult::Fail { step: None, reason } if reason.contains("no source name")),
-        "{report:?}"
-    );
-    assert_eq!(stub.calls, 0);
+    // The hide's need of Find on the cautioned source refuses this one, which a Bind of version 2 never lists.
+    let hides = r#"{"name": "t", "steps": [{"workspace": {"name": "a"}},
+        {"put": {"memory": "m", "workspace": "a", "category": "c", "summary": "s", "rationale": "r",
+          "writer": "w", "lineage": "l"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2],
+          "sources": ["memory"], "operations": ["read"], "expect": {"bound": {}}}},
+        {"hide": {"memory": "m"}}]}"#;
+    let hides: portable_conformance::Case = serde_json::from_str(hides).unwrap();
+    for run in [run, run_with_marks] {
+        let report = run(&mut stub, &[case.clone(), hides.clone()], HOST_REVISION);
+        assert_eq!(report.cases.len(), 2, "{report:?}");
+        for (case, words) in report.cases.iter().zip(["no source name", "names alone"]) {
+            assert!(
+                matches!(&case.result, CaseResult::Fail { step: None, reason } if reason.contains(words)),
+                "{report:?}"
+            );
+        }
+        assert_eq!(stub.calls, 0);
+    }
 }
 
 #[test]
@@ -2101,6 +2114,10 @@ fn a_caution_or_a_hide_names_the_latest_pair_and_fails_its_case_where_the_provid
             CaseResult::Pass,
             "{call}"
         );
+        // A provider that applies the mark and lists `memory` alone passes where the mark adds no need.
+        let marked = [serde_json::from_str(&case).unwrap()];
+        let report = run_with_marks(&mut Stub::new(memory_only), &marked, HOST_REVISION);
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{call}");
         let mut stub = Stub::new(cautioned);
         stub.fails = Some(call);
         let result = alone(&mut stub, &case);
@@ -3176,7 +3193,7 @@ fn a_case_that_needs_a_version_which_the_build_does_not_serve_reads_as_not_serve
     ];
     let of_version_1 = of_version_1.map(|file| version_2_case(file).name);
     cases.retain(|case| !of_version_1.contains(&case.name));
-    assert_eq!(cases.len(), 80);
+    assert_eq!(cases.len(), 83);
     for order in ["the files' order", "its reverse"] {
         let unserved: Vec<Value> = (cases.iter())
             .map(|case| json!({"case": case.name, "capability": {"version": 2}}))

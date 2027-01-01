@@ -173,6 +173,27 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
+/// where it names none, as behind a timeout or an abort, each that a notice in its text names.
+pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
+    let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
+    if let Some(path) = members.find_map(|member| message.pointer(member)?.as_str()) {
+        return vec![path];
+    }
+    let parts = message.get("content").and_then(Value::as_array);
+    let texts = (parts.into_iter().flatten()).filter_map(|part| part.get("text")?.as_str());
+    let copies = texts.flat_map(str::lines).filter_map(noticed_copy);
+    copies.collect()
+}
+
+/// The file that `line` names where it is Pi's notice: `[Showing ... Full output: <path>]` of its shell tool, or
+/// `[Full output: <path> (read ...)]` of a server's tool or a script.
+fn noticed_copy(line: &str) -> Option<&str> {
+    let notice = line.strip_prefix('[')?.strip_suffix(']')?;
+    let (_, path) = notice.split_once("Full output: ")?;
+    Some(path.rsplit_once(" (read").map_or(path, |(path, _)| path))
+}
+
 /// Decodes a window of Pi rows, or declines it.
 ///
 /// A message's ordinal is its window position, `index + 1`. Each decoded message's mid is its
@@ -1198,8 +1219,7 @@ fn decode_tool_result_message(
         },
         extras,
     );
-    let called_tools = called_tools(message).into_iter();
-    block.called_tools = called_tools.map(str::to_owned).collect();
+    block.called_tools = called_tools(message).into_iter().map(Into::into).collect();
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);

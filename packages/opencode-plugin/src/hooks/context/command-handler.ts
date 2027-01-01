@@ -7,6 +7,7 @@ import type { PluginContext } from "../../plugin/types";
 import { sessionLog } from "../../shared";
 import { formatSearchAdmission } from "../../shared/admission-status";
 import { beginAugmentationWait } from "../../shared/augmentation-wait";
+import { newNameLine } from "../../shared/changed-name";
 import { type CommandLifetimes, createCommandLifetimes } from "../../shared/command-lifetimes";
 import {
     formatCompactionTimingLines,
@@ -967,7 +968,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const client = named
                     ? deps.kernelClient?.({ sessionId, projectRoot: named })
                     : undefined;
-                lines.push("", sessionNameLines(person, client));
+                const changed = newNameLine(person);
+                lines.push("", sessionNameLines(person, client) + changed);
                 lines.push("", ...statusProjectLines(projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
@@ -981,7 +983,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const memory = [
                     unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
-                    captureStatusText(rustStatus, offers === true),
+                    captureStatusText(rustStatus, offers === true, !person && !changed),
                     unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
                     memoryStatusText(counted, deps.memoryNotice, projectOff, offers, noFold, queue),
                 ].filter((text) => text !== undefined);
