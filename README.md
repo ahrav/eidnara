@@ -921,8 +921,10 @@ What a fresh install does:
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
   project folder. Look at that count before you change a key or a sign-in (in Pi a session's open sends what waits, so
   look with `eidnara projects`); where none waits, the status says nothing of
-  it. `/eidnara-memory-mark drop-waiting` drops the messages that wait to become memories, also one that a model has
-  read already and one whose reading by a model failed, and with `all` those of every project of this harness under the same `principal`, or none; it
+  it. It leaves out a message that a model has read and whose memory is not saved yet, which no session sends again;
+  `eidnara projects` counts that one too. `/eidnara-memory-mark drop-waiting` drops the messages that wait to become
+  memories, also one that a model has read already and one whose reading by a model failed, and with `all` those of every
+  project of this harness under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session's context
   window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
@@ -1919,9 +1921,10 @@ session stays: its summaries, its messages and the text that the model was shown
 messages that still wait read for memory before you type. If nothing of them is to be kept, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
-`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
-no model has read by then, from every session of this project in Pi under the same `principal`, or none, and not what
-Pi adds as it closes. A memory review has a switch of its own. To delete what is stored too, close each other
+`/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted,
+as far as it still waits by then, also a message that a model has read already, from every session of this project in
+Pi under the same `principal`, or none, and not what Pi adds as it closes. A memory that was saved before the drop stays.
+A memory review has a switch of its own. To delete what is stored too, close each other
 Pi that still has the session open, and open another session of the same project. Type `/resume` there, choose the
 session, press Ctrl+D and confirm, which deletes it in Pi. Then run `/eidnara-forget`. Where the command `trash` is
 installed, Pi moves its file to the trash: remove that one file there too if you want Pi's copy gone.

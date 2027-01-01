@@ -207,7 +207,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to become memories? A long one counts as several. One that a model gives back or has read before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to become memories? A long one counts as several. One that a model gives back or has read before you answer is dropped as well, if it still waits by then. A memory that was saved before the drop stays. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again. The drop keeps a model from reading them for memory, but for one that a model has or has read already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
