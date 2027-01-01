@@ -260,6 +260,7 @@ mod tests {
             output.extend([
                 WireMessage::synthetic_user_text("the changes since"),
                 WireMessage::synthetic_user_text("the changes since"),
+                WireMessage::synthetic_user_text("the changes since"),
                 decoded.messages[0].ck.clone(),
                 todo.assistant_msg,
                 todo.tool_msg,
@@ -272,18 +273,18 @@ mod tests {
         };
 
         let answer = encode(Some("a summary"), "ses_one");
-        assert_eq!(answer.len(), 5);
+        assert_eq!(answer.len(), 6);
         assert_eq!(
-            answer[3], stored,
+            answer[4], stored,
             "a stored message keeps its own id and time"
         );
-        for own in [0, 1, 2, 4] {
+        for own in [0, 1, 2, 3, 5] {
             let info = &answer[own]["info"];
             assert!(
                 info["id"].as_str().unwrap().starts_with("eidnara_"),
                 "{info}"
             );
-            assert!(info["time"]["created"].is_number(), "{info}");
+            assert_eq!(info["time"], json!({ "created": 0 }), "{info}");
         }
         let served = encode_opencode_with_session(&[cut], &decoded.sidecar, Some("ses_one"), None);
         assert_eq!(served[0]["parts"][0]["text"], "cut");
@@ -292,7 +293,7 @@ mod tests {
             "nor does one that the daemon cut lose them"
         );
         let first = ids(&answer);
-        assert_eq!(first.iter().collect::<BTreeSet<_>>().len(), 5, "{first:?}");
+        assert_eq!(first.iter().collect::<BTreeSet<_>>().len(), 6, "{first:?}");
         assert_eq!(encode(Some("a summary"), "ses_one"), answer);
         assert_eq!(ids(&encode(Some("a summary"), "ses_two")), first);
 
@@ -305,7 +306,8 @@ mod tests {
             first[1..],
             "no id is of the place"
         );
-        assert_eq!(first[2], format!("{}:2", first[1]), "the second of two");
+        let repeats = [2, 3].map(|number| format!("{}:{number}", first[1]));
+        assert_eq!(first[2..4], repeats, "the second and the third of three");
     }
 
     #[test]

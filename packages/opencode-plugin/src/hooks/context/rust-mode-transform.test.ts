@@ -5139,7 +5139,7 @@ describe("fail-open after an applied pass", () => {
         // The daemon escapes no document, so one can hold a placeholder.
         const DOCS = "<project-docs>\nThe key was <REDACTED:secret>.\n</project-docs>";
         const ahead = (text: string | readonly string[], id: string | undefined) => ({
-            info: { ...(id ? { id } : {}), role: "user", sessionID: "ses" },
+            info: { ...(id ? { id, time: { created: 0 } } : {}), role: "user", sessionID: "ses" },
             parts: [text].flat().map((part) => ({ type: "text", text: part, synthetic: true })),
         });
         const whole = `${HISTORY}\n\n${MEMORY}`;
