@@ -20,7 +20,6 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
-    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -407,8 +406,11 @@ function refuseNamedFiles(targets: readonly string[]): void {
     if (answer !== undefined) throw new MemoryInputError(answer);
 }
 
-/** What the answer to a create, a revise and a merge says of the memory it wrote: its id, where it is served, and on a route that names a person whom it is kept for. That goes by the `spec`, and never by the text. Called behind the commit, which can have opened the route. */
-function writtenMemory(client: KernelClient, spec: DecisionSpecInput) {
+/** What the answer to a create, a revise and a merge says of a memory: its id, where it is served, and on a route that names a person whom it is kept for. The memory is the one that the call wrote, or for a create the one that stands already with its words. That goes by the row's own members, and never by the text. Called behind the commit or the look for an equal memory, each of which can have opened the route. */
+function writtenMemory(
+    client: KernelClient,
+    spec: Pick<DecisionSpecInput, "object_id" | "principal_only">,
+) {
     const person = client.person();
     let kept = "Stored for search.";
     if (person !== undefined) {
@@ -811,30 +813,34 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, writte
 /** How many equal memories `findEqualMemory` asks the marks of: the ids that one `kernel.chain` takes. */
 const EQUAL_ROWS_ASKED = 64;
 
-/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. */
+/** Two texts that differ in the white space around them, or in the kind or the width of a run inside them, are the same memory. White space is what Unicode calls so, as the daemon folds it: `\s` holds U+FEFF and lacks U+0085. U+FEFF counts as white space at the two ends alone, where a stored text has lost it. */
 function foldedText(text: string): string {
     return text
         .split(/\p{White_Space}+/u)
         .filter(Boolean)
-        .join(" ");
+        .join(" ")
+        .trim();
 }
 
-/** Whether a stored row reaches everyone that the memory of `spec` would reach. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
-function reachesReadersOf(spec: DecisionSpecInput, row: ReadRow): boolean {
-    return keptFor(row) === "project" || (spec.principal_only === true && isOwnRow(row));
+/** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
+function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
+    return keptFor(row) === "project" || (isOwn && isOwnRow(row));
 }
 
 /**
  * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
  * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category and the text of
- * `spec`, whatever its reason, that the route is served, that reaches everyone whom `spec` would reach, and that no mark
- * holds stale or disputed. It is "not_compared" where the daemon did not serve every row or every mark that the answer
+ * `spec`, whatever its reason, that the route is served, that reaches everyone whom the new memory would reach, that no
+ * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
+ * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
+ * The answer is "not_compared" where the daemon did not serve every row or every mark that it
  * rests on. The row that this call's own id wrote ends the look, since the receipt answers its redelivery; where that
  * row is no longer served, an equal one answers it. Two creates in flight do not see each other.
  */
 async function findEqualMemory(
     client: KernelClient,
     spec: DecisionSpecInput,
+    keptForPerson: () => boolean,
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
     // The rows are compared and dropped, so their tokens stay out of the cache.
@@ -848,45 +854,55 @@ async function findEqualMemory(
     if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
     if (read.truncated) return "not_compared";
     const text = foldedText(spec.payload.summary);
+    const isOwn = keptForPerson();
     const equal = read.rows.filter(
         (row) =>
             isMemoryDecisionRow(row) &&
             row.object.source_id === spec.source_id &&
             row.decision.decision_kind === spec.decision_kind &&
             foldedText(row.decision.payload.summary) === text &&
-            reachesReadersOf(spec, row),
+            reachesReadersOf(isOwn, row),
     );
     // Only a labeled row can be marked.
     const unlabeled = equal.find((row) => !row.labeled);
     if (unlabeled) return unlabeled;
     const asked = equal.slice(0, EQUAL_ROWS_ASKED);
-    const disputed = new Set<string>();
-    const stale = await readStaleMarks(client, asked, signal, undefined, disputed);
-    if (stale === undefined) return "not_compared";
-    const unmarked = asked.find(
-        ({ object: { object_id } }) => !stale.has(object_id) && !disputed.has(object_id),
+    if (asked.length === 0) return undefined;
+    // One question says of each row whether it is still the live head of its own chain and whether a mark is on it. A row that was retired or replaced since the read is not one that stands, and an answer of another daemon or for another reader says nothing of these rows.
+    const connection = client.connectionIdentity();
+    const objectIds = asked.map((row) => row.object.object_id);
+    const marks = await client.contestMarks({ objectIds, ...(signal ? { signal } : {}) });
+    if (!isAvailable(marks) || client.connectionIdentity() !== connection) return "not_compared";
+    const { marked, unread } = marks;
+    const stands = asked.find(
+        ({ object: { object_id: id } }) => !marked.includes(id) && !unread.includes(id),
     );
-    return unmarked ?? (asked.length < equal.length ? "not_compared" : undefined);
+    const isWhole = unread.length === 0 && asked.length === equal.length;
+    return stands ?? (isWhole ? undefined : "not_compared");
 }
 
-/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. */
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone. */
 function renderStoredOutcome(
     client: KernelClient,
     action: EidnaraMemoryAction,
-    spec: DecisionSpecInput,
     row: ReadRow,
+    isOwn: boolean,
 ): string {
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
     const id = contestMemoryId(objectId);
-    const stands = { ...spec, object_id: objectId, principal_only: isOwnRow(row) };
-    const written = writtenMemory(client, stands);
-    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word.
+    const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. With the word, the reason of a create that was the person's own would reach every session.
     const isFinding = rowCategory(row) === FINDING_CATEGORY;
+    const needsWord = client.person() !== undefined && !isOwnRow(row);
     const needed = [
         ...(isFinding ? ["evidence"] : []),
-        ...(client.person() !== undefined && !isOwnRow(row) ? ["forProject: true"] : []),
+        ...(needsWord ? ["forProject: true"] : []),
     ].join(" and ");
-    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.`;
+    const asks =
+        needsWord && isOwn
+            ? " That gives the reason to every session of the project, so ask the user first."
+            : "";
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
     return JSON.stringify({
         action,
         outcome: "already stored",
@@ -1038,16 +1054,21 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // The executor is the last check before the kernel commits: the generic client accepts any decision kind, so taxonomy membership and positive/anti-memory exclusivity are enforced here regardless of which harness wrapper called.
         assertEidnaraMemoryWriteShape({ ...args, action: "create" });
         const category = args.category?.trim() ?? "";
-        // The session's route decides, also where the schema of this install shows no `forProject`.
-        const isOwn = client.person() !== undefined && args.forProject !== true;
+        // The session's route decides, also where the schema of this install shows no `forProject`. It is asked behind the look for an equal memory, whose read can open the route, as a revise asks it behind its read. A create that was for the route's person when the call began is never widened to the project: where the look leaves the route with no name, the daemon refuses it. Where the look leaves the route with another name, the note is kept for that person, as for each write that opens a route anew.
+        const keptForPerson = () => client.person() !== undefined && args.forProject !== true;
+        const wasOwn = keptForPerson();
         const spec = decisionSpec(args, category, identity, {
             sourceId: EIDNARA_MEMORY_SOURCE_ID,
             sourceRevision: 1,
         });
-        if (isOwn) spec.principal_only = true;
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        const equal = args.antiMemory ? undefined : await findEqualMemory(client, spec, signal);
-        if (typeof equal === "object") return renderStoredOutcome(client, action, spec, equal);
+        // An anti-memory is stored with no look for an equal one: the look compares the text of a memory in plain words, and an anti-memory's text is rendered from its fields and its expiry.
+        const equal = args.antiMemory
+            ? undefined
+            : await findEqualMemory(client, spec, keptForPerson, signal);
+        const isOwn = wasOwn || keptForPerson();
+        if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
+        if (isOwn) spec.principal_only = true;
         const result = await client.create(spec, createMutation);
         const written = writtenMemory(client, spec);
         if (equal === "not_compared") written.note += NOT_COMPARED;

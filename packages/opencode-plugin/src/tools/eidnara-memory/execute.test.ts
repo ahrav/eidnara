@@ -172,6 +172,26 @@ describe("a create asked again under another call id", () => {
         // Another session of the project sends its own call ids.
         const other = await run(client, "create", ARGS, "call-1", undefined, "ses-other");
         expect(JSON.parse(other)).toEqual(answer);
+        // A second session of the project has a client of its own, with no token in it.
+        const second = harness(kernel, PROJECT, "ses-other");
+        const elsewhere = await run(
+            second.client,
+            "create",
+            ARGS,
+            "call-1",
+            undefined,
+            "ses-other",
+        );
+        expect(JSON.parse(elsewhere)).toEqual(answer);
+        const asked = second.transport.calls.map(({ method, body }) => [
+            method,
+            (body as { session_id: string }).session_id,
+        ]);
+        expect(asked).toEqual([
+            ["kernel.read", "ses-other"],
+            ["kernel.chain", "ses-other"],
+        ]);
+        expect(second.client.tokens.size(PROJECT)).toBe(0);
         expect(kernel.liveRows()).toEqual(stored);
         expect(sentCommits(transport).length).toBe(sent);
     });
@@ -181,7 +201,8 @@ describe("a create asked again under another call id", () => {
         const { kernel, transport, client } = harness();
         const summary = " Keep\n the  queue\n";
         kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary });
-        const long = "r".repeat(1_030);
+        // 600 letters of two bytes each: fewer than 1,024 letters and more than 1,024 bytes.
+        const long = "é".repeat(600);
         kernel.seedDecision({ ...EQUAL, object_id: "mem_c", summary: "Long.", rationale: long });
         kernel.seedDecision({ ...EQUAL, object_id: "mem_d", summary: "Bare.", rationale: "" });
         const served = { ...EQUAL, rationale: "" };
@@ -200,9 +221,11 @@ describe("a create asked again under another call id", () => {
             [{ ...queue, content: "Keep the\nqueue" }, "mem_a", "asked for"],
             [{ ...queue, content: "Keep the\u0085queue" }, "mem_a", "asked for"],
             [{ ...queue, content: " \n Keep\u00a0the queue\t\u0085" }, "mem_a", "asked for"],
+            [{ ...queue, content: "\u0085\ufeffKeep the queue\ufeff\u0085" }, "mem_a", "asked for"],
+            [{ ...queue, content: "\ufeffKeep the queue" }, "mem_a", "asked for"],
             [{ ...queue, reason: "another" }, "mem_a", "asked for"],
             [{ ...queue, evidence: "a test" }, "mem_a", "asked for"],
-            [{ ...ARGS, content: "Long." }, "mem_c", `${"r".repeat(1_024)}… [truncated]`],
+            [{ ...ARGS, content: "Long." }, "mem_c", `${"é".repeat(512)}… [truncated]`],
             [{ ...ARGS, content: "Bare." }, "mem_d", ""],
             [{ ...ARGS, content: "E." }, "mem_e", ""],
             [{ ...ARGS, content: "F." }, "mem_f", ""],
@@ -223,6 +246,11 @@ describe("a create asked again under another call id", () => {
             const other = await create(client, { ...queue, content }, `call-${content}`);
             expect(other).toMatchObject({ outcome: "applied", note: NOTE });
         }
+        // A stored text keeps a U+FEFF that stands behind a U+0085 at its head, and a call's text loses one at its own head.
+        const edge = await create(client, { ...ARGS, content: "\u0085\ufeffZed." }, "call-edge-1");
+        expect(edge.outcome).toBe("applied");
+        const again = await create(client, { ...ARGS, content: "\ufeffZed." }, "call-edge-2");
+        expect(again).toMatchObject({ outcome: "already stored", objectId: edge.objectId });
     });
 
     // Rejects the note of another category for a finding, whose evidence a reason does not replace.
@@ -256,8 +284,6 @@ describe("a create asked again under another call id", () => {
         ["of another domain", { domain_id: "named-files" }, undefined],
         ["marked stale", { disposition: "stale" }, undefined],
         ["held as disputed", { disposition: "disputed" }, undefined],
-        ["that the user rejected", { disposition: "rejected" }, undefined],
-        ["that the user quarantined", { disposition: "quarantined" }, undefined],
         ["of capture's lineage", { source_id: "memory_capture" }, undefined],
         ["archived", {}, "archived"],
         ["of one principal's scope", {}, `project:${"a".repeat(64)}:principal:${"b".repeat(64)}`],
@@ -267,26 +293,65 @@ describe("a create asked again under another call id", () => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision({ ...EQUAL, object_id: "mem_a", ...seed });
         if (changed === "archived") await run(client, "archive", { objectId: "mem_a" }, "call-0");
-        else if (changed !== undefined) {
-            const reply = kernel.reply.bind(kernel);
-            kernel.reply = (call) => {
-                const answer = reply(call);
-                if (call.method !== "kernel.read") return answer;
-                const rows = answer.rows as object[];
-                return { ...answer, rows: rows.map((row) => ({ ...row, scope_id: changed })) };
-            };
-        }
+        else if (changed !== undefined) kernel.scopeIds.set("mem_a", changed);
         const reads = transport.calls.length;
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
         expect(answer.objectId).not.toBe("mem_a");
-        // No read serves a rejected or a quarantined memory, so no mark is asked of it.
-        const marked =
-            "disposition" in seed &&
-            (seed.disposition === "stale" || seed.disposition === "disputed");
-        const asked = marked ? ["kernel.chain"] : [];
+        const asked = "disposition" in seed ? ["kernel.chain"] : [];
         const sent = transport.methods().slice(reads);
         expect(sent).toEqual(["kernel.read", ...asked, "kernel.commit"]);
+    });
+
+    // Rejects a look that answers with a memory which no read serves any more. The fake hides the row by its own table; that the daemon hides it and stores the words anew was run on the release fixture daemon.
+    test.each([
+        "explicit_reject",
+        "quarantine",
+    ] as const)("is answered with a memory until the user's %s of it, and then stores the words anew", async (event) => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        const stands = { outcome: "already stored", objectId: "mem_a" };
+        expect(await create(client, ARGS, "call-1")).toMatchObject(stands);
+        const mark = await client.commit({
+            actor: "user:opencode",
+            cause: event,
+            operationId: `mark-${event}`,
+            sourceKind: "user",
+            operations: [{ op: "disposition", object_id: "mem_a", event }],
+        });
+        expect(mark.state.kind).toBe("available");
+        const anew = await create(client, ARGS, "call-2");
+        expect(anew).toMatchObject({ outcome: "applied", note: NOTE });
+        expect(anew.objectId).not.toBe("mem_a");
+    });
+
+    // Rejects a look that takes a memory for the one that stands because no mark is on it: one that was archived or revised since the read is named by no answer.
+    test.each([
+        ["retired", "archive", { objectId: "mem_a" }],
+        ["replaced", "revise", { objectId: "mem_a", content: "Another." }],
+    ] as const)("stores its memory where the equal one is %s between the read and the marks", async (_, action, change) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        const other = harness(kernel, PROJECT, "ses-other").client;
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method === "kernel.chain") {
+                const changed = await run(
+                    other,
+                    action,
+                    change,
+                    "call-other",
+                    undefined,
+                    "ses-other",
+                );
+                expect(JSON.parse(changed).outcome).toBe("applied");
+            }
+            return send(call);
+        };
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer).toMatchObject({ outcome: "applied", note: NOT_COMPARED });
+        expect(answer.objectId).not.toBe("mem_a");
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.commit"]);
     });
 
     // Rejects a look at first versions alone, and one that stops at the newest equal memory.
@@ -306,19 +371,24 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(2);
     });
 
-    // Rejects a question for fewer marks than one takes, and one that calls a whole answer a part.
+    // Rejects a question for fewer marks than one takes, one that calls a whole answer a part, and a second question or a longer one behind more equal memories than one takes.
     test.each([
         ["the oldest stands", 63, "already stored"],
         ["none stands", 64, "applied"],
+        ["none stands, beside one more that is not asked", 65, "applied"],
     ])("asks the marks of 64 equal memories, of which %s", async (_, marked, outcome) => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         if (marked < 64) kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
         for (let at = 0; at < marked; at += 1) {
             kernel.seedDecision({ ...EQUAL, object_id: `mem_stale_${at}`, disposition: "stale" });
         }
         const answer = await create(client, ARGS, "call-1");
         expect(answer.outcome).toBe(outcome);
-        expect(answer.note).toBe(marked < 64 ? STANDS("mem_a") : NOTE);
+        const note = marked < 64 ? STANDS("mem_a") : marked === 64 ? NOTE : NOT_COMPARED;
+        expect(answer.note).toBe(note);
+        const chains = transport.calls.filter(({ method }) => method === "kernel.chain");
+        const ids = chains.map(({ body }) => (body as { ids: string[] }).ids.length);
+        expect(ids).toEqual([64]);
     });
 
     // Rejects a look that counts a row with no label among the 64, and one that waits for marks which it cannot have.
@@ -331,7 +401,7 @@ describe("a create asked again under another call id", () => {
         loseAnswers(transport, "kernel.chain");
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "already stored", objectId: "mem_a" });
-        expect(sentCommits(transport)).toHaveLength(0);
+        expect(transport.methods()).toEqual(["kernel.read"]);
     });
 
     // Rejects a look whose own deadline ends the create as a caller's cancel does.
@@ -477,13 +547,18 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(1);
     });
 
-    // Rejects a look that caches the token of each row it compares.
+    // Rejects a look that caches the token of each row it compares, and one that takes a newer token for the memory it names.
     test("leaves the client's cache with the one token of the create's own commit", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary: "Another." });
-        await create(client, ARGS, "call-1");
+        const { objectId } = await create(client, ARGS, "call-1");
+        const token = client.tokens.get(PROJECT, objectId);
+        expect(token).toEqual({ object_id: objectId, known_as_of: 2 });
         expect(client.tokens.size(PROJECT)).toBe(1);
+        // The store's tip moves on, so a token of the look's read would be a later one.
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_b", summary: "A third." });
         expect((await create(client, ARGS, "call-2")).outcome).toBe("already stored");
+        expect(client.tokens.get(PROJECT, objectId)).toEqual(token);
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
@@ -2318,11 +2393,11 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    /** Has each call of `transport` open the route under `person`'s name. */
-    const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
+    /** Has each call of `transport`, or each call of `method` alone, open the route under `person`'s name. */
+    const opensWith = (transport: FakeKernelTransport, person: NamedPerson, method?: string) => {
         const send = transport.call.bind(transport);
         transport.call = async (call) => {
-            transport.person = person;
+            if (method === undefined || call.method === method) transport.person = person;
             return send(call);
         };
     };
@@ -2375,7 +2450,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             [],
             undefined,
             "already stored",
-            `${FOR_PROJECT}${STANDS} with forProject: true.`,
+            `${FOR_PROJECT}${STANDS} with forProject: true. That gives the reason to every session of the project, so ask the user first.`,
         ],
         [
             "the project's",
@@ -2396,7 +2471,8 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         const { answer, kernel } = route({});
         const finding = { category: "FINDING", content: "Made up.", evidence: "first run" };
         const { objectId } = await answer("create", { ...finding, forProject: true });
-        const said = await answer("create", { ...finding, evidence: "second run" }, "call-2");
+        const again = { ...finding, evidence: "second run", forProject: true };
+        const said = await answer("create", again, "call-2");
         expect(said.note).toEndWith(`revise ${objectId} with evidence and forProject: true.`);
         const revise = { objectId, evidence: "second run", forProject: true };
         const revised = await answer("revise", revise, "call-3");
@@ -2791,16 +2867,55 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         expect((await answer("create", shared, "call-2")).note).toBe(FOR_PROJECT);
     });
 
-    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it.
+    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it. The route opens at the commit: a look that opens it has the test below.
     test("the answer goes by the person whose name the commit opened the route with", async () => {
         const late = route({ person: null });
-        opensWith(late.transport, ALICE);
+        opensWith(late.transport, ALICE, "kernel.commit");
         expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);
         expect(late.members()).toEqual(["none"]);
         const renamed = route({});
-        opensWith(renamed.transport, { ...ALICE, name: "bo\nb" });
+        opensWith(renamed.transport, { ...ALICE, name: "bo\nb" }, "kernel.commit");
         expect((await renamed.answer("create", NOTE)).note).toStartWith(
             "Kept for bo\\u000ab alone:",
         );
+    });
+
+    // Rejects a reader chosen ahead of the look, whose read can open the route: a named session's note stored for the project, her own equal note passed over, and a note for the project where the call says so.
+    test("a create whose look opens the route under a name is kept for that person", async () => {
+        const late = route({ person: null });
+        opensWith(late.transport, ALICE, "kernel.read");
+        expect((await late.answer("create", NOTE)).note).toBe(FOR_ALICE);
+        expect(late.members()).toEqual([true]);
+        const hers = route({ person: null, own: ["mem_a"] });
+        opensWith(hers.transport, ALICE, "kernel.read");
+        const said = await hers.answer("create", { category: "NAMING", content: "mem_a" });
+        expect(said).toMatchObject({ outcome: "already stored", objectId: "mem_a" });
+        expect(said.note).toStartWith("Kept for alice alone:");
+        expect(hers.members()).toEqual([]);
+        const shared = route({ person: null });
+        opensWith(shared.transport, ALICE, "kernel.read");
+        const all = { ...NOTE, forProject: true };
+        expect((await shared.answer("create", all)).note).toBe(FOR_PROJECT);
+        expect(shared.members()).toEqual(["none"]);
+        // A look that leaves the route with no name widens nothing: the note goes out as her own.
+        const lost = route({});
+        const send = lost.transport.call.bind(lost.transport);
+        lost.transport.call = async (call) => {
+            lost.transport.person = undefined;
+            return send(call);
+        };
+        await run(lost.client, "create", NOTE, "call-1");
+        expect(lost.members()).toEqual([true]);
+    });
+
+    // Rejects marks that are taken for the rows of the read although the route was opened anew for another reader while they were asked.
+    test("marks that a route of another name answers leave the create not compared", async () => {
+        const { answer, transport, members } = route({});
+        opensWith(transport, { ...ALICE, name: "bob" }, "kernel.chain");
+        const said = await answer("create", { category: "NAMING", content: "mem_a" });
+        expect(said.outcome).toBe("applied");
+        expect(said.note).toStartWith("Kept for bob alone:");
+        expect(said.note).toEndWith(NOT_COMPARED);
+        expect(members()).toEqual([true]);
     });
 });
