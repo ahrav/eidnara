@@ -262,8 +262,13 @@ sessions, and a long session keeps working inside its context window where the h
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The agent is told that the later statement holds, beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
-  seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
-  you press Escape, close the session or quit, until it is answered or its time limit ends. A session that you delete in
+  seconds at most. A notice says so. Escape ends the wait and the call that makes that summary: the tokens that the call
+  has taken are spent, no part of the summary is kept, and the next request that needs it has it made anew. A summary
+  that no request waits for goes on when you press Escape, until it is answered or its time limit ends, and so does one
+  that the daemon began before its last start. Where you quit the harness or it is killed, or leave the session in Pi
+  with `/new`, `/resume` or `/reload`, a call that is still under way has two minutes more at the most. If the session is
+  open again by then, a call that is still under way goes on. If not, it is cancelled, and the summary is made again when
+  you next work in the session. A session that you delete in
   OpenCode, or forget in Pi with `/eidnara-forget`, has its call cancelled, and a stop of the daemon ends every call. A
   return to a long branch can bring that wait too, since an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A

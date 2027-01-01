@@ -2991,7 +2991,11 @@ serve versions 1 and 2 already.
 ### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
-  decead2c2. The campaign runs on.
+  decead2c2. The campaign runs on. Its sentence that Escape, closing the session and quitting the harness end the wait
+  alone is replaced with #1324. A stop of a request that waits for a summary ends that summary's run
+  (`session.summary.cancel`, Section 7.10.5 of `docs/host-wire-protocol.md`). Otherwise the run goes on for 120 seconds
+  behind the close of the session's last route and is cancelled then, where no route of the session stands, and the
+  next pass begins it again.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more

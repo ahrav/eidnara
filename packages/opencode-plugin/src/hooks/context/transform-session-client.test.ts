@@ -1784,6 +1784,8 @@ describe("a request that would pass the model's limit", () => {
     const THOUSAND = "x y ".repeat(875);
     /** 9,800 counted, and "an answer" and a new message of 1,000 since. */
     const AHEAD = 10_803;
+    /** The stop of the run of `ses`, as `asked` of an edge tells it. */
+    const STOP = "stop ses";
 
     interface CountedHost extends PlainHost {
         values: { id: string; text: string; tokens?: number; parts?: unknown[] }[];
@@ -1875,9 +1877,12 @@ describe("a request that would pass the model's limit", () => {
         admission = new TransformCaptureAdmission(),
     ) {
         const discoveries: Reply[] = [() => ({ anchors: [] })];
+        /** The daemon's answers to the stop of the run. Without one the call fails, as at a daemon that does not answer. */
+        const stops: Reply[] = [];
         const transport = fakeTransport({
             "transform.boundary": discoveries,
             "session.status": looks,
+            "session.summary.cancel": stops,
             transform: replies,
         });
         /** Called when the last of `replies` has settled, ahead of what the client does with it. */
@@ -1901,11 +1906,13 @@ describe("a request that would pass the model's limit", () => {
             turn,
             settled,
             discoveries,
-            /** What the client asked: a pass by the count that it gave, or a look. */
+            stops,
+            /** What the client asked: a pass by the count that it gave, a look, or the stop of a session's run. */
             asked: () =>
                 transport.calls
                     .filter(({ method }) => method !== "transform.boundary")
                     .map(({ method, body }) => {
+                        if (method === "session.summary.cancel") return `stop ${body.session_id}`;
                         if (method !== "transform") return "look";
                         const usage = body.usage as Record<string, unknown> | undefined;
                         return usage?.current_total_input_tokens ?? "pass";
@@ -2204,6 +2211,7 @@ describe("a request that would pass the model's limit", () => {
 
     it("ends with the turn that the user stops, at every step, and publishes nothing", async () => {
         const unknown: Reply = () => ({ status: "boundary_unknown", action: "BOUNDARY_UNKNOWN" });
+        const ended: Reply = () => ({ ok: true, cancelled: true });
         let stop = (): void => {};
         const stopping =
             (reply: Reply): Reply =>
@@ -2211,23 +2219,31 @@ describe("a request that would pass the model's limit", () => {
                 setTimeout(() => stop(), 0);
                 return reply(body);
             };
-        for (const [name, passes, looks, asks] of [
-            ["while it looks", [], [stopping(silent)], ["pass", "look"]],
-            ["between two looks", [], [stopping(alive)], ["pass", "look"]],
-            ["in the last pass", [stopping(silent)], [over], ["pass", "look", AHEAD]],
+        // From the notice of the wait on, a stop of the turn also ends the run, by one call that names the session and
+        // that nobody waits for. The pass ends in the same way where that call is answered, fails or is never answered.
+        const looked = ["pass", "look", STOP] as const;
+        const last = ["pass", "look", AHEAD, STOP] as const;
+        for (const [name, passes, looks, asks, answers] of [
+            ["while it looks", [], [stopping(silent)], looked, [ended]],
+            ["between two looks", [], [stopping(alive)], looked, []],
+            ["with no answer to the stop", [], [stopping(alive)], looked, [silent]],
+            ["in the last pass", [stopping(silent)], [over], last, [ended]],
             [
                 "while the daemon has the whole array",
                 [unknown, stopping(silent)],
                 [over],
-                ["pass", "look", AHEAD, AHEAD],
+                ["pass", "look", AHEAD, AHEAD, STOP],
+                [ended],
             ],
         ] as const) {
             const host = edgeHost(LIMIT - 200);
-            const { send, told, turn, asked } = edge(host, [whole(BUSY), ...passes], [...looks], {
-                forMs: 1_200_000,
-                everyMs: 600_000,
-                lastMs: 0,
-            });
+            const { send, told, turn, asked, stops } = edge(
+                host,
+                [whole(BUSY), ...passes],
+                [...looks],
+                { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 },
+            );
+            stops.push(...answers);
             stop = () => turn.abort();
             const outcome = await send();
             expect([name, outcome]).toEqual([name, { kind: "declined", servedLastApplied: false }]);
@@ -2271,9 +2287,64 @@ describe("a request that would pass the model's limit", () => {
         );
         settled.last = () => turn.abort();
         expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
-        expect(asked()).toEqual(["pass", "look", AHEAD]);
+        // The request has not gone out, so the stop is told, though no pass is under way.
+        expect(asked()).toEqual(["pass", "look", AHEAD, STOP]);
         expect(host.published).toEqual([]);
         expect(told).toEqual(["begins"]);
+    });
+
+    it("sends no stop for a subagent's request that the user stops, since that waits for no run", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const none: Summarizer = { fired: false, no_fire: "subagent_session" };
+        const stopping: Reply = (body) => {
+            setTimeout(() => turn.abort(), 0);
+            return silent(body);
+        };
+        const { send, told, turn, asked } = edge(host, [whole(none), stopping]);
+        const sessionFlags = () => ({ is_subagent: true, terse_text_compression_enabled: false });
+        expect((await send({ sessionFlags })).kind).toBe("declined");
+        expect(asked()).toEqual(["pass", AHEAD]);
+        expect(told).toEqual([]);
+    });
+
+    // Rejects a stop that is placed behind the end of its pass, which the next request's pass could overtake.
+    it("places the stop ahead of the pass of the next request, whose answer decides what that pass meets", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const stopping: Reply = (body) => {
+            setTimeout(() => turn.abort(), 0);
+            return alive(body);
+        };
+        const long = { forMs: 1_200_000, everyMs: 600_000, lastMs: 0 };
+        const passes = [whole(BUSY), whole(IDLE)];
+        const { send, turn, asked, stops, discoveries } = edge(host, passes, [stopping], long);
+        stops.push(silent);
+        expect(await send()).toEqual({ kind: "declined", servedLastApplied: false });
+        host.values.push({ id: "m12", text: "go on" });
+        discoveries.push(() => ({ anchors: [] }));
+        await send({ turn: new AbortController().signal });
+        expect(asked().slice(0, 4)).toEqual(["pass", "look", STOP, "pass"]);
+    });
+
+    it("sends no stop for a session that was left while its request waited, whose turn ends behind that", async () => {
+        const host = edgeHost(LIMIT - 200);
+        const leaving: Reply = (body) => {
+            client.clear("ses");
+            turn.abort();
+            return alive(body);
+        };
+        const { send, client, turn, asked } = edge(host, [whole(BUSY)], [leaving]);
+        expect((await send()).kind).toBe("declined");
+        expect(asked()).toEqual(["pass", "look"]);
+    });
+
+    it("goes out as it is, and waits no second time, where its run was stopped for another request", async () => {
+        const host = edgeHost(LIMIT - 200);
+        // The run ended and moved no fold, and the pass behind it began the summary anew.
+        const { send, told, asked } = edge(host, [whole(BUSY), whole(FIRED)], [over]);
+        expect((await send()).kind).toBe("applied");
+        expect(ids(host.published.at(-1))).toEqual(all(host));
+        expect(asked()).toEqual(["pass", "look", AHEAD]);
+        expect(told).toEqual(["begins", "without"]);
     });
 
     it("says nothing of a wait where another call has taken its place, and waits at the next try", async () => {
@@ -2322,7 +2393,7 @@ describe("a request that would pass the model's limit", () => {
         expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
         expect(reads).toBe(2);
         expect(host.published).toEqual([]);
-        expect(asked()).toEqual(["pass", "look"]);
+        expect(asked()).toEqual(["pass", "look", STOP]);
         expect(told).toEqual(["begins"]);
     });
 

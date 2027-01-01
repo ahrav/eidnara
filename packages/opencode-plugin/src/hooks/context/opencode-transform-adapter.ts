@@ -90,6 +90,7 @@ import {
     buildTransformRequest,
     createTransformSessionClient,
     formatRustPassLog,
+    HARNESS_ENDS,
     isTransformPageAttemptMismatch,
     NEWEST_SLOTS,
     PassDeclined,
@@ -1112,8 +1113,9 @@ export function createRustModeTransform(
         if (summarizes && client.state(sessionId).nativeAuthority !== true) return undefined;
         const target = readOwnDataProperty(output, "messages") as unknown[];
         const turn = new AbortController();
-        const onDispose = (): void => turn.abort();
-        if (deps.lifetime?.aborted) turn.abort();
+        // The plugin's end is nobody's stop of the turn, so its reason tells the two apart.
+        const onDispose = (): void => turn.abort(HARNESS_ENDS);
+        if (deps.lifetime?.aborted) onDispose();
         else deps.lifetime?.addEventListener("abort", onDispose);
         const { promise: over, resolve: isOver } = Promise.withResolvers<void>();
         // OpenCode leaves its newest prompts out of the array for a summary, so none of that array says whose turn it is.

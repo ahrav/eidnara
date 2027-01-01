@@ -873,6 +873,7 @@ export type ModuleMethod =
     | "transform"
     | "transform.boundary"
     | "session.status"
+    | "session.summary.cancel"
     | "session.delete"
     | "session.flush"
     | "session.recomp"

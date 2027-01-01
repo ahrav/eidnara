@@ -1446,16 +1446,19 @@ describe("Rust mode transform request", () => {
     });
 
     it.each([
-        ["its own message", undefined],
-        ["the message before it alone", "applied"],
-    ])("ends the wait of a prompt where the end of a turn is reported behind %s", async (behind, kind) => {
+        ["the end of a turn behind its own message", undefined, true],
+        ["the end of a turn behind the message before it alone", "applied", false],
+        // The plugin's end reaches the signal of the user's stop, and is none.
+        ["the end of the plugin", undefined, false],
+    ])("ends the wait of a prompt, and its run for the user's stop alone, at %s", async (end, kind, isStop) => {
         const sessionId = `rust-late-stop-${crypto.randomUUID()}`;
         installAvailabilityDb(sessionId, {});
         installRawRows(sessionId, rawRows(1));
         const model = { providerID: "eidnara-test", modelID: "long-window" };
         const FOLDED = { info: { id: "history", role: "user" }, parts: [] };
+        const lifetime = new AbortController();
         let looks = 0;
-        const { client } = recordingClient(
+        const { client, calls } = recordingClient(
             (request, index) =>
                 index === 0
                     ? recipeResponse(request, request.native_messages as unknown[], {
@@ -1465,9 +1468,10 @@ describe("Rust mode transform request", () => {
             (method) => {
                 if (method !== "session.status") return undefined;
                 looks += 1;
-                if (looks === 1) {
+                if (looks === 1 && end === "the end of the plugin") lifetime.abort();
+                else if (looks === 1) {
                     transform.promptShown(sessionId, "m-10");
-                    if (behind === "its own message") transform.promptShown(sessionId, "m-30");
+                    if (isStop) transform.promptShown(sessionId, "m-30");
                     // OpenCode reports the older message once more when it has summed it up.
                     transform.promptShown(sessionId, "m-10");
                     transform.turnOver(sessionId);
@@ -1479,7 +1483,7 @@ describe("Rust mode transform request", () => {
         modelLimits.table = new Map([["eidnara-test/long-window", { inputLimit: 50_000 }]]);
         modelLimits.seedLoaded = true;
         const transform = createRustModeTransform(
-            { ...makeDeps(), modelLimits },
+            { ...makeDeps(), modelLimits, lifetime: lifetime.signal },
             { moduleClient: client },
         );
         const row = (id: string, info: Record<string, unknown>, text: string) => ({
@@ -1503,6 +1507,11 @@ describe("Rust mode transform request", () => {
         expect(output.messages.map(({ info }) => info.id)).toEqual(
             kind === "applied" ? ["history"] : ["m-10", "m-20", "m-30"],
         );
+        // The stop names the session whose prompt waited, once, and is the last call.
+        const stop = { method: "session.summary.cancel", session_id: sessionId };
+        const stops = calls.filter(({ method }) => method === stop.method);
+        expect(stops.map(({ body }) => body)).toEqual(isStop ? [stop] : []);
+        expect(calls.at(-1)?.method === stop.method).toBe(isStop);
     });
 
     it("tells the daemon nothing more of the notes of a stopped turn, and its lane is free for the next prompt", async () => {

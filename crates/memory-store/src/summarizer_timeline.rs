@@ -107,7 +107,7 @@ pub enum AbandonClass {
     ProducerFailed,
     /// The producer answered and validation refused the output.
     ValidationRejected,
-    /// A store fence refused the snapshot: the selected input, the segment set, the revert epoch, or the row moved.
+    /// A store fence refused the snapshot: the selected input, the segment set, the revert epoch, or the row moved. Or the person stopped the request that waited for the run, which was cancelled then and tried no publication.
     Invalidated,
     /// The recomputed chunk differs from the fired one; a fresh firing observes the chunk it fired, so only a resumed one reaches this.
     FingerprintMismatch,

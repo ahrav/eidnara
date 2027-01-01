@@ -171,6 +171,8 @@ const REQUEST_LOOKBACK_SLOTS = 4096;
 const WIRE_PROJECTION_FACTOR = 3;
 /** `transform.boundary` lists at most this many anchors per page (docs/host-wire-protocol.md). */
 const MAX_ANCHOR_PAGE = 4096;
+/** The reason with which a harness aborts the `turn` of a pass where it ends itself. */
+export const HARNESS_ENDS = Symbol("the harness ends");
 
 /** The size of the first `count` slots of a window. */
 interface MeasuredSlots {
@@ -1083,7 +1085,10 @@ export interface TransformPassSource {
     isCompacted?(): boolean;
     /** Called when the pass begins to wait for a running summary or for the daemon, and when that was in vain. */
     waits?(wait: SummaryWait): void;
-    /** Aborted when the user stops the turn, which ends a wait at once. */
+    /**
+     * Aborted when the user stops the turn, which ends a wait at once, and with the reason `HARNESS_ENDS` where the
+     * harness itself ends and nobody stopped the turn.
+     */
     readonly turn?: AbortSignal | undefined;
     /**
      * Computes the pass inputs from the captured members and the host slots from `end` on, which
@@ -2303,6 +2308,18 @@ export function createTransformSessionClient(
             }
         };
         /**
+         * Has the daemon end the session's run, for a request that was held back for it and that its user stopped. The call
+         * stands in the session's lane ahead of any later pass, and nobody waits for it. One that fails is not sent again.
+         */
+        const stopRun = (): void => {
+            const body = { method: "session.summary.cancel", session_id: sessionId } as const;
+            const projectRoot = state.routeRoot ?? "";
+            const timeoutMs = TRANSFORM_SEND_TIMEOUT_MS;
+            options.moduleClient
+                .call({ sessionId, projectRoot, method: body.method, body, timeoutMs })
+                .catch((error) => sessionLog.debug(sessionId, "the stop of the summary:", error));
+        };
+        /**
          * Whether the harness's own array is longer than the model takes, as far as its text can say that. A wrong yes lets
          * the user wait for a request that fits, so the text counts at more bytes a token than text has, and the system
          * prompt and the tools do not count. They do where the provider has counted the request before this one: then only
@@ -3347,6 +3364,10 @@ export function createTransformSessionClient(
             // Until somebody acts no pass can say which memories still hold.
             const isWithoutMemory = later === "failed";
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
+            // From the notice of the wait until the request goes out, a stop by the user ends the run as well.
+            const isStopped = source.turn?.aborted && source.turn.reason !== HARNESS_ENDS;
+            if (hasBegun && hasTold !== "without" && isStopped && states.get(sessionId) === state)
+                stopRun();
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
                 // A request that waits fails once a second. The first line has said it.

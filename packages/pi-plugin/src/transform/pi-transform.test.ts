@@ -1731,40 +1731,52 @@ describe("a Pi request that would pass the limit of the model", () => {
         }
     });
 
-    it("waits for a running summary until Pi's own signal ends the turn", async () => {
+    it("waits for a running summary until Pi's own signal ends the turn, and has the daemon end that run", async () => {
         const turn = new AbortController();
         const told: string[] = [];
+        const busy: Reply = (body) => ({
+            ...rawReply(body),
+            history_summarizer: { fired: false, no_fire: "busy" },
+        });
+        const looks = (alive: boolean) => ({ ok: true, history_summarizer: { run_alive: alive } });
         const transport = fakeTransport({
-            "transform.boundary": [() => ({ anchors: [] })],
-            transform: [
-                (body: Json) => ({
-                    ...rawReply(body),
-                    history_summarizer: { fired: false, no_fire: "busy" },
-                }),
-            ],
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [busy, busy, rawReply],
             "session.status": [
                 () => {
                     setTimeout(() => turn.abort(), 0);
-                    return { ok: true, history_summarizer: { run_alive: true } };
+                    return looks(true);
                 },
+                () => looks(false),
             ],
+            "session.summary.cancel": [() => ({ ok: true, cancelled: true })],
         });
         const reader = branchOver(messages);
-        const pass = {
-            ...passOver(reader, messages),
-            contextLimit: 10_000,
-            model,
-            turn: turn.signal,
-            waits: (wait: string) => told.push(wait),
-        };
-        const result = await transformOver(transport.client, pass.branch).run(pass);
+        const waiting = { ...WAITS_BY_10_000, model, waits: (wait: string) => told.push(wait) };
+        const pass = { ...passOver(reader, messages), ...waiting, turn: turn.signal };
+        const transform = transformOver(transport.client, pass.branch);
+        const result = await transform.run(pass);
         expect(result.outcome?.kind).toBe("declined");
         expect(result.messages).toBeUndefined();
         expect(told).toEqual(["begins"]);
-        expect(transport.calls.map(({ method }) => method)).toEqual([
+        // One stop, which names the session of the request that waited, and nothing behind it.
+        const stop = { method: "session.summary.cancel", session_id: "ses" };
+        expect(transport.calls.slice(2).map(({ method }) => method)).toEqual([
+            "session.status",
+            stop.method,
+        ]);
+        expect(transport.calls.at(-1)?.body).toEqual(stop);
+
+        // The next request waits for the run that the daemon has begun anew, and stops nothing.
+        const more = [...messages, user("go on")];
+        const again = passOver(branchOver(more), more, pass.branch);
+        expect((await transform.run({ ...again, ...waiting })).outcome?.kind).toBe("applied");
+        expect(told.slice(0, 2)).toEqual(["begins", "begins"]);
+        expect(transport.calls.slice(4).map(({ method }) => method)).toEqual([
             "transform.boundary",
             "transform",
             "session.status",
+            "transform",
         ]);
     });
 });

@@ -303,6 +303,9 @@ pub enum HistorySummarizerStateError {
         "history_summarizer firing gave way: the session has moved on since its messages were selected"
     )]
     GaveWay,
+    /// The person stopped the request that waited for the run's summary (`session.summary.cancel`).
+    #[error("stopped with the request that waited for it")]
+    Stopped,
     #[error("store: {0}")]
     Store(MemoryStoreError),
     #[error("publish: {0}")]
@@ -1910,6 +1913,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub publication_fence: Option<&'a dyn HistorySummarizerPublicationFence>,
     /// Cancelled once `publication_fence` refuses for good, so that the run ends there and not with its model call.
     pub retired: Option<&'a CancellationToken>,
+    /// Cancelled with `retired`, as its parent, where the person stops the request that waits for the run.
+    pub stopped: Option<&'a CancellationToken>,
     /// Cancelled once the session is deleted or its window archived, so that the run ends there and nothing more is written.
     pub cancelled: Option<&'a CancellationToken>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` records the candidates as not admitted for an unavailable MemoryReviewer.
@@ -2523,13 +2528,13 @@ async fn retirement(retired: Option<&CancellationToken>) {
     }
 }
 
-/// Ends the run that `awaiting` waits for, since its summary can be stored nowhere. The row goes to idle without a
+/// Ends the run that `awaiting` waits for, since its summary can be stored nowhere, or since the request that waited for
+/// it was stopped. The row goes to idle without a
 /// cooldown, so the next pass can begin a run, and only while it holds this run. A cancel that failed can leave the
 /// model at work with nothing else that names the run, so the log does.
 async fn end_retired_run<P>(
     producer: &mut P,
-    store: &MemoryStore,
-    session_id: &str,
+    request: &HistorySummarizerFireRequest<'_>,
     run_id: &str,
     awaiting: &HistorySummarizerDurableState,
     live_run: &Mutex<Option<String>>,
@@ -2537,17 +2542,25 @@ async fn end_retired_run<P>(
 where
     P: HistorySummarizerProducerDriver + ?Sized,
 {
+    let (store, session_id) = (request.store, request.session_id);
     let cancelled = producer.cancel(run_id).await;
     log_cleanup_failure(session_id, &format!("cancel of run {run_id}"), &cancelled);
     live_run.lock().await.take_if(|_| cancelled.is_ok());
-    let refusal = HistorySummarizerStateError::from(retired_snapshot());
+    let (refusal, class) = if request.stopped.is_some_and(CancellationToken::is_cancelled) {
+        (
+            HistorySummarizerStateError::Stopped,
+            AbandonClass::Invalidated,
+        )
+    } else {
+        (retired_snapshot().into(), AbandonClass::CallerFenceRejected)
+    };
     let written = publish_predicate(awaiting).and_then(|predicate| {
         Ok(store.abandon_history_summarizer_run_if_matching(
             session_id,
             &predicate,
             None,
             Some(&refusal.to_string()),
-            AbandonClass::CallerFenceRejected,
+            class,
         )?)
     });
     close_and_log(producer, session_id).await;
@@ -2886,9 +2899,8 @@ where
 
         let awaited = tokio::select! { biased;
             () = retirement(request.retired) => {
-                let (store, session_id) = (request.store, request.session_id);
                 return Err(
-                    end_retired_run(producer, store, session_id, &handle.run_id, &awaiting, live_run).await,
+                    end_retired_run(producer, &request, &handle.run_id, &awaiting, live_run).await,
                 );
             }
             awaited = producer.await_output(&handle.run_id) => awaited,
@@ -2896,9 +2908,24 @@ where
         let output = match awaited {
             Ok(output) => output,
             Err(HistorySummarizerProducerError::TimedOut) => {
-                match producer.redrain_output(&handle.run_id).await {
-                    Ok(output) => output,
-                    Err(recovery_err) => {
+                // The second look can take a minute, and ends with the token as the first one does.
+                let again = tokio::select! { biased;
+                    () = retirement(request.retired) => None,
+                    again = producer.redrain_output(&handle.run_id) => Some(again),
+                };
+                match again {
+                    None => {
+                        return Err(end_retired_run(
+                            producer,
+                            &request,
+                            &handle.run_id,
+                            &awaiting,
+                            live_run,
+                        )
+                        .await);
+                    }
+                    Some(Ok(output)) => output,
+                    Some(Err(recovery_err)) => {
                         let cancel_result = producer.cancel(&handle.run_id).await;
                         live_run.lock().await.take_if(|_| cancel_result.is_ok());
                         let detail = format!(
@@ -4665,6 +4692,7 @@ mod tests {
             completion_now_ms: || 123,
             publication_fence: None,
             retired: None,
+            stopped: None,
             cancelled: None,
             memory_reviewer_handoff: None,
             producer_started: None,

@@ -897,7 +897,8 @@ async fn a_delete_ends_the_run_of_a_held_fold() {
     fixture.shutdown();
 }
 
-/// The cancel key, as the daemon meets it: the harness withdraws the request that waits for a summary. The wait ends, and
+/// The harness withdraws the request that waits for a summary, which by itself is no stop of that summary (that is
+/// `session.summary.cancel`). The wait ends, and
 /// the summary's own run goes on to its answer, which the daemon stores. The request waits three seconds at most, so on a
 /// loaded host it can be answered ahead of its withdrawal, which shows nothing, and the case is made again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

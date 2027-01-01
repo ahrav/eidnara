@@ -1026,6 +1026,7 @@ impl AssembledHistorySummarizerFiring {
             completion_now_ms: crate::now_ms,
             publication_fence: None,
             retired: None,
+            stopped: None,
             cancelled: None,
             memory_reviewer_handoff: None,
             producer_started: None,
