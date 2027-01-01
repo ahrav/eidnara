@@ -43,7 +43,8 @@ impl HandlerCore {
         read_unit(entry.runner, move |budget| {
             if references {
                 // Taken ahead of the store's reader, as a commit of a reference takes them ahead of its writer.
-                let mut levels = super::reference::levels();
+                let shelf = super::reference::levels_of(&scope.store);
+                let mut levels = super::reference::held(&shelf);
                 let read = scope.store.preview_within_budget(budget, |preview| {
                     super::reference::level_at(&mut levels, preview, &scope.project)
                 });

@@ -8,11 +8,12 @@
 //! revisions the newest alone can hold a text.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use kernel::{
-    CommitReadIncarnation, DecisionPayload, DecisionSpec, Envelope, KernelError, Preview,
-    RemediationTarget, Sensitivity, SourceClass, StoredDecision, TaintClass, is_clean_identity,
+    CommitReadIncarnation, DecisionPayload, DecisionSpec, Envelope, KernelError, KernelStore,
+    Preview, RemediationTarget, Sensitivity, SourceClass, StoredDecision, TaintClass,
+    is_clean_identity,
 };
 use portable_contract::{
     KEY_BYTES, MAX_CANDIDATE_FIELDS, MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION,
@@ -213,18 +214,27 @@ impl Moved {
     }
 }
 
-/// The levels that this process was asked for, by the store's history and the reader's scope id. Each is a copy of the
-/// rows and is kept nowhere else: the first ask reads the reader's rows, a commit of a reference moves the level it
-/// finds, and a new process or a restored store has none.
+/// The levels that this process was asked for in one store, by the store's history and the reader's scope id. Each is a
+/// copy of the rows and is kept nowhere else: the first ask reads the reader's rows, a commit of a reference moves the
+/// level it finds, and a new process or a restored store has none.
 pub(super) type Levels = HashMap<(CommitReadIncarnation, String), Level>;
 
-static LEVELS: LazyLock<Mutex<Levels>> = LazyLock::new(Mutex::default);
+/// The levels of each store that this process holds open, by the store's place in memory. A store that takes the place of
+/// one that ended has another history, so it finds no level of the earlier one.
+static SHELVES: LazyLock<Mutex<HashMap<usize, Arc<Mutex<Levels>>>>> = LazyLock::new(Mutex::default);
 
-/// The levels, held by one caller at a time. A commit that holds an operation on a reference takes them ahead of the
-/// store's writer and gives them back behind [`Moved::settle`], and an ask takes them ahead of its reader, so no level
-/// is read between a commit and its move.
-pub(super) fn levels() -> MutexGuard<'static, Levels> {
-    LEVELS.lock().unwrap_or_else(PoisonError::into_inner)
+/// The levels of `store`, for [`held`] to take.
+pub(super) fn levels_of(store: &KernelStore) -> Arc<Mutex<Levels>> {
+    let place = std::ptr::from_ref(store) as usize;
+    let mut shelves = SHELVES.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(shelves.entry(place).or_default())
+}
+
+/// A store's levels, held by one caller at a time. A commit that holds an operation on a reference takes them ahead of
+/// the store's writer and gives them back behind [`Moved::settle`], and an ask takes them ahead of its reader, so no
+/// level is read between a commit and its move.
+pub(super) fn held(levels: &Mutex<Levels>) -> MutexGuard<'_, Levels> {
+    levels.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Drops every level of the project whose digest is `project`, behind a deletion of its rows.

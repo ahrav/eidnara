@@ -348,6 +348,39 @@ fn shell(script: &str, arguments: &[&Path]) {
     assert!(status.expect("`sh` runs").success(), "{script}");
 }
 
+/// The prototype's rule on real processes. A Find that states the host's level reports `current` where the copy holds
+/// the host's records and no other, behind a restart of the daemon too, and `stale` where the copy holds a reference of
+/// a record that the host has deleted, until the host retires it. A Find that states no level reports `stale`
+/// throughout, and so does one that states the level of no record.
+///
+/// Rejects `current` for every Find that states a level, `current` for one that states none, a level that a restart
+/// loses, and one that a `retire` does not move.
+#[test]
+fn a_find_that_states_the_hosts_level_reports_current_where_the_copy_holds_its_records() {
+    let told = |gateway: &mut Gateway, level: Option<&str>| {
+        let (_, report, _) = gateway.find(EVERY, level);
+        serde_json::from_str::<Value>(&report).expect("a report")
+    };
+    let report = |freshness: &str| json!([{"source": SOURCE, "outcome": "complete", "freshness": freshness}]);
+    let (mut rig, mut host) = levelled();
+    let mut gateway = Gateway::bound(&rig.data_root());
+    assert_eq!(told(&mut gateway, Some(&host.level())), report("current"));
+    assert_eq!(told(&mut gateway, None), report("stale"));
+    drop(gateway);
+    rig.set(StoreState::Restarted);
+    let mut gateway = Gateway::bound(&rig.data_root());
+    assert_eq!(told(&mut gateway, Some(&host.level())), report("current"));
+    host.delete(&key_of(3));
+    assert_eq!(told(&mut gateway, Some(&host.level())), report("stale"));
+    assert_eq!(host.replay(&mut gateway), 1);
+    assert_eq!(told(&mut gateway, Some(&host.level())), report("current"));
+    assert_eq!(told(&mut gateway, None), report("stale"));
+    assert_eq!(
+        told(&mut gateway, Some(&Host::default().level())),
+        report("stale")
+    );
+}
+
 /// The cases of a restart, one fresh data root each. Each row holds the case, the moment, whether the copy is level
 /// with the host's records by the test's own Finds, the report of a Find without the host's level and with it, and what
 /// differs. `H529_CASES` names the cases to run; unset, every one.

@@ -1528,7 +1528,8 @@ fn run(
             Operation::ReferReference(_) | Operation::RetireReference(_)
         )
     };
-    let mut levels = (plan.operations.iter().any(of_reference)).then(reference::levels);
+    let shelf = reference::levels_of(store);
+    let mut levels = (plan.operations.iter().any(of_reference)).then(|| reference::held(&shelf));
     let mut moved = reference::Moved::default();
     let result = store.commit_with_cancellable_wait(
         budget.eval(),
@@ -1640,7 +1641,8 @@ fn run_and_settle(
             let by = (operator_id, receipt.commit_seq);
             // Outside seat h529's prototype: the project's references go with its rows, so no level of it is read while
             // they are taken, and none is kept behind them.
-            let mut levels = reference::levels();
+            let shelf = reference::levels_of(store);
+            let mut levels = reference::held(&shelf);
             let erased =
                 super::erase::erase_project(store, project, by, waiting, data_home, budget);
             reference::forget_project(&mut levels, project.digest());
