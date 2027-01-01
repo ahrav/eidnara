@@ -357,10 +357,11 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
 
 /// What the mode says behind the contract's row of `record_protected`: the cause, as a rule, and the ways that are open.
 const PROTECTED: &str = "Nothing was written. As a rule such a record rests on the user's own statement or approval, or was \
-    captured from a session, and this tool does not correct or retire it. Tell the user so, and the ways that are open: \
-    state the new rule as a plain sentence in a Pi or OpenCode session of this project, which normally replaces the old \
-    one while memory capture is on, or mark the old one stale there. A `put` of the new fact is found by search and does \
-    not take the rule's place.";
+    captured from a session, and this tool then neither corrects nor retires it. Tell the user so. Where this server's \
+    launch maps the user's project, two ways are open in a Pi or OpenCode session of it, one that names this launch's \
+    `principal` where the record's `scope` is `principal`: state the new rule as a plain sentence, which normally replaces \
+    the old one while memory capture is on, or mark the old one stale. A `put` of the new fact is found by search and \
+    does not take the rule's place.";
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
 /// first sentence and less what it says of a reference, of an `end` and of what a host still owes on a later binding, and of
