@@ -5036,7 +5036,9 @@ share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
 prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts. Where a case is short, the three counts are printed
+verdicts and the three counts, and above them the probes that were read from the
+fixture daemon's record and those that looked for what an act leaves. Where a case is
+short, the three counts are printed
 as not counted, and where no case left a record the section says `not stated`. Where
 the records hold a ruled probe, it says behind the counts for how many probes of the
 records a sentence of the contract settles the answer, and names those that serve or
@@ -5047,8 +5049,10 @@ inputs; the names, keys, reasons and open values that it prints are unscreened.
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with
 its report (`same`, `ruled` with whom it serves or tells or that a text stays,
-`registered` with its class, or `not_run` with its reason). A record of an earlier
-build says `same` for a ruled probe. No reader checks that the records are of the
+`registered` with its class, or `not_run` with its reason), and, for each probe that
+looks for what an act leaves behind, the places that it reads. A record of an earlier
+build says `same` for a ruled probe and can hold `not_run`, which the target no longer
+writes. No reader checks that the records are of the
 run's build: the caller runs the target on that build into a new directory.
 
 The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
@@ -5057,7 +5061,11 @@ The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
 the real build stands and each probe that it reports as not run was run in a record
 of the fixture daemon; a count is the number of probes that those records report as
 registered in its class, each read from the build's record, or from the fixture's
-where the build did not run it. A probe that the fixture daemon's record names and
+where the build did not run it. The report names how many probes could have counted
+for retention, and which of them were read from the fixture's record. A probe that
+either record reports as registered counts in that class, also where the other reports
+it otherwise, and the report's table names each probe on which the two records differ.
+A probe that the fixture daemon's record names and
 the build's leaves out makes the case short. A pair of harness and workflow stands
 in `combinations` where each means asked for in its cells left a record. No object
 is written where the manifest states no kind, the checkout was not clean or is not

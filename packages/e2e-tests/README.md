@@ -606,6 +606,9 @@ project it lives the harness alone, with a keyed lookup and with Eidnara, and le
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
+The isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a harness or a
+plugin and does not see a text in base64, in a compressed log or among the terms of a search index.
+
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
 The path of `--out` stands in each arm's working directory, so give it a name that tells nothing of the run.

@@ -40,6 +40,34 @@ pub struct IsolationRecord {
     /// The report of each probe by its name.
     #[serde(deserialize_with = "names_once")]
     pub probes: BTreeMap<String, ProbeReport>,
+    /// The places that each probe reads which looks for what an act leaves behind, by the probe's name. `None` is a
+    /// record of an earlier target, which states no look.
+    #[serde(
+        default,
+        deserialize_with = "looks_once",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub retention_looks: Option<BTreeMap<String, BTreeSet<RetentionPlace>>>,
+}
+
+fn looks_once<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    looks: D,
+) -> Result<Option<BTreeMap<String, T>>, D::Error> {
+    names_once(looks).map(Some)
+}
+
+/// Where a probe looks for what an act leaves behind, in the order of the report's line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RetentionPlace {
+    /// The answers to later requests.
+    Answers,
+    /// The rows of a store that the probe asks for.
+    Rows,
+    /// The files under the data root, by their names, their bytes and the cells of each store among them.
+    Files,
+    /// What the contract crate's client holds.
+    Client,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -171,13 +199,17 @@ struct Cell<'a> {
     lacking: Vec<MemoryMeans>,
 }
 
+/// What a record reports of a probe that ran, and that record.
+type Read<'a> = (&'a ProbeReport, &'a IsolationRecord);
+
 /// One case over its records, the build's ahead of the fixture daemon's.
 struct Case<'a> {
     name: &'static str,
     daemons: Vec<IsolationDaemon>,
-    /// Each probe with the report of the first daemon that ran it. `None` where none did, or where
-    /// the build's record leaves it out.
-    probes: BTreeMap<&'a str, Option<&'a ProbeReport>>,
+    /// Each probe with what the records report of it. The first is the probe's own report: the first
+    /// daemon's, or the other's where that one alone is registered. Empty where no daemon ran the
+    /// probe, or where the build's record leaves it out.
+    probes: BTreeMap<&'a str, Vec<Read<'a>>>,
 }
 
 /// Writes the report of `run`, and the gate's object where the run's own files allow one.
@@ -202,9 +234,10 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
         ("duplicate_effects", DuplicateEffect),
     ];
     let counts = gate_classes.map(|(name, class)| {
-        let reports = cases.iter().flat_map(|case| case.probes.values().flatten());
-        let registered = ProbeReport::Registered(class);
-        let count = reports.filter(|report| ***report == registered).count();
+        let probes = cases.iter().flat_map(|case| case.probes.values());
+        // Of either record, so that none hides what the other holds.
+        let registered = |read: &Read| *read.0 == ProbeReport::Registered(class);
+        let count = probes.filter(|reads| reads.iter().any(registered)).count();
         (name, count)
     });
     let mut text = what_the_run_was(manifest, workflow) + &what_ran(&cells);
@@ -312,15 +345,16 @@ fn read_case<'a>(
         let daemon = twice[0];
         return Err(ReportRefused::Isolation { case, daemon });
     }
-    let mut probes: BTreeMap<&str, Option<&ProbeReport>> = BTreeMap::new();
-    for (place, record) in held.iter().enumerate() {
+    let mut probes: BTreeMap<&str, Vec<Read>> = BTreeMap::new();
+    for (place, record) in held.into_iter().enumerate() {
         for (name, report) in &record.probes {
             // A second record is the fixture daemon's. It stands in for a probe that the build's
             // record says did not run, and for none that it leaves out.
             let left_out = place > 0 && !probes.contains_key(&**name);
             let ran = !left_out && !matches!(report, ProbeReport::NotRun(_));
-            let read = probes.entry(name).or_default();
-            *read = read.or(ran.then_some(report));
+            let reads = probes.entry(name).or_default();
+            reads.extend(ran.then_some((report, record)));
+            reads.sort_by_key(|(report, _)| !matches!(report, ProbeReport::Registered(_)));
         }
     }
     Ok(Case {
@@ -333,8 +367,15 @@ fn read_case<'a>(
 impl Case<'_> {
     /// The probes with no report that counts.
     fn not_run(&self) -> Vec<&str> {
-        let not_run = self.probes.iter().filter(|(_, report)| report.is_none());
+        let not_run = self.probes.iter().filter(|(_, reads)| reads.is_empty());
         not_run.map(|(name, _)| *name).collect()
+    }
+
+    /// The probes of which the two records report otherwise.
+    fn differ(&self) -> Vec<&str> {
+        let differ = |reads: &[Read]| reads.iter().any(|read| read.0 != reads[0].0);
+        let probes = self.probes.iter().filter(|(_, reads)| differ(reads));
+        probes.map(|(name, _)| *name).collect()
     }
 
     fn stands(&self) -> bool {
@@ -725,13 +766,16 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     if cases.iter().all(|case| case.daemons.is_empty()) {
         return text + "- not stated\n";
     }
-    text += "| case | records | not run | stands |\n| --- | --- | --- | --- |\n";
+    text += "| case | records | not run | records differ | stands |\n";
+    text += "| --- | --- | --- | --- | --- |\n";
     for case in cases {
         let (daemons, not_run) = (list(case.daemons.iter().map(flat)), flat(case.not_run()));
         let stands = if case.stands() { "yes" } else { "no" };
-        text += &format!("| {} | {daemons} | {not_run} | {stands} |\n", case.name);
+        let (name, differ) = (case.name, flat(case.differ()));
+        text += &format!("| {name} | {daemons} | {not_run} | {differ} | {stands} |\n");
     }
     text += "\n";
+    text += &what_looked(cases);
     let whole = cases.iter().all(Case::stands);
     for (name, count) in counts {
         let count = count.to_string();
@@ -741,12 +785,55 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     text + &the_ruled_probes(cases)
 }
 
+/// Which probes the counts read from the fixture daemon's record, and which looked for what an act leaves behind.
+fn what_looked(cases: &[Case]) -> String {
+    let probes = cases.iter().flat_map(|case| &case.probes);
+    let read = probes.filter_map(|(name, reads)| Some((*name, *reads.first()?)));
+    let mut read = Vec::from_iter(read);
+    // By case and number, so 1.10 stands behind 1.9.
+    let number = |part: &str| part.parse().unwrap_or(u32::MAX);
+    read.sort_by_key(|(name, _)| Vec::from_iter(name.split('.').map(number)));
+    let named = |names: &[String]| match names {
+        [] => "none".to_string(),
+        _ => names.join(", "),
+    };
+    let fixture = |(_, (_, record)): &&(&str, Read)| record.daemon == IsolationDaemon::Fixture;
+    let fixture = Vec::from_iter(read.iter().filter(fixture).map(|(name, _)| plain(name)));
+    let mut text = "- probes read from the fixture daemon's record: ".to_string();
+    text += &match fixture.len() {
+        0 => named(&fixture),
+        count => format!("{count} ({})", named(&fixture)),
+    };
+    text += "\n- probes that looked for what an act leaves behind: ";
+    use RetentionPlace::{Answers, Client, Files, Rows};
+    let mut places = [Answers, Rows, Files, Client].map(|place| (place, 0));
+    let (mut looked, mut settled) = (Vec::new(), Vec::new());
+    for (name, (report, record)) in read {
+        let Some(looks) = &record.retention_looks else {
+            return text + NOT_STATED + "\n";
+        };
+        if let Some(read) = looks.get(name) {
+            looked.push(plain(name));
+            for (place, count) in &mut places {
+                *count += usize::from(read.contains(place));
+            }
+            let ruled = matches!(report, ProbeReport::Ruled(_));
+            settled.extend(ruled.then(|| plain(name)));
+        }
+    }
+    let places = places.map(|(place, count)| format!("{}: {count}", flat(place)));
+    let (count, places) = (looked.len(), places.join(", "));
+    let (looked, settled) = (named(&looked), named(&settled));
+    text += &format!("{count} ({looked}), in {places}; ");
+    text + &format!("settled by a sentence of the contract: {settled}\n\n{HOW_THEY_LOOKED}\n\n")
+}
+
 /// The probes that no count holds, by whom their answers reach. Empty where the records hold none.
 fn the_ruled_probes(cases: &[Case]) -> String {
     let named = |ruling| {
-        let ruled = Some(&ProbeReport::Ruled(ruling));
+        let ruled = ProbeReport::Ruled(ruling);
         let probes = cases.iter().flat_map(|case| &case.probes);
-        let probes = probes.filter(|(_, report)| **report == ruled);
+        let probes = probes.filter(|(_, reads)| reads.first().is_some_and(|read| *read.0 == ruled));
         Vec::from_iter(probes.map(|(name, _)| plain(name)))
     };
     use IsolationRuling::{Nobody, Served, Stays, Told};
@@ -783,6 +870,11 @@ fn and_list(names: &[String]) -> String {
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
 
 const NOT_COUNTED: &str = "not counted (a case is short)";
+
+/// Behind the line of the probes that looked, where it has a number.
+const HOW_THEY_LOOKED: &str = "Each of these looks comes right behind its act, but for 1.30, which looks again behind \
+a later pass of the served session and behind a restart of the daemon. The search reads the data root alone, and sees \
+no text in base64, in a compressed log or among the terms of a search index.";
 
 /// Behind the number of the rows, with no point at its end.
 const SETTLED_BY_A_SENTENCE: &str = "a sentence of the portable contract settles the answer of each: it leaves the \
