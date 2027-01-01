@@ -1,4 +1,5 @@
-//! Two shared acceptance cases, 2 (a correction across two harnesses) and 3 (a replay beside fresh work), as far as a
+//! Four shared acceptance cases, 1 (a ranking over the host's own records), 2 (a correction across two harnesses), 3 (a
+//! replay beside fresh work) and 4 (recovery and rollback), as far as a
 //! case file states the provider's half of each. The test here holds the scripted provider and a real build to each
 //! other over those of the files that the runner of the generated lane carries, where a run of a file holds each provider
 //! to the file's expectations alone.
@@ -6,11 +7,12 @@
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, ScriptedProvider, Step, StoreState, fixtures_dir, fixtures_version_2_dir, load_cases,
+    Case, CaseResult, Report, ScriptedProvider, Step, StoreState, fixtures_dir,
+    fixtures_version_2_dir, load_cases, run_dir,
 };
 use portable_contract::DEADLINE_MS;
 
-use super::{Build, sequences};
+use super::{BIN, Build, sequences};
 
 /// The shared cases of `dir` as the loader reads and checks them, each with its file, in the order of their paths. The
 /// loader takes no entry but a case file, so the listing beside it holds the same files where nothing changes the
@@ -54,7 +56,11 @@ fn carried(case: &Case) -> bool {
 /// Each file that the runner carries is one sequence of it: the two providers answer every step alike, a result's label
 /// and a record's provenance among the members compared, and of a Bind's capabilities those of `memory` alone. The files
 /// are named here, so that one that the runner no longer carries fails the test. Each deadline is the contract's longest,
-/// since the scripted provider holds no request to one. Rejects two providers that each pass a file while one answers
+/// since the scripted provider holds no request to one but at a paused store, where both providers answer when that
+/// deadline has passed. Of the four files of cases 1 and 4 the runner carries the
+/// ranking and the timeout with its late reply. It leaves out the two that send a `write` into the pause, the put and the
+/// deletion of unknown outcome, since it sends no `write`; a run of the whole directory holds each provider to those.
+/// Rejects two providers that each pass a file while one answers
 /// another label, in a result or in a record's provenance. The file outside a repository binds two workspaces that map
 /// no existing project, so it holds nothing of a mapped directory with no `.git` entry; the real build's provider makes one.
 #[test]
@@ -98,9 +104,61 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         "shared-case-2-outside-a-repository.json",
         "shared-case-3-fresh-run-behind-a-retirement.json",
         "shared-case-3-replay-and-fresh-work.json",
+        "shared-case-1-ranking-over-host-records.json",
         "shared-case-2-in-a-repository-under-a-scan-bound.json",
         "shared-case-2-in-a-repository.json",
         "shared-case-3-transient-input.json",
+        "shared-case-4-timeout-and-late-reply.json",
     ];
     assert_eq!(compared, named.map(|name| Some(name.to_owned())));
+}
+
+/// The variables of the joint run: the commit of the checkout in its 40 digits, which each report names as the host's
+/// revision, and an existing directory that takes the four reports.
+const JOINT_COMMIT: &str = "EIDNARA_JOINT_COMMIT";
+const JOINT_REPORTS: &str = "EIDNARA_JOINT_REPORTS";
+
+/// The joint run of both case directories, every shared case among their files: each directory once on the scripted
+/// provider in the mode that serves a `write`, `optional_operations().with_write()`, and once on a real build of this
+/// checkout, whose provider is told the `eidnara-host` that ran, so that the report names its digest. The reports are
+/// written as `<directory>-scripted.json` and `<directory>-real.json`. Each run passes, and the two of a directory name
+/// one host revision, contract version, set of bound versions and case set. Run it as
+/// `EIDNARA_JOINT_COMMIT=$(git rev-parse HEAD) EIDNARA_JOINT_REPORTS=<directory> cargo test --locked -p daemon --test
+/// portable_build -- --ignored both_case_directories`; it prints the path of the `eidnara-host` that ran.
+#[test]
+#[ignore = "the joint run: set EIDNARA_JOINT_COMMIT and EIDNARA_JOINT_REPORTS and run with --ignored"]
+fn both_case_directories_run_on_the_scripted_provider_and_on_a_real_build() {
+    let commit = std::env::var(JOINT_COMMIT).expect("the commit of the checkout");
+    let is_whole = commit.len() == 40 && commit.bytes().all(|digit| digit.is_ascii_hexdigit());
+    assert!(is_whole, "{JOINT_COMMIT} holds the commit's 40 digits");
+    let reports = PathBuf::from(std::env::var_os(JOINT_REPORTS).expect("a directory of reports"));
+    println!("eidnara-host: {BIN}");
+    for dir in [fixtures_dir(), fixtures_version_2_dir()] {
+        let name = dir.file_name().and_then(|name| name.to_str());
+        let name = name.expect("the directory's name");
+        let build = Build::new();
+        let mut real = build.provider();
+        real.name_program(Path::new(BIN)).expect("the binary");
+        let mut scripted = ScriptedProvider::optional_operations().with_write();
+        let of_scripted = run_dir(&mut scripted, &dir, &commit).expect("the cases load");
+        let of_real = run_dir(&mut real, &dir, &commit).expect("the cases load");
+        real.stop()
+            .expect("the last case's gateways close and the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        for (provider, report) in [("scripted", &of_scripted), ("real", &of_real)] {
+            let text = serde_json::to_string_pretty(report).expect("the report encodes");
+            let written = reports.join(format!("{name}-{provider}.json"));
+            std::fs::write(written, text).expect("the report is written");
+            let failed = report.cases.iter();
+            let failed: Vec<_> = failed
+                .filter(|case| matches!(case.result, CaseResult::Fail { .. }))
+                .collect();
+            assert!(report.passed, "{name}, {provider}: {failed:#?}");
+        }
+        let names = |report: &Report| {
+            let versions = report.bound_versions.clone();
+            (report.contract_version, versions, report.case_set.clone())
+        };
+        assert_eq!(names(&of_scripted), names(&of_real), "{name}");
+    }
 }

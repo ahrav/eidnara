@@ -131,7 +131,10 @@ pub struct Launch {
 /// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A case's restart of the
 /// store closes no gateway: it stops the daemon, which fails where it had ended by itself, and starts it again, or
 /// starts it alone where the case had stopped it, and fails where none was ever started. A gateway that ends by itself
-/// there fails its next call or its close. A daemon that `start` reports `already_running` at the provider's first start
+/// there fails its next call or its close. A case's pause stops the daemon's process, which the daemon's own lifecycle
+/// record under the data root names, by `SIGSTOP` through the `kill` of `sh`, and returns once `/proc` reports it
+/// stopped; the release sends `SIGCONT`. A daemon that a case left paused is let go at the next `open`, `stop` or drop,
+/// ahead of its gateways' close, and stopped behind them. A daemon that `start` reports `already_running` at the provider's first start
 /// fails that start and stays running. [`Launch`] lists the calls that a launcher gets.
 ///
 /// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind that decodes, which starts

@@ -1316,7 +1316,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let mut cases: HashMap<PathBuf, (Case, bool)> = files
         .into_iter()
         .zip(cases.into_iter().map(|case| (case, false)))
-        .filter(|(file, _)| !own_cases::holds_in_references(file))
+        .filter(|(file, _)| own_cases::holder(file).is_none())
         .collect();
     for (fault, file, step) in rows.into_iter().chain(writes) {
         let file = dir.join(file).with_extension("json");

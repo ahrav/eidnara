@@ -1461,11 +1461,13 @@ hold more cases that the pinned build does not serve, so the block fails there a
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
 
-[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
-correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of four shared acceptance cases, a
+ranking over the host's own records, a correction across two harnesses, a replay beside fresh work, and recovery and
+rollback, to what a provider answers and to the case file that
 states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
-`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
-`shared-case-3-`.
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-1-` to
+`shared-case-4-`. Three files of the fourth case pause the store, so that a request meets its deadline: the suite's
+providers of this checkout do that themselves, and a provider of your own that cannot fails those three.
 
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`

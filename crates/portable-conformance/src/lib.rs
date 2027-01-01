@@ -53,8 +53,9 @@
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-two of
-//! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-six of
+//! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias`, `shared-case-1-ranking-over-host-records` and
+//! `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
 //! record of `memory` and of a reference.
@@ -62,14 +63,17 @@
 //! retention class of a capability, which a build may leave out, and `capture-of-a-transient-source` the refusal that follows
 //! from the class of `host_records`. `write-put`, `write-correct`, `write-retire`,
 //! `write-at-an-older-revision`, `shared-case-2-second-harness-write`, each `write-again-*` but
-//! `write-again-by-two-principals`, and each `write-acceptance-*` correct or retire records that a provider may protect. A
-//! Find behind the `write`s of each of these but the shared case, and of `write-again-by-two-principals`, expects `current`,
+//! `write-again-by-two-principals`, each `write-acceptance-*` and `shared-case-4-deletion-stays-absent` correct or retire
+//! records that a provider may protect. A
+//! Find behind the `write`s of each of these but `shared-case-2-second-harness-write`, and of `write-again-by-two-principals`
+//! and `shared-case-4-write-of-unknown-outcome`, expects `current`,
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
 //! which a build may leave out. `erased-behind-a-restart` needs an operator's erase of one memory, and
 //! `deleted-beside-a-workspace` and `reference-behind-a-delete` a delete of one workspace's, and `capture-late-result` and
-//! `capture-second-lease` a `lapse`, which are no operations of the
+//! `capture-second-lease` a `lapse`, and the three files of `shared-case-4-*` a pause of the store
+//! ([`StoreState::Paused`]), which are no operations of the
 //! contract, so a provider without them fails each.
 //! A case that expects `work` expects it at the first ask behind an `offer` or behind a `lapse`, or within
 //! [`Provider::work_wait`] of it, where a

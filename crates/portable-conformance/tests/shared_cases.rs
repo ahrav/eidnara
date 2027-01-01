@@ -6,6 +6,8 @@
 //! record fails a provider whose hidden record takes a place of the limit. The four files of cases 1 and 4 have their
 //! faults on the variants from `AnswersLate` on, and the loader's part of a pause has a test of its own.
 
+mod own_cases;
+
 use std::collections::{HashMap, HashSet};
 
 use portable_conformance::{
@@ -255,40 +257,30 @@ fn the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_a
 /// Each file of cases 1 and 4 passes on the wrapper with no fault and fails one wrong provider at the step that holds
 /// it, counted from 0. The timeout's file fails two: at its paused Find one that reports `complete` at its deadline, and
 /// at the first Find behind the release one whose late reply goes out in that Find's place. A provider that writes
-/// twice is found by the Find behind both resends, which holds a record that no answer named.
+/// twice is found by the Find behind both resends, which holds a record that no answer named. The rows name each file
+/// of version 2 that this test holds in the place of `version_2.rs`.
 #[test]
 fn the_files_of_cases_1_and_4_fail_each_wrong_provider_at_the_step_that_holds_it() {
-    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    let (timeout, late) = ("shared case 4, a timeout and a late reply:", "request id");
+    let dir = fixtures_version_2_dir();
+    let cases = load_cases(&dir).expect("the cases load");
+    let unreached = "does not reach by the result's source";
+    let [timeout, twice, deleted, ranked] = [
+        "shared case 4, a timeout and a late reply:",
+        "shared case 4, no duplicate effect:",
+        "shared case 4, a deletion that stays:",
+        "shared case 1, a ranking over the host's own records:",
+    ];
     let faults = [
-        (timeout, Fault::CompleteAtItsDeadline, 7, "reports"),
-        (timeout, Fault::AnswersLate, 10, late),
-        (
-            "shared case 4, no duplicate effect:",
-            Fault::WritesTwice,
-            7,
-            "no put of the case",
-        ),
-        (
-            "shared case 4, a deletion that stays:",
-            Fault::ReceiptAheadOfTheEffect,
-            10,
-            "retired",
-        ),
-        (
-            "shared case 1, a ranking over",
-            Fault::ServesAnothersOwn,
-            9,
-            "does not reach",
-        ),
+        (timeout, Fault::CompleteAtItsDeadline, 7, "the reports are"),
+        (timeout, Fault::AnswersLate, 10, "the answer's request id"),
+        (twice, Fault::WritesTwice, 7, "a key no put of the case"),
+        (deleted, Fault::ReceiptAheadOfTheEffect, 10, unreached),
+        (ranked, Fault::ServesAnothersOwn, 9, unreached),
     ];
     let serving = || ScriptedProvider::both_versions().with_write();
     for (name, fault, step, said) in faults {
-        assert_eq!(
-            planted(&cases, name, serving(), None),
-            CaseResult::Pass,
-            "{name}"
-        );
+        let passed = planted(&cases, name, serving(), None);
+        assert_eq!(passed, CaseResult::Pass, "{name}");
         let failed = planted(&cases, name, serving(), Some(fault));
         assert!(
             matches!(&failed, CaseResult::Fail { step: Some(at), reason }
@@ -296,6 +288,11 @@ fn the_files_of_cases_1_and_4_fail_each_wrong_provider_at_the_step_that_holds_it
             "{fault:?}: {failed:?}"
         );
     }
+    let files = std::fs::read_dir(&dir).expect("the directory lists");
+    let files = files.map(|entry| entry.expect("an entry").path());
+    let held = files.filter(|file| own_cases::holder(file) == Some("shared_cases"));
+    let named: HashSet<&str> = faults.iter().map(|row| row.0).collect();
+    assert_eq!(held.count(), named.len());
 }
 
 /// The steps of the loader's test, by the word each is written with there: on the gateway `g` but for `elsewhere`.
