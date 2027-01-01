@@ -1,0 +1,12 @@
+[package]
+name = "second"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+portable-contract = { path = "/data/tsw/checkout/crates/portable-contract" }
+portable-conformance = { path = "/data/tsw/checkout/crates/portable-conformance" }
+serde_json = "1"
+
+[workspace]

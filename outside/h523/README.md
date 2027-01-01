@@ -20,14 +20,23 @@ commit and at another? The answers, and the prototype `Report::suite` (`382ed560
 - `scripts/probe-dev.sh` with `h523_dev.rs.tmpl`: the checkout's own build, behind the launcher of the daemon crate's
   lane, under the suite of one commit. `probe-dev-loop.sh` runs the labels it is given.
 - `scripts/probe-through.sh` with `h523_through.rs.tmpl`: the scripted provider of one commit behind a client that is
-  a program.
+  a program. `probe-answers.sh` puts a recorder in that place, which hands every line on and keeps it.
+- `scripts/probe-launch.sh` with `h523_launch.rs.tmpl` and `pinned-behind-the-client.sh.as-run`: the pinned build of
+  release 1 with the release's example client in its gateway's place, under the suite of one commit.
 - `scripts/history.sh`: for each first-parent commit the trees of the sources and of the case directories, the
   `case_set` digests and the digest that `Report::suite` would hold. `analyze*.sh` make the tables.
 - `tables/whole.tsv`, `each.tsv`, `each-differing.tsv`: the scripted provider, directory by directory and file by
   file. `history.tsv`: the first-parent line. `pinned.tsv`, `build.tsv`, `dev.tsv`, `dev-repeat.tsv`: the three real
-  builds under the suites. `through.tsv`: a host program between. `prototype-cost.tsv`, `shared-case-files.tsv`,
-  `releases.tsv`.
+  builds under the suites. `through.tsv`: a host program between. `launch.tsv`: the pinned build behind a host's
+  client. `answers.tsv`: the digest of the answer lines of
+  each state's scripted provider on release 1's files, two runs a state. `prototype-cost.tsv`,
+  `shared-case-files.tsv`, `releases.tsv`.
+- `answers/`: the sorted answer lines on both sides of the one change since the release (#1832).
+- `bind-answers/`: what the pinned build, the package of `eidnara-2026.12.29` and the tip's build answer to the Bind of
+  the contract's own example.
+- `second/`: a crate outside the workspace that takes both crates by path, as run, and what its report named.
 - `pairs/`: the six reports of the three pairs that name the same things and differ in a verdict.
+- `pairs-with-the-member/`: two of the pairs made again with `Report::suite` compiled into the crates of each commit.
 - `joint-tip/`: the records that the tests of `crates/daemon/tests/portable_build/outside_h523.rs` write at this
   branch's head: each directory's report on the scripted provider and on a real build, one joint record a directory,
   and `compared.tsv`, which says for each file whether the two providers answered alike.

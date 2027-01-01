@@ -1,0 +1,6 @@
+#!/bin/sh
+# The pinned build of release 1 with the example client of the tag contract-release-1 in a gateway's place.
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  exec '/data/tsw/tmp/h523-yhsLb3/host/client_filter-release1' '/data/tsw/tmp/h523-yhsLb3/pinned/build/payload/bin/eidnara-host' "$@"
+fi
+exec '/data/tsw/tmp/h523-yhsLb3/pinned/build/payload/bin/eidnara-host' "$@"

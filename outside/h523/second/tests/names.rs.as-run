@@ -1,0 +1,18 @@
+// Outside seat h523: a crate outside the workspace runs the release's directory on the scripted provider and prints
+// what the report names.
+use portable_conformance::{ScriptedProvider, fixtures_dir, run_dir};
+
+#[test]
+fn a_second_repository_s_report_names_the_suite() {
+    let report = run_dir(&mut ScriptedProvider::new(), &fixtures_dir(), "second-repository").expect("the cases load");
+    let value = serde_json::to_value(&report).expect("a report");
+    println!(
+        "NAMES {}",
+        serde_json::json!({
+            "contract_version": value["contract_version"], "bound_versions": value["bound_versions"],
+            "build": value["build"], "program": value["program"], "suite": value["suite"],
+            "host_revision": value["host_revision"], "case_set": value["case_set"], "passed": value["passed"],
+        })
+    );
+    assert!(report.passed);
+}

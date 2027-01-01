@@ -1,0 +1,349 @@
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"refusal":"malformed_request","request_id":"R"}
+{"request_id":"R","outcome":"changed","key":"K","revision":100003}
+{"request_id":"R","outcome":"changed","key":"K","revision":100010}
+{"request_id":"R","outcome":"changed","key":"K","revision":100010}
+{"request_id":"R","outcome":"changed","key":"K","revision":100017}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"a build log","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"a build log","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"a build log","rationale":"the second workspace's memory number 1, newer than the first's and matching the first's newer term"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"alpha project","rationale":"a memory of a second project"},"provenance":{"source_kind":"assistant","lineage":"other-project","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"alpha project","rationale":"a memory of a workspace at a directory that does not resolve, with no mapping"},"provenance":{"source_kind":"assistant","lineage":"own","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"alpha project","rationale":"a memory of the project that both workspaces reach"},"provenance":{"source_kind":"assistant","lineage":"shared","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"bravo","rationale":"the memory the refused requests aim at"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"charlie written through the memory tool","rationale":"an integration's memory tool wrote this"},"provenance":{"source_kind":"assistant","lineage":"from-tool","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"delta","rationale":"the first binding's memory"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"source_kind":"assistant","lineage":"round-trip","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"india","rationale":"a memory the requests aim at"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"sierra","rationale":"a memory whose lineage is exactly at the bound"},"provenance":{"source_kind":"assistant","lineage":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"uniform","rationale":"the memory the requests aim at"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"uniform","rationale":"the memory the requests aim at"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"victor","rationale":"a memory read before the store goes down"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"victor","rationale":"a memory read before the store goes down"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"victor","rationale":"a memory written with no caution"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"whiskey kilo","rationale":"the first text"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"whiskey","rationale":"a memory the store serves as disputed"},"provenance":{"source_kind":"user","lineage":"doubted","label":"disputed","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"whiskey","rationale":"a memory the store serves as disputed"},"provenance":{"source_kind":"user","lineage":"doubted","label":"disputed","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"whiskey","rationale":"a memory the store serves as outdated"},"provenance":{"source_kind":"assistant","lineage":"old","label":"outdated","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"whiskey","rationale":"a memory the store serves with no caution"},"provenance":{"source_kind":"assistant","lineage":"plain","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"yankee","rationale":"a memory that is retired"},"provenance":{"source_kind":"assistant","lineage":"gone","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"yankee","rationale":"one text that two memories hold"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"zulu","rationale":"a memory read across a restart of the gateway"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"DECISION","summary":"zulu","rationale":"a memory read across a restart of the gateway"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"PATTERN","summary":"charlie marked by a user","rationale":"a user marked this through an integration's mark command"},"provenance":{"source_kind":"user","lineage":"from-user","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100003,"content":{"category":"REJECTED_APPROACH","summary":"Trigger: romeo sierra\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000","rationale":"the newest memory, which holds every term and expired long ago"},"provenance":{"source_kind":"assistant","lineage":"lapsed","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"notes kept apart","rationale":"the first workspace's corrected memory"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"notes kept apart","rationale":"the first workspace's corrected memory"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"notes kept apart","rationale":"the first workspace's corrected memory"},"provenance":{"source_kind":"assistant","lineage":"notes","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"whiskey xray","rationale":"the corrected text"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"whiskey","rationale":"the corrected memory, a fresh record with no caution"},"provenance":{"source_kind":"assistant","lineage":"old","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"yankee","rationale":"a memory corrected before it is retired"},"provenance":{"source_kind":"assistant","lineage":"gone","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100010,"content":{"category":"DECISION","summary":"yankee","rationale":"one text that two memories hold"},"provenance":{"source_kind":"assistant","lineage":"hidden","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"content","revision":100017,"content":{"category":"DECISION","summary":"sierra three","rationale":"the third text"},"provenance":{"source_kind":"assistant","lineage":"kept","label":"inferred","scope":"workspace"}}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"denied"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"missing"}
+{"request_id":"R","outcome":"unavailable"}
+{"request_id":"R","outcome":"unavailable"}
+{"request_id":"R","refusal":"already_bound"}
+{"request_id":"R","refusal":"already_bound"}
+{"request_id":"R","refusal":"already_bound"}
+{"request_id":"R","refusal":"daemon_unreachable"}
+{"request_id":"R","refusal":"daemon_unreachable"}
+{"request_id":"R","refusal":"daemon_unreachable"}
+{"request_id":"R","refusal":"daemon_unreachable"}
+{"request_id":"R","refusal":"directory_unresolved"}
+{"request_id":"R","refusal":"directory_unresolved"}
+{"request_id":"R","refusal":"malformed_request"}
+{"request_id":"R","refusal":"malformed_request"}
+{"request_id":"R","refusal":"unsupported_version","versions":[1]}
+{"request_id":"R","refusal":"unsupported_version","versions":[1]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"complete","freshness":"current"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[],"sources":[{"source":"derived","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"elsewhere","outcome":"denied"},{"source":"memory","outcome":"unavailable"},{"source":"other","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"elsewhere","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"denied"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+{"request_id":"R","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"},{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"},{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"},{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"},{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"partial","gap":"scan_bound","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"partial","gap":"scan_bound","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"disputed"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"outdated"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"cautioned","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"cautioned","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"derived","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"derived","outcome":"complete","freshness":"stale"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"derived","outcome":"denied"},{"source":"memory","outcome":"complete","freshness":"current"},{"source":"elsewhere","outcome":"denied"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"},{"source":"derived","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"disputed"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"disputed"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"},{"source":"memory","key":"K","revision":100003,"label":"inferred"}],"sources":[{"source":"memory","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+{"request_id":"R","results":[{"source":"memory","key":"K","revision":100010,"label":"inferred"}],"sources":[{"source":"memory","outcome":"partial","gap":"scan_bound","freshness":"current"}]}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-0-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-1-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-10-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-11-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-12-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-13-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-14-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-15-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-16-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-17-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-18-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-19-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-2-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-20-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-21-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-21-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-22-c","principal":"q"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-22-e","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-22-f","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-23-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-23-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-24-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-25-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-26-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-26-b","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-26-c","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-26-d","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-27-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-27-b","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-27-c","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-27-d","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-28-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-28-b","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-28-c","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-28-d","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-29-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-3-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-3-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-30-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-31-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-32-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-32-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-33-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-33-b","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-34-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-35-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-35-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-35-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-35-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-36-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-5-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-6-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-7-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-8-a","principal":"p"}}
+{"request_id":"R","version":1,"handle":"H","capabilities":[{"source":"memory","operations":["find","read"]},{"source":"derived","operations":["find"]},{"source":"cautioned","operations":["find"]}],"scope":{"workspace":"case-9-a","principal":"p"}}
