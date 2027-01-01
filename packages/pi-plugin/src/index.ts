@@ -171,7 +171,12 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
-import { noteOpened } from "./opened-sessions";
+import {
+    goneSessionsNotice,
+    noteGoneTold,
+    noteOpened,
+    untoldGoneSessions,
+} from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -2297,6 +2302,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function dropOpeningDrains(): void {
         for (const timer of openingDrains.splice(0)) clearTimeout(timer);
     }
+    /** The sessions whose opening leaves the queue alone, by {@link holdsQueueForGone}. */
+    const heldOpenings = new Set<string>();
+    /**
+     * A session that the user deleted in Pi can still have messages in the queue, and an opening hands what waits to a
+     * model before the user can type `/eidnara-forget`, which takes them. So the first opening behind such a deletion
+     * leaves the queue alone and says so. The first prompt reads it as before, and so does each later opening.
+     */
+    function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
+        if (heldOpenings.has(scope.sessionId)) return true;
+        // The command deletes nothing in a named daemon, and without a screen nobody could be told.
+        if (!ctx.hasUI || daemonSessionDeps.isNamedDaemon === true) return false;
+        const untold = untoldGoneSessions(scope.projectRoot, scope.sessionId);
+        if (untold.length === 0) return false;
+        ctx.ui.notify(goneSessionsNotice(untold.length), "warning");
+        noteGoneTold(untold);
+        heldOpenings.add(scope.sessionId);
+        return true;
+    }
     /**
      * Reads what an earlier session left in the queue while the user types, so that the first request
      * can carry it. Nothing waits for it, and the drain of the first prompt takes its place. With no
@@ -2311,7 +2334,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 const { config, admission } = resolveCurrentProjectDeps(ctx);
                 if (memoryExtractionNotice(config, admission)) return;
                 const scope = captureScope(ctx);
-                if (scope) scheduleMemoryDrain(ctx, scope);
+                if (scope && !holdsQueueForGone(ctx, scope)) scheduleMemoryDrain(ctx, scope);
             } catch (error) {
                 warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
             }
