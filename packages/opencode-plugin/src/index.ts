@@ -80,7 +80,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { noteDeletion, settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, openDeletionOf, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -570,15 +570,23 @@ const server: Plugin = async (ctx) => {
     liveInstances += 1;
     /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
      * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
-     * ahead of any drain. It starts, asks and shows nothing. A directory that is no project has no hook then, and no note. */
+     * ahead of any drain. It starts, asks and shows nothing. So does a plugin with Eidnara on that has no hook, since its
+     * directory is a home that is no project. Nothing is noted where this directory and the session's own both lie in
+     * such a home. An older note of the session for this store is dated anew, as with a hook. */
     const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
         const session = type === "session.deleted" ? getEventSession(properties) : null;
+        if (!session) return;
         const withHome = pluginConfig.allow_home_project;
-        if (!session || (goesByHome(ctx.directory) && !withHome)) return;
         const named = new Map<string, string>();
         const deps = { directory: ctx.directory, withHome, namedDirectoryBySession: named };
         recordSession(deps, session.id, session);
-        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+        const own = named.get(session.id) ?? ctx.directory;
+        if (!withHome && [ctx.directory, own].every(goesByHome)) return;
+        const older = openDeletionOf(moduleClient, session.id);
+        const pinned = new Map<string, string>();
+        if (older && older.store === moduleClient.store) pinned.set(session.id, older.projectRoot);
+        const roots = deletionRoots({ ...deps, sessionDirectoryBySession: pinned }, session.id);
+        noteDeletion(moduleClient.store, session.id, roots);
     };
     return {
         tool: tools,
@@ -586,7 +594,7 @@ const server: Plugin = async (ctx) => {
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
-                    if (!pluginConfig.enabled) noteDeleted(input.event);
+                    if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },

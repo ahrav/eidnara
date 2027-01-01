@@ -279,12 +279,14 @@ async function send(
  * Deletes a session in the daemon. The note is on disk before this returns its promise, so a process
  * that ends ahead of the daemon's answer leaves it for the next one. The request waits for that of `earlier`, a deletion
  * of the same session at another root: behind an answer the session's routes are closed, those of a second request too.
+ * `unnoted` says in the log what becomes of a deletion whose note cannot be written.
  */
 export async function deleteDaemonSession(
     client: DeletingClient,
     sessionId: string,
     projectRoot: string,
     earlier?: Promise<void>,
+    unnoted = "so it is sent once",
 ): Promise<void> {
     if (!client.deleteSession) return;
     const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store: client.store };
@@ -295,20 +297,26 @@ export async function deleteDaemonSession(
         writeFileAtomicSync(file, JSON.stringify(deletion));
         isNoted = true;
     } catch (error) {
-        sessionLog.warn(sessionId, "its deletion is not noted, so it is sent once:", error);
+        sessionLog.warn(sessionId, `its deletion is not noted, ${unnoted}:`, error);
     }
     await send(client, file, deletion, isNoted, earlier);
 }
 
-/** Notes the deletion of a session at each of `roots` for a plugin that is off, which has no daemon to ask: as a client
- * of `store` does whose daemon does not answer, so that the next one sends the notes. None is written where the directory
- * of that store does not stand, which the release lays beside the directory of its connection file: a machine on which
- * Eidnara has stored nothing gets no directory. */
+/** Notes the deletion of a session at each of `roots` for a plugin that asks no daemon, being off or without a hook: as a client
+ * of `store` does whose daemon does not answer, so that the next one sends the notes. None is written where neither the
+ * directory of that store's connection file stands nor the store's own beside it, as the release lays them: the default
+ * store of a machine on which Eidnara has stored nothing gets no directory, and a named file's directory counts whatever
+ * else it holds. A lookup that is refused counts as standing, and a data root that is refused goes by the directory that
+ * the notes lie in. A note that cannot be written is lost, and the log says so. */
 export function noteDeletion(store: string | undefined, sessionId: string, roots: Set<string>) {
     const file = namedFile(store);
-    if (!file || !existsSync(join(dirname(dirname(file)), STORAGE_SUBDIRECTORY))) return;
-    const off = { store, deleteSession: () => Promise.reject(new Error("Eidnara is off")) };
-    for (const root of roots) deleteDaemonSession(off, sessionId, root).catch(() => {});
+    const run = file ? dirname(file) : getEidnaraStorageDir();
+    const signs = [run, join(dirname(run), STORAGE_SUBDIRECTORY)];
+    if (signs.every((at) => touchedAt(at) === undefined)) return;
+    const off = { store, deleteSession: () => Promise.reject(new Error("no daemon is asked")) };
+    const lost = "and it is lost, since this plugin asks no daemon";
+    for (const root of roots)
+        deleteDaemonSession(off, sessionId, root, undefined, lost).catch(() => {});
 }
 
 /**
