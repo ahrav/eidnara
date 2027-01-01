@@ -1925,6 +1925,84 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     daemon.shutdown();
 }
 
+/// A project's file is read in through a link to that project's root, beside another id, and keeps its keys. Once the link
+/// points to another project, each key is new. The project's file gives new keys in the unmapped workspace `desk`, and that
+/// workspace's file in a project beside `desk`. Each record keeps its two revisions.
+///
+/// Rejects an import that compares the paths as they are given, and one that compares the ids.
+#[tokio::test]
+async fn a_file_keeps_its_keys_by_the_real_root_whatever_id_stands_beside_it() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let [one, two, three, link] =
+        ["one", "two", "three", "link"].map(|name| root_of(&roots.state).join(name));
+    let desk = unmapped_root("desk");
+    let lines = [
+        line("first", 1, "", "corrected", ""),
+        line("second", 2, "first", "live", ""),
+    ];
+    for (from, into, id) in [
+        (&one, &one, "another"),
+        (&one, &two, "another"),
+        (&one, &desk, "desk"),
+        (&desk, &three, "desk"),
+    ] {
+        let mut named = vec!["--workspace", id];
+        if into != &desk {
+            std::fs::create_dir_all(into.join(".git")).unwrap();
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(into, &link).unwrap();
+            named.extend(["--directory", link.to_str().unwrap()]);
+        }
+        let file = headed(&head(&term_of(from)), &lines);
+        std::fs::write(&roots.file, &file).unwrap();
+        let ended = import_of(&roots.to, &named, &roots.file, &[]);
+        assert_eq!(ended, done([1, 2, 0], 0));
+        let to = tempfile::tempdir().unwrap();
+        let stands = revisions(&exported(&roots.to, &named, &to.path().join("to")));
+        for (row, (id, revision)) in stands.iter().zip([("first", 1), ("second", 2)]) {
+            let new = new_id("mem", &term_of(into), id);
+            let key = if from == into { id } else { &new };
+            let told = json!([row["object_id"], row["revision"]]);
+            assert_eq!(told, json!([key, revision]), "{into:?}");
+        }
+    }
+    daemon.shutdown();
+}
+
+/// A file is read in under a second workspace of its data root and under its own id in another one. Behind the erase of one
+/// of its memories in the first workspace both copies are read whole, the file is what it was, the first key is missing,
+/// and the file sent there again stops at that memory.
+///
+/// Rejects an erase that reaches a copy or the file, and an import that brings the erased text back.
+#[tokio::test]
+async fn an_erase_reaches_no_copy_and_no_file() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    let notes = ["one", "two"].map(|id| insert(id, id)).to_vec();
+    put(&daemons[0], &unmapped_root(SUBJECT), "notes", notes).await;
+    let file = exported(&roots.from, &NAMED, &roots.file);
+    for (root, named) in [(&roots.from, INTO), (&roots.to, NAMED)] {
+        let ended = import_of(root, &named, &roots.file, &[]);
+        assert_eq!(ended, done([2, 2, 0], 0));
+    }
+    let args = [&NAMED[..], &["--key", "one", "--operator", OPERATOR]].concat();
+    let (status, _, stderr) = ended(workspace_command(&roots.from, "erase-record", &args));
+    assert_eq!(status, 0, "{stderr}");
+    let read = |root: &Path, id: &str, key: &str| {
+        let keys = [(key.to_owned(), 1)];
+        parsed(&read_as(root, &json!({"workspace": id}), "ada", &keys)).remove(0)
+    };
+    let new = new_id("mem", &term_of(&unmapped_root(RECEIVER)), "one");
+    let whole = json!({"category": "DECISION", "summary": prose("one", 12), "rationale": prose("onewhy", 12)});
+    assert_eq!(read(&roots.from, RECEIVER, &new)["content"], whole);
+    assert_eq!(read(&roots.to, SUBJECT, "one")["content"], whole);
+    assert!(missing(&read(&roots.from, SUBJECT, "one")));
+    assert_eq!(std::fs::read_to_string(&roots.file).unwrap(), file);
+    assert_eq!(import_in(&roots.from, &roots.file, &[]), held(2, 1));
+    drop(daemons.map(FixtureProcess::shutdown));
+}
+
 /// A wrong argument is a usage error with status 2 that repeats no value, and each value at its bound passes the parser. A
 /// name can hold `=` behind the first one.
 ///
