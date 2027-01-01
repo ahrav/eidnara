@@ -6,8 +6,9 @@ use super::*;
 
 /// The steps of a request at which a hook of its handler runs, once: behind the answer of the lineage question about `ses`,
 /// behind the whole of a method's question and of a facade tool's, behind the look for the authority of the project that a
-/// note names, behind the reads that an answer or a write is made of,
-/// behind the answer that a status has built, between what a wrap-up answers early and its work, behind its plan, and ahead of each run of the transform for `fork`, which
+/// note names, behind the look for a step that answers a listed tool, behind the reads that an answer or a write is made of,
+/// behind the answer that a status has built, between what a wrap-up answers early and its work, behind its plan, where a
+/// delete has let go of its gate and has its purge ahead of it, and ahead of each run of the transform for `fork`, which
 /// holds the copy. The
 /// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
 /// process, so the session is named by one test alone.
@@ -24,6 +25,8 @@ const WRAPUP_READ: &str = "wrapup_read:ses";
 const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
 const WRAPUP_PLANNED: &str = "wrapup_planned:ses";
+const TRANSIENT_LOOKED: &str = "transient_looked:ses";
+const MARKS_DELETED: &str = "marks_deleted:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
 const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
 
@@ -1201,6 +1204,10 @@ async fn assert_answered_as_for_no_session(act: Value, made_at: &str, deleted_at
     };
     let (empty, held_nothing, _empty_dir, _) = persons_over_an_empty_store();
     let (handler, store, _dir, _root) = persons_over_an_empty_store();
+    if deleted_at == TRANSIENT_LOOKED {
+        list_a_tool_for_him(&empty);
+        list_a_tool_for_him(&handler);
+    }
     let absent = answer_on(&empty, HIS, act.clone()).await;
     let pass = her_first_pass_behind(&handler, Some((HERS, her_state_sync())));
     let (hers, stored) = (Arc::clone(&handler), Arc::clone(&store));
@@ -1209,6 +1216,9 @@ async fn assert_answered_as_for_no_session(act: Value, made_at: &str, deleted_at
         let note = json!({ "action": "write", "content": HER_WORDS });
         her_request(&hers, facade_call("eidnara_note", note));
         mint_drop_tag(&stored, "m1#0");
+        if deleted_at == TRANSIENT_LOOKED {
+            stored.execute_tag_sql_for_test(HER_STEP_WAITS).unwrap();
+        }
         let at = Arc::clone(&hers);
         leave_at(&at, deleted_at, move || her_delete(&hers));
     });
@@ -1335,6 +1345,8 @@ async fn a_wrapup_that_runs_anew_keeps_its_deadline_and_no_claim_or_lease() {
         let answer = answer_on(&handler, HIS, wrapup_ses()).await;
         assert!(answer.contains("budget_exhausted"), "{step}: {answer}");
         assert_eq!(turns.load(Ordering::SeqCst), marked + 1, "{step}");
+        let budget = *handler.wrapup_operation_budget.lock().unwrap();
+        assert_eq!(budget, None, "the hook ran");
     }
 }
 
@@ -1498,10 +1510,81 @@ async fn the_runtime_has_its_time_between_two_turns() {
     assert!(answer.contains("\"isError\":false"), "{answer}");
 }
 
+/// Has the newest window of `ses` say that its step answers a listed tool, as a pass of such a window leaves it.
+const HER_STEP_WAITS: &str = "UPDATE cache_state
+     SET meta = json_set(meta, '$.transient_behind', 'm5') WHERE session_id = 'ses'";
+
 fn list_a_tool_for_him(handler: &Handler) {
     let mut his = handler.facade_binding(test_route(HIS)).unwrap();
     his.config.transient_tools = transient_tests::listed(&["vault_read"]);
     handler.bind_route(test_route(HIS), his);
+}
+
+/// The step of her session answers a listed tool, and bob's route lists one: his update is not refused for her step.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_beside_her_waiting_step_answers_as_for_no_session_behind_her_delete() {
+    assert_answered_as_for_no_session(update_of_note(1), ASKED, TRANSIENT_LOOKED).await;
+}
+
+/// Her session stands ahead of bob's request, with such a step, and her delete takes it behind the first thing that his
+/// request asks the store. It rejects a note tool that looks for the step ahead of its question, which then refuses nothing.
+#[test]
+fn a_note_is_refused_for_no_step_of_a_session_that_is_gone() {
+    runtime_with_a_small_pool().block_on(async {
+        let (handler, store, _dir, _root) = persons_over_an_empty_store();
+        list_a_tool_for_him(&handler);
+        her_first_pass(&handler)();
+        store.execute_tag_sql_for_test(HER_STEP_WAITS).unwrap();
+        let act = facade_call("eidnara_note", note_write());
+        let mut call = Box::pin(answer_on(&handler, HIS, act));
+        let wakes = Arc::new(Wakes(Default::default()));
+        let polled = poll_behind_a_held_pool(&mut call, &wakes);
+        assert!(polled.is_pending(), "{polled:?}");
+        her_delete(&handler);
+        let answer = call.await;
+        assert!(answer.contains("Saved session note #1."), "{answer}");
+    });
+}
+
+/// Bob asks where her delete has let go of its gate, with its purge ahead of it: her marks are gone, so nothing refuses him.
+/// He is told no count of her window's messages, no run of hers and nothing of her last one, and no end of a round that he
+/// began over them. The purge leaves the claims of the runs that he begins then. It rejects a delete that leaves one of these
+/// to its purge, and a purge that takes the claims as well.
+#[tokio::test(flavor = "current_thread")]
+async fn a_delete_takes_her_window_and_her_runs_ahead_of_its_purge() {
+    let mut wrapup = wrapup_ses();
+    wrapup.as_object_mut().unwrap().remove("command_id");
+    for (act, window, is_under_way) in [
+        (wrapup.clone(), 5, false),
+        (wrapup.clone(), 80, false),
+        (wrapup, 0, true),
+        (recomp_ses(), 0, true),
+        (status_with_segments(), 0, true),
+    ] {
+        let case = format!("{act}, window: {window}, under way: {is_under_way}");
+        let (empty, _, _empty_dir, _) = persons_over_an_empty_store();
+        let absent = answer_on(&empty, HIS, act.clone()).await;
+        let (handler, _store, _dir, _root) = persons_over_an_empty_store();
+        her_first_pass(&handler)();
+        if is_under_way {
+            begin_both_runs(&handler);
+            (handler.summarizer_failures.admit("pi", "ses")).gave_way(false);
+        } else {
+            cache_wrapup_messages(&handler, wrapup_messages(window, 800));
+        }
+        let (asked, told) = (Arc::clone(&handler), Arc::new(Mutex::new(None)));
+        let saw = Arc::clone(&told);
+        leave_at(&handler, MARKS_DELETED, move || {
+            *saw.lock().unwrap() = Some(answer_apart(HIS, &asked, act));
+            begin_both_runs(&asked);
+        });
+        her_delete(&handler);
+        assert_eq!(*told.lock().unwrap(), Some(absent), "{case}");
+        let wrapups = handler.wrapup_sessions.lock().unwrap();
+        let recomps = handler.recomp_sessions.lock().unwrap();
+        let stand = wrapups.contains_key("ses") && recomps.contains("ses");
+        assert!(stand, "{case}: his own runs");
+    }
 }
 
 fn begin_both_runs(handler: &HandlerCore) {
@@ -1509,4 +1592,27 @@ fn begin_both_runs(handler: &HandlerCore) {
     handler.recomp_sessions.lock().unwrap().insert(ses.clone());
     let run = LiveWrapupSession { token, rounds: 3 };
     handler.wrapup_sessions.lock().unwrap().insert(ses, run);
+}
+
+/// Her delete waits for the recomp claim that the test holds, behind what it took ahead of it. It rejects a delete that takes
+/// her marks first, in the same hold of the gate.
+#[tokio::test(flavor = "current_thread")]
+async fn her_marks_stand_until_her_window_and_her_wrapup_are_gone() {
+    let (handler, _store, _dir, _root) = persons_over_an_empty_store();
+    her_first_pass(&handler)();
+    cache_wrapup_messages(&handler, wrapup_messages(5, 1));
+    begin_both_runs(&handler);
+    let held = handler.recomp_sessions.lock().unwrap();
+    let hers = Arc::clone(&handler);
+    let deletes = std::thread::spawn(move || her_delete(&hers));
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while handler.wrapup_sessions.lock().unwrap().contains_key("ses") {
+        assert!(Instant::now() < deadline, "the delete takes the wrap-up");
+        std::thread::yield_now();
+    }
+    let windows = handler.transform_snapshots.lock().unwrap();
+    assert!(!windows.entries.contains_key("ses"));
+    assert!(!handler.process_marks("ses").is_empty());
+    drop((windows, held));
+    deletes.join().unwrap();
 }

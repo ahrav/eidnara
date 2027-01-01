@@ -736,7 +736,7 @@ fn a_delete_let_in_by_a_session_that_is_gone_takes_nothing_of_the_next_persons()
         let (handler, store, _dir, _root) = runtime.block_on(made);
         let first = is_in_its_wake.then(|| {
             // The first delete waits here once it has let go of the gate.
-            let stopped = handler.wrapup_sessions.lock().unwrap();
+            let stopped = handler.reattaching_sessions.lock().unwrap();
             let core = Arc::clone(&handler.core);
             let first = std::thread::spawn(move || {
                 let delete = delete_ses();

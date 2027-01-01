@@ -8967,7 +8967,10 @@ impl HandlerCore {
         }
     }
 
-    /// The work of `handle_session_delete_value` behind its binding.
+    /// The work of `handle_session_delete_value` behind its binding. Behind the store's delete, under the gate, it takes what
+    /// this process holds in one order: the session's cached window, the claims of its wrap-up and its recomp, whether its last
+    /// run gave way, and last its roots and marks. The marks are what refuses another person, and what outlived them here
+    /// would answer that person. A wrap-up under way finds its window gone at its next look and ends there. The purge behind the gate takes the rest, and forgets once more that a run gave way, since one can until its cancel.
     async fn delete_bound_session(
         self: &Arc<Self>,
         session_id: String,
@@ -9121,6 +9124,13 @@ impl HandlerCore {
                     .empty_holds_of(&session_id, &deleted.projects);
                 // The second advance fences a pass observed ahead of it, while this delete held the gate.
                 core.named_files.delete_session(&session_id);
+                let windows = core.transform_snapshots.lock();
+                (windows.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let wrapups = core.wrapup_sessions.lock();
+                (wrapups.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let recomps = core.recomp_sessions.lock();
+                (recomps.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                core.summarizer_failures.forget_gave_way(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below. The session's roots go in one hold with it: a later delete that asked in between would hold a proof of the session that is gone, and no deletion behind it.
                 let mut roots = core
@@ -9132,17 +9142,11 @@ impl HandlerCore {
                 deleted
             };
             // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
+            #[cfg(test)]
+            core.at_step(&format!("marks_deleted:{session_id}"));
             drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
-            core.wrapup_sessions
-                .lock()
-                .expect("wrapup sessions mutex")
-                .remove(&session_id);
-            core.recomp_sessions
-                .lock()
-                .expect("recomp sessions mutex")
-                .remove(&session_id);
             core.purge_session_state(&session_id, "session_delete", &deleted.projects);
             // The write-ahead log holds the session's text until this checkpoint, so `ok` waits for it. It stands last: one that another connection holds off skips none of the work above.
             store
@@ -15734,11 +15738,21 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if is_mutation && self.transient_result_waits(channel).await {
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing.
+        if is_mutation
+            && let Ok(binding) = self.facade_binding(channel)
+            && !binding.config.transient_tools.is_empty()
+            && let asked = self.first_marks()
+            && let lineage = self.ask_lineage(&binding.session, &binding).await
+            && self.transient_result_waits(channel).await
+        {
+            #[cfg(test)]
+            self.at_step(&format!("transient_looked:{}", binding.session));
+            if self.is_overtaken(Some(asked), &binding) {
+                return turn.overtaken();
+            }
             // Of a session of another root the answer tells nothing but that.
-            if let Ok(binding) = self.facade_binding(channel)
-                && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+            if let Err(outcome) = lineage
                 && matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
             {
                 return outcome;
@@ -19597,7 +19611,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent whose copy first marks keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent whose copy first marks keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -32118,7 +32132,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let seen = beside.await;
         assert!(gate_is_held(handler) && !deletion.is_finished());
-        let release_purge = hold(&handler.wrapup_sessions);
+        let release_purge = hold(&handler.reattaching_sessions);
         release_leases();
         behind(seen).await;
         assert!(!deletion.is_finished(), "the purge is still to come");
@@ -32676,11 +32690,12 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         // Session work state that only the post-delete cleanup clears.
-        handler
-            .recomp_sessions
-            .lock()
-            .unwrap()
-            .insert("ses".to_string());
+        handler.record_response_observation("ses", 1);
+        let stands = || {
+            let observed = handler.scheduler_observations.lock().unwrap();
+            observed.contains_key("ses")
+        };
+        assert!(stands());
         let gate = Arc::clone(&handler.capture_commit_gate);
         let holder = std::thread::spawn(move || {
             let _held = gate.lock().unwrap();
@@ -32701,13 +32716,11 @@ mod tests {
         );
         holder.join().unwrap();
         let purge_deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while handler.recomp_sessions.lock().unwrap().contains("ses")
-            && tokio::time::Instant::now() < purge_deadline
-        {
+        while stands() && tokio::time::Instant::now() < purge_deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(
-            !handler.recomp_sessions.lock().unwrap().contains("ses"),
+            !stands(),
             "the in-memory purge belongs to the durable deletion, not to the request future"
         );
     }
@@ -41894,7 +41907,7 @@ mod tests {
         });
     }
 
-    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's write has no transient result waiting beside it, so that is its first question; beside one it asks through `ask_lineage` and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
+    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's route lists no transient tool, so that is its first question; on one that does it asks through `ask_lineage` ahead of it and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
     #[test]
     fn a_lineage_lookup_that_deletes_keep_overtaking_ends_as_a_store_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {
