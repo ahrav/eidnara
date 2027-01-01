@@ -1,8 +1,9 @@
-//! The words that version 2 names and this build serves none of, on the gateway over [`Workspaces`], the double of the
-//! seam: `capture`, `select`, `summarize`, `edit` and `infer`.
+//! The five words that version 2 names for the optional capabilities, on the gateway over [`Workspaces`], the double of the
+//! seam: `capture`, which this build serves where `infer` stands beside it, and `select`, `summarize` and `edit`, which it
+//! does not.
 
 use portable_contract::{BindAnswer, BindBody};
-use portable_gateway::{Gateway, GatewayConfig, Served, serve};
+use portable_gateway::{Served, serve};
 use serde_json::json;
 
 use super::reach::{Bound, Workspaces, bind_of};
@@ -13,29 +14,50 @@ const WORDS: [&str; 5] = ["capture", "select", "summarize", "edit", "infer"];
 /// The words that name no request: a `capture` is one.
 const UNREQUESTED: [&str; 4] = ["select", "summarize", "edit", "infer"];
 
-/// With `infer` and without it. The handle alone, which each Bind draws, is left out of the comparison.
+/// A Bind that lists the words is answered as one that lists none, but where it is of version 2 and lists `capture` and no
+/// `infer`: its answer names `capture` under `unsupported`, whatever its `sources` hold. The handle alone, which each Bind
+/// draws, is left out of the comparison.
 #[tokio::test]
-async fn a_bind_that_lists_the_words_is_answered_as_one_that_lists_none() {
+async fn a_bind_lacks_capture_alone_of_the_words_and_only_for_want_of_infer() {
     let double = Workspaces::default();
-    let answered = async |words: &[&str]| {
+    let answered = async |version: u32, sources: &[&str], words: &[&str]| {
         let mut bind = bind_of("ws-own", &[]);
+        bind.versions = vec![version];
+        bind.sources = sources.iter().map(|source| (*source).to_owned()).collect();
         bind.operations
             .extend(words.iter().map(|word| (*word).to_owned()));
         let mut answer: BindAnswer = Bound::new(&double, &bind).await.answer;
         let BindBody::Bound {
-            version, handle, ..
+            version: bound,
+            handle,
+            ..
         } = &mut answer.body
         else {
             panic!("the Bind is refused: {answer:?}");
         };
-        assert_eq!(*version, 2);
+        assert_eq!(*bound, version);
         handle.clear();
         json!(answer)
     };
-    let plain = answered(&[]).await;
-    assert_eq!(plain.get("unsupported"), None);
-    assert_eq!(answered(&WORDS).await, plain);
-    assert_eq!(answered(&WORDS[..4]).await, plain);
+    let lacking = json!([{"operation": "capture", "reason": "needs_inference"}]);
+    for sources in [&["memory"][..], &["host_records"]] {
+        let of_1 = answered(1, sources, &[]).await;
+        let of_2 = answered(2, sources, &[]).await;
+        for plain in [&of_1, &of_2] {
+            assert_eq!(plain.get("unsupported"), None);
+        }
+        assert_eq!(answered(1, sources, &WORDS).await, of_1);
+        assert_eq!(answered(1, sources, &WORDS[..4]).await, of_1);
+        assert_eq!(answered(2, sources, &WORDS).await, of_2);
+        assert_eq!(answered(2, sources, &UNREQUESTED).await, of_2);
+        assert_eq!(answered(2, sources, &UNREQUESTED[..3]).await, of_2);
+        for words in [&WORDS[..1], &WORDS[..4]] {
+            let mut answer = answered(2, sources, words).await;
+            let named = answer.as_object_mut().unwrap().remove("unsupported");
+            assert_eq!(named.as_ref(), Some(&lacking), "{words:?}");
+            assert_eq!(answer, of_2, "{words:?}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -67,61 +89,4 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     let found = bound.find(&["memory"], "alpha", 5).await;
     assert_eq!(found["results"][0]["key"], "own", "{found}");
     assert!(double.store().seam_calls > before);
-}
-
-/// This build defines `work` and `result` and serves neither: a line that holds one is `denied` under its own id with no
-/// call, on a binding of either version that lists the words, under a handle that is not its own and on none, and its log
-/// line holds the outcome and nothing of the form. One whose `result` holds an `outcome` is refused. The Find behind the
-/// lines of each binding is the control of the calls.
-#[tokio::test]
-async fn a_work_and_a_result_are_denied_on_every_binding_and_on_none_with_no_call() {
-    let double = Workspaces::default();
-    double.write("ws-own", 1, "own", "alpha");
-    let lines = |handle: &str| {
-        let forms = [
-            r#""work":{}"#,
-            r#""result":{"work_id":"a-marked-lease","output":"a marked harbor"}"#,
-            r#""result":{"work_id":"a-marked-lease","outcome":"refused"}"#,
-        ];
-        let line = |(id, form): (usize, &str)| {
-            format!(
-                r#"{{"capture":{{"request_id":"c-{id}","handle":"{handle}","deadline_ms":1000,{form}}}}}"#
-            ) + "\n"
-        };
-        forms.into_iter().enumerate().map(line).collect::<String>()
-    };
-    let expected = json!([
-        {"request_id": "c-0", "outcome": "denied"},
-        {"request_id": "c-1", "outcome": "denied"},
-        {"request_id": "c-2", "refusal": "malformed_request"},
-    ]);
-    let answered = async |gateway: &mut Gateway<Workspaces>, input: String| {
-        let before = double.store().seam_calls;
-        let (mut output, mut log) = (Vec::new(), Vec::new());
-        let served = serve(gateway, input.as_bytes(), &mut output, &mut log).await;
-        assert_eq!(served.unwrap(), Served::Ended);
-        assert_eq!(double.store().seam_calls, before);
-        let log = json_lines(log);
-        let outcomes: Vec<&serde_json::Value> = log[..3].iter().map(|of| &of["outcome"]).collect();
-        assert_eq!(outcomes, ["denied", "denied", "malformed_request"]);
-        assert!(!json!(log).to_string().contains("marked"), "{log:?}");
-        json!(json_lines(output))
-    };
-    let mut unbound =
-        Gateway::with_daemon(GatewayConfig::new("/no-connection-file"), double.clone());
-    assert_eq!(answered(&mut unbound, lines("h")).await, expected);
-    for version in [1, 2] {
-        let mut bind = bind_of("ws-own", &[]);
-        bind.versions = vec![version];
-        bind.operations
-            .extend(["capture", "infer"].map(str::to_owned));
-        let mut bound = Bound::new(&double, &bind).await;
-        for handle in [bound.handle.clone(), "another-handle".to_owned()] {
-            let answers = answered(&mut bound.gateway, lines(&handle)).await;
-            assert_eq!(answers, expected, "{version} {handle}");
-        }
-        let before = double.store().seam_calls;
-        bound.find(&["memory"], "alpha", 5).await;
-        assert!(double.store().seam_calls > before);
-    }
 }

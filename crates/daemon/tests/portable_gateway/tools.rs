@@ -948,8 +948,9 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
     assert_eq!(launched["capabilities"], served_to_tools(2), "{log}");
 }
 
-/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`
-/// and `end`. No tool and no method sends either: each as a tool's name is an unknown tool, as a method an unknown
+/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`,
+/// `end`, `capture` and `infer`. No tool and no method sends one of the three requests: each as a tool's name is an unknown
+/// tool, as a method an unknown
 /// method, and the contract's own line of each is no request of the protocol, where a mode that hands the line on to the
 /// gateway answers the contract's word. Behind them the alias still answers `denied` and no record, and the Find of the
 /// bound workspace the same results and reports. The launch's binding keeps `memory` alone, so the gateway denies a
@@ -965,7 +966,7 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut bind = bind("launch", "ws-bound")["bind"].take();
     bind["versions"] = json!([2]);
     bind["sources"] = json!(["memory", "team"]);
-    bind["operations"] = json!(["find", "read", "reach", "end"]);
+    bind["operations"] = json!(["find", "read", "reach", "end", "capture", "infer"]);
     let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
     let search = |server: &mut Process, id: u64, source: &str| {
         let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
@@ -982,7 +983,9 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut ids = 2..;
     let mut next = || ids.next().expect("an id");
     let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
-    for (operation, arguments) in [("reach", reach), ("end", json!({}))] {
+    let part = json!({"id": "a-part", "by": "user", "text": "a lantern of mine"});
+    let offer = json!({"deadline_ms": 1000, "offer": {"parts": [part]}});
+    for (operation, arguments) in [("reach", reach), ("end", json!({})), ("capture", offer)] {
         for name in [operation.to_owned(), format!("memory_{operation}")] {
             server.send(call(next(), &name, &arguments.to_string()).as_bytes());
             let error = json!({"code": -32602, "message": "Unknown tool"});

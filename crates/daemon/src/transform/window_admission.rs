@@ -1485,22 +1485,14 @@ async fn an_undo_behind_a_memory_switch_sends_no_memory_once_more() {
     ] {
         let (handler, store, dir) = handler_for(id);
         store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, ?1, 'active', 1)",
-                    [PROFILE],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        store
             .replace_history_segments(session(), &[segment(1, 1, 2), segment(2, 3, 4)])
             .unwrap();
         let window = ["m1", "m2", "m3", "m4", "m5", "m6"];
         let first = call(&handler, native_body(&window, Value::Null)).await;
-        assert!(first.to_string().contains(PROFILE), "{off}: {first}");
         assert!(first.to_string().contains("summary 2"), "{off}: {first}");
+        crate::transform::tests::lay_profile_in_stored_m0(&store, session(), PROFILE);
+        let steady = call(&handler, native_body(&window[3..], anchor("m4", 2))).await;
+        assert!(steady.to_string().contains(PROFILE), "{off}: {steady}");
 
         let mut bound = binding(dir.path().join("project").to_str().unwrap(), session());
         bound.config.temporal_awareness = false;
