@@ -434,6 +434,10 @@ function writtenMemory(
 const NOT_COMPARED =
     " This memory was not compared with the project's memories, which could not all be read, so it can stand beside one of the same words.";
 
+/** The answer to a create for a person whose route came to name another person while the call ran. This delivery sent no commit. */
+const MOVED_ROUTE =
+    "Error: The name of this session's route changed while the call ran, so nothing was written. Send the call again.";
+
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =
     "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
@@ -844,7 +848,7 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
  */
 async function findEqualMemory(
     client: KernelClient,
-    spec: DecisionSpecInput,
+    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind" | "payload">,
     keptForPerson: () => boolean,
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
@@ -896,7 +900,7 @@ function renderStoredOutcome(
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
     const id = contestMemoryId(objectId);
     const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
-    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. With the word, the reason of a create that was the person's own would reach every session.
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name.
     const isFinding = rowCategory(row) === FINDING_CATEGORY;
     const needsWord = client.person() !== undefined && !isOwnRow(row);
     const needed = [
@@ -904,7 +908,7 @@ function renderStoredOutcome(
         ...(needsWord ? ["forProject: true"] : []),
     ].join(" and ");
     const asks =
-        needsWord && isOwn
+        isOwn && !isOwnRow(row)
             ? " That gives the reason to every session of the project, so ask the user first."
             : "";
     const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
@@ -1113,9 +1117,16 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         // The executor is the last check before the kernel commits: the generic client accepts any decision kind, so taxonomy membership and positive/anti-memory exclusivity are enforced here regardless of which harness wrapper called.
         assertEidnaraMemoryWriteShape({ ...args, action: "create" });
         const category = args.category?.trim() ?? "";
-        // The session's route decides, also where the schema of this install shows no `forProject`. It is asked behind the look for an equal memory, whose read can open the route, as a revise asks it behind its read. A create that was for the route's person when the call began is never widened to the project: where the look leaves the route with no name, the daemon refuses it. Where the look leaves the route with another name, the note is kept for that person, as for each write that opens a route anew.
-        const keptForPerson = () => client.person() !== undefined && args.forProject !== true;
-        const wasOwn = keptForPerson();
+        // The person whom the new memory is kept for is the first whom the session's route names while the call runs, unless the call says `forProject`; that holds also where the schema of this install shows no `forProject`. It is asked at the start, behind the read of the look for an equal memory, which can open the route, as a revise asks it behind its read, and behind the look. A create that is kept for a person is never widened to the project: where the route has lost its name, the daemon refuses it. Where the route has come to name another person, nothing is sent, since the note would be kept for that one. A route that the commit itself opens anew is not seen here.
+        let owner: string | undefined;
+        let isMoved = false;
+        const keptForPerson = (): boolean => {
+            const name = args.forProject === true ? undefined : client.person()?.name;
+            isMoved ||= name !== undefined && owner !== undefined && name !== owner;
+            owner ??= name;
+            return owner !== undefined;
+        };
+        keptForPerson();
         const spec = decisionSpec(args, category, identity, {
             sourceId: EIDNARA_MEMORY_SOURCE_ID,
             sourceRevision: 1,
@@ -1125,7 +1136,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const equal = args.antiMemory
             ? undefined
             : await findEqualMemory(client, spec, keptForPerson, signal);
-        const isOwn = wasOwn || keptForPerson();
+        const isOwn = keptForPerson();
+        if (isMoved) return MOVED_ROUTE;
         if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
         if (isOwn) spec.principal_only = true;
         const result = await client.create(spec, createMutation);
