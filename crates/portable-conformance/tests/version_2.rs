@@ -299,6 +299,9 @@ enum Fault {
     DeniesAnEnd(usize),
     /// An `end` on one gateway ends the same on each other.
     EndsOnEveryGateway,
+    /// A Read of a pair that the gateway's binding read ahead of the `end` of that binding answers, behind it, the
+    /// content it answered then.
+    ReadsWhatItReadAheadOfTheEnd,
     /// A gateway whose binding an `end` has ended takes another Bind.
     BindsBehindAnEnd,
     /// A Find or a Read that is refused for a member `end` ends the alias that the member names.
@@ -737,6 +740,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
         (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
         (Fault::EndsNothing, "end-of-a-binding", 11),
+        (Fault::ReadsWhatItReadAheadOfTheEnd, "end-of-a-binding", 15),
         (Fault::BindsBehindAnEnd, "end-of-a-binding", 18),
         (Fault::EndsOnEveryGateway, "end-of-a-binding", 20),
         (Fault::PassesOverMembersOfAFind, "end-denied", 17),
@@ -3041,6 +3045,10 @@ struct Faulty {
     put_back: Option<(String, MemoryContent)>,
     /// The directories stated to hold no repository entry.
     bare: HashSet<String>,
+    /// Each `content` that a Read answered, by its gateway, source, key and revision, and the gateways whose binding
+    /// an `end` has ended.
+    read_ahead: HashMap<(String, String, String, u64), ReadAnswer>,
+    unbound: HashSet<String>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
 }
@@ -3082,6 +3090,8 @@ impl Faulty {
             started: None,
             put_back: None,
             bare: HashSet::new(),
+            read_ahead: HashMap::new(),
+            unbound: HashSet::new(),
             has_bound: false,
         }
     }
@@ -3818,6 +3828,9 @@ impl Provider for Faulty {
             if self.has(Fault::DeniesAnEnd(self.ends.0)) {
                 answer.body = said(EndOutcome::Denied);
             }
+            if sent.request.source.is_none() {
+                self.unbound.insert(gateway.to_owned());
+            }
             if self.has(Fault::BindsBehindAnEnd) && sent.request.source.is_none() {
                 self.inner.close(gateway)?;
             }
@@ -4411,6 +4424,18 @@ impl Provider for Faulty {
         self.captures_by_a_member(turns_on, stores, &sent.extra)?;
         let fault = Fault::EndsByAMemberOfARead;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
+        let (source, key) = (sent.request.source.clone(), sent.request.key.clone());
+        let pair = (gateway.to_owned(), source, key, sent.request.revision);
+        let holds = self.has(Fault::ReadsWhatItReadAheadOfTheEnd);
+        if let Some(read) =
+            (self.read_ahead.get(&pair)).filter(|_| holds && self.unbound.contains(gateway))
+        {
+            let request_id = Some(sent.request.request_id.clone());
+            return Ok(ReadAnswer {
+                request_id,
+                ..read.clone()
+            });
+        }
         let mut sent = sent.clone();
         let mut gateway = self.route(gateway, &mut sent.request.handle);
         self.as_the_writer(
@@ -4425,6 +4450,10 @@ impl Provider for Faulty {
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
+        if holds && matches!(outcome, ReadOutcome::Content { .. }) {
+            self.read_ahead.insert(pair, answer.clone());
+            return Ok(answer);
+        }
         if self.has(Fault::ReadsTheHeadAtAnyRevision)
             && let ReadOutcome::Changed { revision, .. } = outcome
         {
