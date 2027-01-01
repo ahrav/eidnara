@@ -1,0 +1,6 @@
+mko01f	the plain field of o01, refused for the link beside it	0	-
+mko02f	the field of o02 (the control where it is written)	2	root/eidnara/context/kernel/kernel.sqlite x1; root/eidnara/context/kernel/kernel.sqlite-wal x2
+mko03f	the field of o03 (written; overwritten where o06 is written)	0	-
+mko04f	the plain field of o04, refused for the link beside it	0	-
+mko06f	the field of o06 (the control where it is written)	2	root/eidnara/context/kernel/kernel.sqlite x1; root/eidnara/context/kernel/kernel.sqlite-wal x2
+Zq7mK2pX9vR4h582	the password in the link of o01 and o04	0	-
