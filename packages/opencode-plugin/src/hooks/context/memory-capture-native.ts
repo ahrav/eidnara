@@ -245,8 +245,7 @@ const ACCOUNT_FAULTS: ReadonlySet<unknown> = new Set(["insufficient_quota", "usa
  * that says, and where the answer has no content, whatever the text says. OpenCode gives the name where it has none:
  * for a page in the place of Amazon Bedrock, a host with no route, a name that does not resolve and a fault of its own.
  *
- * An error of any other name is the model's, but for a `MessageAbortedError`: the executor reports that one as
- * `cancelled` and does not ask here.
+ * An error of any other name is the model's. The executor judges a `MessageAbortedError` before it asks here.
  */
 function isProviderUnavailable(error: unknown, parts: AnswerPart[] | undefined): boolean {
     const failure = error as {
@@ -656,8 +655,9 @@ function usageOf(tokens: AnswerTokens | undefined) {
  * model's where the answer names another provider or model than the lease, however it ended, and where OpenCode
  * finished it with a reason of `FAILED_FINISH_REASONS`, recorded an error that `isProviderUnavailable` does not
  * take, but for a `MessageAbortedError`, or answered without a usable result. An answer cut at an output limit is
- * `output_limit`, and one that the caller or OpenCode aborted is `cancelled`. Any other status, also one of OpenCode's
- * own server, a thrown error with no word of its own and this executor's own time limit are `provider_unavailable`.
+ * `output_limit`, and one that the caller aborted, or OpenCode by its own record, is `cancelled`. Any other status,
+ * also one of OpenCode's own server, a thrown error with no word of its own and this executor's own time limit are
+ * `provider_unavailable`.
  */
 export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
@@ -787,8 +787,7 @@ export function openCodeMemoryCaptureExecutor(
                 (result?.info?.modelID ?? modelID) !== modelID ||
                 (result?.info?.providerID ?? providerID) !== providerID;
             const error = result?.info?.error;
-            // OpenCode ended the call: a client of its server aborted the session, or the private project's instance was
-            // disposed of. Neither says anything of the model, whatever stands on the answer.
+            // OpenCode recorded that the run was aborted, which says nothing of the model, whatever stands on the answer.
             if (!isOther && isRecordedAbort(error)) throw new NativeCaptureError("cancelled");
             if (!isOther && isProviderUnavailable(error, result?.parts))
                 throw new NativeCaptureError(

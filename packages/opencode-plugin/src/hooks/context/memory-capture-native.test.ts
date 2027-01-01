@@ -580,6 +580,17 @@ describe("OpenCode native memory capture executor", () => {
             answerOf({ error: REFUSED, modelID: undefined, providerID: undefined }),
             "provider_unavailable",
         ],
+        // What OpenCode answers where the run is aborted ahead of the answer's message: the prompt, and no error.
+        [
+            "the prompt in the place of an answer",
+            {
+                data: {
+                    info: { role: "user", model: { providerID: "custom", modelID: "m" } },
+                    parts: [{ type: "text", text: work.prompt }],
+                },
+            },
+            "model_failed",
+        ],
         [
             "another model's refused call",
             answerOf({ error: REFUSED, modelID: "other" }),
@@ -1410,15 +1421,21 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
 
     // Rejects a rule that asks for content, as an abort ahead of the first word leaves none, and one that reads the text.
     it("reports an abort by OpenCode on an answer with no parts as cancelled, whatever its text", async () => {
-        const error = { ...ABORTED, data: { message: "" } };
-        for (const parts of [undefined, []])
-            expect([parts, await endOf(error, parts)]).toEqual([parts, "cancelled"]);
+        for (const message of ["", "The run was stopped."])
+            for (const parts of [undefined, []])
+                expect([parts, await endOf({ ...ABORTED, data: { message } }, parts)]).toEqual([
+                    parts,
+                    "cancelled",
+                ]);
     });
 
     // The daemon spends a try of the message at `model_failed`, and none at `cancelled`. Rejects a pump or an executor that
     // reports the abort as a failure.
     it("submits no failure for three aborts by OpenCode, and then the message's answer", async () => {
-        const answers = [ABORTED, ABORTED, ABORTED, undefined].map((error) => answerOf({ error }));
+        const answers = [ABORTED, ABORTED, ABORTED, undefined].map((error, i) => {
+            const { data } = answerOf({ error });
+            return { data: { ...data, parts: [{ type: "text", text: `answer ${i + 1}` }] } };
+        });
         const h = harness({
             get answered() {
                 return answers.shift();
@@ -1459,9 +1476,12 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
             { lease: "1".repeat(32), ...cancelled },
             { lease: "2".repeat(32), ...cancelled },
             { lease: "3".repeat(32), ...cancelled },
-            { lease: "4".repeat(32), error: undefined, model: "custom/m", output: '{"ok":true}' },
+            { lease: "4".repeat(32), error: undefined, model: "custom/m", output: "answer 4" },
         ]);
-        expect(h.calls.filter((call) => call.startsWith("prompt"))).toHaveLength(4);
+        // No session of an extraction stays in OpenCode's store.
+        expect(h.calls.filter((call) => !call.startsWith("abort"))).toEqual(
+            [1, 2, 3, 4].flatMap((n) => [`prompt native-child-${n}`, `delete native-child-${n}`]),
+        );
     });
 
     // The daemon settles a reading behind `model_failed`, and hands it out once more behind the other word. Rejects a rule

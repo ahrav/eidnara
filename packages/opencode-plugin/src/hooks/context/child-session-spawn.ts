@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { caughtField } from "../../shared/guarded-read";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../shared/with-timeout";
@@ -109,11 +110,13 @@ interface ChildSessionMessagesClient {
 }
 
 /**
- * Whether `error`, as OpenCode recorded it on a message of a child session, says that the session's run was aborted: by a
- * client of the server, by us, or by the end of the instance.
+ * Whether `error`, as OpenCode recorded it on a message of a child session, has the name of an aborted run: one that a
+ * client of the server, we or the end of the instance stopped. OpenCode records nothing for an abort ahead of its
+ * answer's message or between two tries at a provider. By its source, a provider's request limit has the name as well
+ * on the OpenAI WebSocket transport, which a release has only behind `OPENCODE_EXPERIMENTAL_WEBSOCKETS`.
  */
 export function isRecordedAbort(error: unknown): boolean {
-    return (error as { name?: unknown } | null | undefined)?.name === "MessageAbortedError";
+    return caughtField(error, "name") === "MessageAbortedError";
 }
 
 /**
