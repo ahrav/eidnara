@@ -5,8 +5,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use portable_contract::Request;
+use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
+use super::own::{note, state};
 use super::process::started;
 use super::read::supersede;
 use super::support::gateway_process::{GatewayProcess, handle_of};
@@ -266,18 +268,19 @@ async fn the_schema_of_each_form_is_the_contracts() {
 
 /// A caller names no authority and no second binding, gives no member twice, and sends one form of the three: each other call
 /// is `malformed_request`, as an error of the result, with the rule in its sentence and in the log, and commits nothing. The
-/// call beside them, with none of that, is written. A member that the tool does not take is told also that the tool writes
-/// nothing for one user alone, and no other refused call is. Rejects a mode in which the caller's `handle`, `request_id` or
-/// `write_id` wins or is dropped, one that hands a `refer` on, which the tool does not define, one that tells a call of
-/// two forms that a value is out of its range, and one that says of one user's writes at no refusal or at each.
+/// call beside them, with none of that, is written. A member that the tool does not take is told also that a `put` of the
+/// tool records nothing for one user alone, and no other refused call is. Rejects a mode in which the caller's `handle`,
+/// `request_id` or `write_id` wins or is dropped, one that hands a `refer` on, which the tool does not define, one that
+/// tells a call of two forms that a value is out of its range, and one that says of one user's writes at no refusal or at
+/// each.
 #[tokio::test]
 async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_nothing() {
     let daemon = Daemon::start().await;
     let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
     let takes = "it takes `source`, `write_id` and exactly one of `put`, `correct` and `retire`.";
     let unknown = format!(
-        "The call holds an argument or a member of one that `memory_write` does not take; {takes} This tool writes nothing \
-         for one user alone."
+        "The call holds an argument or a member of one that `memory_write` does not take; {takes} A `put` of this tool \
+         records nothing for one user alone."
     );
     let no_form = "The call holds no form or more than one; `memory_write` takes `source`, `write_id` and exactly one of \
                    `put`, `correct` and `retire`.";
@@ -427,7 +430,7 @@ fn sentence(word: &str) -> String {
 }
 
 /// What the mode says behind the row's sentence of a `put` that was `written`: for whom the record is, which no answer names.
-const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; this tool writes nothing for one user alone.";
+const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone.";
 
 /// What it says there of a `correct` and a `retire`, whose record's scope the mode does not know.
 const OF_A_CHANGE: &str =
@@ -437,9 +440,11 @@ const OF_A_CHANGE: &str =
 /// for byte and twice, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,
 /// as [`compared`] has it. The pair of `record_protected` is of a record that stands on the user's own statement, for a
 /// `correct` and a `retire`. Behind the sentence of `written` stands [`OF_A_PUT`] for a `put`, also for one sent again,
-/// and [`OF_A_CHANGE`] for a `correct` and a `retire`; no other word has a sentence more. Rejects a mode that gives a word
-/// the sentence of a Read, that of `unavailable` or none, one that tells a `correct` or a `retire` what a `put` is told or
-/// nothing, and one that tells a `put` so at its first send alone.
+/// and [`OF_A_CHANGE`] for a `correct` and a `retire`; no other word has a sentence more. A `correct` of a record that is
+/// the principal's own is written for that principal alone, and is told [`OF_A_CHANGE`] as each `correct` is. Rejects a
+/// mode that gives a word the sentence of a Read, that of `unavailable` or none, one that tells a `correct` or a `retire`
+/// what a `put` is told or nothing, one that tells a `put` so at its first send alone, and one that says of the tool what
+/// holds of its `put` alone.
 #[tokio::test]
 async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence() {
     let mut daemon = Daemon::start().await;
@@ -458,6 +463,9 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
     )));
     let stated = written(&mut plain, "a-shelf", "a paper lantern");
     protect(&daemon, &object_of(&daemon, "a paper lantern"));
+    let hers = note("a-note", "a tin whistle", "p-1");
+    let hers = state(&daemon, "p-1", &hers, SeedStanding::Own).await;
+    let hers = (hers.expect("her own note is written").object_id, 1);
     let mut server = GatewayProcess::start(
         daemon.fixture.root(),
         &["--tools", &writing_launch(WORKSPACE)],
@@ -484,11 +492,16 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         ("malformed_request", nameless),
         ("written", ask("a-table-gone", retire(&next(&current)))),
         ("written", ask("a-bench", put("a woollen kite"))),
+        ("written", ask("a-note", correct(&hers, "a tin flute"))),
         ("unavailable", ask("a-chair", put("a paper boat"))),
     ];
     let mut words: Vec<&str> = asks.iter().map(|(word, _)| *word).collect();
     for (id, (word, asked)) in (1..).zip(asks) {
         if word == "unavailable" {
+            // The row ahead wrote the next revision of her own record, which is hers alone as the first was.
+            let read = super::support::gateway_process::read("r-1", &handle, &hers.0, 2);
+            let own = plain.exchange(&read);
+            assert_eq!(own["provenance"]["scope"], "principal", "{own}");
             daemon.fixture.kill();
         }
         let says = if word == "malformed_request" {

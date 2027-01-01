@@ -477,7 +477,7 @@ fn result(answered: &Answered, tool: &Tool, puts: bool) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else if answered.outcome == "written" {
         let readers = if puts {
-            "What this `put` recorded is for every user of the workspace; this tool writes nothing for one user alone."
+            "What this `put` recorded is for every user of the workspace; a `put` of this tool records nothing for one user alone."
         } else {
             "Where the record's `scope` is `workspace`, the change holds for every user of the workspace."
         };
@@ -682,7 +682,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
 }
 
 /// What a call of `memory_write` is told behind a member that the tool does not take, which can ask for such a write.
-const NOT_FOR_ONE: &str = " This tool writes nothing for one user alone.";
+const NOT_FOR_ONE: &str = " A `put` of this tool records nothing for one user alone.";
 
 /// `bytes` as the listing writes a count of thousands.
 fn grouped(bytes: usize) -> String {
@@ -798,12 +798,12 @@ fn write_tool() -> Value {
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(
-                    "New text in the place of the text of the record that the pair names.",
+                    "New text in the place of the text of the record that the pair names, for every user where its `scope` is `workspace`.",
                     &["key", "revision", "content"],
                     json!({"key": key, "revision": revision, "content": content}),
                 ),
                 "retire": object(
-                    "The end of the record that the pair names: no search finds it afterwards.",
+                    "The end of the record that the pair names, for every user where its `scope` is `workspace`: no search finds it afterwards.",
                     &["key", "revision"],
                     json!({"key": key, "revision": revision}),
                 ),

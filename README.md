@@ -1640,7 +1640,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
           },
           "correct": {
             "type": "object",
-            "description": "New text in the place of the text of the record that the pair names.",
+            "description": "New text in the place of the text of the record that the pair names, for every user where its `scope` is `workspace`.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
               "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."},
@@ -1661,7 +1661,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
           },
           "retire": {
             "type": "object",
-            "description": "The end of the record that the pair names: no search finds it afterwards.",
+            "description": "The end of the record that the pair names, for every user where its `scope` is `workspace`: no search finds it afterwards.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
               "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."}

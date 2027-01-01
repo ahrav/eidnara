@@ -210,7 +210,12 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             .replace("131,072", "131072")
     };
     let range = |(fewest, most): (usize, usize)| format!("{fewest} to {most} bytes");
+    // A `correct` and a `retire` say ahead of the call whom they change, since no answer's text reaches every harness: a
+    // listing that names no reader at either fails here, also where the README's copy is equal to it.
+    let of_all = "for every user where its `scope` is `workspace`".to_owned();
     for (tool, name, bound) in [
+        (2, "correct", of_all.clone()),
+        (2, "retire", of_all),
         (0, "query", format!("at most {MAX_QUERY_BYTES} bytes")),
         (
             0,
