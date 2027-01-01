@@ -2030,12 +2030,15 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         ];
         lines.map(|line| result(server, &line))
     };
+    let tip = daemon.tip().await;
     let [found, read, wrote] = answers(&mut off);
+    assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
     assert_eq!(found, nothing_found());
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
     assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
     let [found, read, wrote] = answers(&mut on);
     assert_eq!(wrote["structuredContent"]["outcome"], "written", "{wrote}");
+    assert!(daemon.tip().await > tip, "the write is a first one");
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");

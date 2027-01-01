@@ -46,7 +46,7 @@
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the tool mode's `memory_write`, where the launch's Bind lists `write`; no run on 2.1.358 has called it; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
+            "reason": "through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; no run on 2.1.358 has called it; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
         },
         "automatic_capture": {
             "state": "no",
