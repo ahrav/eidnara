@@ -1124,7 +1124,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   reports `running (incompatible_daemon)`, or `unknown (native_probe_unavailable)` where the installed product has not
   started under that root yet, a Pi session can run without Eidnara, and `eidnara daemon stop` can stop that
   pinned daemon. You or root must own the root and every directory above it, and none of them may be writable by
-  group or others unless it is sticky. A symbolic link at the root or on the way to it is followed only under the rule
+  group or others unless it is sticky. A build of this checkout's source lets the group's write bit pass on a directory
+  whose group is your private one, which a umask of 002 leaves on every directory that you make; the pinned build of
+  release 1 refuses such a directory: take the bit away with `chmod g-w`. A symbolic link at the root or on the way to it is followed only under the rule
   that the section [Deployment](docs/portable-contract.md#deployment) of the contract states, and the root is then the
   directory behind its links, for the 84 bytes too; any other link is refused.
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
