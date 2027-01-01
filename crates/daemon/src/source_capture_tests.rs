@@ -6774,14 +6774,90 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(gone.kind(), kernel::ArtifactErrorKind::ReferenceUnavailable);
     let state = capture_quotes(&handler, &[QUOTED], &[QUOTED.1]).await;
     assert_eq!(state, "processed");
+    committed_uncited(&handler, dir.path(), &quoted);
+}
+
+/// Expiry during citation, the sweep while the model reads: the capture is offered and leased, the deadline passes and
+/// a sweep runs, with `collect` the collector as well, and the result arrives. The publish reads the descriptors in its
+/// own commit, so the memory commits as one whose capture expired ahead of the offer. It rejects a publish that settles
+/// its evidence at the lease: that one cites the retired evidence, whose bytes the collector has taken.
+async fn a_capture_expires_under_its_lease(collect: bool) {
+    let (handler, dir, store, [quoted, _]) = two_captures().await;
+    let route = test_route(7);
+    let submission = prepare_submission(&handler, route, SESSION, &[QUOTED], &[QUOTED.1]).await;
+    let swept = store.expire_harness_captures(past_deadline()).unwrap();
+    assert_eq!((swept.retired, swept.retained), (2, 0));
+    if collect {
+        // The collector takes the object of a captured source once a registered consumer has passed it.
+        crate::claim_sources::ClaimMaterializer::register(&store, now_ms()).unwrap();
+        let collected = store.run_staging_maintenance(past_deadline()).unwrap();
+        assert_eq!(collected.artifact_gc.reclaimed_objects, 2);
+    }
+    let state = submit_state(&handler, route, &submission).await;
+    assert_eq!(state, "processed");
+    committed_uncited(&handler, dir.path(), &quoted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_expired_under_its_lease_is_not_cited() {
+    a_capture_expires_under_its_lease(false).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_capture_that_was_collected_under_its_lease_is_not_cited() {
+    a_capture_expires_under_its_lease(true).await;
+}
+
+/// The sweep between two messages of one lease: [`QUOTED`] is captured a wall-clock millisecond ahead of [`BESIDE`],
+/// both are leased, and a sweep at the first deadline retires the first capture alone. One commit cites the live
+/// capture and leaves the retired one uncited. It rejects a publish that reads for the lease and not for the message.
+#[tokio::test(start_paused = true)]
+async fn of_two_captures_under_one_lease_the_expired_one_alone_is_not_cited() {
+    let (handler, dir, _project) = settling_handler().await;
+    tokio::time::advance(Duration::from_secs(120)).await;
+    let rows = [
+        user_row(QUOTED.0, QUOTED.1, 0),
+        user_row(BESIDE.0, BESIDE.1, 1),
+    ];
+    pass(&handler, pi_request(&rows[..1], "base-1")).await;
+    settle(&handler).await;
+    // The wall clock dates a capture, and the paused clock does not move it.
+    std::thread::sleep(Duration::from_millis(2));
+    pass(&handler, pi_request(&rows, "base-2")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let evidence = message_evidence(&store);
+    let [expired, live] = [QUOTED, BESIDE].map(|(id, _)| &evidence[&(id.to_owned(), 0)]);
+    let route = test_route(7);
+    let quotes = [QUOTED.1, BESIDE.1];
+    let submission = prepare_submission(&handler, route, SESSION, &[QUOTED, BESIDE], &quotes).await;
+    let deadline = "SELECT retain_until FROM evidence_meta WHERE evidence_id=?1";
+    let deadline: i64 = kernel_db(dir.path())
+        .query_row(deadline, [expired], |row| row.get(0))
+        .unwrap();
+    let swept = store.expire_harness_captures(deadline).unwrap();
+    assert_eq!((swept.retired, swept.retained), (1, 0));
+    let state = submit_state(&handler, route, &submission).await;
+    assert_eq!(state, "processed");
 
     let decisions = captured_decisions(dir.path());
+    let uncited = &decisions[QUOTED.0];
+    assert_eq!(uncited.rationale["citation"], "descriptor_not_found");
+    assert_eq!(uncited.events, []);
+    assert_eq!(decisions[BESIDE.0].events[0].1.as_ref(), Some(live));
+    assert_eq!(decisions.len(), 2);
+}
+
+/// What the store of `dir` holds of the one memory that quotes [`QUOTED`] where the capture `quoted` was retired ahead
+/// of the publish: the memory, uncited, anchored and approved, and no live row that names the retired evidence.
+fn committed_uncited(handler: &Handler, dir: &Path, quoted: &ArtifactHandle) {
+    let decisions = captured_decisions(dir);
     assert_eq!(decisions.keys().collect::<Vec<_>>(), [QUOTED.0]);
     let memory = &decisions[QUOTED.0];
     assert_eq!(memory.rationale["citation"], "descriptor_not_found");
     assert_eq!(memory.rationale.get("citation_evidence"), None);
-    assert!(anchor_oids(dir.path()).contains_key(memory.anchor_id.as_ref().unwrap()));
-    let kernel = kernel_db(dir.path());
+    assert!(anchor_oids(dir).contains_key(memory.anchor_id.as_ref().unwrap()));
+    let kernel = kernel_db(dir);
     let admission = "SELECT effective_maturity,elevated_support FROM admission_decisions
                      WHERE subject_object_id=?1";
     let admission: (String, i64) = kernel
@@ -6797,8 +6873,8 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
                       + (SELECT COUNT(*) FROM asserted_edges WHERE evidence_id=?1)";
     let named = kernel.query_row(named, [&quoted.evidence_id], |row| row.get(0));
     assert_eq!(named, Ok(0));
-    assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
-    assert_eq!(counter(&handler, "decisions_cited"), 0);
+    assert_eq!(counter(handler, "decisions_descriptor_not_found"), 1);
+    assert_eq!(counter(handler, "decisions_cited"), 0);
 }
 
 /// Captures each of `texts` as a user message of [`SESSION`] and returns the session's live captures.
