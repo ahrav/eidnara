@@ -505,7 +505,7 @@ pub(crate) enum Chain {
         /// with no caution. Reading an absent member as no caution assumes a daemon of the gateway's own build, whose
         /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
         /// as the contract crate decodes one.
-        #[serde(default)]
+        #[serde(default, deserialize_with = "caution_word")]
         caution: Option<Label>,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
@@ -516,6 +516,13 @@ pub(crate) enum Chain {
     /// `unavailable`, since no answer reads it as proof that a record is gone.
     #[serde(other)]
     Unknown,
+}
+
+/// A caution decodes from a JSON string alone, as the wire document names the member: the derived decoder of the word
+/// would take `{"inferred":null}` for `inferred`. It holds the form and not the truth of the word.
+fn caution_word<'de, D: serde::Deserializer<'de>>(word: D) -> Result<Option<Label>, D::Error> {
+    let word = String::deserialize(word)?;
+    Label::deserialize(serde::de::value::StringDeserializer::new(word)).map(Some)
 }
 
 const COMPLETE: Coverage = Coverage::Complete {

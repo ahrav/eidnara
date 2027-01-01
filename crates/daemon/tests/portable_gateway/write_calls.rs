@@ -618,6 +618,41 @@ async fn an_answer_that_no_commit_and_no_whole_page_gives_confirms_nothing() {
     assert_eq!(daemon.tip().await, tip);
 }
 
+/// A caution is a word. In the daemon's place at the look-up of a marked head, an entry whose caution is an object,
+/// which the derived decoder of the label takes for `inferred`, or a `null`, leaves a `correct` of the record's content
+/// `unavailable` behind that call and stores nothing, since a label decides the refusal. The daemon's own entry is the
+/// control: the refusal, behind the head's read and the second look-up. Rejects a build that takes such an object for
+/// the word, which writes the content again and takes the mark off.
+#[tokio::test]
+async fn a_caution_that_is_no_word_is_no_label() {
+    let daemon = Daemon::start().await;
+    let other = Writer::bound(&daemon, "p-1", "s-other").await;
+    let first = pair_of(&other.write("put", put("a velvet harbor")).await);
+    let root = Path::new(ALPHA_ROOT);
+    daemon.dispose(root, &first.0, "mark_stale", "stale").await;
+    let entry = chain(&daemon, &first.0).await;
+    assert_eq!(entry["caution"], "outdated", "{entry}");
+    let tip = daemon.tip().await;
+    for (caution, expected, calls) in [
+        (json!("outdated"), refused("record_protected"), 5),
+        (json!({"inferred": null}), said("unavailable"), 3),
+        (Value::Null, said("unavailable"), 3),
+    ] {
+        let mut entry = entry.clone();
+        entry["caution"] = caution;
+        let answer = json!({"state": {"kind": "available"}, "chains": [entry]});
+        // The look-up of the head is the third call of a `correct`.
+        let (writer, turns) = scripted(&daemon, 2, Act::Answer(answer.clone())).await;
+        let form = correct(&first, "a velvet harbor");
+        let answered = (
+            writer.write("equal", form).await,
+            turns.calls.load(Ordering::SeqCst),
+        );
+        assert_eq!(answered, (expected, calls), "{answer}");
+    }
+    assert_eq!(daemon.tip().await, tip);
+}
+
 /// A write whose line waited longer than its deadline and the client's grace is shed: it sends nothing and is
 /// `unavailable`, ahead of a binding's first write and behind one. One that waited exactly so long is worked.
 #[tokio::test]
