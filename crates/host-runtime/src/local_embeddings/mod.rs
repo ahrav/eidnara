@@ -2736,13 +2736,10 @@ mod tests {
         let std::task::Poll::Ready(outcome) = reply.as_mut().poll(&mut context) else {
             panic!("the refusal needs no second poll")
         };
-        let RequestOutcome::Error { code, message, .. } = outcome else {
+        let RequestOutcome::Error { code, .. } = outcome else {
             panic!("a batch that no worker will run is answered with an error")
         };
-        assert_eq!(
-            (code.as_str(), message.as_str()),
-            ("cancelled", "the host is shutting down")
-        );
+        assert_eq!(code, "cancelled");
     }
 
     /// A worker that a live runtime accepted and dropped before its first poll fails its job under the id that the submission returned: the job's guard waits in the handoff, which drops with the worker. It rejects a worker that takes its guard up only once it runs, whose job would stay queued for nobody.

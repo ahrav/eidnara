@@ -1867,6 +1867,9 @@ fn a_pass_behind_the_end_of_its_runtime_charges_no_row() {
     let (end, events) = pass(&corpus, &projection, &local_embeddings, &one_attempt, NOW);
 
     assert_eq!(end, Some(Blocked::HostClosing), "{events:?}");
+    // The first refusal ends the pass: one row reaches its admission and its token count, and no other row is offered.
+    assert_eq!(stages(&events), vec![Stage::Admit], "{events:?}");
+    assert_eq!(engine.count_calls(), 1, "{events:?}");
     assert_eq!(admitted(&events), vec![], "{events:?}");
     assert_eq!(retried(&events), vec![], "{events:?}");
     assert_eq!(stopped(&events), vec![], "{events:?}");
