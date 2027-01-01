@@ -461,7 +461,7 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
 /// is refused as one that no table lists. Rejects a decoder that passes over a member it does not know.
 #[test]
 fn a_write_holds_no_member_that_names_an_authority() {
-    let names = "workspace principal project harness writer source_kind class";
+    let names = "workspace principal project harness writer source_kind class user";
     for name in names.split(' ') {
         let member = format!(r#""{name}":"x","#);
         for form in write_forms() {
@@ -1077,6 +1077,10 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
         refused_with_id(&line);
         faults(&line, what, member);
     }
+    // The derive refuses `null` by its JSON type, so that refusal does not rest on the check of the encoded form alone:
+    // a derive that read it as no source would pass the row above.
+    let null = serde_json::from_str::<Request>(&of_source("null"));
+    assert!(null.is_err(), "the derive reads `null` as no source");
 }
 
 /// No member of a `capture`, of its form or of a part names an authority or turns a word on: each of these, in each
@@ -1084,7 +1088,7 @@ fn a_part_names_any_source_of_the_name_form_and_one_alone() {
 #[test]
 fn a_capture_holds_no_member_that_names_an_authority() {
     let names =
-        "workspace principal host_session project harness model credential source operations";
+        "workspace principal host_session project harness model credential source operations user";
     let lines = [offer(PART), capture_of(WORK), capture_of(RESULT)];
     let objects = [
         (&lines[0], r#"{"request_id""#),

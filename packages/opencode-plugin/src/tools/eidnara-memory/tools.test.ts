@@ -223,7 +223,8 @@ describe("eidnara_memory create and revise through the cached token", () => {
             await tool.execute(createArgs("Pinned derivation."), "call-pin-id"),
         );
         expect(created.objectId).toBe("mem_3c0e617511e47876e3b1b3f05a12f407");
-        const commit = tool.transport.calls[0]?.body as {
+        // The create looks for an equal memory first, so its commit is the second call.
+        const commit = tool.transport.calls[1]?.body as {
             operations: Array<{ spec: { decision_id: string } }>;
         };
         expect(commit.operations[0]?.spec.decision_id).toBe("dec_4b3a0963f7cf908eb9280993a54a5970");
@@ -260,9 +261,14 @@ describe("eidnara_memory create and revise through the cached token", () => {
             "OpenCode uses the kernel routes.",
         );
         expect(tool.kernel.objects.get(survivor)?.decision?.decision_kind).toBe("ARCHITECTURE");
-        // The tool's own read supplies the token; the client does not read a second time.
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
-        const commit = tool.transport.calls[2]?.body as { tokens: unknown[] };
+        // The create looks once for an equal memory. The revise's own read supplies the token; the client does not read a second time.
+        expect(tool.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.commit",
+            "kernel.read",
+            "kernel.commit",
+        ]);
+        const commit = tool.transport.calls[3]?.body as { tokens: unknown[] };
         expect(commit.tokens).toEqual([{ object_id: objectId, known_as_of: 1 }]);
     });
 
@@ -2947,7 +2953,9 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 [true, undefined],
                 [undefined, true],
             ] as const) {
-                const create = { action: "create", ...written, forProject };
+                // Words of its own for each, since equal ones are answered with the memory that stands.
+                const content = `Use tabs in Go, forProject ${forProject}.`;
+                const create = { action: "create", ...written, content, forProject };
                 parseJson<CommitJson>((await execute(create, `call-${forProject}`)) as string);
                 const { operations } = transport.calls.at(-1)?.body as {
                     operations: { spec: { principal_only?: boolean } }[];
@@ -3064,7 +3072,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
                 for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
                     const { execute, transport } = install(namesPerson, name);
                     parseJson<CommitJson>(await execute(shape({ ...args, forProject })));
-                    const { operations } = transport.calls[0]?.body as {
+                    const { operations } = transport.calls.at(-1)?.body as {
                         operations: { spec: { principal_only?: boolean } }[];
                     };
                     expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
