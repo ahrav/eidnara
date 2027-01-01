@@ -577,13 +577,13 @@ async function walk(
     // A text leaves the capture queue once it is read for memory, and the daemon then writes the store's log back. So the
     // reading waits until both are searched behind the fold.
     const isQueueSearched = Promise.withResolvers<void>();
-    // The daemon keeps the messages of one pass at a time, and leaves those of a pass that comes meanwhile to the next one.
-    // So the model answers once that is done, and a tool's result is kept behind its own turn.
+    // The daemon keeps the messages of one pass at a time, and a pass that comes meanwhile is kept with the next one, where
+    // one comes. So the model answers once that is done, and a tool's result is kept behind its own turn. Where this wait
+    // fails the answer goes out, and `settle` behind the turn names the fault.
+    const goOn = () => undefined;
     live.holds = ({ caller }) => {
         if (caller === "memory_capture") return isQueueSearched.promise;
-        return caller === "conversation"
-            ? host.settledSourceCapture().then(() => undefined)
-            : undefined;
+        return caller === "conversation" ? host.settledSourceCapture().then(goOn, goOn) : undefined;
     };
     opened.unshift({ dispose: async () => isQueueSearched.resolve() });
     const open = harness === "Pi" ? openPi : openOpenCode;
