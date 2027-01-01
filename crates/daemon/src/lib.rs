@@ -494,7 +494,7 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
-        let held = self.holds_of(&binding.session, &binding.config.transient_tools);
+        let held = self.holds_of(&binding);
         let held = (held.first()).map(|held| memory_capture::lock_hold(held).beside());
         let replaced = self.remove(&channel);
         self.by_route.insert(
@@ -555,16 +555,14 @@ impl RouteBindings {
         self.by_route.get(channel).map(|route| &route.binding)
     }
 
-    /// The holds of each route of `session` that lists `tools`: what a pass shows goes by the list of its route.
-    pub(crate) fn holds_of(
-        &self,
-        session: &str,
-        tools: &TransientTools,
-    ) -> Vec<memory_capture::RouteHold> {
+    /// The holds of each route of the session, the list and the person of `binding`: what a pass shows goes by the list of its route, and is told to no other person.
+    pub(crate) fn holds_of(&self, binding: &SessionBinding) -> Vec<memory_capture::RouteHold> {
         let routes = self.by_route.values();
         let of_session = routes.filter(|route| {
-            let own = &route.binding.config.transient_tools;
-            route.binding.session == session && own == tools
+            let (own, tools) = (&route.binding, &binding.config.transient_tools);
+            own.session == binding.session
+                && own.config.transient_tools == *tools
+                && own.principal == binding.principal
         });
         of_session.map(|route| Arc::clone(&route.held)).collect()
     }
@@ -2115,6 +2113,10 @@ struct ModuleWorkspaceMemberWire {
     project_path: String,
 }
 
+/// The store's count as it stood ahead of a lineage question, `Some(None)` with no store open; `None` where no question was
+/// asked or the request has written.
+type Asked = Option<Option<u64>>;
+
 struct FacadeScope {
     /// The module store uses the resolved project identity for reads and writes.
     memory_project_path: String,
@@ -2124,10 +2126,30 @@ struct FacadeScope {
     /// The route's binding and the store, as they stood ahead of the lineage question: the handler acts on the store that was asked.
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
-    /// The store's count ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
-    /// names, since the question is not asked there, and behind a bind of the route's authority that changed a row, which the
-    /// request had settled ahead of it.
+    /// The store's count ahead of the question, for `ask_again` and `is_overtaken`; `None` under a harness whose
+    /// session the resolver names, since the question is not asked there, and behind a bind of the route's authority that
+    /// changed a row, which the request had settled ahead of it.
     asked: Option<Option<u64>>,
+    /// `asked`, once such a bind has written, and `None` ahead of that: what the request then reads of the session is
+    /// compared with it.
+    read_from: Asked,
+}
+
+/// A turn of a method that reads the session of its route, from its first lineage question to its answer. One that finds
+/// itself overtaken (`HandlerCore::is_overtaken`) ends by `overtaken`, which lets go of all it read and holds, and another
+/// follows it. Each answers to one more write transaction of the whole store that moved its count ([`MemoryStore::first_marks`]),
+/// whether it stood or was rolled back, so there is no other bound on them, and a request that is dropped ends them. Beside
+/// its mark it holds how many deletes had begun ahead of it: a wrap-up whose window a delete can have taken runs anew too.
+#[derive(Clone)]
+struct Turn(Arc<AtomicBool>, u64);
+
+impl Turn {
+    /// Marks the turn as overtaken. What it gives is for the handler to return, and `HandlerCore::turns` drops it.
+    #[must_use]
+    fn overtaken(&self) -> PreparedOutcome {
+        self.0.store(true, Ordering::Relaxed);
+        store_unavailable_error()
+    }
 }
 
 fn default_importance() -> i32 {
@@ -3645,6 +3667,8 @@ struct LiveHistorySummarizerSession {
     wrapup_generation: Option<u64>,
     /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
     retired: CancellationToken,
+    /// When `retired` is cancelled too, for a session whose last route has closed and that has none by then.
+    ends_at: Option<tokio::time::Instant>,
     /// Set by the first Emergency95 pass that waits for this run, be it one that meets the run alive or the one that starts
     /// it with time left. No later pass waits for it at that place.
     waited_for: bool,
@@ -3957,7 +3981,7 @@ fn is_passed_through(response: &transform::TransformResponse) -> bool {
     response.action == memory_store::PassAction::Passthrough.as_str()
 }
 
-/// What capture takes of a pass on a route with a transient tool, once it has committed.
+/// What capture takes of a pass on a route with a transient tool, or of a session that has withheld something, once it has committed.
 struct AfterCommit {
     checkpoint: Option<memory_capture::CaptureCheckpoint>,
     shown: memory_capture::Shown,
@@ -5450,12 +5474,14 @@ impl HandlerCore {
             let archived = bindings.is_archived(binding.kernel_project.digest());
             binding.config.set_archived(archived);
             let previous = place(&mut bindings, channel, binding);
-            previous.and_then(|previous| {
+            let replaced = previous.and_then(|previous| {
                 let still_bound = bindings
                     .values()
                     .any(|candidate| candidate.session == previous.session);
                 (!still_bound).then_some(previous)
-            })
+            });
+            (replaced.iter()).for_each(|left| self.bound_routeless_run(left.session.clone()));
+            replaced
         };
         if let Some(previous) = replacement.as_ref() {
             self.clear_note_evaluation_capability_if_unbound(previous.kernel_project.root());
@@ -5776,8 +5802,11 @@ impl HandlerCore {
                     .any(|candidate| candidate.session == binding.session);
                 (!still_bound).then_some(binding.session.clone())
             });
+            (last_session_route.iter()).for_each(|left| self.bound_routeless_run(left.clone()));
             (removed, last_session_route)
         };
+        #[cfg(test)]
+        self.at_step("route_removed");
         if let Some(binding) = removed {
             self.clear_note_evaluation_capability_if_unbound(binding.kernel_project.root());
         }
@@ -5789,6 +5818,28 @@ impl HandlerCore {
             self.purge_session_state(&session, "route_teardown", &BTreeSet::new());
             self.release_c_heap_when_due();
         }
+    }
+
+    /// Retires the live run of `session`, whose last route has closed, [`history_summarizer::ROUTELESS_RUN_BOUND`] later,
+    /// where no route of it stands then and none has closed since. The caller holds the lock of the bindings and the wait
+    /// decides under it, so neither sees the other's half. The daemon's end ends the wait.
+    fn bound_routeless_run(&self, session: String) {
+        let due = tokio::time::Instant::now() + history_summarizer::ROUTELESS_RUN_BOUND;
+        let live = Arc::clone(&self.live_history_summarizer_sessions);
+        let mut runs = live.lock().expect("live history_summarizer mutex");
+        let is_alive = runs.get_mut(&session).map(|run| run.ends_at = Some(due));
+        drop(runs);
+        let (routes, cancel) = (Arc::clone(&self.bindings), self.cancel.clone());
+        let wait = async move {
+            let bound = tokio::time::sleep_until(due);
+            cancel.run_until_cancelled(bound).await?;
+            let held = |bound: &SessionBinding| bound.session == session;
+            let routes = routes.lock().expect("bindings mutex");
+            let runs = live.lock().expect("live history_summarizer mutex");
+            let run = runs.get(&session).filter(|run| run.ends_at == Some(due))?;
+            (!routes.values().any(held)).then(|| run.retired.cancel())
+        };
+        let _ = is_alive.and_then(|()| self.spawn_module_task(wait));
     }
 
     /// What `memory.capture` holds back on `channel`, where that route is still bound.
@@ -5945,13 +5996,18 @@ impl HandlerCore {
     /// must change together when a lineage source is added or removed. The store's rows are
     /// `durable_lineage`'s to ask.
     /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
+    /// A session whose rows a delete is taking is proven by none of these: the store is asked who made it since.
     fn process_proves_session(&self, session_id: &str, resolved_root: &Path, cached: bool) -> bool {
         let root_observed = self
             .transform_session_roots
             .lock()
             .expect("transform session roots mutex")
             .get(session_id)
-            .is_some_and(|roots| roots.contains(resolved_root));
+            .is_some_and(|roots| {
+                let deleting = self.named_files.deleting.lock().expect("deleting");
+                let is_going = deleting.upgrade().is_some_and(|id| *id == session_id);
+                roots.contains(resolved_root) && !is_going
+            });
         if !root_observed {
             return false;
         }
@@ -5986,6 +6042,8 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
         cached: bool,
     ) -> bool {
+        #[cfg(test)]
+        self.at_step("proof_asked");
         self.process_proves_session(session_id, project.root(), cached)
             && !self.can_lose_session(session_id, project)
     }
@@ -6023,19 +6081,11 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
     ) -> Option<Result<(Option<bool>, Vec<PathBuf>), PreparedOutcome>> {
         let resolved_root = project.root();
-        let named = project.named.as_deref().unwrap_or(project).root();
-        let named = named.to_path_buf();
         let deletes = self.source_capture.epoch();
         let store = self.store()?;
-        let (asked, session) = (store, session_id.to_string());
-        let root = resolved_root.to_path_buf();
-        let proven = kernel_routes::blocking(move || {
-            let still_named = || lineage_root(&root) == named;
-            let stood = still_named();
-            let (proven, marks) = asked.session_lineage(&session, [&root, &named])?;
-            let proven = proven.map(|is_root| is_root && stood && still_named());
-            Ok::<_, MemoryStoreError>((proven, marks))
-        });
+        // In a box, since the future of each call that asks holds it.
+        let (session, asked) = (session_id.to_string(), Box::new(project.clone()));
+        let proven = kernel_routes::blocking(move || lineage_of(&store, &session, &asked));
         let Ok(Ok((proven, marks))) = proven.await else {
             return Some(Err(store_unavailable_error()));
         };
@@ -6154,8 +6204,10 @@ impl HandlerCore {
                 .then_some(false)
         });
         if let Some(person) = project.principal_term() {
+            // The store's marks refuse by themselves: behind a delete's rows this process holds the person's old mark for a while.
+            let stored = refuses_person(&marks, person);
             marks.extend(self.process_marks(session));
-            if refuses_person(&marks, person) {
+            if stored || refuses_person(&marks, person) {
                 return Err(cross_root_lineage_error());
             }
         }
@@ -6179,8 +6231,9 @@ impl HandlerCore {
         let Ok(Ok((_, mut marks))) = marks.await else {
             return Err(store_unavailable_error());
         };
+        let stored = refuses_person(&marks, person);
         marks.extend(self.process_marks(session));
-        if refuses_person(&marks, person) {
+        if stored || refuses_person(&marks, person) {
             return Err(cross_root_lineage_error());
         }
         #[cfg(test)]
@@ -6569,6 +6622,7 @@ impl HandlerCore {
                 cancel: cancel.clone(),
                 wrapup_generation,
                 retired: retired.clone(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -7236,8 +7290,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
-        // queue.
+        // A refused drop frees no space. A later full pass with its target in the window takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.
@@ -8160,6 +8213,10 @@ impl HandlerCore {
         let session_id = task.session_id.clone();
         let result = Self::execute_history_summarizer_firing_task(factory, task).await;
         match &result {
+            // The state can hold words of the conversation.
+            Ok(history_summarizer::HistorySummarizerDriveOutcome::Busy(_)) => {
+                reportln!("daemon: history_summarizer firing for {session_id} found another one")
+            }
             Ok(outcome) => {
                 reportln!(
                     "daemon: history_summarizer firing finished for {session_id}: {outcome:?}"
@@ -8177,13 +8234,23 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
+        self.turns(|turn| self.agent_drops_turn(channel, &request, turn))
+            .await
+    }
+
+    async fn agent_drops_turn(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        turn: Turn,
+    ) -> PreparedOutcome {
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return PreparedOutcome::Error {
                 code: "bad_request".to_string(),
                 message: "agent_drops.append requires session_id".to_string(),
             };
         };
-        let command_id = match command_id_from_agent_drops_request(&request) {
+        let command_id = match command_id_from_agent_drops_request(request) {
             Ok(command_id) => command_id,
             Err(message) => {
                 return PreparedOutcome::Error {
@@ -8240,6 +8307,7 @@ impl HandlerCore {
         };
         let tags = match store.load_tags_for_session(session_id) {
             Ok(tags) => tags,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_write_failed".to_string(),
@@ -8249,7 +8317,7 @@ impl HandlerCore {
         };
         #[cfg(test)]
         self.at_step(&format!("tags_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         let by_number = tags
@@ -8373,9 +8441,9 @@ impl HandlerCore {
     /// lineage. `memory_classifier.run_task` asks the two apart, since its answer for a
     /// project whose memory is off, which stands between them, reads no store. A transform asks through
     /// `ask_lineage_of_pass`, since it can give its root lineage. The answer holds as of the question, so the handler reads
-    /// `first_marks` ahead of this call and settles its act by `ask_again`. `Ok` does not say that a store is open. A handler
-    /// that needs one takes it ahead of this call and answers for it itself: a store that opens behind the question was not
-    /// asked.
+    /// `first_marks` ahead of this call and settles its act by `ask_again`, or compares what it has read by `is_overtaken`.
+    /// `Ok` does not say that a store is open. A handler that needs one takes it ahead of this call and answers for it
+    /// itself: a store that opens behind the question was not asked.
     async fn bound_session(
         &self,
         channel: RouteHandle,
@@ -8390,9 +8458,83 @@ impl HandlerCore {
     }
 
     /// The store's count of what can give a session lineage ([`MemoryStore::first_marks`]), which a request reads ahead of its
-    /// lineage question and `ask_again` compares; `None` with no store open.
+    /// lineage question and `ask_again` and `is_overtaken` compare; `None` with no store open.
     fn first_marks(&self) -> Option<u64> {
         self.store().map(|store| store.first_marks())
+    }
+
+    /// Runs a method's turns, one behind the other, and answers by the first that is not overtaken. A turn can go through with
+    /// no wait of its own, so the runtime has its time between two: there a request that is dropped ends, and others run.
+    async fn turns<F: Future<Output = PreparedOutcome>>(
+        &self,
+        run: impl Fn(Turn) -> F,
+    ) -> PreparedOutcome {
+        loop {
+            let turn = Turn(Arc::default(), self.named_files.deletes());
+            let answer = Box::pin(run(turn.clone())).await;
+            if !turn.0.load(Ordering::Relaxed) {
+                return answer;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Whether what a request has read behind its lineage question can be of a session that the question did not see: the
+    /// store's count has moved from `asked`, as it stood ahead of that question, on a route that names a person, or on one
+    /// whose session this process does not hold proven there, or can prove anew behind a delete that began in the turn: so the
+    /// proof is looked at first, and the deletes behind it. A call of another person or project can have made the session
+    /// theirs since, and a delete of theirs have taken it again, so that a second question finds nothing to refuse. Each
+    /// method that answers what it has read of the session, or writes by it, compares here behind the read, and ahead of an
+    /// error of the read too, since the text of one can quote what a row holds. Where it is overtaken it runs anew from its
+    /// first question ([`Turn`]). So the count decides, and lineage on another root in this process does not: that stands, and
+    /// would have it run anew without end. `ask_again` behind this compare asks about it. `None` is never overtaken.
+    fn is_overtaken(&self, asked: Asked, route: &SessionBinding, turn: &Turn) -> bool {
+        asked.is_some_and(|asked| asked != self.first_marks())
+            && (route.principal.is_some()
+                || !self.process_serves(&route.session, &route.reader(), true)
+                || turn.1 != self.named_files.deletes())
+    }
+
+    /// Settles a read: `is_overtaken`, and behind an unmoved count `ask_again`, for lineage that this process alone holds.
+    async fn settle_read(
+        &self,
+        asked: Option<Option<u64>>,
+        binding: &SessionBinding,
+        turn: &Turn,
+    ) -> Result<(), PreparedOutcome> {
+        if self.is_overtaken(asked, binding, turn) {
+            return Err(turn.overtaken());
+        }
+        self.ask_again(asked, binding).await
+    }
+
+    /// What `read` gives of a note's session to a write, an update or a dismissal, settled, and `None` where the session is
+    /// another's by now. Once the bind of the authority has written, no turn follows and nothing is refused (`asked` is
+    /// `None`), so a read across a first mark is made again here, behind a question of its own. A question that failed is
+    /// answered as what it is.
+    async fn read_for_note<T>(
+        &self,
+        scope: &FacadeScope,
+        turn: &Turn,
+        read: impl Fn() -> T,
+    ) -> Result<Option<T>, PreparedOutcome> {
+        let (mut read_from, route) = (scope.read_from, &scope.binding);
+        loop {
+            let found = read();
+            #[cfg(test)]
+            self.at_step(&format!("notes_read:{}", route.session));
+            self.settle_read(scope.asked, route, turn).await?;
+            if !self.is_overtaken(read_from, route, turn) {
+                return Ok(Some(found));
+            }
+            read_from = Some(self.first_marks());
+            match self.ask_lineage(&route.session, route).await {
+                Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved" => {
+                    return Ok(None);
+                }
+                answer => answer?,
+            };
+        }
     }
 
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
@@ -8403,6 +8545,7 @@ impl HandlerCore {
     /// The question is then asked once more, and its answer settles the act. A request that asked no question or has written
     /// already (`None`) compares nothing. One whose session this process holds proven on the route's root, with the mark
     /// there of the person that the route names, asks no second question. The time from here to the write stays open.
+    /// A method that has read of the session ahead of this asks through `settle_read`.
     async fn ask_again(
         &self,
         asked: Option<Option<u64>>,
@@ -8547,20 +8690,29 @@ impl HandlerCore {
         }
     }
 
+    /// Whether the store tells that the session waits for the answer to a transient result. A wait that cannot be read is told by nothing.
+    fn wait_is_told(&self, session: &str) -> bool {
+        let waits = self.store().map(|store| store.load_transient_wait(session));
+        matches!(waits, Some(Ok(true)))
+    }
+
     /// Whether the step under way in the session of `channel` answers a transient result, by its newest committed window
-    /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
-    /// Without a listed tool there is none, whatever an earlier list left.
+    /// ([`memory_store::ModuleMeta::transient_behind`]), also where the user's list names no tool any more. A state that
+    /// cannot be read counts as such a step on a route that lists one. On a route that lists none a wait that cannot be read tells
+    /// of no step, and neither does a session of another root; a told wait counts where the rest of the state cannot be read.
     pub(crate) async fn transient_result_waits(&self, channel: RouteHandle) -> bool {
-        let session = {
-            let bindings = self.bindings.lock().expect("bindings mutex");
-            let listed = bindings.get(&channel);
-            let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
-            let Some(binding) = listed else {
-                return false;
-            };
-            binding.session.clone()
+        let Ok(binding) = self.facade_binding(channel) else {
+            return false;
         };
-        let store = self.store();
+        let (session, store) = (binding.session.clone(), self.store());
+        if binding.config.transient_tools.is_empty() {
+            let is_told = self.wait_is_told(&session);
+            if !is_told
+                || matches!(self.ask_lineage(&session, &binding).await, Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved")
+            {
+                return false;
+            }
+        }
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
             Ok(Some(Ok(meta))) => transient::step_answers(&meta),
@@ -8663,6 +8815,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
@@ -8682,6 +8835,9 @@ impl HandlerCore {
             None => return store_unavailable_error(),
         };
         match store.load_recomp_command(&session_id, command_id) {
+            Ok(Some(_)) | Err(_) if self.is_overtaken(asked, &binding, &turn) => {
+                return turn.overtaken();
+            }
             Ok(Some(row)) => {
                 if let Err(outcome) = self.ask_again(asked, &binding).await {
                     return outcome;
@@ -8702,7 +8858,7 @@ impl HandlerCore {
         let _guard = match self.try_claim_recomp_session(&session_id) {
             Ok(guard) => guard,
             Err(()) => {
-                if let Err(outcome) = self.ask_again(asked, &binding).await {
+                if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
                     return outcome;
                 }
                 return respond(json!({
@@ -8714,6 +8870,7 @@ impl HandlerCore {
 
         let loaded = match store.load(&session_id) {
             Ok(loaded) => loaded,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -8723,6 +8880,7 @@ impl HandlerCore {
         };
         let has_history_segments = match store.has_history_segments(&session_id) {
             Ok(has_history_segments) => has_history_segments,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -8733,7 +8891,7 @@ impl HandlerCore {
         let never_minted = !has_history_segments && loaded.core.boundary_id.trim().is_empty();
         #[cfg(test)]
         self.at_step(&format!("recomp_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         if never_minted {
@@ -8927,7 +9085,10 @@ impl HandlerCore {
         }
     }
 
-    /// The work of `handle_session_delete_value` behind its binding.
+    /// The work of `handle_session_delete_value` behind its binding. Behind the store's delete, under the gate, it takes what
+    /// this process holds in one order: the session's cached window, the claims of its wrap-up and its recomp, whether its last
+    /// run gave way, and last its roots and marks. The marks are what refuses another person, and what outlived them here
+    /// would answer that person. A wrap-up under way finds its window gone at its next look and ends there. The purge behind the gate takes the rest, and forgets once more that a run gave way, since one can until its cancel.
     async fn delete_bound_session(
         self: &Arc<Self>,
         session_id: String,
@@ -9037,6 +9198,9 @@ impl HandlerCore {
                 }
                 #[cfg(test)]
                 crate::source_capture::run_hook(&core.source_capture.before_session_sweep);
+                // From here until the roots are gone below, the process's proof is of a session that is gone or going. It ends with this block on every way out of it.
+                let deleting = Arc::new(session_id.clone());
+                *core.named_files.deleting.lock().expect("deleting") = Arc::downgrade(&deleting);
                 let deleted = store
                     .delete_session_of(
                         &session_id,
@@ -9079,8 +9243,13 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .empty_holds_of(&session_id, &deleted.projects);
-                // The second advance fences a pass observed ahead of it, while this delete held the gate.
-                core.named_files.delete_session(&session_id);
+                let windows = core.transform_snapshots.lock();
+                (windows.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let wrapups = core.wrapup_sessions.lock();
+                (wrapups.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let recomps = core.recomp_sessions.lock();
+                (recomps.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                core.summarizer_failures.forget_gave_way(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below. The session's roots go in one hold with it: a later delete that asked in between would hold a proof of the session that is gone, and no deletion behind it.
                 let mut roots = core
@@ -9088,21 +9257,17 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 core.source_capture.count_deletion();
+                // It fences a pass observed ahead of it, while this delete held the gate, and a turn that began ahead of it. What the old proof would serve while this delete waits, `process_proves_session` keeps back.
+                core.named_files.delete_session(&session_id);
                 roots.remove(&session_id);
                 deleted
             };
             // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
+            #[cfg(test)]
+            core.at_step(&format!("marks_deleted:{session_id}"));
             drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
-            core.wrapup_sessions
-                .lock()
-                .expect("wrapup sessions mutex")
-                .remove(&session_id);
-            core.recomp_sessions
-                .lock()
-                .expect("recomp sessions mutex")
-                .remove(&session_id);
             core.purge_session_state(&session_id, "session_delete", &deleted.projects);
             // The write-ahead log holds the session's text until this checkpoint, so `ok` waits for it. It stands last: one that another connection holds off skips none of the work above.
             store
@@ -9216,7 +9381,8 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        self.session_status_behind(None, channel, request).await
+        self.turns(|turn| self.session_status_behind(None, channel, request, turn))
+            .await
     }
 
     /// `looked` is what the user's own file has just said of capture.
@@ -9225,6 +9391,7 @@ impl HandlerCore {
         looked: Option<memory_capture::switch::CaptureWord>,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
@@ -9261,6 +9428,7 @@ impl HandlerCore {
             .load_session_status_snapshot(&session_id, include_history_segments_after_seq)
         {
             Ok(snapshot) => snapshot,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9283,6 +9451,7 @@ impl HandlerCore {
                 .load_session_status_snapshot(&session_id, include_history_segments_after_seq)
             {
                 Ok(snapshot) => snapshot,
+                Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
                 Err(error) => {
                     return PreparedOutcome::Error {
                         code: "store_load_failed".to_string(),
@@ -9365,6 +9534,7 @@ impl HandlerCore {
             None,
         ) {
             Ok(signal) => Some(signal),
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9446,8 +9616,8 @@ impl HandlerCore {
                 "recent_firings": loaded.meta.history_summarizer.without_refused_answers().recent_firings,
                 "counters": loaded.meta.history_summarizer.counters,
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
-                // The stored phase stands behind a crash too, so it does not say this.
-                "run_alive": self.follows_history_summarizer_run(&session_id),
+                // The stored phase stands behind a crash too, so it does not say this. A run of a session with no stored row is one that a delete has overtaken: its summary can be stored nowhere.
+                "run_alive": loaded.row_version.is_some() && self.follows_history_summarizer_run(&session_id),
             },
             // `last_divergence` distinguishes a fresh bust from stable status reads.
             "pass_trace": pass_trace,
@@ -9534,9 +9704,6 @@ impl HandlerCore {
                 summarizer["gave_way"] = json!(true);
             }
         }
-        if let Some(refused) = self.refused_models_report(&binding) {
-            response["refused_models"] = json!(refused);
-        }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
                 Ok(()) => json!({"state": "admitted"}),
@@ -9558,8 +9725,12 @@ impl HandlerCore {
             );
             body.insert("max_sequence".to_string(), json!(page.max_sequence));
         }
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
+        }
+        // Behind the last compare: the load of the configuration writes its warnings to the log, once for a request.
+        if let Some(refused) = self.refused_models_report(&binding) {
+            response["refused_models"] = json!(refused);
         }
         respond(response)
     }
@@ -9737,6 +9908,18 @@ impl HandlerCore {
         let deadline = Instant::now()
             .checked_add(self.wrapup_operation_budget())
             .unwrap_or_else(Instant::now);
+        self.turns(|turn| self.wrapup_turn(deadline, channel, request, turn))
+            .await
+    }
+
+    /// A turn of `handle_session_wrapup_value`, by the deadline that the request has from its entry.
+    async fn wrapup_turn(
+        &self,
+        deadline: Instant,
+        channel: RouteHandle,
+        request: &Value,
+        turn: Turn,
+    ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
         let (session_id, binding) =
@@ -9771,6 +9954,9 @@ impl HandlerCore {
             };
         if let Some(command_id) = command_id {
             match store.load_wrapup_command(&session_id, command_id) {
+                Ok(Some(_)) | Err(_) if self.is_overtaken(asked, &binding, &turn) => {
+                    return turn.overtaken();
+                }
                 // `terminal_failure` prevents retries of failed rows.
                 // Older failed rows without terminal-failure markers remain eligible for successful retry.
                 Ok(Some(row))
@@ -9808,7 +9994,7 @@ impl HandlerCore {
         let wrapup_guard = match self.try_claim_wrapup_session(&session_id) {
             Ok(guard) => guard,
             Err(rounds) => {
-                if let Err(outcome) = self.ask_again(asked, &binding).await {
+                if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
                     return outcome;
                 }
                 return respond(json!({
@@ -9822,6 +10008,7 @@ impl HandlerCore {
 
         let entry_state = match store.load(&session_id) {
             Ok(loaded) => loaded,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9831,6 +10018,7 @@ impl HandlerCore {
         };
         let applied = match store.load_fold_authority(&session_id) {
             Ok(record) => record.applied,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9841,7 +10029,7 @@ impl HandlerCore {
         let eidnara_folds = applied.unwrap_or_else(|| binding.config.eidnara_folds());
         #[cfg(test)]
         self.at_step(&format!("wrapup_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         if !eidnara_folds || binding.config.edits_alone() {
@@ -9872,7 +10060,14 @@ impl HandlerCore {
             .lock()
             .expect("transform snapshots mutex")
             .get(&session_id);
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_leased:{session_id}"));
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
+            return outcome;
+        }
         let ready = match snapshot {
+            // A pass that commits nothing leaves a window and no mark, and a delete takes both while the question waits.
+            _ if turn.1 != self.named_files.deletes() => return turn.overtaken(),
             TransformSnapshotLookup::Ready(ready) => ready,
             TransformSnapshotLookup::LeaseBudgetExceeded => {
                 return Self::retryable_wrapup_response(
@@ -9887,10 +10082,13 @@ impl HandlerCore {
                 );
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_window:{session_id}"));
         let parsed = Arc::clone(&ready.request);
         let initial_snapshot = match store
             .load_history_summarizer_assembly_snapshot(&session_id, WRAPUP_REFERENCE_ROWS)
         {
+            _ if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Ok(snapshot) => snapshot,
             Err(error) => {
                 return PreparedOutcome::Error {
@@ -9899,6 +10097,8 @@ impl HandlerCore {
                 };
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_assembled:{session_id}"));
         if ready.revert_epoch != initial_snapshot.revert_epoch {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::SnapshotStale,
@@ -9907,7 +10107,12 @@ impl HandlerCore {
         }
         // A run can have published since the pass whose window this is, and what is left to fold is counted
         // from behind the newest fold.
-        if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+        let refusal = wrapup_fold_refusal(&store, &parsed);
+        // Ahead of what the window alone answers, and of the token cache that it replaces.
+        if self.is_overtaken(asked, &binding, &turn) {
+            return turn.overtaken();
+        }
+        if let Some(refusal) = refusal {
             return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
         }
         let transient_tools = &binding.config.transient_tools;
@@ -9959,12 +10164,15 @@ impl HandlerCore {
             plan.target_protected_start_ordinal = ordinal.min(plan.target_protected_start_ordinal);
         }
         let target = plan.target_protected_start_ordinal;
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_planned:{session_id}"));
         match self.wrapup_snapshot_is_current(
             &store,
             &session_id,
             ready.generation,
             ready.revert_epoch,
         ) {
+            _ if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Ok(true) => {}
             Ok(false) => {
                 return Self::retryable_wrapup_response(
@@ -10999,6 +11207,32 @@ impl HandlerCore {
         }))
     }
 
+    /// A turn of `status`, `health` or `diagnostics` with a session.
+    async fn named_status_turn(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        method: &str,
+        turn: Turn,
+    ) -> PreparedOutcome {
+        let asked = Some(self.first_marks());
+        let (_, binding) = match self.bound_session(channel, request, method).await {
+            Ok(scope) => scope,
+            Err(outcome) => return outcome,
+        };
+        // The handler takes its own store, and one that opened behind the question was not asked.
+        if asked == Some(None) {
+            return store_unavailable_error();
+        }
+        let answer = self.handle_status_value(request);
+        #[cfg(test)]
+        self.at_step("status_answered");
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
+            return outcome;
+        }
+        answer
+    }
+
     async fn handle_transform_dispatch(
         &self,
         entry: &PassEntry<'_>,
@@ -11260,7 +11494,12 @@ impl HandlerCore {
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
-        if !parsed.transient_tools.is_empty() {
+        let withholds = !parsed.transient_tools.is_empty()
+            || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
+        // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
+        let is_unknown = parsed.transient_tools.is_empty()
+            && matches!(pass_load, Err(MemoryStoreError::Serde(_)));
+        if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
                 TransientAnswers::in_window(&store, &parsed, meta)
@@ -11293,8 +11532,9 @@ impl HandlerCore {
             parsed.messages.len(),
             entry.meter.reserve(),
         );
-        // On a route with a transient tool no message is a source until a pass that holds it has committed.
-        let after_commit = if parsed.transient_tools.is_empty() {
+        // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
+        // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
+        let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }
@@ -11309,12 +11549,13 @@ impl HandlerCore {
         };
         // A command result the window holds is recorded when it reports a
         // failure, off the reply's path as the capture checkpoint is.
-        if let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
+        if !is_unknown && let Some(checkpoint) = self.failure_checkpoint(&binding, &parsed) {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
         // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
         let consents = binding.principal.is_none()
+            && !is_unknown
             && source_capture::consents(
                 &binding.config,
                 parsed.is_subagent,
@@ -13331,7 +13572,7 @@ impl HandlerCore {
                 ))
             }
         };
-        // As `todo_state.set` stores none there: what is stored stays.
+        // As `todo_state.set` stores none there: what is stored stays. The store sees to a session that has withheld something.
         if !binding.config.transient_tools.is_empty() {
             todo_synthetic_anchor_present = false;
             parsed.last_todo_state = match store.load_meta(&binding.session) {
@@ -14574,12 +14815,17 @@ impl HandlerCore {
         };
         match name {
             "eidnara_memory" => self.handle_eidnara_memory_facade(channel, &request).await,
-            "eidnara_search" => self.handle_eidnara_search_facade(channel, &request).await,
+            "eidnara_search" => {
+                self.turns(|turn| self.handle_eidnara_search_facade(channel, &request, turn))
+                    .await
+            }
             prompt_surface::EIDNARA_REDUCE_TOOL => {
-                self.handle_eidnara_reduce_facade(channel, &request).await
+                self.turns(|turn| self.handle_eidnara_reduce_facade(channel, &request, turn))
+                    .await
             }
             prompt_surface::EIDNARA_NOTE_TOOL => {
-                self.handle_eidnara_note_facade(channel, &request).await
+                self.turns(|turn| self.handle_eidnara_note_facade(channel, &request, turn))
+                    .await
             }
             _ => unrecognized_request_error(&request),
         }
@@ -14761,13 +15007,14 @@ impl HandlerCore {
                 }
             }
         }
+        let mut read_from = None;
         if bind_authority_for_write && let Some(arguments) = arguments {
             if store.is_some() && requested_project.is_some() {
                 self.ask_again(asked, &binding).await?;
             }
             // Where the bind changes a row, it is the request's first write, and no refusal stands behind it.
             if self.bind_facade_route_for_write(&store, channel, arguments, authority_domain)? {
-                asked = None;
+                read_from = asked.take();
             }
             #[cfg(test)]
             self.at_step(&format!("authority_looked:{bound_session}"));
@@ -14808,6 +15055,7 @@ impl HandlerCore {
             binding,
             store,
             asked,
+            read_from,
         })
     }
 
@@ -14815,6 +15063,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["drop"]) else {
             return invalid_params_error("eidnara_reduce arguments must be an object");
@@ -14840,18 +15089,20 @@ impl HandlerCore {
             None => return store_unavailable_error(),
         };
         let session_id = facade_scope.conversation_key.as_str();
+        let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
         let tags = match store.load_tags_for_session(session_id) {
             Ok(tags) => tags,
+            Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
             Err(error) => return tool_error_result(format!("Error: {error}")),
         };
         let pending = match store.load_pending_agent_drops(session_id) {
             Ok(pending) => pending,
+            Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
             Err(error) => return tool_error_result(format!("Error: {error}")),
         };
         #[cfg(test)]
         self.at_step(&format!("tags_read:{session_id}"));
-        let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
-        if let Err(outcome) = self.ask_again(asked, binding).await {
+        if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
             return outcome;
         }
         let by_number = tags
@@ -14979,6 +15230,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["query"]) else {
             return invalid_params_error("eidnara_search arguments must be an object");
@@ -15030,7 +15282,7 @@ impl HandlerCore {
         #[cfg(test)]
         self.at_step(&format!("searched:{conversation_key}"));
         let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
-        if let Err(outcome) = self.ask_again(asked, binding).await {
+        if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
             return outcome;
         }
         match found {
@@ -15679,6 +15931,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["action", "content"]) else {
             return invalid_params_error("eidnara_note arguments must be an object");
@@ -15688,11 +15941,22 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if is_mutation && self.transient_result_waits(channel).await {
+        // Ahead of the look for a waiting step: a first pass behind that can leave one.
+        let looked = Some(self.first_marks());
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing. A route that lists no tool asks it where the session's wait is told: what a pass withheld stays withheld behind an emptied list.
+        if is_mutation
+            && let Ok(binding) = self.facade_binding(channel)
+            && (!binding.config.transient_tools.is_empty() || self.wait_is_told(&binding.session))
+            && let lineage = self.ask_lineage(&binding.session, &binding).await
+            && self.transient_result_waits(channel).await
+        {
+            #[cfg(test)]
+            self.at_step(&format!("transient_looked:{}", binding.session));
+            if self.is_overtaken(looked, &binding, &turn) {
+                return turn.overtaken();
+            }
             // Of a session of another root the answer tells nothing but that.
-            if let Ok(binding) = self.facade_binding(channel)
-                && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+            if let Err(outcome) = lineage
                 && matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
             {
                 return outcome;
@@ -15703,6 +15967,8 @@ impl HandlerCore {
                 transient::REFUSED_WRITE
             ));
         }
+        #[cfg(test)]
+        self.at_step("note_looked");
         if let Err(error) = validate_string_cap(args, "content", MAX_NOTE_CONTENT_BYTES)
             .and_then(|_| validate_string_cap(args, "surface_condition", MAX_SHORT_FIELD_BYTES))
             .and_then(|_| validate_string_cap(args, "compiled_provider", 128))
@@ -15711,7 +15977,7 @@ impl HandlerCore {
         {
             return tool_error_result(format!("Error: {error}."));
         }
-        let facade_scope = match self
+        let mut facade_scope = match self
             .resolve_facade_scope(channel, Some(args), "notes", is_mutation)
             .await
         {
@@ -15747,6 +16013,7 @@ impl HandlerCore {
             self.log_missing_facade_command_id(session, prompt_surface::EIDNARA_NOTE_TOOL, action);
         }
 
+        facade_scope.asked = facade_scope.asked.and(looked);
         let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
         match action {
             "write" => {
@@ -15755,13 +16022,17 @@ impl HandlerCore {
                         "Error: 'content' is required when action is 'write'.",
                     );
                 };
-                let anchor = store
-                    .load(session)
-                    .ok()
+                let read = || store.load(session).ok();
+                let loaded = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(loaded) => loaded,
+                    Err(outcome) => return outcome,
+                };
+                // In a session that is another's by now the note is stored, and answered by nothing that stands there: no anchor, no receipt, no note of the same words.
+                let is_his = loaded.is_some();
+                let command_id = command_id.filter(|_| is_his);
+                let anchor = loaded
+                    .flatten()
                     .and_then(|loaded| loaded.meta.newest_live_block_id);
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
-                }
                 let condition = string_arg(args, "surface_condition")
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
@@ -15838,7 +16109,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let (note_id, saved) = tx.insert_note_once(NoteInput {
+                                let note = NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15848,7 +16119,8 @@ impl HandlerCore {
                                     surface_condition: None,
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
-                                })?;
+                                };
+                                let (note_id, saved) = tx.insert_note_once(note, is_his)?;
                                 let answer = if saved {
                                     format!("Saved session note #{note_id}.")
                                 } else {
@@ -15901,11 +16173,15 @@ impl HandlerCore {
                     offset,
                 ) {
                     Ok(notes) => notes,
+                    Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
                 let conditional_notes =
                     match store.read_conditional_notes(project, &smart_statuses, limit, offset) {
                         Ok(notes) => notes,
+                        Err(_) if self.is_overtaken(asked, binding, &turn) => {
+                            return turn.overtaken();
+                        }
                         Err(error) => return tool_error_result(format!("Error: {error}")),
                     };
                 let session_total = match store.count_notes_by_type(
@@ -15915,16 +16191,20 @@ impl HandlerCore {
                     &session_statuses,
                 ) {
                     Ok(total) => total,
+                    Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
                 let smart_total =
                     match store.count_notes_by_type(project, "smart", None, &smart_statuses) {
                         Ok(total) => total,
+                        Err(_) if self.is_overtaken(asked, binding, &turn) => {
+                            return turn.overtaken();
+                        }
                         Err(error) => return tool_error_result(format!("Error: {error}")),
                     };
                 #[cfg(test)]
                 self.at_step(&format!("notes_read:{session}"));
-                if let Err(outcome) = self.ask_again(asked, binding).await {
+                if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
                     return outcome;
                 }
                 mcp_text_result(
@@ -15956,7 +16236,12 @@ impl HandlerCore {
                     Ok(compile) => compile,
                     Err(error) => return tool_error_result(format!("Error: {error}.")),
                 };
-                let current = match store.get_note_by_id(project, session, note_id) {
+                let read = || store.get_note_by_id(project, session, note_id);
+                let current = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(current) => current.unwrap_or(Ok(None)),
+                    Err(outcome) => return outcome,
+                };
+                let current = match current {
                     Ok(note) => note.filter(|note| {
                         matches!(
                             note.status.as_str(),
@@ -15965,11 +16250,6 @@ impl HandlerCore {
                     }),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
-                #[cfg(test)]
-                self.at_step(&format!("notes_read:{session}"));
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
-                }
                 let Some(current) = current else {
                     return tool_error_result(format!(
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
@@ -16063,8 +16343,14 @@ impl HandlerCore {
                     );
                 };
                 let resolution = string_arg(args, "content");
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
+                match self.read_for_note(&facade_scope, &turn, || ()).await {
+                    Ok(Some(())) => {}
+                    Ok(None) => {
+                        return tool_error_result(format!(
+                            "Error: Note #{note_id} not found in your session/project or already dismissed."
+                        ));
+                    }
+                    Err(outcome) => return outcome,
                 }
                 facade_command_outcome(
                     store.with_facade_command(
@@ -17264,23 +17550,9 @@ impl HandlerCore {
             return match method {
                 "health" | "status" | "diagnostics" => {
                     if request.get("session_id").is_some_and(Value::is_string) {
-                        let asked = Some(self.first_marks());
-                        if let Err(outcome) = self.bound_session(channel, &request, method).await {
-                            return outcome;
-                        }
-                        // The handler takes its own store, and one that opened behind the question was not asked.
-                        if asked == Some(None) {
-                            return store_unavailable_error();
-                        }
-                        let answer = self.handle_status_value(&request);
-                        #[cfg(test)]
-                        self.at_step("status_answered");
-                        if let Ok(binding) = self.facade_binding(channel)
-                            && let Err(outcome) = self.ask_again(asked, &binding).await
-                        {
-                            return outcome;
-                        }
-                        return answer;
+                        return self
+                            .turns(|turn| self.named_status_turn(channel, &request, method, turn))
+                            .await;
                     }
                     self.handle_status_value(&request)
                 }
@@ -17345,7 +17617,10 @@ impl HandlerCore {
                 }
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request).await,
                 "session.flush" => self.handle_session_flush_value(channel, &request).await,
-                "session.recomp" => self.handle_session_recomp_value(channel, &request).await,
+                "session.recomp" => {
+                    self.turns(|turn| self.handle_session_recomp_value(channel, &request, turn))
+                        .await
+                }
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
@@ -17353,7 +17628,9 @@ impl HandlerCore {
                     } else {
                         None
                     };
-                    self.session_status_behind(looked, channel, &request).await
+                    let status =
+                        |turn| self.session_status_behind(looked.clone(), channel, &request, turn);
+                    self.turns(status).await
                 }
                 "session.delete" => {
                     entry
@@ -19428,6 +19705,21 @@ fn route_lineage(reader: &kernel_routes::ProjectBinding) -> Option<memory_store:
     })
 }
 
+/// What the store says of `session` for the route of `project`, by [`MemoryStore::session_lineage`]. A root is proven by the name that it
+/// had at the bind, and only while the path still leads there on both sides of the read. It waits on the root's file system.
+pub(crate) fn lineage_of(
+    store: &MemoryStore,
+    session: &str,
+    project: &kernel_routes::ProjectBinding,
+) -> Result<(Option<bool>, Vec<PathBuf>), MemoryStoreError> {
+    let named = project.named.as_deref().unwrap_or(project).root();
+    let still_named = || lineage_root(project.root()) == named;
+    let stood = still_named();
+    let (proven, marks) = store.session_lineage(session, [project.root(), named])?;
+    let proven = proven.map(|is_root| is_root && stood && still_named());
+    Ok((proven, marks))
+}
+
 /// The person's part of the lineage rule, by all marks that the store and this process hold of a session: any stand, on
 /// whatever root, and none is of the person whose term is `person`.
 fn refuses_person(marks: &[PathBuf], person: &str) -> bool {
@@ -19529,7 +19821,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool, or in a session whose wait for the answer to a transient result is told, asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -29199,9 +29491,9 @@ mod tests {
                 "processed"
             );
         }
-        fn assert_waits(reply: &Value) {
+        fn assert_waits(reply: &Value, messages: usize) {
             assert_eq!(reply["state"], "pending", "{reply}");
-            assert_eq!(reply["pending"], 1, "{reply}");
+            assert_eq!(reply["pending"], messages, "{reply}");
             assert!(reply.get("lease").is_none(), "{reply}");
         }
         let state = Arc::new(ProducerState::default());
@@ -29239,11 +29531,14 @@ mod tests {
 
         bind(Vec::new());
         let first = capture("u1", "House rules:\n- squash before merging");
-        assert_eq!(
-            tool_body(handler.handle_memory_capture(test_route(7), &first).await)["state"],
-            "accepted"
-        );
-        assert_waits(&claim(&handler).await);
+        let beside = json!({"method":"memory.capture","session_id":"ses","messages":[{"id":"a1","role":"assistant","text":"I will squash before merging."}]});
+        for (message, waiting) in [(first, 1), (beside, 2)] {
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(test_route(7), &message).await)["state"],
+                "accepted"
+            );
+            assert_waits(&claim(&handler).await, waiting);
+        }
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], reading, "{work}");
@@ -29266,14 +29561,14 @@ mod tests {
         assert_eq!(work["system"], reading, "{work}");
         answer(&handler, &work, json!({"statements":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], changes, "{work}");
         assert_eq!(work["model"], "reader/model");
         answer(&handler, &work, json!({"changes":[]})).await;
         bind(Vec::new());
-        assert_waits(&claim(&handler).await);
+        assert_waits(&claim(&handler).await, 1);
         bind(chain());
         let work = claim(&handler).await;
         assert_eq!(work["system"], extraction, "{work}");
@@ -31628,7 +31923,8 @@ mod tests {
     /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
     /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
     /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
-    /// `store_failed` for a truncation that did not run, and one that forgets it then.
+    /// `store_failed` for a truncation that did not run, one that forgets it then, and one that keeps the capture gate while
+    /// its truncation waits.
     #[tokio::test]
     async fn a_drop_whose_truncation_a_reader_holds_off_is_dropped_and_truncated_by_the_next_pass()
     {
@@ -31698,7 +31994,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
-        assert_eq!(drop_waiting().await, dropped);
+        // The truncation holds the store's own connection, so another one looks at the row.
+        let looks = rusqlite::Connection::open(&database).unwrap();
+        let is_cleared = || -> bool {
+            let none = "SELECT NOT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE text<>'')";
+            looks.query_row(none, [], |row| row.get(0)).unwrap()
+        };
+        let lets_go = async {
+            while !is_cleared() || gate_is_held(&handler) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let mut answer = std::pin::pin!(drop_waiting());
+        tokio::select! {
+            biased;
+            () = lets_go => {}
+            early = &mut answer => panic!("the gate is held up to the answer: {early}"),
+        }
+        let at_once = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
+        assert!(at_once.is_err(), "the truncation waits: {at_once:?}");
+        assert_eq!(answer.await, dropped);
         assert!(marks()[1] > 0, "the reader keeps the text in the log");
         assert_eq!(waiting(), 0, "the row is cleared all the same");
         capture("later", "Use port 4322 for the rest.").await;
@@ -31860,7 +32175,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let seen = beside.await;
         assert!(gate_is_held(handler) && !deletion.is_finished());
-        let release_purge = hold(&handler.wrapup_sessions);
+        let release_purge = hold(&handler.reattaching_sessions);
         release_leases();
         behind(seen).await;
         assert!(!deletion.is_finished(), "the purge is still to come");
@@ -32418,11 +32733,12 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         // Session work state that only the post-delete cleanup clears.
-        handler
-            .recomp_sessions
-            .lock()
-            .unwrap()
-            .insert("ses".to_string());
+        handler.record_response_observation("ses", 1);
+        let stands = || {
+            let observed = handler.scheduler_observations.lock().unwrap();
+            observed.contains_key("ses")
+        };
+        assert!(stands());
         let gate = Arc::clone(&handler.capture_commit_gate);
         let holder = std::thread::spawn(move || {
             let _held = gate.lock().unwrap();
@@ -32443,13 +32759,11 @@ mod tests {
         );
         holder.join().unwrap();
         let purge_deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while handler.recomp_sessions.lock().unwrap().contains("ses")
-            && tokio::time::Instant::now() < purge_deadline
-        {
+        while stands() && tokio::time::Instant::now() < purge_deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(
-            !handler.recomp_sessions.lock().unwrap().contains("ses"),
+            !stands(),
             "the in-memory purge belongs to the durable deletion, not to the request future"
         );
     }
@@ -35767,6 +36081,7 @@ mod tests {
             let ids: Vec<&str> = output
                 .iter()
                 .filter_map(|message| message["info"]["id"].as_str())
+                .filter(|id| !id.starts_with(transform::RESERVED_ID_PREFIX))
                 .collect();
             assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
             assert!(output.contains(&window[1]), "{mode}: {response}");
@@ -37698,6 +38013,52 @@ mod tests {
             assert_eq!(
                 response["history_summarizer"]["fired"], fires,
                 "summary {summary}, {role}, queued {queued}: {response}"
+            );
+        }
+    }
+
+    /// The fold's count of room goes by the refusal too. Late drops of the results of `read`, more than half of the
+    /// window, promise room enough to put the fold off. Of the answers to the question tool they will be refused, so
+    /// the fold fires as with no drop. A count that refuses text alone fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_answers_does_not_put_a_fold_off() {
+        for (tool, queued, fires) in [
+            ("read", false, true),
+            ("read", true, false),
+            ("question", true, true),
+        ] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let segment = stored_comp(1, 1, 2, "r1", "seed");
+            store.append_history_segments("ses", &[segment]).unwrap();
+            let words = "word ".repeat(1_600);
+            let (mut messages, mut targets) = (Vec::new(), Vec::new());
+            for n in 1..=40 {
+                let (call, result) = (format!("c{n}"), format!("r{n}"));
+                let exchange = transform::tests::answered_call(&call, &result, [tool; 2], &words);
+                messages.extend(exchange);
+                targets.push(format!("{result}#0"));
+            }
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            *handler
+                .between_transform_and_prepare
+                .lock()
+                .expect("interleave hook mutex") = Some(Box::new(move || {
+                if queued {
+                    store
+                        .append_pending_agent_drops("ses", &targets[1..24], 1)
+                        .unwrap();
+                }
+            }));
+            // 80 percent of the window, under the band in which the pass takes old results itself, and about 35 with those
+            // results gone.
+            let pass = request_with_usage(messages, 40_000, 50_000);
+            let response = call_transform_request(&handler, pass).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], fires,
+                "{tool}, queued {queued}: {response}"
             );
         }
     }
@@ -41624,7 +41985,7 @@ mod tests {
         });
     }
 
-    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's write has no transient result waiting beside it, so that is its first question; beside one it asks through `ask_lineage` and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
+    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's route lists no transient tool, so that is its first question; on one that does it asks through `ask_lineage` ahead of it and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
     #[test]
     fn a_lineage_lookup_that_deletes_keep_overtaking_ends_as_a_store_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {
@@ -43201,6 +43562,7 @@ mod tests {
         let changed = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of an edited message".to_string(),
+            ..Default::default()
         };
         let changed = std::collections::BTreeMap::from([("m2".to_string(), vec![changed])]);
         store.upsert_block_identities_for_test("ses", changed);
@@ -43389,6 +43751,7 @@ mod tests {
         let unseen = memory_store::BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "of a message outside the window".to_string(),
+            ..Default::default()
         };
         let unseen = std::collections::BTreeMap::from([("unseen".to_string(), vec![unseen])]);
         store.upsert_block_identities_for_test("ses", unseen);
@@ -55977,6 +56340,16 @@ mod tests {
             },
         );
         summarizer.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        let block = memory_store::BlockIdentity {
+            byte_fingerprint: "a kept digest".to_string(),
+            unread_list: true,
+            ..Default::default()
+        };
+        summarizer.selected_range_identities =
+            vec![memory_store::HistorySummarizerSelectedMessageIdentity {
+                mid: "m1".to_string(),
+                block_identities: vec![block],
+            }];
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
             .unwrap();
@@ -55998,8 +56371,12 @@ mod tests {
                 "{answer}"
             );
             assert!(!answer.to_string().contains("words of hers"), "{answer}");
+            assert!(!answer.to_string().contains("unread_list"), "{answer}");
+            assert!(!answer.to_string().contains("a kept digest"), "{answer}");
         }
         let stored = store.load("ses").unwrap().meta.history_summarizer;
+        let kept = &stored.selected_range_identities[0].block_identities[0];
+        assert!(kept.unread_list && kept.byte_fingerprint == "a kept digest");
         assert_eq!(
             stored.recent_firings[0].refused_answer.as_deref(),
             Some("words of hers")
@@ -57271,6 +57648,61 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §1§]"));
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    }
+
+    /// A refusal that held for a tag named alone, and not for one inside a range, fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (messages, _) = transform::tests::window_with_a_typed_answer(
+            SerializerProfile::OpencodeAiSdk,
+            "question",
+        );
+        let mut transform_request = request(messages);
+        transform_request["serializer_profile"] = json!("opencode-aisdk");
+        transform_request["tool_present"] = json!(true);
+        call_transform_request(&handler, transform_request.clone()).await;
+        let tagged = call_transform_request(&handler, transform_request.clone()).await;
+        let tagged_bytes = serde_json::to_string(&tagged["native_messages"]).unwrap();
+        for tagged in ["§1§ Squash", "§2§ User has answered", "§3§ old tool output"] {
+            assert!(tagged_bytes.contains(tagged), "{tagged}");
+        }
+
+        let queued = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "range-over-an-answer",
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(
+            queued,
+            json!({ "ok": true, "queued": 3, "accepted": [1, 2, 3] })
+        );
+
+        transform_request["render_config"] = json!("cfg1");
+        let drained = call_transform_request(&handler, transform_request).await;
+        let drained_bytes = serde_json::to_string(&drained["native_messages"]).unwrap();
+        assert!(
+            drained_bytes.contains("taipan-1012"),
+            "the typed message is served"
+        );
+        assert!(
+            drained_bytes.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !drained_bytes.contains("old tool output"),
+            "the other tool's result is dropped"
+        );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 
@@ -59879,6 +60311,7 @@ mod tests {
         assert!(producer.cancels.lock().unwrap().is_empty());
     }
 
+    /// The answer comes inside the two minutes that the run has behind the close of its route, so it is stored.
     #[tokio::test(flavor = "current_thread")]
     async fn a_route_that_closes_without_a_delete_ends_no_run() {
         let producer = Arc::new(ProducerState::default());
@@ -59891,6 +60324,263 @@ mod tests {
         assert!(producer.cancels.lock().unwrap().is_empty());
         // An ordinary fold asks for the output that it asked for before its start had a gate.
         assert_eq!(*producer.output_bounds.lock().unwrap(), [32_000]);
+    }
+
+    /// Opens a route of `session` under `harness`, as a harness does that is back or that has the session open too.
+    fn open_route(handler: &Handler, dir: &tempfile::TempDir, channel: u16, opener: (&str, &str)) {
+        let (harness, session) = opener;
+        let project = dir.path().join("project");
+        let binding = binding_with_harness(project.to_str().unwrap(), harness, session);
+        handler.bind_route(test_route(channel), binding);
+    }
+
+    /// Moves the paused clock on by `time` and lets the tasks run that a timer woke.
+    async fn pass(time: Duration) {
+        tokio::time::advance(time).await;
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Whether the run of `ses` was told to end as a retired one, or is over.
+    fn is_retired(handler: &Handler) -> bool {
+        let live = handler.live_history_summarizer_sessions.lock().unwrap();
+        live.get("ses").is_none_or(|run| run.retired.is_cancelled())
+    }
+
+    /// The harness is gone: the last route of the session closes and none comes back, while another session of the
+    /// project stays open. The run has two minutes more and is cancelled then at the runner. Its row rests for nothing
+    /// and names the reason, as the log does, and the pass of the next visit begins the run again.
+    #[test]
+    fn a_run_ends_two_minutes_behind_the_close_of_its_sessions_last_route() {
+        let name = stringify!(a_run_ends_two_minutes_behind_the_close_of_its_sessions_last_route);
+        let reason = "the session has had no route for 120s";
+        let reports = run_reports_of_a_child(name, || async {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir) = held_firing(&producer).await;
+            open_route(&handler, &dir, 8, ("daemon-test", "another"));
+            tokio::time::pause();
+            handler.unbind_route(test_route(7));
+            pass(Duration::from_millis(119_999)).await;
+            assert!(!is_retired(&handler), "the run has its two minutes");
+            pass(Duration::from_millis(2)).await;
+            assert!(is_retired(&handler), "the bound is a millisecond back");
+            tokio::time::resume();
+            join_transform_firing(&handler).await;
+            assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+            let ended = store.load("ses").unwrap().meta.history_summarizer;
+            assert_eq!(ended.state, HistorySummarizerPhase::Idle);
+            assert_eq!(ended.failure_backoff_at_ms, None);
+            let told = ended.last_failure.unwrap_or_default();
+            assert!(told.ends_with(reason), "{told}");
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+
+            open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+            producer.block_output.store(false, Ordering::SeqCst);
+            let next = call_transform(&handler, big_messages()).await;
+            assert_eq!(next["history_summarizer"]["fired"], json!(true), "{next}");
+            join_transform_firing(&handler).await;
+            assert_eq!(producer.starts.load(Ordering::SeqCst), 2);
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        });
+        let Some(reports) = reports else { return };
+        let [ended, stored] = &reports[..] else {
+            panic!("{reports:?}")
+        };
+        assert!(
+            ended.starts_with("firing failed for ses: ") && ended.ends_with(reason),
+            "{ended}"
+        );
+        assert!(stored.starts_with("firing finished for ses: "), "{stored}");
+    }
+
+    /// A route of the session that stands when the two minutes are over keeps the run: one that came back a second
+    /// ahead of them, as behind a lost connection, and the route of a second harness that has the session open.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_route_of_the_session_that_stands_at_the_bound_keeps_the_run() {
+        for comes_back in [true, false] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir) = held_firing(&producer).await;
+            if !comes_back {
+                open_route(&handler, &dir, 8, ("opencode", "ses"));
+            }
+            tokio::time::pause();
+            handler.unbind_route(test_route(7));
+            pass(Duration::from_secs(119)).await;
+            if comes_back {
+                open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+            }
+            pass(Duration::from_secs(2)).await;
+            assert!(!is_retired(&handler), "comes back: {comes_back}");
+            tokio::time::resume();
+            producer.block_output.store(false, Ordering::SeqCst);
+            producer.notify.notify_waiters();
+            wait_for_idle(&store).await;
+            assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+            assert!(producer.cancels.lock().unwrap().is_empty());
+        }
+    }
+
+    /// The route of the session comes back and closes again inside the two minutes of its first close. The run has two
+    /// minutes from the later close: the wait behind the earlier one ends nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_has_two_minutes_from_the_later_close_of_a_route_that_came_back() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(40)).await;
+        handler.unbind_route(test_route(9));
+        pass(Duration::from_secs(119)).await;
+        assert!(!is_retired(&handler), "the first close is 219 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+    }
+
+    /// A route that came back closes again in the moment in which the wait behind its first close comes due. The close
+    /// is held behind the removal of the route: the wait finds no route and the run's instant already the later one,
+    /// so it ends nothing, and the run has its two minutes from the later close.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_wait_that_comes_due_inside_a_later_close_ends_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(59)).await;
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        let held = Arc::clone(&gate);
+        question_and_act_tests::leave_at(&handler, "route_removed", move || {
+            held.wait();
+            held.wait();
+        });
+        let (core, runtime) = (Arc::clone(&handler.core), tokio::runtime::Handle::current());
+        let closing = std::thread::spawn(move || {
+            let _entered = runtime.enter();
+            core.unbind_route(test_route(9));
+        });
+        gate.wait();
+        pass(Duration::from_secs(2)).await;
+        let early = is_retired(&handler);
+        gate.wait();
+        closing.join().unwrap();
+        assert!(!early, "the wait behind the first close ended the run");
+        pass(Duration::from_secs(117)).await;
+        assert!(!is_retired(&handler), "the later close is 119 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the later close is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// A route that came back is bound to another session, which takes the last route of the first as a close does. The
+    /// wait behind the first close ends nothing, and the run has two minutes from that bind.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bind_that_takes_a_sessions_last_route_gives_its_run_two_minutes() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(60)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "ses"));
+        pass(Duration::from_secs(40)).await;
+        open_route(&handler, &dir, 9, ("daemon-test", "another"));
+        pass(Duration::from_secs(119)).await;
+        assert!(!is_retired(&handler), "the first close is 219 seconds back");
+        pass(Duration::from_millis(1_002)).await;
+        assert!(is_retired(&handler), "the bind is 120 seconds back");
+        tokio::time::resume();
+        wait_for_idle(&store).await;
+    }
+
+    /// The runner refuses the cancel of a run that the bound ends, so its model can still be at work. The row keeps
+    /// naming the run, and the pass of the next visit follows it again and begins no second one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_whose_cancel_the_runner_refuses_is_followed_again_and_not_begun_anew() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, dir) = held_firing(&producer).await;
+        let refused = HistorySummarizerProducerError::Protocol("no room".to_string());
+        producer.cancel_errors.lock().unwrap().push_back(refused);
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_millis(120_002)).await;
+        tokio::time::resume();
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        let kept = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(kept.state, HistorySummarizerPhase::AwaitingProducer);
+
+        open_route(&handler, &dir, 7, ("daemon-test", "ses"));
+        let next = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            next["history_summarizer"]["no_fire"], "reattaching",
+            "{next}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
+    }
+
+    /// The bound falls into the second look of a run whose first wait timed out. The run ends there as in its first
+    /// wait, and the answer that comes behind the bound is stored nowhere.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_bound_ends_a_run_in_its_second_look_too() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_secs(90)).await;
+        let timed_out = Err(HistorySummarizerProducerError::TimedOut);
+        producer.await_results.lock().unwrap().push_back(timed_out);
+        let held_again = Arc::clone(&producer);
+        *producer.on_await_output.lock().unwrap() = Some(Box::new(move || {
+            held_again.block_output.store(true, Ordering::SeqCst);
+        }));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_count(&producer.await_outputs, 2).await;
+        assert!(
+            !is_retired(&handler),
+            "the second look began inside the two minutes"
+        );
+        pass(Duration::from_secs(31)).await;
+        assert!(is_retired(&handler));
+        tokio::time::resume();
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        join_transform_firing(&handler).await;
+        assert_eq!(*producer.cancels.lock().unwrap(), [first_run(&producer)]);
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(ended.failure_backoff_at_ms, None);
+    }
+
+    /// The daemon ends while a run has its two minutes: the wait ends with it, and the shutdown waits for none of them.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_wait_behind_a_closed_route_ends_with_the_daemon() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir) = held_firing(&producer).await;
+        handler.unbind_route(test_route(7));
+        producer.block_output.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        wait_for_idle(&store).await;
+        join_transform_firing(&handler).await;
+        // The wait is the one tracked task that is left: a wait outside the tracker, or none, fails here.
+        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
+        while handler.tasks.len() != 1 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+        assert_eq!(handler.tasks.len(), 1);
+        // The process's handlers share one store-job tracker, so another test's job can extend this shutdown.
+        let ended = <Handler as CompositeComponent>::shutdown(&handler);
+        let ended = tokio::time::timeout(Duration::from_secs(20), ended).await;
+        ended.expect("the shutdown waits for the wait").unwrap();
+        assert!(handler.tasks.is_empty());
     }
 
     /// A run that this process follows again behind a restart is cancelled whether its state is still asked for or its
@@ -61865,6 +62555,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -61887,6 +62578,7 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
+                ends_at: None,
                 waited_for: false,
             },
         );
@@ -61918,6 +62610,7 @@ mod tests {
             block_identities: vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "seeded-content".to_string(),
+                ..Default::default()
             }],
         }]
     }
@@ -62713,6 +63406,29 @@ mod tests {
                 .lock()
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    /// The run of a wrapup has the same two minutes behind the close of its session's last route. It ends under the
+    /// reason of its fence, which holds by then: that close dropped the snapshot that the summary is stored under.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_run_of_a_wrapup_ends_two_minutes_behind_the_last_route_under_its_fences_reason() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, wrapup) =
+            wrapup_whose_run_waits(&producer, HeldCall::Output).await;
+        tokio::time::pause();
+        handler.unbind_route(test_route(7));
+        pass(Duration::from_millis(119_999)).await;
+        assert!(!is_retired(&handler), "the run has its two minutes");
+        pass(Duration::from_millis(2)).await;
+        assert!(is_retired(&handler), "the bound is a millisecond back");
+        tokio::time::resume();
+        the_run_ends_with_its_wrapup(&producer, &store, wrapup).await;
+        let ended = store.load("ses").unwrap().meta.history_summarizer;
+        let told = ended.last_failure.unwrap_or_default();
+        assert!(
+            told.ends_with("generation changed before publication"),
+            "{told}"
         );
     }
 

@@ -338,6 +338,7 @@ fn selected_range_identities() -> Vec<HistorySummarizerSelectedMessageIdentity> 
         block_identities: vec![BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: "content-a".to_string(),
+            ..Default::default()
         }],
     }]
 }
@@ -798,6 +799,7 @@ fn a_fence_refusal_after_the_reservation_settles_the_job_without_progress() {
             vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-b".to_string(),
+                ..Default::default()
             }],
         )],
     );
@@ -895,6 +897,7 @@ fn a_refused_republication_rests_no_shorter_than_the_source_that_the_firing_held
             vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-b".to_string(),
+                ..Default::default()
             }],
         )],
     );
@@ -1815,6 +1818,7 @@ fn restart_settles_a_reserved_firing_whose_input_changed_or_expired() {
             vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-b".to_string(),
+                ..Default::default()
             }],
         )],
     );
@@ -2612,6 +2616,7 @@ fn a_fence_refusal_still_abandons_the_firing_when_its_job_is_not_under_the_curre
             vec![memory_store::BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-b".to_string(),
+                ..Default::default()
             }],
         )],
     );

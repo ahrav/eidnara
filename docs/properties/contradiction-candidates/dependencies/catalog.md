@@ -789,16 +789,20 @@ build (`lib.rs:4000-4008`, `lifecycle.rs:327`) but the property's
 precondition, a `harness_capture` row, exists only when
 `source_capture_enabled` was true (`config.rs:154`).
 Status: active
-Exercised: partial - `local_file.rs:797`, `:895` and `lifecycle.rs:704` cover
-pin recheck, page rollback, and one retirement; no test observes the order
+Exercised: partial - `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`,
+`crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit`
+and
+`crates/daemon/src/memory_reviewer/lifecycle.rs#the_maintenance_slice_expires_harness_captures_and_reports_progress` cover
+hold recheck, page rollback, and one retirement; no test observes the order
 of owner and evidence invalidation within one commit or a descriptor's
 `invalidated_commit_seq` after the sweep.
-Guarantee: for each `harness_capture` evidence row whose `retain_until <=
-now`, that no live pin holds, and whose registry object is a live evidence
+Guarantee: for each `harness_capture` evidence row of the page that the sweep
+selected, a row whose `retain_until <=
+now`, that no live MemoryReviewer hold pins, and whose registry object is a live evidence
 object, the sweep retires every live `source_descriptor` observation citing
 it (setting each descriptor's `invalidated_commit_seq`), then retires the
 evidence unless another live row cites it; at most 64 captures per call, in
-one commit per page, oldest deadline first; a capture pinned since selection
+one commit per page, oldest deadline first; a capture such a hold pinned since selection
 is skipped; a refused capture rolls back and the page recommits without it.
 Check: `always` - after a sweep commit at `seq`, every retired descriptor has
 `invalidated_commit_seq == seq`, the evidence has `invalidated_commit_seq ==
@@ -808,17 +812,21 @@ seq` or is cited by a live non-descriptor row, and `retired + retained <=
 uncited capture ends `retired`, which is possible only if its own
 descriptors were retired before `cited_elsewhere` ran. `always` because
 every sweep must leave this state.
-Fault/timing angle: a pin taken between selection and the writer recheck; a
+Fault/timing angle: a MemoryReviewer hold taken between selection and the writer recheck; a
 `NotFound`/`Conflict`/`InvalidInput` from one capture's step inside a page.
 Required faults and enabling state: capture on; a descriptor older than 30
-days (`now` advanced past `retain_until`); a pin on one candidate; a forced
+days (`now` advanced past `retain_until`); such a hold on one candidate; a forced
 refusal on one capture of a multi-capture page.
 Confidence: high - [evidence](evidence/p5dep-harness-sweep-retires-owners-before-evidence.md).
-Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
+Read `crates/kernel/src/local_file.rs#HARNESS_CAPTURES`,
+`crates/kernel/src/local_file.rs#expire_harness_captures`, `crates/kernel/src/local_file.rs#expire_captures`,
+`crates/kernel/src/local_file.rs#retire_expired_capture`, `crates/kernel/src/local_file.rs#still_expired`,
+`crates/kernel/src/local_file.rs#retire_capture`, `crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`,
+`crates/kernel/src/local_file.rs#expired_captures_sql`;
 `slice/write.rs:582-590`, `:640-679`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3698`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs#harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -826,9 +834,12 @@ Impact: P5 R4's sweep drops rows "whose descriptor is retired"; P4 C6 refuses
 a `dispute` whose evidence is not live as `not_found`. A candidate older than
 30 days cannot be confirmed once its evidence is retired.
 Open questions:
-- Liveness bound (L1): an expired, unpinned, uncited capture is retired
-  within `ceil(pending_ahead / 64)` passes at 5 s retry interval while passes
-  advance. No test measures this; a record would need a fault-free window
+- Liveness bound (L1): an expired, uncited capture that no live
+  MemoryReviewer hold pins is retired within `floor(pending_ahead / 64) + 1` passes that advance, at the 5 s retry
+  interval, where `pending_ahead` counts the candidates that sort ahead of it by deadline and then by evidence id, and
+  while no hold changes, no candidate joins ahead of it and the store refuses none of those ahead, since a refused
+  capture keeps its place in each page.
+  No test measures this; a record would need a fault-free window
   with the lifecycle loop running. Should it be a separate liveness record?
   (needs human input)
 
@@ -851,8 +862,8 @@ decision is such a citation.
 Check: `always` - for every swept capture, `cited_elsewhere(evidence) ⇒
 evidence.invalidated_commit_seq IS NULL after the sweep`, and `count ==
 "retained"` on the first sweep that selects the capture; later sweeps
-exclude it as a candidate (`local_file.rs:556-559`). `always` because the
-retention promise (`schema.rs:136`) holds on every sweep.
+exclude it as a candidate (`crates/kernel/src/local_file.rs#expired_captures_sql`). `always` because the
+retention promise (the comment over `evidence_meta` in `crates/kernel/src/schema.rs#COMPONENTS`) holds on every sweep.
 Fault/timing angle: a citation written between the candidate read and the
 writer transaction; `cited_elsewhere` runs inside the writer so it sees it.
 Required faults and enabling state: capture on; an expired descriptor whose
@@ -860,10 +871,10 @@ evidence a live decision's `decision_events` row cites (a confirmed P5
 candidate through P4 `dispute`); then a sweep.
 Confidence: high - [evidence](evidence/p5dep-cited-evidence-survives-the-harness-sweep.md).
 Read `slice/write.rs:42-54` (`EVIDENCE_CITED_SQL`), `:602-621`;
-`local_file.rs:487-501`, `:587-602`.
+`crates/kernel/src/local_file.rs#retire_capture`, `crates/kernel/src/local_file.rs#cited_elsewhere`.
 Existing check: guard `write.rs:619-621` (`retire_evidence` returns
 `Conflict` on a cited row), unreachable from the sweep path because
-`retire_capture` returns `retained` first (`local_file.rs:496-498`); route to
+`retire_capture` returns `retained` first (`crates/kernel/src/local_file.rs#retire_capture`); route to
 `/low-level-systems:defensive-assertions-and-invariant-guards`. No sweep
 test with a foreign citation. Status unaudited.
 Impact: W1: confirming a P5 candidate keeps its evidence alive past 30 days
@@ -878,7 +889,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3842`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 
