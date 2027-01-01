@@ -489,6 +489,7 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
                     byte_fingerprint: flat.kept_digest(),
+                    unread_list: false,
                 });
             }
             builder.blocks.push(flat);
@@ -507,8 +508,12 @@ fn project_messages_from_state<'a>(
                 identities.push(BlockIdentity {
                     kind_tag: "opaque".to_owned(),
                     byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+                    unread_list: false,
                 });
             }
+            let blocks = &builder.blocks[builder.blocks.len() - content.len()..];
+            let own = |index: usize| Some(fingerprint_digest(&blocks.get(index)?.content_hash));
+            (ingress.answers).mark_unread(&msg.mid, content, &mut identities, own);
             slot.insert(identities);
         }
     }
@@ -704,6 +709,12 @@ fn canonical_block_receipt(
     content_hash
         .copy_from_slice(ring::digest::digest(&ring::digest::SHA256, bytes.as_bytes()).as_ref());
     Ok((bytes, content_hash))
+}
+
+/// The digest that the stored identity of `block` holds where it is kept, or nothing where the block has no canonical form.
+pub(crate) fn block_digest(block: &WireBlock) -> String {
+    let receipt = canonical_block_receipt(&mut Default::default(), block);
+    receipt.map_or_else(|_| String::new(), |(_, hash)| fingerprint_digest(&hash))
 }
 
 fn tool_arc_id(mid: &str, call_id: &str) -> String {

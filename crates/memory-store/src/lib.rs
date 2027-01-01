@@ -1432,11 +1432,17 @@ impl HistorySummarizerDurableState {
     }
 
     /// The state as an answer to a client carries it: how a refused answer began stays in the store,
-    /// since it can hold words of the conversation.
+    /// since it can hold words of the conversation, and so does why a block was withheld.
     pub fn without_refused_answers(&self) -> Self {
         let mut shown = self.clone();
         for firing in &mut shown.recent_firings {
             firing.refused_answer = None;
+        }
+        for selected in &mut shown.selected_range_identities {
+            let blocks = selected.block_identities.iter_mut();
+            for block in blocks.filter(|block| block.unread_list) {
+                (block.byte_fingerprint, block.unread_list) = ("transient".to_owned(), false);
+            }
         }
         shown
     }
@@ -1940,7 +1946,7 @@ pub enum HistorySummarizerPublishError {
         incoming_start_message: i64,
         incoming_end_message: i64,
     },
-    #[error("history_summarizer publish state mismatch: expected seq {} run {} fingerprint {}, found {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, found)]
+    #[error("history_summarizer publish state mismatch in the firing, its selected messages or the segments: expected seq {} run {} fingerprint {}, found {:?} seq {} run {:?} fingerprint {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, .found.state, .found.firing_seq, .found.producer_run_id, .found.chunk_fingerprint)]
     StateMismatch {
         expected: Box<HistorySummarizerPublishPredicate>,
         found: Box<HistorySummarizerDurableState>,
@@ -2219,6 +2225,11 @@ pub struct PendingRewriteState {
 pub struct BlockIdentity {
     pub kind_tag: String,
     pub byte_fingerprint: String,
+    /// Stands beside the word of a block that was withheld for want of a readable list alone, and beside the digest of one that
+    /// an earlier pass had kept. The first pass under a list that can be read takes the mark away from a result, and takes it up
+    /// again unless the list names its tool or something else withholds it. An answer keeps the mark until a pass takes its result up with it, or withholds it for another reason.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread_list: bool,
 }
 
 /// The `block_identities` rows one accepted pass writes for new or changed message ids, and
@@ -2227,7 +2238,7 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
-    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// The messages of the pass whose rows hold the fixed word of a transient block, or the mark of an unreadable list. A row of theirs that a reset kept takes
     /// the version of this pass, also where nothing else of it changes. These alone are no write.
     pub shown: BTreeSet<String>,
 }
@@ -2704,6 +2715,10 @@ pub struct ModuleMeta {
     /// so that it proves none to another root, and the next pass still tells a turn that was taken back. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
+    /// Whether a pass of the session has withheld anything as transient. What it withheld stays withheld once the user's list
+    /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_withheld: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -3068,7 +3083,8 @@ pub struct TransformOverlayBatch<'a> {
     pub channel1_append: Option<&'a Channel1AppendRow>,
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
-    /// documents they came from. Native adoption sets it: a legacy compaction-off row
+    /// documents they came from. Where the state that is committed says that a pass has withheld something, the rows that tell
+    /// of that stay, without their receipts. Native adoption sets it: a legacy compaction-off row
     /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
@@ -5906,7 +5922,7 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
     BLOCK_IDENTITY_ROWS.delete_session_rows(tx, session_id)
 }
 
-/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
+/// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word, or the mark of a list that could not be read: by them a later pass knows a
 /// transient answer whose result has left the window. Each other message is stored anew by the pass that next shows it, and
 /// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays has no place in that
 /// order until a pass shows its message ([`BlockIdentityDelta::shown`]), and it names no document's owner any more.
@@ -5916,7 +5932,8 @@ fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::R
     tx.execute(
         "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
              SELECT 1 FROM json_each(identities)
-              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient'
+                 OR json_extract(value, '$.unread_list'))",
         params![session_id],
     )?;
     tx.execute(
@@ -10541,7 +10558,7 @@ impl MemoryStore {
     /// A scalar read is per field where the full load is per row: a row whose other fields
     /// the full load refuses, or whose `core_state` is corrupt, still answers here. Every
     /// caller either follows a full load of the same row in the same request or is about
-    /// to fail on that row itself, but for the look at another session's wait.
+    /// to fail on that row itself, but for the looks at the wait of another session and of a session whose list is empty.
     fn load_meta_scalar<T>(
         &self,
         session_id: &str,
@@ -12286,7 +12303,8 @@ impl MemoryStore {
     /// Set the normalized todo snapshot with replay-safe owner/hash semantics. A cache row
     /// CAS makes a retry harmless even when a transform commits between the read and update.
     /// Where the call makes the session's row, the lineage `made_by` is written with it, and a
-    /// root that the secret scan detects refuses the call.
+    /// root that the secret scan detects refuses the call. In a session that has withheld something the call stores nothing and
+    /// answers [`TodoStateSetOutcome::Noop`].
     pub fn set_todo_state_by_route(
         &self,
         session_id: &str,
@@ -12303,6 +12321,10 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
+            // The list can be an argument of a transient answer. A later pass reads it in its window.
+            if loaded.meta.has_withheld {
+                return Ok(TodoStateSetOutcome::Noop);
+            }
             // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
             // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
             let is_placed = loaded.meta.last_todo_state_place.is_some()
@@ -13180,7 +13202,9 @@ impl MemoryStore {
                 meta_json,
                 current_time_ms()
             ])?;
-            if clear_identities {
+            if clear_identities && meta.has_withheld {
+                reset_block_identities(tx, session_id)?;
+            } else if clear_identities {
                 delete_block_identities(tx, session_id)?;
             }
             if let Some(identities) = identities {
@@ -13455,7 +13479,8 @@ impl MemoryStore {
         self.apply_state_sync_by_route(request, None)
     }
 
-    /// Apply an authority state update atomically after validating its sequence. `made_by` is as for
+    /// Apply an authority state update atomically after validating its sequence. A session that has withheld something keeps
+    /// its to-do list and its anchor, since those of the request can be what a transient answer said. `made_by` is as for
     /// [`Self::set_todo_state_by_route`].
     pub fn apply_state_sync_by_route(
         &self,
@@ -13685,7 +13710,12 @@ impl MemoryStore {
                     anchors.len()
                 })
                 .unwrap_or(0);
-            let todo_synthetic_anchor_seeded = if request.todo_synthetic_anchor_present {
+            let last_todo_state = match meta.has_withheld {
+                true => meta.last_todo_state.clone(),
+                false => last_todo_state.clone(),
+            };
+            let takes_anchor = request.todo_synthetic_anchor_present && !meta.has_withheld;
+            let todo_synthetic_anchor_seeded = if takes_anchor {
                 meta.synthetic_todo = request.todo_synthetic_anchor.cloned();
                 true
             } else {
@@ -15623,6 +15653,7 @@ impl MemoryStore {
                 )),
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
+                has_withheld: prior_meta.has_withheld,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();
@@ -22327,6 +22358,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "password=earlier-value".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         keyed.insert(
@@ -22334,6 +22366,7 @@ mod tests {
             vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "fp".to_string(),
+                ..Default::default()
             }],
         );
         let mut detections = Vec::new();
@@ -30961,6 +30994,7 @@ mod tests {
             block_identities: vec![BlockIdentity {
                 kind_tag: "text".to_string(),
                 byte_fingerprint: "content-a".to_string(),
+                ..Default::default()
             }],
         }]
     }
@@ -31185,58 +31219,93 @@ mod tests {
         }
     }
 
+    /// A state that is not the firing's is named by its phase and its firing alone, since it can hold words of the
+    /// conversation, and the digest of what was withheld.
+    #[test]
+    fn a_publish_mismatch_names_no_word_of_the_state() {
+        let mut found = publishing_meta().history_summarizer;
+        found.firing_seq = 9;
+        found.record_fire(summarizer_timeline::FiringTrigger::default(), 9, None);
+        found.current_firing_mut().refused_answer = Some("words of hers".to_string());
+        found.selected_range_identities[0].block_identities[0].unread_list = true;
+        let digest = found.selected_range_identities[0].block_identities[0]
+            .byte_fingerprint
+            .clone();
+        let told = HistorySummarizerPublishError::StateMismatch {
+            expected: Box::new(publish_predicate()),
+            found: Box::new(found),
+        };
+        let told = told.to_string();
+        assert!(
+            told.contains("expected seq 7") && told.contains("seq 9"),
+            "{told}"
+        );
+        for word in ["words of hers", "unread_list", &digest] {
+            assert!(!told.contains(word), "{told}");
+        }
+    }
+
+    /// So is one whose row gained the mark of an unreadable list alone, beside the digest that the firing read.
     #[test]
     fn publish_rejects_a_selected_message_whose_identity_row_is_gone() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let mut removal = BlockIdentityDelta::default();
-        removal.deletes.insert("m10".to_string());
-        let version = store
-            .commit_with_block_identities_for_test(
-                "ses",
-                Some(version),
-                &CoreState::empty(),
-                &publishing_meta(),
-                &removal,
-            )
-            .unwrap();
-        let before = store.load("ses").unwrap();
+        for is_marked in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    None,
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &selected_identity_delta(),
+                )
+                .unwrap();
+            let mut removal = BlockIdentityDelta::default();
+            if is_marked {
+                let mut upserts = selected_identity_delta().upserts;
+                upserts.get_mut("m10").unwrap()[0].unread_list = true;
+                removal.upserts = upserts;
+            } else {
+                removal.deletes.insert("m10".to_string());
+            }
+            let version = store
+                .commit_with_block_identities_for_test(
+                    "ses",
+                    Some(version),
+                    &CoreState::empty(),
+                    &publishing_meta(),
+                    &removal,
+                )
+                .unwrap();
+            let before = store.load("ses").unwrap();
 
-        let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-            session_id: "ses",
-            expected_row_version: Some(version),
-            expected_revert_epoch: 0,
-            predicate: &publish_predicate(),
-            project_path: "git:proj",
-            history_segments: &[publish_history_segment()],
-            events: &[],
-            primer_candidates: &[],
-            user_memory_candidates: &[],
-            publication_floor_ordinal: 21,
-            memory_reviewer_nonadmission: None,
-            memory_reviewer_activation: None,
-            published_at_ms: 0,
-        });
+            let refused = store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            });
 
-        assert!(
-            matches!(
-                &refused,
-                Err(HistorySummarizerPublishError::FenceRejected { reason })
-                    if reason.contains("m10")
-            ),
-            "{refused:?}"
-        );
-        assert!(store.load_history_segments("ses").unwrap().is_empty());
-        assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(HistorySummarizerPublishError::FenceRejected { reason })
+                        if reason.contains("m10")
+                ),
+                "{refused:?}"
+            );
+            assert!(store.load_history_segments("ses").unwrap().is_empty());
+            assert_eq!(store.load("ses").unwrap().row_version, before.row_version);
+        }
     }
 
     #[test]
@@ -34761,6 +34830,7 @@ mod tests {
                 vec![BlockIdentity {
                     kind_tag: "text".to_string(),
                     byte_fingerprint: "fp-m1".to_string(),
+                    ..Default::default()
                 }],
             )],
         );
@@ -39108,6 +39178,7 @@ mod lineage_descent_tests {
         vec![BlockIdentity {
             kind_tag: "text".to_string(),
             byte_fingerprint: fingerprint.to_string(),
+            ..Default::default()
         }]
     }
 
