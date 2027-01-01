@@ -597,15 +597,16 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
- * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does. The next names an unread `eidnara.json` beside it.
+ * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
+ * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
+ * does on such a route. The next names an unread `eidnara.json` beside it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
     if (left !== undefined) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         const unreadBeside = loadConfigFileDetailed(left, "project")?.unreadBeside;
         if (loaded.admission.status === "admitted") loaded.admission = admission;

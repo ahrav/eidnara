@@ -78,7 +78,7 @@ export function getSessionProperties(
     };
 }
 
-/** The session record that `session.created` or `session.updated` carries as its `info`. An event that
+/** The session record that `session.created`, `session.updated` or `session.deleted` carries as its `info`. An event that
  * names another session beside it is no record of either. */
 export function getEventSession(
     properties: unknown,

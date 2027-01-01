@@ -1243,7 +1243,8 @@ pub enum WriteOutcome {
     /// this send changed anything.
     Written { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
-    /// and revision. To a `retire` of `host_references` it can name the pair sent, which was handed in above its `order`.
+    /// and revision. To a `refer` or a `retire` of `host_references` it can name the pair sent: the reference that stands was
+    /// handed in at or above the `order` of the `refer`, or above that of the `retire`.
     Changed { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.

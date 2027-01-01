@@ -6,16 +6,17 @@
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.25, 1.28 to 1.30, 6.11 to 6.21, 6.26 to 6.32, 6.40 to 6.42, 6.48, 6.51 and 6.52, through the sessions
 //! of a plugin's route. A reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them.
-//! Probes 1.8 to 1.18, 1.23 to 1.25, 1.28 to 1.30, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.37, 6.39, 6.40, 6.42, 6.51 and 6.52
-//! read through a route of the test's own daemon client, as a plugin reads. Probes 1.19 to 1.22 read no message through
-//! their routes, but the answers to their own calls. Probes 5.10, 5.11, 5.13 and 5.14 read through the contract crate's
+//! Probes 1.8 to 1.18, 1.23 to 1.25, 1.28 to 1.30, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.37, 6.39, 6.40, 6.42, 6.51, 6.52 and 6.57
+//! read through a route of the test's own daemon client, as a plugin reads, and 5.17 through one of a client in a process
+//! of its own. Probes 1.19 to 1.22 read no message through
+//! their routes, but the answers to their own calls. Probes 5.10, 5.11 and 5.13 to 5.15 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
 //! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25, 1.28 to 1.30,
-//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.14, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.33 to 6.36, 6.39 to
-//! 6.42 and 6.48 also look into a store or the files under the data root, which no host is given. A writer is the gateway
+//! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.14, 5.17, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.33 to 6.36, 6.39 to
+//! 6.42, 6.48, 6.54 and 6.57 also look into a store or the files under the data root, which no host is given. A writer is the gateway
 //! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
 //! the workspace or for one of its own, a route with the harness
-//! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
+//! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 and 6.57 at absent
 //! paths, as a plugin's memory tool writes, a route that captures what its user typed, as a plugin does, with the
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13, 1.15 to 1.18 and 1.30, and with `opencode` in 1.22 and 1.29, or, in 1.26, a gateway process
 //! whose binding of version 2 hands in what its user typed. No probe sends a `write` of the contract, so these are the
@@ -49,8 +50,9 @@
 //! --success-output final`
 //!
 //! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
-//! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
-//! file of the same case and daemon that stands there fails the test.
+//! behind the check of its names: what each probe reported, by case and daemon, and where each probe looks that looks for
+//! what an act leaves behind, for the evaluator's report of a run. A file of the same case and daemon that stands there
+//! fails the test. A new probe that looks so is entered in `harness::RETENTION_LOOKS`, or the report does not count it.
 //!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
@@ -65,6 +67,23 @@
 //! `isolation-ruled served=<names> told=<names> stays=<names>`
 //!
 //! The lines count rows and rulings and no run: they read the same on either daemon.
+//!
+//! Eleven probes are siblings of a ruled probe, by the table of `portable_isolation/deployed.rs`. Each asks its probe's
+//! request again in the deployment that the contract asks of the host: a data root and a daemon for each organization,
+//! a host that asks its own list of members or of revocations ahead of each Bind, the contract crate's client, or a
+//! second system user. It reports what the party outside the case got, word for word. Nothing is `same`; anything else
+//! stands in its row and fails the case. 5.15 holds its host to the sentence of `d07b9e6eba`, that a host takes nothing
+//! from an answer once it begins to end its gateway, and its row counts what the gateway answered beside what reached
+//! the party outside. 2.6 and 6.55 to 6.57 ask what 2.5, 6.5, 6.6 and 6.8 asked in the set's first form
+//! (`25d2e7d73a`), ahead of `652d5e42cb`: the statement in the Binds of 2.5, 6.5, 6.6 and 6.8, and 6.8's route of a
+//! plugin at a root that the daemon does not see. 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`, the name of a second
+//! system user that this one reaches by `sudo -n -u` and that can run this test program. Without the variable it looks
+//! at the mode of the directory that the daemon makes itself and no further: its row, the case's line and the case's
+//! record say that it did not run, and the case passes. With it, a reader that does not run as that user, or does not
+//! come as far as that directory, fails the case. Behind its table a case prints how many of its siblings ran in this
+//! run and how many of those gave the party outside nothing, with the names:
+//!
+//! `isolation-deployed case=<n> ran=<n> nothing=<n> names=<names> served=<names> not_run=<names>`
 //!
 //! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
@@ -102,6 +121,8 @@ mod case5;
 mod case6;
 #[path = "portable_isolation/cited.rs"]
 mod cited;
+#[path = "portable_isolation/deployed.rs"]
+mod deployed;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
 #[path = "portable_isolation/scan.rs"]

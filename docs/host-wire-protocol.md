@@ -1395,7 +1395,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below), or the first queued of all where each has had three; a source that has had three is read and extracted only where each source of the window has.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the first queued of those that have had fewer than three counted holds behind extractions with no answer (below). Where each has had three, it is the one whose last dispatch is longest ago, and of several dispatched together the first queued; one whose last dispatch is dated ahead of the host's clock goes before them. A source that has had three is read and extracted only where each source of the window has.
 
 A `work` response contains:
 
@@ -3088,9 +3088,10 @@ at most three paths, newest commit first, each the path and the day of that comm
 is a markdown file at the repository root or one level under `docs/`, whose name the named-file recorder would store as
 written and that passes the named-file path check below. One compose reads at most 256 entries of the root and of
 `docs/` and asks history about the 56 such paths changed on disk last (a checkout or a pull sets that time; ties by
-path), so a document past either cap is not listed. A project with no memory row and no named-file row lists nothing;
-the beginning is the oldest such row, and this build writes none. A read of the file does not clear the line. The next
-element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the agent then used. Each
+path), so a document past either cap is not listed. Where the route reads no memory row and no named-file row,
+nothing is listed; the beginning is the oldest such row, and this build writes none. A read of the file does not clear
+the line. The next element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the
+agent then used. Each
 transform pass of a primary Pi session whose configuration permits memory capture, and whose request carries the empty
 `working_directory` (the session works in the project root), is observed before its window is resolved. The observation
 reads the last message of the user and the rows after it. A message of the user is a row that Pi gives the user role: a
@@ -3135,21 +3136,29 @@ block, reading its last-change time, and reading a file for `CHANGED_DOCS`. If `
 host's trusted kernel procfs view of the calling thread to establish that the file is on the root descriptor's mount. It
 refuses symbolic links, reads only the held inode, and withholds a file whose confinement it cannot establish. A pass
 whose transform the daemon refuses offers nothing. Each path is recorded once for the session: one labeled decision of
-kind `named_file_use` in the Kernel domain `named-files`, scoped to the project, with source kind `named_file_recorder`,
-whose summary is the path and whose rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of
-the pass. Its id derives from the project, the session, and the path, so a second write replays the first and leaves its
-time. A session records 64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256
-sessions that recorded a path last and until it restarts; a path the store already holds for the session then takes one
-of a pass's eight places once more, and its write replays. At most four passes' records are written at once, a write
+kind `named_file_use` in the Kernel domain `named-files`, with source kind `named_file_recorder`. Its summary is the
+path, and its rationale holds `source` (`named_file_use`), `session`, and `used_ms`, the time of the pass. On a route
+that names a principal, the daemon keeps the decision for that principal alone (Section 7.2), with the principal's name
+as its `author` and its `applies_to`. On a route that names none, the daemon keeps the decision for the project, and the
+decision holds neither member. Its id derives from the project, the route's principal where it names one, the session,
+and the path, so a second write replays the first and leaves its time. A record that an earlier build wrote, or that was
+written on a route that named no principal, stays the project's. If a later pass of the same session id shows the same
+use on a route that names a principal, it records the path once more, for that principal alone. In a session that a
+route naming another principal has served, or for which such a route is open, a pass records no use. A session records
+64 distinct paths at most while the daemon holds its recorded paths, which it does for the 256 sessions that recorded a
+path last and until it restarts; a path the store already holds for the session then takes one of a pass's eight places
+once more, and its write replays. Routes of one session id can name different principals, or none. The daemon holds and
+counts these paths for each principal, and for the routes that name none, as for a session of its own. Each has 64 paths
+of its own and counts as one of the 256 sessions. At most four passes' records are written at once, a write
 that waits for its turn among them. A write that finds the Kernel ready takes the gate that capture's publications and
 `session.delete` take. Once it holds the gate, the paths of the pass share one five-second deadline for the Kernel's
 writer and are committed one by one: a path whose commit that deadline ends or the Kernel refuses stays unrecorded, the
 paths committed before it stay recorded, and the paths after it are tried under the same deadline. A pass that finds
 four being written, a pass observed before a `session.delete` that passes the check under the capture gate and that its
-write follows, also when that delete ends partway, a session id the redaction would rewrite, a project root that cannot
-be opened, a Kernel that is unavailable, and a daemon that is shutting down record nothing; a later pass that shows the
-same use is observed and written under the same rules. The records hold no text of a file. The domain's own row takes
-the id `domain:named-files`. In a store where
+write follows, also when that delete ends partway, a session id or a principal's name that the redaction would rewrite,
+a project root that cannot be opened, a Kernel that is unavailable, and a daemon that is shutting down record nothing; a
+later pass that shows the same use is observed and written under the same rules. The records hold no text of a file. The
+domain's own row takes the id `domain:named-files`. In a store where
 another row holds that id, which a caller could write before the id was reserved, it takes the first of `nfd_0` to
 `nfd_7` that the registry holds no row for, live or invalidated; the older rows stay as they are, the records name the
 domain by `named-files` whichever id its row has, and a store that holds no live row of the domain and a row under every
