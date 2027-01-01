@@ -1,0 +1,3 @@
+# dup3: a Find with the limit 5 for two words of the sentence, and a Read of each result.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"chat-demo","principal":"ada","host_session":"demo-4","sources":["memory"],"operations":["find","read"]}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"snake","sources":["memory"],"limit":5,"deadline_ms":5000}}

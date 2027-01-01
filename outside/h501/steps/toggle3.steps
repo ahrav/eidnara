@@ -1,0 +1,3 @@
+# toggle3: capture on. Bind, offer of one part; the gateway ends with no work asked.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"toggle2-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The harbor office closes at 1745 every weekday."}]}}}

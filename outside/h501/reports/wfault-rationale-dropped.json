@@ -1,0 +1,151 @@
+{
+  "contract_version": 1,
+  "bound_versions": [
+    1,
+    2
+  ],
+  "build": "d6cdc66375121eb0e05d300a8b6fa1eb83253dc7754bc4f5f9e3871c2f87c4a2",
+  "program": "d6cdc66375121eb0e05d300a8b6fa1eb83253dc7754bc4f5f9e3871c2f87c4a2",
+  "host_revision": "notes-client.pl of seat h501",
+  "case_set": {
+    "count": 26,
+    "digest": "d8bc264f86c05d575c3ea54617d2bb2fe13261fef6ae6e0fb633b82d39b5bc47"
+  },
+  "cases": [
+    {
+      "name": "shared case 2, the second harness's own correction: a write of the contract under a second binding of the same user corrects the pair that binding read, the same write sent again answers as the first did, and the first binding then reads the correction",
+      "result": "fail",
+      "step": 9,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "alice's record of a project is found behind a restart by bob, who corrects it, and behind another her first pair answers changed and its head the corrected text; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "fail",
+      "step": 8,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "alice's record of a workspace that no statement maps to its directory is found and corrected by bob, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "fail",
+      "step": 8,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "bob's record of a project is found behind a restart by alice, who corrects it, and behind another his first pair answers changed and its head the corrected text; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer",
+      "result": "fail",
+      "step": 8,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did",
+      "result": "fail",
+      "step": 9,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a correct sent again behind another principal's correct answers the pair it gave the first time, and the later text stands",
+      "result": "fail",
+      "step": 7,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a write_id is each principal's own in each workspace, also of two workspaces at one directory: equal texts under one leave a record each, other texts under one are no reuse of another's, each write sent again answers its own, and an equal text under a new write_id is a new record",
+      "result": "fail",
+      "step": 21,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a correct sent again names the pair it sent first and answers the revision it gave then, and leaves one record at that revision, on its gateway, behind a restart and under another host session",
+      "result": "fail",
+      "step": 13,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since; ahead of each such answer behind the restart and under the other session, a text changed under its write_id is refused",
+      "result": "fail",
+      "step": 7,
+      "reason": "expected the `write` to answer Refused(WriteIdReused), it answers written"
+    },
+    {
+      "name": "a retire sent again answers the pair it retired, on its gateway, behind a restart and under another host session, another form, key or revision under its write_id is refused and changes nothing, and a Read answers the key missing",
+      "result": "pass"
+    },
+    {
+      "name": "under a write_id that has written another form, another pair and content that differs in one member are each refused with write_id_reused and change nothing; the first write still answers as it did, behind a correct of its record; and a write that changed nothing leaves its write_id free",
+      "result": "fail",
+      "step": 4,
+      "reason": "expected the `write` to answer Refused(WriteIdReused), it answers written"
+    },
+    {
+      "name": "a correct and a retire at a revision that the record never held answer changed with the head's pair and write nothing, on a binding that lists no read",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
+      "result": "fail",
+      "step": 12,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a write before Bind is denied, for a written, a retired and an unwritten key alike, and changes nothing that the Bind behind it reaches",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding a write under its handle is denied, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
+      "result": "fail",
+      "step": 5,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a write is denied where Bind listed no write, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a put and a correct whose category is white space alone are refused and change nothing, and their write_id is left for a write that is well formed",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire answer missing, equal but for the request id, for an unwritten key, a key of another workspace, one of another principal's own note and a retired one, and write nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of an alias is denied ahead of the reach that maps it, and behind it for a written, a retired and an unwritten key of its workspace alike, and changes nothing there",
+      "result": "pass"
+    },
+    {
+      "name": "a write of host_records is denied, for a written, a retired and an unwritten key of memory alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of memory is denied where Bind listed write and an alias and not memory, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a write is denied on a binding of version 1 whose Bind listed it, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key, each revision in the name of the principal whose binding wrote it",
+      "result": "fail",
+      "step": 6,
+      "reason": "the content is not the memory's text"
+    },
+    {
+      "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
+      "result": "pass"
+    },
+    {
+      "name": "a write under the handle of another gateway's binding is denied, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false,
+  "passed_over": [],
+  "answered_in_place": 0
+}

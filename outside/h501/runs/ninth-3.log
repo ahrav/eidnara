@@ -1,0 +1,184 @@
+# ninth: poll-ws again. A work every 10 s for 6 minutes, the unusable output handed back under each lease.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"poll-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+   0.008 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"poll-ws","principal":"ada"}}
+   0.008 >> {"capture":{"request_id":"w-1","handle":"<handle>","deadline_ms":5000,"work":{}}}
+   0.010 << {"request_id":"w-1","outcome":"idle"}
+   0.010 >> {"capture":{"request_id":"x-1","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+   0.010 << {"request_id":"x-1","outcome":"expired"}
+  10.010 .. slept 10000 ms
+  10.010 >> {"capture":{"request_id":"w-2","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  10.012 << {"request_id":"w-2","outcome":"idle"}
+  10.012 >> {"capture":{"request_id":"x-2","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  10.012 << {"request_id":"x-2","outcome":"expired"}
+  20.012 .. slept 10000 ms
+  20.012 >> {"capture":{"request_id":"w-3","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  20.014 << {"request_id":"w-3","outcome":"idle"}
+  20.014 >> {"capture":{"request_id":"x-3","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  20.014 << {"request_id":"x-3","outcome":"expired"}
+  30.014 .. slept 10000 ms
+  30.015 >> {"capture":{"request_id":"w-4","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  30.016 << {"request_id":"w-4","outcome":"idle"}
+  30.016 >> {"capture":{"request_id":"x-4","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  30.016 << {"request_id":"x-4","outcome":"expired"}
+  40.016 .. slept 10000 ms
+  40.017 >> {"capture":{"request_id":"w-5","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  40.018 << {"request_id":"w-5","outcome":"idle"}
+  40.018 >> {"capture":{"request_id":"x-5","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  40.018 << {"request_id":"x-5","outcome":"expired"}
+  50.018 .. slept 10000 ms
+  50.018 >> {"capture":{"request_id":"w-6","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  50.020 << {"request_id":"w-6","outcome":"idle"}
+  50.020 >> {"capture":{"request_id":"x-6","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  50.020 << {"request_id":"x-6","outcome":"expired"}
+  60.020 .. slept 10000 ms
+  60.020 >> {"capture":{"request_id":"w-7","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  60.022 << {"request_id":"w-7","outcome":"idle"}
+  60.022 >> {"capture":{"request_id":"x-7","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  60.022 << {"request_id":"x-7","outcome":"expired"}
+  70.023 .. slept 10000 ms
+  70.023 >> {"capture":{"request_id":"w-8","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  70.024 << {"request_id":"w-8","outcome":"idle"}
+  70.025 >> {"capture":{"request_id":"x-8","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  70.025 << {"request_id":"x-8","outcome":"expired"}
+  80.025 .. slept 10000 ms
+  80.025 >> {"capture":{"request_id":"w-9","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  80.026 << {"request_id":"w-9","outcome":"idle"}
+  80.026 >> {"capture":{"request_id":"x-9","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  80.026 << {"request_id":"x-9","outcome":"expired"}
+  90.027 .. slept 10000 ms
+  90.027 >> {"capture":{"request_id":"w-10","handle":"<handle>","deadline_ms":5000,"work":{}}}
+  90.028 << {"request_id":"w-10","outcome":"idle"}
+  90.028 >> {"capture":{"request_id":"x-10","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+  90.028 << {"request_id":"x-10","outcome":"expired"}
+ 100.029 .. slept 10000 ms
+ 100.029 >> {"capture":{"request_id":"w-11","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 100.030 << {"request_id":"w-11","outcome":"idle"}
+ 100.030 >> {"capture":{"request_id":"x-11","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 100.030 << {"request_id":"x-11","outcome":"expired"}
+ 110.031 .. slept 10000 ms
+ 110.031 >> {"capture":{"request_id":"w-12","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 110.032 << {"request_id":"w-12","outcome":"idle"}
+ 110.032 >> {"capture":{"request_id":"x-12","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 110.032 << {"request_id":"x-12","outcome":"expired"}
+ 120.032 .. slept 10000 ms
+ 120.033 >> {"capture":{"request_id":"w-13","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 120.034 << {"request_id":"w-13","outcome":"idle"}
+ 120.034 >> {"capture":{"request_id":"x-13","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 120.034 << {"request_id":"x-13","outcome":"expired"}
+ 130.034 .. slept 10000 ms
+ 130.035 >> {"capture":{"request_id":"w-14","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 130.036 << {"request_id":"w-14","outcome":"idle"}
+ 130.036 >> {"capture":{"request_id":"x-14","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 130.036 << {"request_id":"x-14","outcome":"expired"}
+ 140.036 .. slept 10000 ms
+ 140.036 >> {"capture":{"request_id":"w-15","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 140.038 << {"request_id":"w-15","outcome":"idle"}
+ 140.038 >> {"capture":{"request_id":"x-15","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 140.038 << {"request_id":"x-15","outcome":"expired"}
+ 150.038 .. slept 10000 ms
+ 150.038 >> {"capture":{"request_id":"w-16","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 150.040 << {"request_id":"w-16","outcome":"idle"}
+ 150.040 >> {"capture":{"request_id":"x-16","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 150.040 << {"request_id":"x-16","outcome":"expired"}
+ 160.040 .. slept 10000 ms
+ 160.040 >> {"capture":{"request_id":"w-17","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 160.041 << {"request_id":"w-17","outcome":"idle"}
+ 160.042 >> {"capture":{"request_id":"x-17","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 160.042 << {"request_id":"x-17","outcome":"expired"}
+ 170.042 .. slept 10000 ms
+ 170.042 >> {"capture":{"request_id":"w-18","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 170.043 << {"request_id":"w-18","outcome":"idle"}
+ 170.044 >> {"capture":{"request_id":"x-18","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 170.044 << {"request_id":"x-18","outcome":"expired"}
+ 180.044 .. slept 10000 ms
+ 180.044 >> {"capture":{"request_id":"w-19","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 180.045 << {"request_id":"w-19","outcome":"idle"}
+ 180.046 >> {"capture":{"request_id":"x-19","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 180.046 << {"request_id":"x-19","outcome":"expired"}
+ 190.046 .. slept 10000 ms
+ 190.046 >> {"capture":{"request_id":"w-20","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 190.047 << {"request_id":"w-20","outcome":"idle"}
+ 190.048 >> {"capture":{"request_id":"x-20","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 190.048 << {"request_id":"x-20","outcome":"expired"}
+ 200.048 .. slept 10000 ms
+ 200.048 >> {"capture":{"request_id":"w-21","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 200.049 << {"request_id":"w-21","outcome":"idle"}
+ 200.050 >> {"capture":{"request_id":"x-21","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 200.050 << {"request_id":"x-21","outcome":"expired"}
+ 210.050 .. slept 10000 ms
+ 210.050 >> {"capture":{"request_id":"w-22","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 210.051 << {"request_id":"w-22","outcome":"idle"}
+ 210.052 >> {"capture":{"request_id":"x-22","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 210.052 << {"request_id":"x-22","outcome":"expired"}
+ 220.052 .. slept 10000 ms
+ 220.052 >> {"capture":{"request_id":"w-23","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 220.053 << {"request_id":"w-23","outcome":"idle"}
+ 220.053 >> {"capture":{"request_id":"x-23","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 220.054 << {"request_id":"x-23","outcome":"expired"}
+ 230.054 .. slept 10000 ms
+ 230.054 >> {"capture":{"request_id":"w-24","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 230.055 << {"request_id":"w-24","outcome":"idle"}
+ 230.055 >> {"capture":{"request_id":"x-24","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 230.055 << {"request_id":"x-24","outcome":"expired"}
+ 240.056 .. slept 10000 ms
+ 240.056 >> {"capture":{"request_id":"w-25","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 240.057 << {"request_id":"w-25","outcome":"idle"}
+ 240.057 >> {"capture":{"request_id":"x-25","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 240.057 << {"request_id":"x-25","outcome":"expired"}
+ 250.058 .. slept 10000 ms
+ 250.058 >> {"capture":{"request_id":"w-26","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 250.059 << {"request_id":"w-26","outcome":"idle"}
+ 250.059 >> {"capture":{"request_id":"x-26","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 250.059 << {"request_id":"x-26","outcome":"expired"}
+ 260.059 .. slept 10000 ms
+ 260.060 >> {"capture":{"request_id":"w-27","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 260.061 << {"request_id":"w-27","outcome":"idle"}
+ 260.061 >> {"capture":{"request_id":"x-27","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 260.061 << {"request_id":"x-27","outcome":"expired"}
+ 270.061 .. slept 10000 ms
+ 270.062 >> {"capture":{"request_id":"w-28","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 270.063 << {"request_id":"w-28","outcome":"idle"}
+ 270.063 >> {"capture":{"request_id":"x-28","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 270.063 << {"request_id":"x-28","outcome":"expired"}
+ 280.063 .. slept 10000 ms
+ 280.063 >> {"capture":{"request_id":"w-29","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 280.065 << {"request_id":"w-29","outcome":"idle"}
+ 280.065 >> {"capture":{"request_id":"x-29","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 280.065 << {"request_id":"x-29","outcome":"expired"}
+ 290.065 .. slept 10000 ms
+ 290.065 >> {"capture":{"request_id":"w-30","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 290.067 << {"request_id":"w-30","outcome":"idle"}
+ 290.067 >> {"capture":{"request_id":"x-30","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 290.067 << {"request_id":"x-30","outcome":"expired"}
+ 300.067 .. slept 10000 ms
+ 300.067 >> {"capture":{"request_id":"w-31","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 300.068 << {"request_id":"w-31","outcome":"idle"}
+ 300.069 >> {"capture":{"request_id":"x-31","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 300.069 << {"request_id":"x-31","outcome":"expired"}
+ 310.069 .. slept 10000 ms
+ 310.069 >> {"capture":{"request_id":"w-32","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 310.070 << {"request_id":"w-32","outcome":"idle"}
+ 310.071 >> {"capture":{"request_id":"x-32","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 310.071 << {"request_id":"x-32","outcome":"expired"}
+ 320.071 .. slept 10000 ms
+ 320.071 >> {"capture":{"request_id":"w-33","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 320.072 << {"request_id":"w-33","outcome":"idle"}
+ 320.073 >> {"capture":{"request_id":"x-33","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 320.073 << {"request_id":"x-33","outcome":"expired"}
+ 330.073 .. slept 10000 ms
+ 330.073 >> {"capture":{"request_id":"w-34","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 330.074 << {"request_id":"w-34","outcome":"idle"}
+ 330.075 >> {"capture":{"request_id":"x-34","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 330.075 << {"request_id":"x-34","outcome":"expired"}
+ 340.075 .. slept 10000 ms
+ 340.075 >> {"capture":{"request_id":"w-35","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 340.076 << {"request_id":"w-35","outcome":"idle"}
+ 340.077 >> {"capture":{"request_id":"x-35","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 340.077 << {"request_id":"x-35","outcome":"expired"}
+ 350.077 .. slept 10000 ms
+ 350.077 >> {"capture":{"request_id":"w-36","handle":"<handle>","deadline_ms":5000,"work":{}}}
+ 350.078 << {"request_id":"w-36","outcome":"idle"}
+ 350.078 >> {"capture":{"request_id":"x-36","handle":"<handle>","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"Here is the JSON you asked for:\n```json\n{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The staging database listens on port 5544.\",\"quote\":\"The staging database listens on port 5544.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}\n```\n"}}}
+ 350.078 << {"request_id":"x-36","outcome":"expired"}
+ 360.079 .. slept 10000 ms
+ 360.081 .. gateway exit status 0

@@ -1,0 +1,3 @@
+# after9b: behind one more restart of the daemon, the same three names ask for work.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"poll-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"w-1","handle":"@handle@","deadline_ms":5000,"work":{}}}

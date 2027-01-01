@@ -1,4 +1,4 @@
-OUTSIDE use: table of the walk (capture as a stranger's client meets it), part 1 of 2
+OUTSIDE use: table of the walk (capture as a stranger's client meets it), part 1 of 2 (part 2 is OUTSIDE-use-table-2.md)
 
 Seat outside-h501 (use, usability), for O1.6; 03:28 to 07:30 UTC on 1 January 2027; host x86_64 Linux, 96 cores.
 
@@ -12,7 +12,7 @@ What stood under test: the default branch at afc17cd30a (`git status` of the che
 
 My client: `notes-client.pl` (91 lines of Perl: a filter that stands between a host and a gateway, and a small chat host), `gw.pl` (65 lines: a step driver at a gateway's pipes), `stub-model.sh` (5 lines: stands in for a model, judges nothing). It names no harness. No model ran in this bet: each `output` is hand-made or the stub's, by the format that the piece's own `system` text ends with. What a real model's output does is not established here.
 
-Counts: 63 runs at the pipes, 701 request lines; 5 runs of the conformance suite from a second repository. Each row is one run unless it says otherwise. "Minutes" is the machine's time for the step, not a person's.
+Counts at 04:49 UTC: 80 runs at the pipes, 976 request lines; 30 runs of the conformance suite from three second repositories (8 with my client or none between, 22 with the client that holds a planted fault or none). Each row is one run unless it says otherwise. "Minutes" is the machine's time for the step, not a person's.
 
 | # | Step, and the document that led there | What I did | What I saw | Minutes | The statement at this step |
 | --- | --- | --- | --- | --- | --- |

@@ -1,0 +1,5 @@
+# dup2: the same three names: work, the stand-in's output (the sentence again as a memory of its own, no duplicate_of), Find.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"chat-demo","principal":"ada","host_session":"demo-3","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-3","handle":"@handle@","deadline_ms":5000,"result":{"work_id":"@work_id@","output":"@file:/data/tsw/tmp/h501.VQAItW/out/dup-output.txt@"}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"snake case","sources":["memory"],"limit":5,"deadline_ms":5000}}

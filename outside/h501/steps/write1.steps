@@ -1,0 +1,9 @@
+# write1: the explicit road beside capture. A put, a Find, a Read, a correct of the pair, the same correct sent again, a retire, a Find.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"write-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","write"]}}
+{"write":{"request_id":"w-1","handle":"@handle@","source":"memory","write_id":"h501-put-1","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"The harbor opens at six.","rationale":"Told by the harbor master."}}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}
+{"read":{"request_id":"r-1","handle":"@handle@","source":"memory","key":"@key@","revision":"@revision@","deadline_ms":5000}}
+{"write":{"request_id":"w-2","handle":"@handle@","source":"memory","write_id":"h501-correct-1","deadline_ms":5000,"correct":{"key":"@key@","revision":"@revision@","content":{"category":"FACT","summary":"The harbor opens at seven.","rationale":"Told by the harbor master."}}}}
+{"write":{"request_id":"w-2b","handle":"@handle@","source":"memory","write_id":"h501-correct-1","deadline_ms":5000,"correct":{"key":"@key@","revision":1,"content":{"category":"FACT","summary":"The harbor opens at seven.","rationale":"Told by the harbor master."}}}}
+{"write":{"request_id":"w-3","handle":"@handle@","source":"memory","write_id":"h501-retire-1","deadline_ms":5000,"retire":{"key":"@key@","revision":"@revision@"}}}
+{"find":{"request_id":"f-2","handle":"@handle@","query":"harbor","sources":["memory"],"limit":5,"deadline_ms":5000}}

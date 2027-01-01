@@ -10,11 +10,12 @@ cp $S/out/* "$D/out/"
 cp $S/reports/*.json "$D/reports/"
 cp $S/second/Cargo.toml "$D/second/"; cp $S/second/src/lib.rs "$D/second/src/"; cp $S/second/tests/through.rs "$D/second/tests/"
 cp $S/second-rel/Cargo.toml "$D/second-rel/"
+mkdir -p "$D/second-r1/tests" "$D/second-r1/src"; cp $S/second-r1/Cargo.toml "$D/second-r1/"; cp $S/second-r1/src/lib.rs "$D/second-r1/src/"; cp $S/second-r1/tests/release1.rs "$D/second-r1/tests/"
 cp $S/env.sh $S/run.sh $S/run4.sh $S/run-filter.sh $S/run-suite.sh $S/walk1.sh $S/ninth.sh $S/publish.sh "$D/"
 for f in $S/runs/*; do
   case "$f" in *.done) continue;; esac
   sed -E 's/"handle":"[0-9a-f]{64}"/"handle":"<handle>"/g' "$f" > "$D/runs/$(basename "$f")"
 done
-cp /home/tsw/requests/OUTSIDE-use-*.md "$D/requests/"
+for r in /home/tsw/requests/OUTSIDE-use-*.md; do case "$r" in *.answer.md) continue;; esac; cp "$r" "$D/requests/"; done
 cp $S/README.md "$D/README.md"
 du -sh "$D"; find "$D" -type f | wc -l

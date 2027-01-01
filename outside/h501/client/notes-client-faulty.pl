@@ -41,6 +41,10 @@ if ($mode eq 'filter') {
         my $body = $request->{$operation};
         if ($FAULT eq "by-user" && $operation eq "capture" && $body->{offer}) { $_->{by} = "user" for @{ $body->{offer}{parts} } }
         if ($FAULT eq "infer-added" && $operation eq "bind") { push @{ $body->{operations} }, "infer" unless grep { $_ eq "infer" } @{ $body->{operations} } }
+        if ($FAULT eq "write-id-new" && $operation eq "write") { $body->{write_id} = sprintf("n-%d-%d", $$, ++$main::N) }
+        if ($FAULT eq "rationale-dropped" && $operation eq "write") { for my $form (qw(put correct)) { $body->{$form}{content}{rationale} = "" if $body->{$form} } }
+        if ($FAULT eq "summary-cut" && $operation eq "write") { for my $form (qw(put correct)) { $body->{$form}{content}{summary} = substr($body->{$form}{content}{summary}, 0, 12) if $body->{$form} } }
+        if ($FAULT eq "write-twice" && $operation eq "write") { ask($in, $out, $request) }
         if ($FAULT eq "offer-twice" && $operation eq "capture" && $body->{offer}) { ask($in, $out, $request) }
         my $answer;
         if ($FAULT eq "result-dropped" && $operation eq "capture" && $body->{result}) { $answer = { request_id => $body->{request_id}, outcome => "taken" } }
@@ -59,6 +63,13 @@ if ($mode eq 'filter') {
             $kept{lease_ms} = 1 if $FAULT eq "lease-1ms" && defined $kept{lease_ms};
             $kept{max_output_tokens} = 16 if $FAULT eq "tokens-16" && defined $kept{max_output_tokens};
             $answer = \%kept;
+        }
+        if ($operation eq "write") {
+            $answer->{refusal} = "write_id_reused" if $FAULT eq "protected-as-reused" && ($answer->{refusal} // "") eq "record_protected";
+            $answer->{outcome} = "missing" if $FAULT eq "changed-as-missing" && ($answer->{outcome} // "") eq "changed";
+            if ($FAULT eq "changed-as-missing" && ($answer->{outcome} // "") eq "missing") { delete $answer->{key}; delete $answer->{revision} }
+            $answer->{revision} += 0 if defined $answer->{revision};
+            $answer->{revision} = 1 if $FAULT eq "revision-1" && defined $answer->{revision} && ($answer->{outcome} // "") eq "written";
         }
         delete $answer->{unsupported} if $FAULT eq "unsupported-dropped" && $operation eq "bind";
         print $J->encode($answer), "\n";

@@ -1,0 +1,10 @@
+{"event":"answered","request_id":"b-1","outcome":"bound","duration_us":4066,"wait_us":398,"data_root":"/data/tsw/tmp/h501.VQAItW/r2"}
+{"event":"answered","request_id":"o-1","outcome":"accepted","duration_us":6763,"wait_us":65}
+{"event":"answered","request_id":"o-2","outcome":"accepted","duration_us":5827,"wait_us":10}
+{"event":"answered","request_id":"o-3","outcome":"accepted","duration_us":5998,"wait_us":18}
+{"event":"answered","request_id":"o-4","outcome":"accepted","duration_us":6290,"wait_us":13}
+{"event":"answered","request_id":"w-1","outcome":"work","duration_us":8741,"wait_us":11}
+{"event":"answered","request_id":"w-2","outcome":"idle","duration_us":219,"wait_us":12}
+{"event":"answered","request_id":"w-3","outcome":"idle","duration_us":92,"wait_us":5}
+{"event":"answered","request_id":"w-4","outcome":"idle","duration_us":88,"wait_us":4}
+{"event":"input_ended"}

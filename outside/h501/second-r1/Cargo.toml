@@ -1,0 +1,9 @@
+[package]
+name = "second-r1"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+serde_json = "1"

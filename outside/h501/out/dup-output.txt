@@ -1,0 +1,1 @@
+{"version":1,"decisions":[{"message_id":"source_1","memories":[{"category":"PROJECT_RULES","content":"Our API answers with snake case field names everywhere.","quote":"Our API answers with snake case field names everywhere.","lifetime":"lasting","speaker":"user"}]}]}

@@ -10,9 +10,11 @@ source's statement O1.6. Nothing here is part of the product, and no ticket land
 - `steps/<run>.steps` and `runs/<run>.log`: each run's request lines and the gateway's answers, with the gateway's own
   log beside it (`.log.stderr`). Handles are masked. `out/` holds the hand-made outputs.
 - `second/`: the second repository, which takes the two crates as git dependencies and runs the case files through
-  the client's program over a build of the same commit. `second-rel/` takes them at the tag `eidnara-2026.12.29`.
+  the client's program over a build of the same commit. `second-rel/` takes them at the tag `eidnara-2026.12.29`,
+  `second-r1/` at the tag `contract-release-1` with the pinned build, by the README's two blocks.
 - `reports/`: the suite's reports (`v2-through.json`, `v2-interface.json`, `v1-through.json`, `capture-through.json`,
-  `fault-<name>.json`, `rel-v2-through.json`, `rel-v2-interface.json`).
+  `fault-<name>.json` and `wfault-<name>.json` for the planted faults, `rel-v2-through.json`, `rel-v2-interface.json`,
+  `r1-interface.json`, `r1-through.json`).
 - `requests/`: the seat's bet, findings, table and result as they were filed.
 - `env.sh`, `run.sh`, `run4.sh`, `run-filter.sh`, `run-suite.sh`: how each run was started. The paths in them are the
   seat's scratch directory.

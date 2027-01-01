@@ -1,4 +1,4 @@
-OUTSIDE use: a client's program that spoils a piece's `system`, `max_output_tokens` or `lease_ms` passes all 16 capture cases: 5 of 13 planted faults pass
+OUTSIDE use: a client's program that spoils a piece's `system`, `max_output_tokens` or `lease_ms` passes all 16 capture cases: 5 of 13 planted faults pass (and 2 of 7 on `write`)
 
 Seat outside-h501 (use, usability), for O1.6. The suite: `portable-conformance` and `portable-contract` as git dependencies at afc17cd30a in a second repository, `ThroughProgram` over `BuildProvider::new` with the launcher of the build of the same commit (built by the README's Install block on x86_64 Linux; locked inputs from the release eidnara-2026.12.29, 8 of 8 sums equal). The program: my own client, `notes-client.pl filter`, and a copy with one planted fault at a time.
 
@@ -39,3 +39,16 @@ What I would change, smallest first:
 2. Or hold it: where the wrapped provider answered a `capture` with `work`, fail the step with "the program failed: " unless the program's answer holds the same `work_id`, `system`, `prompt`, `max_output_tokens` and `lease_ms`. A client may read an unknown outcome as `unavailable`, and that stays allowed; these five members of a known `work` have one right value.
 
 Limits. One build, one host, one program; the 16 capture files alone for the faults, each run once; a stand-in made every output, and no model ran, so "a real model's output would be unusable" is what the piece's text implies and not what I measured. Record: `~/research/outside/reports/fault-*.json`, `capture-through.json`, `v2-through.json`, `v2-interface.json`; the client `~/research/outside/client/notes-client-faulty.pl`; the test `~/research/outside/second/tests/through.rs`.
+
+Added 04:42 UTC: the same probe on the other new road, `write`. The 26 case files `write-*.json` and `shared-case-2-second-harness-write.json` through the client (26 of 26 pass with no fault), then 7 planted faults, one a run (reports `wfault-<name>.json`):
+
+    fault                 what the client does                                               cases that fail, of 26
+    write-id-new          sends each `write` under a `write_id` of its own making             8
+    rationale-dropped     sends `""` as the `rationale` of a `put` and a `correct`            13
+    summary-cut           sends the first 12 characters of the `summary`                      9
+    changed-as-missing    writes `missing` where its gateway answered `changed`               7
+    revision-1            writes revision 1 in every `written`                                12
+    write-twice           sends each `write` to its gateway twice                             0 (the named limit)
+    protected-as-reused   writes `write_id_reused` where its gateway refused `record_protected`   0
+
+5 caught, 2 pass. The last passes because no case file of version 2 holds a `write` that is refused with `record_protected` (`grep -rl record_protected crates/portable-conformance/fixtures crates/portable-conformance/fixtures-version-2`: 0 files), though the loader knows the expectation (`WriteExpect::Refused(Refusal::RecordProtected)` in `src/case.rs`) and the build answers it where a host would meet it first: a `retire` or a `correct` of a record that its own capture stored (4 of 4 in my run `takeback`). The daemon's own tests hold the build to it; the shared files, which a client's author and a second provider's author run, do not. A case file that captures a sentence of the user's and then sends a `retire` of the found pair would be the smallest one, where the provider protects such a record.

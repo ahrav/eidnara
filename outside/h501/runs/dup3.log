@@ -1,0 +1,6 @@
+# dup3: a Find with the limit 5 for two words of the sentence, and a Read of each result.
+   0.000 >> {"bind":{"request_id":"b-1","versions":[2],"workspace":"chat-demo","principal":"ada","host_session":"demo-4","sources":["memory"],"operations":["find","read"]}}
+   0.007 << {"request_id":"b-1","version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"}],"scope":{"workspace":"chat-demo","principal":"ada"}}
+   0.008 >> {"find":{"request_id":"f-1","handle":"<handle>","query":"snake","sources":["memory"],"limit":5,"deadline_ms":5000}}
+   0.011 << {"request_id":"f-1","results":[{"source":"memory","key":"mem_ab0223504941088c150323df6045db42","revision":1,"provenance":{"scope":"principal","author":"ada","applies_to":"ada"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+   0.012 .. gateway exit status 0

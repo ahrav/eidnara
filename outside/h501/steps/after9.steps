@@ -1,0 +1,8 @@
+# after9: poll-ws behind the ninth unusable output of each of its two parts. Work; the two parts handed in again; work; then the first sentence under a new id; work.
+{"bind":{"request_id":"b-1","versions":[2],"workspace":"poll-ws","principal":"ada","host_session":"chat-1","sources":["memory"],"operations":["find","read","capture","infer"]}}
+{"capture":{"request_id":"w-1","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-1","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1","by":"user","text":"The staging database listens on port 5544."},{"id":"p-2","by":"user","text":"The release branch is cut every second Tuesday."}]}}}
+{"capture":{"request_id":"w-2","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"capture":{"request_id":"c-2","handle":"@handle@","deadline_ms":5000,"offer":{"parts":[{"id":"p-1-again","by":"user","text":"The staging database listens on port 5544."}]}}}
+{"capture":{"request_id":"w-3","handle":"@handle@","deadline_ms":5000,"work":{}}}
+{"find":{"request_id":"f-1","handle":"@handle@","query":"staging","sources":["memory"],"limit":5,"deadline_ms":5000}}
