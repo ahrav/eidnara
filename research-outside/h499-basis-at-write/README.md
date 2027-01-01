@@ -32,9 +32,11 @@ model and no harness take part, and no production payload was built.
   every pair is current, else each pair as a Read of it). A pair that a Read would not answer with `content` ends the
   write: `changed` with the pair that stands for the first such pair, or `missing`.
 - The heads go as the mutation tokens of the write's one `kernel.commit`. The daemon refuses the commit with a conflict
-  where a head was replaced, retired or changed behind the snapshot it was read at; the gateway then reads the basis
-  once more and answers `changed` or `missing`, or, where every pair is still current (a person's mark on a record is no
-  part of a pair), sends the commit once more over the heads as read then.
+  where a head was replaced or retired behind the snapshot it was read at; the gateway then reads the basis once more and
+  answers `changed` or `missing`. Where every pair still reads as current behind a conflict, the refusal names no pair
+  and the write answers `unavailable`; no run reached that. A person's mark on a record of the basis moves no token:
+  the daemon takes the commit, and the record is written with the mark beside it, as the contract keeps the label
+  outside the pair.
 - The request digest of a write with a basis covers its pairs: the same `write_id` over another basis is another write.
   A write with no basis keeps its digest, and its line and its answers are as on the tip.
 
@@ -73,5 +75,7 @@ On the tip, `use-race.ts` runs in the mode `rules` alone and `cost.ts` leaves th
 **Limits.** See the seat's requests `OUTSIDE-explore-stale-use-unreported.md`, `OUTSIDE-explore-basis-at-write.md` and
 `OUTSIDE-explore-result-table.md`: one host, one daemon, a development payload, stores of a few thousand records; the
 share of races lost follows the seat's own draw of instants and says nothing of a real host's rate; a `changed` answer
-does not say which pair of the basis it is for; a mark that lands between the reading of the basis and the commit was
-not run; a merge and a fold were not run; the contract document and the conformance suite are unchanged.
+does not say which pair of the basis it is for; a correction and a mark that land exactly between the reading of the
+basis and the commit are run in the gateway's test over the fixture daemon
+(`crates/daemon/tests/portable_gateway/write_effects.rs`), since the rig's races do not tell that moment from the one
+ahead of the reading; a merge and a fold were not run; the contract document and the conformance suite are unchanged.

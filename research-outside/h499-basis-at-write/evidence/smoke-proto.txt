@@ -1,0 +1,7 @@
+put {"request_id":"g2-w2","outcome":"written","key":"mem_6e0677a50b38c485643c6cff11f6d13f","revision":1} 5.45
+read {"request_id":"g3-r2","outcome":"content","revision":1,"content":{"category":"FACT","summary":"the harbor opens at six","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}} 1.98
+correct {"request_id":"g2-w3","outcome":"written","key":"mem_6e0677a50b38c485643c6cff11f6d13f","revision":2} 6.15
+read old pair {"request_id":"g3-r3","outcome":"changed","key":"mem_6e0677a50b38c485643c6cff11f6d13f","revision":2} 0.96
+read new pair {"request_id":"g3-r4","outcome":"content","revision":2,"content":{"category":"FACT","summary":"the harbor opens at seven","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}} 0.62
+put with a basis {"request_id":"g2-w4","outcome":"changed","key":"mem_6e0677a50b38c485643c6cff11f6d13f","revision":2} 1.44
+find {"request_id":"g3-f5","results":[{"source":"memory","key":"mem_6e0677a50b38c485643c6cff11f6d13f","revision":2,"label":"inferred","provenance":{"scope":"workspace","author":"p-1"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]} 1.08

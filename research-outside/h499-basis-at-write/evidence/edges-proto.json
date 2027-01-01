@@ -3,15 +3,15 @@
  "lines": [
   {
    "what": "put A",
-   "answer": "{\"request_id\":\"g2-w2\",\"outcome\":\"written\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":1}"
+   "answer": "{\"request_id\":\"g2-w2\",\"outcome\":\"written\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":1}"
   },
   {
    "what": "put B",
-   "answer": "{\"request_id\":\"g2-w3\",\"outcome\":\"written\",\"key\":\"mem_4a9efc39ae55b6c88651a0c0dda17a07\",\"revision\":1}"
+   "answer": "{\"request_id\":\"g2-w3\",\"outcome\":\"written\",\"key\":\"mem_d04f1d90ff2f82dbe5a69245ca38d3ba\",\"revision\":1}"
   },
   {
    "what": "put C over [A, B], both current",
-   "answer": "{\"request_id\":\"g2-w4\",\"outcome\":\"written\",\"key\":\"mem_59b5228f821f87c0a54cf32b7474e4db\",\"revision\":1}"
+   "answer": "{\"request_id\":\"g2-w4\",\"outcome\":\"written\",\"key\":\"mem_ffbab4696b3f8126d73bf0990bdfcfc9\",\"revision\":1}"
   },
   {
    "what": "Read of C's pair",
@@ -19,39 +19,39 @@
   },
   {
    "what": "correct A on a second gateway",
-   "answer": "{\"request_id\":\"g3-w3\",\"outcome\":\"written\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g3-w3\",\"outcome\":\"written\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":2}"
   },
   {
    "what": "put D over [A's old pair, B]",
-   "answer": "{\"request_id\":\"g2-w5\",\"outcome\":\"changed\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w5\",\"outcome\":\"changed\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":2}"
   },
   {
    "what": "put D over [B, A's old pair] (the stale pair second)",
-   "answer": "{\"request_id\":\"g2-w6\",\"outcome\":\"changed\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w6\",\"outcome\":\"changed\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":2}"
   },
   {
    "what": "Find for D: nothing was written",
-   "answer": "{\"request_id\":\"g2-f7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_59b5228f821f87c0a54cf32b7474e4db\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+   "answer": "{\"request_id\":\"g2-f7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_ffbab4696b3f8126d73bf0990bdfcfc9\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\",\"author\":\"p-1\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
   },
   {
    "what": "put D over [A's new pair, B]",
-   "answer": "{\"request_id\":\"g2-w8\",\"outcome\":\"written\",\"key\":\"mem_6ce1f1fd0e1f0d0608ab00be6778d746\",\"revision\":1}"
+   "answer": "{\"request_id\":\"g2-w8\",\"outcome\":\"written\",\"key\":\"mem_e55bafe88f5ba300208d96ef0ba59e50\",\"revision\":1}"
   },
   {
    "what": "correct B over [A's new pair]",
-   "answer": "{\"request_id\":\"g2-w9\",\"outcome\":\"written\",\"key\":\"mem_4a9efc39ae55b6c88651a0c0dda17a07\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w9\",\"outcome\":\"written\",\"key\":\"mem_d04f1d90ff2f82dbe5a69245ca38d3ba\",\"revision\":2}"
   },
   {
    "what": "correct B over [A's old pair]",
-   "answer": "{\"request_id\":\"g2-w10\",\"outcome\":\"changed\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w10\",\"outcome\":\"changed\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":2}"
   },
   {
    "what": "correct of B's old pair over [A's new pair]: the write's own pair is judged as before",
-   "answer": "{\"request_id\":\"g2-w11\",\"outcome\":\"changed\",\"key\":\"mem_4a9efc39ae55b6c88651a0c0dda17a07\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w11\",\"outcome\":\"changed\",\"key\":\"mem_d04f1d90ff2f82dbe5a69245ca38d3ba\",\"revision\":2}"
   },
   {
    "what": "retire of C over [A's old pair]",
-   "answer": "{\"request_id\":\"g2-w12\",\"outcome\":\"changed\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w12\",\"outcome\":\"changed\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":2}"
   },
   {
    "what": "put E over [A's new pair], write_id w-sent-again",
@@ -59,7 +59,7 @@
   },
   {
    "what": "correct A once more",
-   "answer": "{\"request_id\":\"g3-w4\",\"outcome\":\"written\",\"key\":\"mem_4a94350581e341e060a02f13aaa5b890\",\"revision\":3}"
+   "answer": "{\"request_id\":\"g3-w4\",\"outcome\":\"written\",\"key\":\"mem_cb7c2c826781c75c75149be5329ed2eb\",\"revision\":3}"
   },
   {
    "what": "the same write sent again behind the correction",
@@ -75,7 +75,7 @@
   },
   {
    "what": "retire B",
-   "answer": "{\"request_id\":\"g2-w17\",\"outcome\":\"written\",\"key\":\"mem_4a9efc39ae55b6c88651a0c0dda17a07\",\"revision\":2}"
+   "answer": "{\"request_id\":\"g2-w17\",\"outcome\":\"written\",\"key\":\"mem_d04f1d90ff2f82dbe5a69245ca38d3ba\",\"revision\":2}"
   },
   {
    "what": "put F over [B's retired pair]",
@@ -91,7 +91,7 @@
   },
   {
    "what": "put H over 16 pairs",
-   "answer": "{\"request_id\":\"g2-w36\",\"outcome\":\"written\",\"key\":\"mem_13ef8d4f0bc4c398098d9261eac17b89\",\"revision\":1}"
+   "answer": "{\"request_id\":\"g2-w36\",\"outcome\":\"written\",\"key\":\"mem_b7bfef155fe8298aa4e8927573b48857\",\"revision\":1}"
   },
   {
    "what": "put H over 17 pairs",
