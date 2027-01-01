@@ -153,6 +153,12 @@ impl WorkspaceRename {
                     "{act} refused: the folder that stands holds {held} memories of its own, which the name would hide; nothing was named"
                 ));
             }
+            (true, Some("bound")) => {
+                let routes = name["routes"].as_u64().unwrap_or_default();
+                return Err(format!(
+                    "{act} refused: {routes} sessions or gateways are open in the folder and would keep what it reached before; end them and run the command again; nothing was named"
+                ));
+            }
             _ => {
                 return Err(format!(
                     "{act} outcome unknown; the name may have been written, so run the same command again"

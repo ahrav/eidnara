@@ -417,6 +417,14 @@ impl RouteBindings {
         project.known_as(&identity)
     }
 
+    /// How many routes are bound at `root`, by its bytes, whatever project each was bound to.
+    pub(crate) fn bound_at(&self, root: &Path) -> usize {
+        let at_root = |route: &&BoundRoute| {
+            route.binding.kernel_project.root().as_os_str() == root.as_os_str()
+        };
+        self.by_route.values().filter(at_root).count()
+    }
+
     /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
     pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
         let held = self.archives.get(digest).and_then(|held| held.newest());

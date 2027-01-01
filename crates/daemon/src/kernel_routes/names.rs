@@ -177,6 +177,15 @@ pub(super) fn set(
         if held.live > 0 {
             return Ok(json!({"state": "holds_memories", "memories": held.live}));
         }
+        // A route that is bound at the root keeps the project that it was bound to, so what it wrote behind the act would
+        // stand under no name. The asking route is one of those that are bound there.
+        let bound = bindings
+            .lock()
+            .expect("bindings mutex")
+            .bound_at(project.root());
+        if bound > 1 {
+            return Ok(json!({"state": "bound", "routes": bound - 1}));
+        }
     }
     // Under a key of a call alone, so that no receipt answers for another call's change.
     let mut nonce = [0u8; 16];
