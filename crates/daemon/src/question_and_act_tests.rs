@@ -2027,6 +2027,26 @@ async fn a_note_waits_for_the_answer_of_a_step_that_comes_behind_its_look() {
     }
 }
 
+/// Her delete stands behind the read of her note, where a question refuses nobody, so the update reads again and finds none.
+/// It rejects an update that asks behind such a bind and goes on with the note of its first read.
+#[tokio::test(flavor = "current_thread")]
+async fn an_update_that_bound_its_routes_authority_reads_again_behind_her_delete() {
+    let (handler, store, _dir, _root) = persons_over_an_empty_store();
+    raise_a_project_of_no_root(&store);
+    let (hers, pass) = (Arc::clone(&handler), her_first_pass(&handler));
+    leave_at(&handler, AUTHORITY_LOOKED, move || {
+        pass();
+        let note = json!({ "action": "write", "content": HER_WORDS });
+        her_request(&hers, facade_call("eidnara_note", note));
+    });
+    let deletes = Arc::clone(&handler);
+    leave_at(&handler, NOTES_READ, move || her_delete(&deletes));
+    let mut act = update_of_note(1);
+    act["arguments"]["memory_project"] = json!(MEMORY_PROJECT);
+    let answer = answer_on(&handler, HIS, act).await;
+    assert!(answer.contains("Note #1 not found"), "{answer}");
+}
+
 /// Her pass and her note stand behind a bind that changed a row, so bob's request is refused no more. It changes nothing of
 /// her note and stores no anchor of hers. The control: behind another session's mark his own note is updated. It rejects a
 /// bind that settles what is read behind it, and an answer that no note stands wherever the count has moved.
