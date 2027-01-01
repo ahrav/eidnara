@@ -1923,8 +1923,9 @@ Pi removes its own file of a session that you delete and tells no extension of i
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
 messages that still wait read for memory before you type. A Pi that opens with an interface in the project of a
 deleted session that `/eidnara-forget` can show does not, until you have sent a message behind its notice: it says
-that Pi has no file of a session any more, reads nothing that waits, and reads it with that message, so the command
-typed first takes the waiting messages too. If nothing of them is to be kept at any opening, set `memory.auto_capture`
+that Pi has no file of a session any more, reads nothing that waits, and reads what waits under your name, or under none
+where you have none, with that message, so the command typed first takes the waiting messages too, but for what waits
+under another `principal`. If nothing of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
@@ -1942,7 +1943,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
-  Eidnara knows of a name the answer says so. One that was read already, as when you opened Pi, can be a memory by
+  Eidnara knows of a name the answer says so. The command then no longer shows the session, and an opening under that
+  name reads the message. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
