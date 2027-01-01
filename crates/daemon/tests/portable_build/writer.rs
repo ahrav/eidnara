@@ -205,6 +205,8 @@ const WRITTEN: &str = r#""outcome":"written","key":"k-1","revision":1"#;
 const DENIED: &str = r#""outcome":"denied""#;
 const REUSED: &str = r#""refusal":"write_id_reused""#;
 const UNKNOWN: &str = "reference_writer: the write's outcome is unknown: it may stand";
+const EARLIER: &str =
+    "reference_writer: the write was denied; where an earlier start sent it, that send may stand";
 const UNREADABLE: &str = "reference_writer: an answer holds a word this client does not know";
 
 /// A Read's content at revision 1, of the scope `scope`.
@@ -216,10 +218,11 @@ fn content(scope: &str) -> String {
 
 /// A write that is answered `unavailable` is sent again three times and no more, each time with the same members under
 /// another request id. The example says that the outcome is unknown behind the last, behind a `denied` that follows one,
-/// and where the gateway ends with no answer or gives none in time, and ends with 1; behind a `denied` alone, or a refusal
-/// that settles the earlier send, it says nothing. One whose third send is answered `written` ends with 0. Rejects an
-/// example with no bound, one that gives up at the first answer, one that takes a new `write_id`, one that sends behind a
-/// line that has no answer, one that drops a write that may stand without a word, and one that calls a settled one unknown.
+/// and where the gateway ends with no answer or gives none in time, and ends with 1; behind a `denied` alone it says
+/// that a send of an earlier start may stand, and behind a refusal that settles the earlier send it says nothing. One whose
+/// third send is answered `written` ends with 0. Rejects an example with no bound, one that gives up at the first answer,
+/// one that takes a new `write_id`, one that sends behind a line that has no answer, one that drops a write that may stand
+/// without a word, and one that calls a settled one unknown.
 #[test]
 fn the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more() {
     let program = example("reference_writer");
@@ -230,7 +233,7 @@ fn the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more
         (vec![UNAVAILABLE, UNAVAILABLE, WRITTEN], 3, 3, 0, None),
         (vec![UNAVAILABLE, DENIED, WRITTEN], 2, 2, 1, Some(UNKNOWN)),
         (vec![UNAVAILABLE, REUSED, WRITTEN], 2, 2, 1, None),
-        (vec![DENIED, WRITTEN], 1, 1, 1, None),
+        (vec![DENIED, WRITTEN], 1, 1, 1, Some(EARLIER)),
         (vec![], 1, 0, 1, Some(UNKNOWN)),
         (vec!["", WRITTEN], 1, 0, 1, Some(UNKNOWN)),
         (vec![r#""refusal":"a_later_word""#, WRITTEN], 1, 0, 1, Some(UNREADABLE)),
@@ -263,8 +266,8 @@ fn the_reference_writer_sends_an_unavailable_write_three_times_again_and_no_more
 }
 
 /// Where standard output takes no line, the example ends with 1, sends nothing more, and says what the answer says of the
-/// write: that it took effect behind `written`, and that its outcome is unknown behind `unavailable`. Rejects one that ends
-/// without a word of a write that stands or may stand, and one that says so behind a first `denied`.
+/// write: that it took effect behind `written`, that its outcome is unknown behind `unavailable`, and that an earlier
+/// start's send may stand behind a first `denied`. Rejects one that ends without a word of a write that stands or may stand.
 #[test]
 fn the_reference_writer_says_what_a_write_did_that_it_cannot_print() {
     let program = example("reference_writer");
@@ -273,7 +276,7 @@ fn the_reference_writer_says_what_a_write_did_that_it_cannot_print() {
     for (answer, says) in [
         (WRITTEN, Some(took_effect)),
         (UNAVAILABLE, Some(UNKNOWN)),
-        (DENIED, None),
+        (DENIED, Some(EARLIER)),
     ] {
         // The reader of the pipe is gone.
         let (_, printer) = std::io::pipe().expect("a pipe");
