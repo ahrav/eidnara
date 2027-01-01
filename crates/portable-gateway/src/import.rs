@@ -174,7 +174,7 @@ impl WorkspaceImport {
         let (held, _) = (page.held)
             .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored, mut dropped) =
-            compared(carried, &held, people).map_err(because)?;
+            compared(carried, &held, people).map_err(|reason| because(&reason))?;
         let is_long = |row: &Revision| {
             let texts = [&row.category, &row.summary, &row.rationale];
             row.object_id.len() > ID_BYTES
@@ -193,7 +193,7 @@ impl WorkspaceImport {
         if !self.drops_unnamed_authors && !unnamed.is_empty() {
             let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
             return Err(because(&format!(
-                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, or give --drop-unnamed-authors to store these lines with no author"
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person, which keeps the authors; --drop-unnamed-authors stores these lines with no author for good instead, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
             )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
@@ -238,7 +238,9 @@ impl WorkspaceImport {
             }
             let number = line.number;
             sent.map_err(|Unstored(said, _)| {
-                format!("import stopped at line {number}: {said}; {stored} lines are stored")
+                format!(
+                    "import stopped at line {number}: {said}; {stored} lines are known to be stored"
+                )
             })?;
             stored += usize::from(!line.retires);
         }
@@ -345,13 +347,13 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
 
 /// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
 /// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
-/// where it holds one of them with another text, for another person, with another author or in another history, has itself
-/// changed the revision that a missing line follows, or would give a line that is kept for one person another author.
+/// where it holds one of them with another text, person, author or history, has itself changed the revision that a missing
+/// line follows, or would give a line another author than its person or change an authored line by one with no author.
 fn compared<'a>(
     carried: &[(usize, &'a Revision)],
     held: &'a [Revision],
     people: &People<'a>,
-) -> Result<(Vec<Missing<'a>>, usize, usize), &'static str> {
+) -> Result<(Vec<Missing<'a>>, usize, usize), String> {
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
@@ -360,23 +362,27 @@ fn compared<'a>(
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
         if stands.is_some_and(|stands| told(stands) != told(row)) {
-            return Err(ANOTHER_TEXT);
+            return Err(ANOTHER_TEXT.into());
         }
         let own = named(people, &row.own).map(principal_term);
         if stands.is_some_and(|stands| stands.own != own) {
-            return Err(ANOTHER_PERSON);
+            return Err(ANOTHER_PERSON.into());
         }
         // A person's route stores that person as the author, and a line that stands keeps the author that it has.
-        let author = named(people, &row.author).map(principal_term);
-        if stands.is_none() && row.own.is_some() && author != own {
-            return Err("the file gives a memory kept for one person another author, or none");
+        if stands.is_none() && row.own.is_some() && row.author != row.own {
+            return Err(format!(
+                "line {number} gives a memory kept for one person another author, or none; leave that person's --principal out, which leaves the memory behind"
+            ));
         }
+        let author = named(people, &row.author).map(principal_term);
         let stood = stands.and_then(|stands| stands.author.as_ref());
         if author.is_some() && stood.is_some() && author.as_ref() != stood {
-            return Err("the workspace holds a memory of the file with another author");
+            return Err(format!(
+                "line {number} stands here with another author than this import names for it; give that person the name that the author has here"
+            ));
         }
         if stands.is_some_and(|stands| history(stands) != history(row)) {
-            return Err(ANOTHER_HISTORY);
+            return Err(ANOTHER_HISTORY.into());
         }
         let retires = is_retired(row) && !stands.is_some_and(is_retired);
         // The revision that the line's first write changes, where the workspace shows it.
@@ -385,7 +391,14 @@ fn compared<'a>(
             None => (row.replaces.as_deref()).and_then(|id| held.get(id).copied()),
         };
         if changed.is_some_and(|changed| changed.state != RevisionState::Live) {
-            return Err(ANOTHER_TEXT);
+            return Err(ANOTHER_TEXT.into());
+        }
+        // What the file says of a line that stands live changes it here: not one whose author the file does not give.
+        let is_live = stands.is_some_and(|stands| stands.state == RevisionState::Live);
+        if is_live && row.state != RevisionState::Live && row.author.is_none() && stood.is_some() {
+            return Err(format!(
+                "line {number} would change a memory that has an author here and none in the file"
+            ));
         }
         // Of the two words, `sensitive` is the greater one.
         let before = (row.replaces.as_deref()).and_then(|before| classes.get(before).copied());

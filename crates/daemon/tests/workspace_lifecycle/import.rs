@@ -116,7 +116,7 @@ pub fn because(reason: &str) -> Ended {
 /// all, whom no `--principal` names and whom the daemon would store.
 fn unnamed(lines: usize, persons: usize) -> Ended {
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, or give --drop-unnamed-authors to store these lines with no author"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person, which keeps the authors; --drop-unnamed-authors stores these lines with no author for good instead, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
     ))
 }
 
@@ -259,7 +259,9 @@ async fn an_import_keeps_keys_and_revisions() {
 /// served to her new name and to neither old one, and the shared ones to each of the three. The other's four stay in the
 /// file and are counted. A later import that names him brings his alone.
 ///
-/// Two persons whom the operator gives one name become one: she reads what was kept for either.
+/// Two persons whom the operator gives one name become one: she reads what was kept for either. A memory that the file
+/// keeps for one of the two and gives the other as its author is refused all the same, with no row changed: the two are
+/// two in the file.
 ///
 /// Rejects a memory that is carried under the name that it had with no word of the operator's, one that becomes the
 /// workspace's, and a count of revisions in the place of records.
@@ -295,6 +297,15 @@ async fn an_own_record_is_carried_only_where_its_new_person_is_named() {
     assert_eq!(read, [vec![0, 1], vec![], vec![]]);
     let behind = stored(&roots.to);
     assert_eq!(merged(), done([2, 2, 2], 0));
+    let hers = line("hers8", 1, "", "live", ALICE);
+    let his = hers.replacen(
+        &format!("author\":\"{ALICE}"),
+        &format!("author\":\"{BOB}"),
+        1,
+    );
+    std::fs::write(&roots.file, whole(&[his])).unwrap();
+    let unlike = "line 2 gives a memory kept for one person another author, or none; leave that person's --principal out, which leaves the memory behind";
+    assert_eq!(merged(), because(unlike));
     assert_eq!(stored(&roots.to), behind);
     for daemon in daemons {
         daemon.shutdown();
@@ -439,7 +450,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let (cut, form) = ("the file is not whole", "the file is of another form");
     let another = "the workspace holds a memory of the file with another text";
     let history = "the workspace holds a memory of the file with another history";
-    let unlike = "the file gives a memory kept for one person another author, or none";
+    let unlike = "line 19 gives a memory kept for one person another author, or none; leave that person's --principal out, which leaves the memory behind";
     let hers = |author: &str| {
         let row = line("hers9", 1, "", "live", ALICE);
         further(row.replacen(&format!(",\"author\":\"{ALICE}\""), author, 1))
@@ -777,7 +788,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
 /// The end of an import that stopped at a line whose id the data root holds where the import cannot see it.
 fn held(number: usize, stored: usize) -> Ended {
     let line = format!(
-        "eidnara-host workspace: import stopped at line {number}: this data root already holds that memory's id, in another workspace or in a record that is hidden here; {stored} lines are stored\n"
+        "eidnara-host workspace: import stopped at line {number}: this data root already holds that memory's id, in another workspace or in a record that is hidden here; {stored} lines are known to be stored\n"
     );
     (1, String::new(), line)
 }
@@ -853,7 +864,7 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     ];
     std::fs::write(&roots.file, whole_of(third[1], &kept)).unwrap();
     let ended = import_of(&roots.to, &third, &roots.file, &[]);
-    let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are stored\n";
+    let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are known to be stored\n";
     assert_eq!(ended, (1, String::new(), line.to_owned()));
     let decisions = |id: &str| {
         let rows = format!("SELECT count(*) FROM decisions WHERE object_id='{id}'");
@@ -943,6 +954,41 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
         assert_eq!(import(), held(2, 1));
         assert_eq!(stored(&roots.to), before);
     }
+    daemon.shutdown();
+}
+
+/// The workspace holds a live memory that ada wrote. A file that gives the memory no author is passed over where it has
+/// the same line, and nothing is written. Where it has the memory retired, or corrected by a line behind it, the import
+/// is refused at the line's number with no row changed. A file that gives the line an author retires it.
+///
+/// Rejects an import that retires or corrects a named person's memory by a file that does not know her, one that
+/// refuses such a file where it changes nothing, and one that refuses a retirement whose line has an author.
+#[tokio::test]
+async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let project = unmapped_root(SUBJECT);
+    let hers = commit(&project, "hers", vec![insert("note", "note")]);
+    let answer = send_as(&daemon, &project, Some("ada"), hers).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    let import = |lines: &[String]| {
+        std::fs::write(&roots.file, whole(lines)).unwrap();
+        import_in(&roots.to, &roots.file, &[])
+    };
+    let before = stored(&roots.to);
+    let stands = import(&[line("note", 1, "", "live", "")]);
+    assert_eq!(stands, done([1, 1, 0], 0));
+    let unlike =
+        because("line 2 would change a memory that has an author here and none in the file");
+    assert_eq!(import(&[line("note", 1, "", "retired", "")]), unlike);
+    let corrected = [
+        line("note", 1, "", "corrected", ""),
+        line("newer", 2, "note", "live", ""),
+    ];
+    assert_eq!(import(&corrected), unlike);
+    assert_eq!(stored(&roots.to), before);
+    let retired = [authored(&line("note", 1, "", "retired", ""), ADA)];
+    assert_eq!(import(&retired), done([1, 1, 0], 0));
     daemon.shutdown();
 }
 
@@ -1307,7 +1353,9 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     assert_eq!(import(&INTO, &["alice=ada"]), done_less([2, 3, 0], 0, 1));
     write(&less);
     let behind = stored(&roots.to);
-    let unlike = because("the workspace holds a memory of the file with another author");
+    let unlike = because(
+        "line 2 stands here with another author than this import names for it; give that person the name that the author has here",
+    );
     assert_eq!(import(&INTO, &["alice=eve", "bob=bob"]), unlike);
     assert_eq!(stored(&roots.to), behind);
     assert_eq!(import(&INTO, &["bob=bob"]), done_less([3, 4, 0], 0, 1));
@@ -1366,11 +1414,11 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
         assert_eq!(run(wide(of, (512 << 10) + 1)), longer, "{of}");
     }
     assert_eq!(stored(&roots.to), before);
+    assert_eq!(run(long(513, 8193, ALICE)), done([1, 1, 0], 1));
     let fits = [line("fits", 1, "", "live", ""), wide(&summary, 512 << 10)];
     std::fs::write(&roots.file, whole(&fits)).unwrap();
     let named = import_in(&roots.to, &roots.file, &["alice=ada"]);
     assert_eq!(named, done([2, 2, 0], 0));
-    assert_eq!(run(long(513, 8193, ALICE)), done([1, 1, 0], 1));
     std::fs::write(&roots.file, whole(&[long(513, 9, "")])).unwrap();
     let elsewhere = import_of(&roots.to, &INTO, &roots.file, &[]);
     assert_eq!(elsewhere, done([1, 1, 0], 0));
@@ -1705,7 +1753,7 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     let row = serde_json::to_string(&row).unwrap();
     let lines = [row, line("two", 1, "", "live", "")];
     std::fs::write(&roots.file, whole(&lines)).unwrap();
-    let unknown = "eidnara-host workspace: import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 0 lines are stored\n";
+    let unknown = "eidnara-host workspace: import stopped at line 2: its outcome is unknown (unrecognized_answer), so run the same command again; 0 lines are known to be stored\n";
     let import = || import_in(&roots.to, &roots.file, &["alice=ada"]);
     assert_eq!(import(), (1, String::new(), unknown.to_owned()));
     // Nobody's and hers.

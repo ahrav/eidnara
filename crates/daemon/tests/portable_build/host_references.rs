@@ -484,6 +484,11 @@ fn an_export_carries_no_reference_and_counts_none() {
     let carried = [&told["records"], &told["authors_dropped"]];
     assert_eq!(carried, [&json!(1), &json!(0)], "{told}");
     let mut gateway = Gateway::bound(&to);
+    let found = gateway
+        .process
+        .exchange(&find("f-0", &gateway.handle, "harbor"));
+    let whose = json!({"author": "p-1", "scope": "workspace"});
+    assert_eq!(found["results"][0]["provenance"], whose, "{found}");
     assert_eq!(gateway.find("heliotrope"), []);
     assert_eq!(
         gateway.refer("quarrylark", 1, 1, &["heliotrope"]),

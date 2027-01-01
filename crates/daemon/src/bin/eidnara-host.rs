@@ -1457,9 +1457,10 @@ usage: eidnara-host <command>
       (stores the memories of an exported file with their revisions, under their keys where the workspace is
        the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
-      (refuses a line of a memory of the workspace that the workspace does not show and whose author
-       no --principal names; --drop-unnamed-authors stores such lines with no author; a correction of a
-       memory whose lineage is not eidnara_memory gets no author either way; authors_dropped counts both)
+      (is refused where a line of a memory of the workspace that the workspace does not show has an author
+       whom no --principal names; --drop-unnamed-authors stores such lines with no author; a correction of
+       such a memory whose lineage is not eidnara_memory gets no author either way; authors_dropped counts
+       each line that stands with no author though the file gives it one)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)
