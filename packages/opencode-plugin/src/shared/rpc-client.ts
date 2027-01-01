@@ -20,6 +20,8 @@ export interface EidnaraRpcClientOptions {
     requestTimeoutMs?: number;
     /** Pause between discovery passes while waiting for a server to appear. */
     retryDelayMs?: number;
+    /** Calls this server alone, and no other one of the directory. */
+    instanceId?: string;
 }
 
 export class EidnaraRpcClient {
@@ -29,12 +31,14 @@ export class EidnaraRpcClient {
     private legacyPortFilePath: string;
     private readonly requestTimeoutMs: number;
     private readonly retryDelayMs: number;
+    private readonly instanceId: string | undefined;
 
     constructor(storageDir: string, directory: string, options: EidnaraRpcClientOptions = {}) {
         this.portDir = rpcPortDir(storageDir, directory);
         this.legacyPortFilePath = legacyRpcPortFilePath(storageDir, directory);
         this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
         this.retryDelayMs = options.retryDelayMs ?? RETRY_DELAY_MS;
+        this.instanceId = options.instanceId;
     }
 
     /**
@@ -167,6 +171,7 @@ export class EidnaraRpcClient {
 
         const legacy = readPortFileRecord(this.legacyPortFilePath);
         if (legacy && isDiscoveryCandidate(legacy)) records.push(legacy);
+        if (this.instanceId) return records.filter((own) => own.instance_id === this.instanceId);
 
         // Discovery prefers the current process's server before another live OpenCode instance for the project.
         records.sort((a, b) => {

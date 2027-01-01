@@ -171,15 +171,16 @@ added `candidates`);
 default; `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#createEidnaraMemoryTool` execute
 guards (approve/enforce, context-researcher agent, closed list and allowlist)
 and the mutation's need of a tool-call id.
-`packages/opencode-plugin/src/plugin/tool-registry.ts:59` passes
+`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry` passes
 `eidnaraMemoryActions(pluginConfig)`, and Pi's
 `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools` passes `opts.memoryActions`, the
 same function's answer (`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`). Pi plugin
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool` has the same
 allowlist default, the allowlist check, and the mutation identity check;
 exclusion of the context_researcher is by registration
-(`packages/pi-plugin/src/tools/index.ts:32-33`, `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`;
-`packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`).
+(`packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
+`packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`;
+`packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`).
 
 ## Lens: state and persistence
 
@@ -326,7 +327,7 @@ D7 At `3a3b916b7` the pi plugin's `eidnara_memory` tool had no
 `EIDNARA_MEMORY_DEFAULT_ACTIONS` (pi `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`, opencode
 `packages/opencode-plugin/src/tools/eidnara-memory/tools.ts#allowedActions`), and at
 registration each passes `eidnaraMemoryActions` of its configuration
-(`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+(`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`,
 `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`), so the P4/P5
 "allowlist as rollout lever" assumption holds in both.
 

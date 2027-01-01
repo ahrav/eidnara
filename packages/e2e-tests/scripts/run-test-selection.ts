@@ -6,8 +6,8 @@ import { join, resolve } from "node:path";
 import { PORT_CLAIMS_ENV } from "../src/opencode-runner/port-claims";
 import { E2E_ROOT, filesForMode, type Mode, validateModeManifest } from "./validate-mode-manifest";
 
-/** The parts of the suite, each of which CI runs on a runner of its own. */
-export const PARTS = ["payload", "fixture"] as const;
+/** The two parts of the suite and the two shards of the fixture part. */
+export const PARTS = ["payload", "fixture", "fixture-1", "fixture-2"] as const;
 export type Part = (typeof PARTS)[number];
 
 interface CliArgs {
@@ -88,11 +88,25 @@ function dialsPayload(file: string): boolean {
  * cannot run unclassified.
  */
 export function selectedTestFiles(mode: Mode, part: Part | null = null): string[] {
-    const files = filesForMode(validateModeManifest(), mode).filter(
+    let files = filesForMode(validateModeManifest(), mode).filter(
         (file) => part === null || dialsPayload(file) === (part === "payload"),
     );
+    if (part === "fixture-1" || part === "fixture-2") {
+        // Alternate in start order so the long history walk starts first on its runner.
+        const parity = part === "fixture-1" ? 0 : 1;
+        files = startOrder(files).filter((_, index) => index % 2 === parity);
+    }
     if (files.length === 0) throw new Error(`${mode} ${part ?? "whole"} selection is empty`);
     return files;
+}
+
+const STARTS_FIRST = "tests/whole-history.test.ts";
+
+export function startOrder(files: readonly string[]): string[] {
+    return [
+        ...files.filter((file) => file === STARTS_FIRST),
+        ...files.filter((file) => file !== STARTS_FIRST),
+    ];
 }
 
 /**
@@ -146,7 +160,7 @@ export async function runEach(
 
 async function main(): Promise<number> {
     const args = parseArgs(Bun.argv.slice(2));
-    const files = selectedTestFiles(args.mode, args.part);
+    const files = startOrder(selectedTestFiles(args.mode, args.part));
     console.log(`Running ${files.length} selected test files, ${args.jobs} at once`);
     const failed = await runEach(
         files,

@@ -97,8 +97,10 @@ function stringField(value: Json, key: string): string | undefined {
 
 /**
  * `message` without its `details`. An extension puts what it likes there, such as a date or a map, until Pi reads the
- * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session, and
- * the daemon reads nothing of that field. No code of the message is called.
+ * message from its file again. The capture refuses what is no plain JSON, and with it each request of the session. The
+ * daemon reads two members of that field: `fullOutputPath`, which a notice in the result's text can name too, and
+ * `truncation.truncated`, which it reads only of a row that has its entry's type, and such a row keeps its `details`. No
+ * code of the message is called.
  */
 export function withoutDetails(message: Json): Json {
     if (types.isProxy(message)) return message;

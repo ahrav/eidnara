@@ -53,7 +53,7 @@ struct Principal {
 impl ProjectBinding {
     pub(crate) fn new(root: &Path) -> Self {
         let root = canonical_root(root);
-        let digest = format!("{:x}", Sha256::digest(identity_bytes(&root)));
+        let digest = root_digest(&root);
         let scope = ProjectScope::new(&digest).expect("a sha256 hex digest is a project term");
         let named = memory_store::lineage_root(&root);
         Self {
@@ -115,8 +115,8 @@ impl ProjectBinding {
         scope_id_of(&self.reader_key())
     }
 
-    /// What keeps the receipts and the capture queue of one reader apart from another's: the project's digest, and
-    /// behind it the term of the route's principal, where it names one.
+    /// What keeps the receipts, the capture queue and the frozen prompt surfaces of one reader apart from another's: the
+    /// project's digest, and behind it the term of the route's principal, where it names one.
     pub(crate) fn reader_key(&self) -> String {
         match &self.principal {
             Some(principal) => format!("{}:{}", self.digest, principal.term),
@@ -225,6 +225,11 @@ fn scope_term_of(digest: &str) -> ScopeTermFilter<'_> {
         dimension: Dimension::Project,
         value: digest,
     }
+}
+
+/// The digest that names the project of `root`, which the caller has made canonical.
+pub(crate) fn root_digest(root: &Path) -> String {
+    format!("{:x}", Sha256::digest(identity_bytes(root)))
 }
 
 /// The bytes a root is hashed over. The digest is persisted in scope ids, so

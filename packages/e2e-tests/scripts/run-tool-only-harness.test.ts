@@ -28,6 +28,7 @@ import {
 const KEY = "mem_0123456789abcdef0123456789abcdef";
 const FIND = "mcp__eidnara__memory_find";
 const READ = "mcp__eidnara__memory_read";
+const WRITE = "mcp__eidnara__memory_write";
 const REPO_ROOT = join(import.meta.dir, "../../..");
 const README = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
 /** The version in the README's row of the harness, read by the row's ruled words. */
@@ -147,9 +148,21 @@ const streamOf = (servers: unknown, messages: object[], last: object = {}) =>
     [{ type: "system", mcp_servers: servers }, ...messages.map((message) => ({ message })), last]
         .map((event) => JSON.stringify(event))
         .join("\n");
-/** A line of the file in which the harness keeps the tool server's log. */
+/** The revision that the tool server serves and the harness negotiates. The scripted client offers another one. */
+const NEGOTIATED = "2025-11-25";
+/** The launch's line, which stands first in the entry where the harness keeps the tool server's log. */
+const BOUND = '{"event":"answered","outcome":"bound"}\n';
+/** That entry with the server's `initialize` line behind it. */
 const logged = (offered: string) =>
-    JSON.stringify({ error: `{"event":"initialize","offered":${offered},"served":"x"}\n` });
+    JSON.stringify({
+        error: `${BOUND}{"event":"initialize","offered":${offered},"served":"${NEGOTIATED}"}\n`,
+    });
+/** That entry where it was written ahead of the `initialize` line. */
+const LAUNCHED = JSON.stringify({ error: BOUND });
+/** The whole file then, with an entry of the harness's own. */
+const UNOPENED = `${LAUNCHED}\n${JSON.stringify({
+    debug: `Connection established: {"negotiatedProtocolVersion":"${NEGOTIATED}"}`,
+})}`;
 
 describe("the scripted answers", () => {
     const answer = (tools: string[], ...content: unknown[]) => {
@@ -268,10 +281,12 @@ describe("the event stream of the harness's run", () => {
     });
 });
 
-it("reads the revision a client opened with, and throws where the log has none", () => {
-    expect(offeredRevision(logged('"2025-06-18"'))).toBe("2025-06-18");
-    expect(() => offeredRevision(logged("null"))).toThrow("no revision");
-    expect(() => offeredRevision("")).toThrow("no revision");
+it("reads the revision a client opened with, and throws where its line names none", () => {
+    const [dated, unnamed] = [logged('"2025-06-18"'), logged("null")];
+    expect(offeredRevision(dated)).toBe("2025-06-18");
+    for (const log of [unnamed, `${unnamed}\n${dated}`, `${dated}\n${unnamed}`])
+        expect(() => offeredRevision(log)).toThrow("no revision");
+    for (const log of ["", LAUNCHED, UNOPENED]) expect(offeredRevision(log)).toBeUndefined();
 });
 
 describe("the README's lines", () => {
@@ -290,7 +305,7 @@ describe("the README's lines", () => {
             `XDG_DATA_HOME=${values["data root"]}`,
             ...["--", values["eidnara-host"], "gateway", "--tools", values.bind],
         ]);
-        expect(run).toContain(`--allowedTools "${FIND},${READ}"`);
+        expect(run).toContain(`--allowedTools "${FIND},${READ},${WRITE}"`);
     });
 
     it("take the harness's version from its row, also behind another text of a version's form", () => {
@@ -298,9 +313,11 @@ describe("the README's lines", () => {
         expect(readmeCommands(values, `\`0.0.0\` stands ahead\n${README}`).version).toBe(VERSION);
     });
 
-    it("name the harness in one row, with tool access alone", () => {
+    it("name the harness in one row, with tool access and memory writes alone", () => {
         const rows = README.split("\n").filter((line) => line.startsWith("| Claude Code"));
-        expect(rows).toEqual([expect.stringMatching(/ \| yes: [^|]+(?: \| no: [^|]+){3} \|$/)]);
+        expect(rows).toEqual([
+            expect.stringMatching(/(?: \| yes: [^|]+){2}(?: \| no: [^|]+){2} \|$/),
+        ]);
     });
 
     it.each([
@@ -361,6 +378,7 @@ describe("the script, run whole in a scripted world", () => {
         npm: 'mkdir -p "$prefix/bin" && cp claude "$prefix/bin/claude"',
         version: VERSION,
         turn: "cat stream",
+        log: logged('"2025-06-18"'),
         seed: "cat receipt",
         stop: `echo '{"ok":true}'`,
         servers: [server] as unknown,
@@ -379,7 +397,7 @@ describe("the script, run whole in a scripted world", () => {
                 `^claude mcp add eidnara --scope local --env XDG_DATA_HOME=<run>/data -- ${LAUNCHER} gateway --tools \\{.*\\}$`,
             ),
         ),
-        `claude -p <prompt> --allowedTools ${FIND},${READ} --setting-sources local --output-format stream-json --verbose`,
+        `claude -p <prompt> --allowedTools ${FIND},${READ},${WRITE} --setting-sources local --output-format stream-json --verbose`,
         `client <run>/data a echo ${LAUNCHER} gateway`,
         "stop <run>/data",
     ];
@@ -389,8 +407,8 @@ describe("the script, run whole in a scripted world", () => {
      * launcher and the reference client. Returns the exit status, all the script said, the programs' starts in order,
      * and what the script left in its temporary directory.
      */
-    const run = (changes: Partial<typeof sound> = {}) => {
-        const { npm, version, turn, seed, stop, servers, harness, reference } = {
+    const run = (changes: Partial<typeof sound>) => {
+        const { npm, version, turn, log, seed, stop, servers, harness, reference } = {
             ...sound,
             ...changes,
         };
@@ -414,7 +432,7 @@ describe("the script, run whole in a scripted world", () => {
             file("payload/payload/model/gte-modernbert-base-f32/manifest.json", "{}\n");
             file("receipt", `{"object_id":"${KEY}","revision":7}\n`);
             file("stream", `${streamOf(servers, messages)}\n`);
-            file("log", logged('"2025-06-18"'));
+            file("log", log);
             file("answers", `${bound}\n${reference.find}\n${reference.read}\n`);
             // The harness's first request to the model, which the scripted endpoint must answer with the Find's call.
             file(
@@ -479,13 +497,31 @@ esac`,
         }
     };
 
-    it("exits 0 in a sound world, starts each program once and in order, and leaves nothing", () => {
-        const { said, ...seen } = run();
-        expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+    /** Each line that says what the harness's log holds. A run that goes on to the reference client prints one. */
+    const logLines = (said: string) =>
+        said.split("\n").filter((line) => /^(protocol revision|the harness's log) /.test(line));
+
+    it.each<[string, Partial<typeof sound>, string]>([
+        ["a sound world", {}, "protocol revision the harness opened with: 2025-06-18"],
+        [
+            "a world whose log also holds the negotiated revision",
+            { log: `${UNOPENED}\n${sound.log}` },
+            "protocol revision the harness opened with: 2025-06-18",
+        ],
+        [
+            "a world whose log holds no `initialize` line",
+            { log: UNOPENED },
+            "the harness's log holds no `initialize` line of the tool server's",
+        ],
+    ])("exits 0 in %s, starts each program once and in order, and leaves nothing", (_name, changes, says) => {
+        const { said, ...seen } = run(changes);
         expect(said).toEndWith(
             "yes: the harness's results are the case's\nyes: the reference client gave the same answers\n",
         );
+        expect(seen).toEqual({ exit: 0, starts: WHOLE, left: [] });
+        expect(logLines(said)).toEqual([says]);
         expect(said).toContain(KEY);
+        expect(said).not.toContain(NEGOTIATED);
         expect(said).not.toContain(HANDLE);
     });
 
@@ -524,6 +560,24 @@ esac`,
             other,
             "NO: the harness's results",
             WHOLE,
+            [],
+        ],
+        [
+            "a Read of another revision in both clients where the log holds no `initialize` line",
+            {
+                harness: other.harness,
+                reference: { ...sound.reference, read: other.harness.read },
+                log: UNOPENED,
+            },
+            "NO: the harness's results are the case's\nyes: the reference client gave",
+            WHOLE,
+            [],
+        ],
+        [
+            "a client whose `initialize` line names no revision",
+            { log: `${UNOPENED}\n${logged("null")}` },
+            "the tool server logged no revision of the client's",
+            [...WHOLE.slice(0, 6), stopped],
             [],
         ],
         [
@@ -580,6 +634,7 @@ esac`,
     ])("exits 1 for %s", (_name, changes, says, starts, left) => {
         const { said, ...seen } = run(changes);
         expect(seen).toEqual({ exit: 1, starts, left });
+        expect(logLines(said)).toHaveLength(starts === WHOLE ? 1 : 0);
         expect(said).toContain(says);
         expect(said).not.toContain(HANDLE);
     });

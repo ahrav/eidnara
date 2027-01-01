@@ -10,24 +10,11 @@ use super::*;
 const STACK: usize = 576 * 1024;
 
 /// Every name that `dispatch_value_with_inbound_bytes` matches. A new route is added by hand.
-const ROUTES: [&str; 72] = [
+const ROUTES: [&str; 59] = [
     "health",
     "status",
     "diagnostics",
-    "authority.status",
     "authority.prepare",
-    "authority.seed",
-    "authority.drain.begin",
-    "authority.drain.step",
-    "authority.drain.finish",
-    "authority.drain_seed",
-    "authority.drain_memories",
-    "authority.drain_notes",
-    "authority.drain_history_segments",
-    "authority.drain_reconcile",
-    "authority.drain_verify",
-    "authority.drain_flip",
-    "authority.drain_finish",
     "guidance.get",
     "manifest.get",
     "memory.capture.next",
