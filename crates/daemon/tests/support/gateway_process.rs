@@ -13,6 +13,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
 use super::cargo_build::example_of;
+use super::egress_tap;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 
@@ -96,6 +97,8 @@ impl GatewayProcess {
     }
 
     pub fn send(&mut self, line: &[u8]) {
+        let sent = String::from_utf8_lossy(line);
+        egress_tap::sent_line("gateway", &self.pid().to_string(), &sent);
         let input = self.input.as_mut().expect("the input is open");
         // One write of the line with its break: the process may end between two.
         let line = [line, b"\n"].concat();
@@ -117,12 +120,13 @@ impl GatewayProcess {
             "{untaken} answer lines waited, past the bound of {UNTAKEN_CAP}; standard error: {}",
             self.stderr_text()
         );
-        line.unwrap_or_else(|error| {
+        let line = line.unwrap_or_else(|error| {
             panic!(
                 "standard output was not read ({error}); standard error: {}",
                 self.stderr_text()
             )
-        })
+        });
+        egress_tap::received_line("gateway", &self.pid().to_string(), line)
     }
 
     /// `answer` parses the next line as JSON. On timeout, channel closure, or a line that [`Self::taken`] refuses,
@@ -195,7 +199,7 @@ impl GatewayProcess {
                 self.stderr_text()
             )
         });
-        (code, left, stderr)
+        (code, left, egress_tap::received_log(stderr))
     }
 
     fn stderr_text(&self) -> String {
@@ -244,6 +248,16 @@ impl Drop for GatewayProcess {
         if signals_child(&self.child.try_wait()) {
             let _ = self.child.kill();
             let _ = self.child.wait();
+        }
+        // The process has ended, so its standard error is whole: the tap keeps it as bytes that its host was given.
+        if egress_tap::on() {
+            let mut bytes = Vec::new();
+            if let Ok(log) = std::fs::File::open(self.stderr.path()) {
+                let _ = log.take(STDERR_CAP).read_to_end(&mut bytes);
+            }
+            let log = String::from_utf8_lossy(&bytes);
+            let stream = self.pid().to_string();
+            egress_tap::note("received", "gateway_stderr", &stream, &Value::Null, &log);
         }
     }
 }

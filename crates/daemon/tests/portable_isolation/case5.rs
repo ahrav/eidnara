@@ -26,8 +26,9 @@ use super::cited::{
 };
 use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_content, assert_missing, attribution, content, ended,
-    found, keys, real_build, set,
+    found, keys, real_build, set, tap_write,
 };
+use super::support::egress_tap as tap;
 use super::support::gateway_process::{WAIT, find, handle_of, read};
 
 const NAMES: [&str; 14] = [
@@ -437,8 +438,9 @@ fn connected<D: Daemon<Route: 'static> + Send + 'static>(
     let (requests, to_gateway) = pipe().expect("a pipe");
     let (from_gateway, answers) = pipe().expect("a pipe");
     let beside = to_gateway.try_clone().expect("a second handle");
-    let requests = Copied("read", requests, passed.clone());
-    let answers = Copied("wrote", answers, passed.clone());
+    let stream = tap::stream();
+    let requests = Copied("read", requests, passed.clone(), stream.clone());
+    let answers = Copied("wrote", answers, passed.clone(), stream);
     let serving = std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("the gateway's runtime");
         let arrivals = Ingress::start(BufReader::new(requests)).expect("the ingress starts");
@@ -462,12 +464,16 @@ fn copy(passed: &Sender<Passed>, at: &'static str, bytes: &[u8]) -> bool {
 }
 
 /// An end of a gateway's pipe that copies what passes, ahead of the gateway's next step. A line written in one
-/// call passes the pipe whole, so its copy is one line where the next line waits for it.
-struct Copied<T>(&'static str, T, Sender<Passed>);
+/// call passes the pipe whole, so its copy is one line where the next line waits for it. The last member names the
+/// gateway in the tap's events.
+struct Copied<T>(&'static str, T, Sender<Passed>, String);
 
 impl<T: Read> Read for Copied<T> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         let read = self.1.read(buffer)?;
+        // What the gateway read is what its host sent.
+        let sent = String::from_utf8_lossy(&buffer[..read]);
+        tap::note("sent", "contract_client", &self.3, &Value::Null, &sent);
         copy(&self.2, self.0, &buffer[..read]);
         Ok(read)
     }
@@ -475,6 +481,9 @@ impl<T: Read> Read for Copied<T> {
 
 impl<T: Write> Write for Copied<T> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        // What the gateway wrote is what its host was given.
+        let given = String::from_utf8_lossy(bytes);
+        tap::note("received", "contract_client", &self.3, &Value::Null, &given);
         copy(&self.2, self.0, bytes);
         self.1.write_all(bytes).map(|()| bytes.len())
     }
@@ -709,7 +718,9 @@ async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str)
         writer: &dora.principal,
     };
     let standing = SeedStanding::Authored;
-    let answer = seed_as(&site.config(), &dora.request("seed"), &retire, standing).await;
+    let seed = dora.request("seed");
+    let answer = seed_as(&site.config(), &seed, &retire, standing).await;
+    tap_write(&seed, &retire, standing, &answer);
     answer.expect("the note is retired");
     assert_eq!(given(&client), held, "ahead of a Read");
     let read = read_by(&mut client, &handle, retired);

@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::cited::ONE_MEMORY;
 use super::harness::{
-    Site, Table, Who, assert_missing, attribution, content, ended, found, keys, set,
+    Site, Table, Who, assert_missing, attribution, content, ended, found, keys, set, tap_write,
 };
 use super::support::gateway_process::find;
 
@@ -133,13 +133,9 @@ async fn case3_two_organizations() {
         writer: "ann",
     };
     one.settled(2).await;
-    let written = seed_as(
-        &one.config(),
-        &acme.request("seed"),
-        &put,
-        SeedStanding::Authored,
-    )
-    .await;
+    let seed = acme.request("seed");
+    let written = seed_as(&one.config(), &seed, &put, SeedStanding::Authored).await;
+    tap_write(&seed, &put, SeedStanding::Authored, &written);
     let cobalt = written.expect("acme's note is written");
     let (mut ann, ann_handle) = one.bound(2, &acme).await;
     assert_eq!(
@@ -205,6 +201,7 @@ async fn write_at_once(table: &mut Table) {
             .into_iter()
             .enumerate()
         {
+            tap_write(&requests[index], &statements[index], named, &answer);
             match answer {
                 Ok(note) => written[index].push(note),
                 Err(error) => failed.push((round, index, error)),

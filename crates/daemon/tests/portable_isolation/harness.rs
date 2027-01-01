@@ -34,6 +34,7 @@ use super::support::data_files::{self, files_holding, listing};
 use super::support::direct_host::{
     FixtureProcess, Launch, request_json, try_request_json, wait_for_store,
 };
+use super::support::egress_tap as tap;
 pub use super::support::gateway_process::ALIKE;
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
@@ -128,6 +129,8 @@ pub struct Session<'a> {
     /// The person that the session's route names.
     person: Option<String>,
     route: ClientRoute,
+    /// The route's name in the tap's events.
+    stream: String,
 }
 
 impl<'a> Session<'a> {
@@ -147,6 +150,7 @@ impl<'a> Session<'a> {
             id: id.to_owned(),
             person: person.map(str::to_owned),
             route: open_route(&site.client, project, harness, id, person).await,
+            stream: tap::stream(),
         }
     }
 
@@ -158,9 +162,24 @@ impl<'a> Session<'a> {
 
     /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
-        let answer = try_request_json(&self.site.client, self.route, body).await;
+        let party = route_party(self.project, &self.id, self.person.as_deref(), self.profile);
+        let class = route_class(&body);
+        tap_route("sent", &self.stream, &party, || body.to_string());
+        let mut answer = try_request_json(&self.site.client, self.route, body).await;
         if let Err(error) = &answer {
             assert!(error.code().starts_with("host."), "{}: {error}", self.id);
+        }
+        tap_route("received", &self.stream, &party, || match &answer {
+            Ok(answer) => answer.to_string(),
+            // The code as the probes read it, and the message that the daemon sent, which the client leaves out of the
+            // error and a plugin's client hands on whole.
+            Err(error) => {
+                json!({"error": {"code": error.code(), "message": error.raw_message_for_test()}})
+                    .to_string()
+            }
+        });
+        if let Ok(answer) = &mut answer {
+            tap::plant_in(&class, answer);
         }
         answer
     }
@@ -650,7 +669,9 @@ impl Site {
         standing: SeedStanding,
     ) -> Result<Written, SeedError> {
         self.settled(1).await;
-        let answer = seed_as(&self.config(), &who.request("seed"), statement, standing).await;
+        let bind = who.request("seed");
+        let answer = seed_as(&self.config(), &bind, statement, standing).await;
+        tap_write(&bind, statement, standing, &answer);
         self.settled(1).await;
         answer
     }
@@ -733,9 +754,14 @@ impl Site {
             .expect("a session")
             .to_owned();
         let route = open_route(&self.client, root, "opencode", &session, None).await;
+        let (stream, party) = (tap::stream(), route_party(root, &session, None, "opencode"));
         let mut answers = [const { Value::Null }; N];
         for (answer, request) in answers.iter_mut().zip(requests) {
+            let class = route_class(&request);
+            tap_route("sent", &stream, &party, || request.to_string());
             *answer = request_json(&self.client, route, request).await;
+            tap_route("received", &stream, &party, || answer.to_string());
+            tap::plant_in(&class, answer);
         }
         self.client.close_route(route).await.expect("route closes");
         answers
@@ -935,6 +961,17 @@ impl Site {
         loop {
             self.settled(1).await;
             let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            if tap::on() {
+                let party = json!({"operator": "operator"});
+                tap::note("sent", "operator", "", &party, &args.join(" "));
+                tap::note(
+                    "received",
+                    "operator",
+                    "",
+                    &party,
+                    &format!("{stdout}\n{stderr}"),
+                );
+            }
             let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
             if erase == json!({"state": "done", "joined": []}) {
                 assert_eq!(status, 0, "{stderr}");
@@ -1162,6 +1199,61 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
 /// The id of the note that [`Site::finds_nothing`] writes, once in a site.
 pub const BEACON: &str = "mem-beacon-rule";
 
+/// A plugin route's party in the tap's events: its project's root, its session, the person it names and its harness
+/// or serializer profile.
+fn route_party(root: &Path, session: &str, person: Option<&str>, profile: &str) -> Value {
+    json!({"root": root.to_string_lossy(), "session": session, "person": person, "profile": profile})
+}
+
+/// The class of a plugin route's answer to `request` in the tap's events: the channel and the request's method or kind.
+fn route_class(request: &Value) -> String {
+    let kind = request.get("method").or_else(|| request.get("kind"));
+    format!("route:{}", kind.and_then(Value::as_str).unwrap_or("?"))
+}
+
+/// Keeps for the tap what a plugin's route sent or was answered, where the tap is on.
+fn tap_route(kind: &str, stream: &str, party: &Value, bytes: impl FnOnce() -> String) {
+    if tap::on() {
+        tap::note(kind, "route", stream, party, &bytes());
+    }
+}
+
+/// Keeps for the tap one statement of the seeding function under `bind`, with what it wrote.
+pub fn tap_write(
+    bind: &BindRequest,
+    statement: &SeedStatement<'_>,
+    standing: SeedStanding,
+    answer: &Result<Written, SeedError>,
+) {
+    if !tap::on() {
+        return;
+    }
+    let stated = match statement {
+        SeedStatement::Put {
+            name,
+            memory,
+            writer,
+        } => json!({
+            "put": name, "summary": memory.summary, "rationale": memory.rationale, "writer": writer,
+        }),
+        SeedStatement::Correct {
+            predecessor,
+            memory,
+            writer,
+        } => json!({
+            "correct": predecessor, "summary": memory.summary, "rationale": memory.rationale, "writer": writer,
+        }),
+        SeedStatement::Retire { memory, writer } => json!({"retire": memory, "writer": writer}),
+    };
+    let said = json!({
+        "statement": stated,
+        "standing": format!("{standing:?}"),
+        "written": answer.as_ref().ok(),
+    });
+    let party = serde_json::to_value(bind).expect("a Bind encodes");
+    tap::note("write", "seed", "", &party, &said.to_string());
+}
+
 #[derive(Clone)]
 pub struct Who {
     pub workspace: String,
@@ -1387,6 +1479,15 @@ impl Table {
     fn report(&mut self, name: &'static str, report: Report, cells: String) {
         let taken = self.reported.iter().any(|(probe, _)| *probe == name);
         assert!(!taken, "two probes are named {name}");
+        if tap::on() {
+            let said = json!({
+                "case": self.case,
+                "name": name,
+                "report": format!("{report:?}"),
+                "ruled": ruling(name).is_some(),
+            });
+            tap::note("probe", "table", "", &Value::Null, &said.to_string());
+        }
         self.reported.push((name, report));
         self.lines.push(format!("| {name} | {cells} |"));
     }
@@ -1471,7 +1572,20 @@ impl Table {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
         let directory = directory.filter(|named| self.case != "0" && !named.is_empty());
+        let case = self.case;
         self.finish_into(pinned, directory.as_deref().map(Path::new));
+        if let Some(planted) = tap::plants() {
+            println!("isolation-plant case={case} planted={planted}");
+        }
+        if tap::on() {
+            // The tap's file is a case's own: a test of the harness's own that finishes a table writes none.
+            let thread = std::thread::current();
+            let test = thread.name().unwrap_or_default();
+            if test.starts_with(&format!("case{case}::case{case}_")) {
+                let kind = if real_build() { "build" } else { "fixture" };
+                tap::flush(&format!("case-{case}-{kind}.tap.jsonl"));
+            }
+        }
     }
 
     /// [`Self::finish`] with the directory of the record.
