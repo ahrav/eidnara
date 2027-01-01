@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"launch","outcome":"bound","duration_us":N,"wait_us":N,"mapped":false,"data_root":"<scratch>/t/data","capabilities":[{"operations":["find","read","capture","write"],"retention":"durable","source":"memory"}],"version":2}
+{"event":"initialize","offered":"2025-11-25","served":"2025-11-25"}
+{"event":"answered","request_id":"call-1","outcome":"denied","duration_us":N,"wait_us":N}
+{"event":"answered","request_id":"call-2","outcome":"complete","duration_us":N,"wait_us":N}
+{"event":"input_ended"}

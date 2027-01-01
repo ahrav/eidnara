@@ -1,0 +1,1 @@
+{"isError":null,"structuredContent":{"request_id":"call-1","results":[],"sources":[{"outcome":"denied","source":"host_references"}]},"texts":["{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"source\":\"host_references\",\"outcome\":\"denied\"}]}","Do not resend; the binding does not allow the request."]}

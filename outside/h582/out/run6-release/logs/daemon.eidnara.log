@@ -1,0 +1,7 @@
+2027-01-01T21:03:55Z daemon: the user's configuration file /data/tsw/tmp/h582.xcRe1j/s12/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T21:03:55Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-01T21:03:55Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T21:03:56Z daemon: the user's configuration file /data/tsw/tmp/h582.xcRe1j/s12/cfg/eidnara/eidnara.jsonc was read whole and turns memory off
+2027-01-01T21:03:56Z daemon: the user's configuration file /data/tsw/tmp/h582.xcRe1j/s12/cfg/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T21:04:05Z daemon: the user's configuration file /data/tsw/tmp/h582.xcRe1j/s12/cfg/eidnara/eidnara.jsonc was read whole and turns memory off
+2027-01-01T21:04:05Z daemon: the user's configuration file /data/tsw/tmp/h582.xcRe1j/s12/cfg/eidnara/eidnara.jsonc is absent and leaves memory on

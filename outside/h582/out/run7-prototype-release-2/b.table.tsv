@@ -1,0 +1,2 @@
+b2	bound: version 1 alone	{"version":1,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}],"scope":{"workspace":"ws-a","principal":"p-1"}}	{"event":"answered","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h582.xcRe1j/p2/root"}
+c01	a refer on a binding of version 1	{"outcome":"denied"}	{"event":"answered","outcome":"denied","form":"refer","duration_us":N,"wait_us":N}

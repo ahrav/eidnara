@@ -1,0 +1,11 @@
+{"event":"answered","request_id":"b","outcome":"bound","duration_us":3304,"wait_us":332,"data_root":"/data/tsw/tmp/h582.xcRe1j/s12/root"}
+{"event":"answered","request_id":"r-1","outcome":"denied","form":"refer","duration_us":554,"wait_us":19}
+{"event":"answered","request_id":"probe","outcome":"missing","form":"retire","duration_us":3240,"wait_us":25}
+{"event":"answered","request_id":"r-2","outcome":"written","form":"refer","duration_us":5148,"wait_us":13}
+{"event":"answered","request_id":"r-3","outcome":"written","form":"refer","duration_us":10355,"wait_us":33}
+{"event":"answered","request_id":"r-4","outcome":"denied","form":"refer","duration_us":455,"wait_us":29}
+{"event":"answered","request_id":"r-5","outcome":"written","form":"refer","duration_us":11153,"wait_us":22}
+{"event":"answered","request_id":"r-6","outcome":"denied","form":"refer","duration_us":602,"wait_us":21}
+{"event":"answered","request_id":"r-7","outcome":"written","form":"refer","duration_us":11665,"wait_us":33}
+{"event":"answered","request_id":"f","outcome":"complete","duration_us":1092,"wait_us":32}
+{"event":"input_ended"}
