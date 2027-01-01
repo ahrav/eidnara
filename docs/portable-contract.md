@@ -2048,16 +2048,21 @@ says so.
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
 - In a store that this build alone wrote, a page of a version 2 Find on a binding whose principal holds records of its
-  own, a reference of `host_references` among them, reads the entries of the workspace's shared records and of that
-  principal's own records, and passes over no entry of another workspace or of another principal: it tests no text and
-  counts no record outside those two scopes, and its time does not grow with the entries that others wrote. A Find for
-  a principal for whom no such record was ever written, and one under version 1, scans as the section
-  above states. The same holds for each of the three where records of their own were ever written for more than 511
-  principals of one workspace, with one difference: the build then keeps no list of that workspace's scopes, so each
-  page reads short entries of every scope that the store holds, as the section above states of a build that keeps no
-  list, and a Find's time can grow with the number of scopes. In a store written otherwise a page steps over the
-  entries of every workspace where three or more scopes name the binding's project for the binding, in place of the
-  second such scope of the section above, or where a record stands out of the order of its commits.
+  own, a reference of `host_references` among them, tests the text of the workspace's shared records and of that
+  principal's own records, counts those records alone, and passes over no record of another workspace or of another
+  principal. Beside those records a page reads two things that others wrote, and no text of either: the short entries
+  of the scopes of its own workspace, which are one for its shared records and one for each principal that holds
+  records of its own, and the index entries of one commit, the newest at or before the page's position, whoever wrote
+  it. So a Find's time can grow with the number of those principals and with the size of that one commit. A Find for
+  a principal for whom no such record was ever written, and one under version 1, scans as the section above states,
+  with the same two reads. Where more than 512 scopes may name the binding's project or hold no project term, the
+  build keeps no list of them, as the section above states; a workspace's shared records, once one was ever written,
+  are one such scope, and each of its principals with records of its own is one. Each page of a Find of that
+  workspace then reads short entries of every scope that the store holds, so its time can grow with the number of
+  scopes, and it passes over no record of another all the same. In a store written otherwise a page steps over the
+  records of every workspace where three or more scopes name the binding's project for the binding, in place of the
+  second such scope of the section above, and where it finds a record out of the order of its commits. A record out
+  of that order that the page does not find can be missing from a Find, with no sign of it in the answer.
 - A `write` of `memory`: the capability of `memory` lists `find`, `read`, `capture` and `write`, and the build serves `write` of
   `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of

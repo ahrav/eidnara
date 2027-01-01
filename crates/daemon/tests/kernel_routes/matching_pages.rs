@@ -2067,45 +2067,68 @@ async fn commit_own(daemon: &Daemon, bound: &(RouteHandle, String), principal: &
     assert_state(&daemon.call(bound.0, request).await, "available", None);
 }
 
-/// The matching pages of `needle` on `bound` at the tip, eight rows a page, each sending the `next` of the page
-/// before it, read to the one that says no row follows: each page's rows, without the token that names the page's
-/// snapshot, whether it says rows follow, and its `next`. Or the state of the first page that is not served.
-async fn pages_of_eight(
+/// What `bound` is answered for `needle` at the tip: its two matching pages of eight rows, the second behind the
+/// `next` of the first, which must stand, and with no `next` of its own, so a pager that repeats a page ends here;
+/// and what a page asked for its best row with `top` counts and holds, alone and with a `room` of 64. Of each page
+/// its rows, without the token that names the page's snapshot, whether it says rows follow, and its `next`. Or the
+/// state of the first answer that is not served.
+async fn pages_and_counts(
     daemon: &Daemon,
     bound: &(RouteHandle, String),
 ) -> Result<Vec<Value>, (String, Option<String>)> {
-    let mut pages: Vec<Value> = Vec::new();
-    loop {
-        let before = pages.last().map(|page| &page["next"]);
-        let tip = daemon.tip();
-        let mut request = matching_request(&daemon.project, "needle", tip, before, Some(8));
-        request["session_id"] = json!(bound.1);
-        let mut page = daemon.call(bound.0, request).await;
-        if page["state"]["kind"] != "available" {
-            return Err(state_of(&page));
-        }
-        for row in page["rows"].as_array_mut().unwrap() {
-            row.as_object_mut().unwrap().remove("token");
-        }
-        let next = page.get("next").cloned();
-        let last = next.is_none();
-        pages.push(json!({"rows": page["rows"], "truncated": page["truncated"], "next": next}));
-        if last {
-            return Ok(pages);
-        }
+    let tip = daemon.tip();
+    let first = matching_request(&daemon.project, "needle", tip, None, Some(8));
+    let first = answered(daemon, bound, first).await?;
+    assert!(first["next"].is_object(), "no second page: {first}");
+    let second = matching_request(
+        &daemon.project,
+        "needle",
+        tip,
+        Some(&first["next"]),
+        Some(8),
+    );
+    let second = answered(daemon, bound, second).await?;
+    assert!(second.get("next").is_none(), "a third page: {second}");
+    let mut counted = matching_request(&daemon.project, "needle", tip, None, None);
+    counted["top"] = json!(1);
+    let ranked = answered(daemon, bound, counted.clone()).await?;
+    counted["room"] = json!(64);
+    let at_most = answered(daemon, bound, counted).await?;
+    let page = |page: &Value| json!({"rows": page["rows"], "truncated": page["truncated"], "next": page.get("next")});
+    let counts = json!({"ranked": ranked["ranked"], "ranked_at_most": at_most["ranked_at_most"]});
+    let best = json!([ranked["rows"], at_most["rows"]]);
+    Ok(vec![page(&first), page(&second), counts, best])
+}
+
+/// The answer to `request` on `bound`, its rows without their tokens, or its state where it is not served.
+async fn answered(
+    daemon: &Daemon,
+    bound: &(RouteHandle, String),
+    mut request: Value,
+) -> Result<Value, (String, Option<String>)> {
+    request["session_id"] = json!(bound.1);
+    let mut answer = daemon.call(bound.0, request).await;
+    if answer["state"]["kind"] != "available" {
+        return Err(state_of(&answer));
     }
+    for row in answer["rows"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("token");
+    }
+    Ok(answer)
 }
 
 /// The matching pages of a principal with records of her own stand unchanged beside entries that she may not see,
 /// under a budget of rows that a walk of the whole store spends. On a route that names `alice`, one shared record of
 /// the workspace and twelve records that the daemon keeps for her alone hold the needle: a page of eight serves her
-/// eight lowest ids, and the page behind it her other four and the shared record, by hand from the writes. Then
-/// three records of another principal's own and 2,000 entries of another workspace are written behind hers, every
-/// one holding the needle, the entries three times over. Each walk of her pages is then held to 64 rows
-/// (`set_matching_walk_rows_for_test`): it steps to her thirteen rows, and to two of them once more, and the two
-/// pages are the pages of before, row for row. Held to twelve rows, her first page is answered `unavailable` with
-/// no row, as at a deadline, so the budget does count on the route. A walk by the commits steps to the 2,000
-/// entries ahead of her first row and spends either budget.
+/// eight lowest ids, and the page behind it her other four and the shared record, by hand from the writes; a page
+/// asked for its best row with `top` counts her thirteen, and as many at most with a `room`, and holds one row of
+/// the thirteen. Then three records of another principal's own and 2,000 entries of another workspace are written
+/// behind hers, every one holding the needle, the entries three times over. Each walk of hers is then held to 15
+/// rows (`set_matching_walk_rows_for_test`), her thirteen and two of them once more, where each of her scopes is
+/// judged: the two pages are the pages of before, row for row, and the counts and best rows those of before. A walk
+/// that stepped to one row of another's would spend that budget. Held to twelve rows, her first page is answered
+/// `unavailable` with no row, as at a deadline, so the budget does count on the route. A walk by the commits steps
+/// to the 2,000 entries ahead of her first row and spends either budget.
 #[tokio::test]
 async fn a_principals_matching_pages_stand_unchanged_beside_hidden_entries_at_a_budget_of_rows() {
     let daemon = Daemon::start().await;
@@ -2115,8 +2138,9 @@ async fn a_principals_matching_pages_stand_unchanged_beside_hidden_entries_at_a_
     assert_state(&written, "available", None);
     let hers = bound_for(&daemon, 21, "alice").await;
     commit_own(&daemon, &hers, "alice", 12).await;
-    let before = pages_of_eight(&daemon, &hers).await.unwrap();
-    let listed: Vec<Vec<&str>> = (before.iter())
+    let before = pages_and_counts(&daemon, &hers).await.unwrap();
+    assert_eq!(before[2], json!({"ranked": 13, "ranked_at_most": 13}));
+    let listed: Vec<Vec<&str>> = (before[..2].iter())
         .map(|page| {
             let rows = page["rows"].as_array().unwrap().iter();
             rows.map(|row| row["object"]["object_id"].as_str().unwrap())
@@ -2137,6 +2161,13 @@ async fn a_principals_matching_pages_stand_unchanged_beside_hidden_entries_at_a_
         ],
     ];
     assert_eq!(listed, by_hand);
+    for best in before[3].as_array().unwrap() {
+        let [best] = &best.as_array().unwrap()[..] else {
+            panic!("not one best row: {best}");
+        };
+        let best = best["object"]["object_id"].as_str().unwrap();
+        assert!(by_hand.concat().contains(&best), "{best}");
+    }
 
     let his = bound_for(&daemon, 22, "bob").await;
     commit_own(&daemon, &his, "bob", 3).await;
@@ -2152,10 +2183,10 @@ async fn a_principals_matching_pages_stand_unchanged_beside_hidden_entries_at_a_
     });
     commit_admitted(&daemon.store(), "hidden", hidden.collect());
 
-    daemon.store().set_matching_walk_rows_for_test(64);
-    assert_eq!(pages_of_eight(&daemon, &hers).await.unwrap(), before);
+    daemon.store().set_matching_walk_rows_for_test(15);
+    assert_eq!(pages_and_counts(&daemon, &hers).await.unwrap(), before);
     daemon.store().set_matching_walk_rows_for_test(12);
     let spent = ("unavailable".to_owned(), Some("store_busy".to_owned()));
-    assert_eq!(pages_of_eight(&daemon, &hers).await.unwrap_err(), spent);
+    assert_eq!(pages_and_counts(&daemon, &hers).await.unwrap_err(), spent);
     daemon.handler.shutdown().await.unwrap();
 }

@@ -256,10 +256,13 @@ fn walk_within(
     bounds: WalkBounds,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
-    walk_by(store, &everyone, as_of, after, own_scope, bounds)
+    let (found, handed) = walk_by(store, &everyone, as_of, after, own_scope, bounds)?;
+    let payloads = handed.into_iter().map(|(_, payload)| payload);
+    Ok((found, payloads.collect()))
 }
 
-/// [`walk_within`] for `reader`, who names `alpha` with a principal or with none.
+/// [`walk_within`] for `reader`, who names `alpha` with a principal or with none, with each payload its test was
+/// handed beside the object id it was handed with.
 fn walk_by(
     store: &KernelStore,
     reader: &ProjectScope,
@@ -267,12 +270,12 @@ fn walk_by(
     after: Option<(i64, &str)>,
     own_scope: Option<&str>,
     bounds: WalkBounds,
-) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
+) -> Result<(MatchingDecisions, Vec<(String, String)>), kernel::KernelError> {
     let handed = RefCell::new(Vec::new());
-    let mut keeps = |_: &str, payload: &[u8]| {
+    let mut keeps = |object_id: &str, payload: &[u8]| {
         let text = String::from_utf8(payload.to_vec()).unwrap();
         let needle = text.contains("needle");
-        handed.borrow_mut().push(text);
+        handed.borrow_mut().push((object_id.to_string(), text));
         needle
     };
     let found = store.matching_decisions_within_budget(
@@ -950,9 +953,10 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 
 /// A scope that one principal alone reads takes no other reader's walk off the project's own scope, and its principal
 /// reads two scopes, the project's and her own, by their rows. Each of the three readers is served under a budget of
-/// the rows of the scopes it reads and two more, for the row at which each scope is judged, which the walk steps to
-/// again; a walk by the commits steps to the rows of `beta` and to those under no scope as well, and spends it. The
-/// budget does count: held to one row less than she steps to, her walk ends as at a deadline.
+/// the rows of the scopes it reads and one more for each of those scopes, for the row at which the scope is judged,
+/// which the walk steps to again; a walk by the commits steps to the rows of `beta` and to those under no scope as
+/// well, and spends it. The budget does count: held to one row less than she steps to, her walk ends as at a
+/// deadline.
 #[test]
 fn a_principals_scope_leaves_each_readers_walk_to_the_rows_of_its_own_scopes() {
     let root = tempfile::tempdir().unwrap();
@@ -965,7 +969,7 @@ fn a_principals_scope_leaves_each_readers_walk_to_the_rows_of_its_own_scopes() {
         ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
     for (reader, own) in [(&everyone, 0), (&his, 0), (&hers, 1)] {
         let rows = tested_at(&written, tip) + own;
-        store.set_matching_walk_rows_for_test(rows + 2);
+        store.set_matching_walk_rows_for_test(rows + 1 + own);
         let (form, candidates) = walk_of(&store, reader);
         assert_eq!((form, candidates.len()), (true, rows));
     }
@@ -994,16 +998,19 @@ fn insert_principals(store: &KernelStore, names: &[String]) {
     );
 }
 
-/// A walk reads the rows of its reader's scopes beside any number of the project's principals, also where more than
-/// 511 of them have a scope beside the shared one, which are more scopes than a list keeps: the walk then lists the
-/// scopes that no exact `entity` term rules out for its reader. A reader with no scope of its own reads the shared
-/// scope's rows; where there is none it steps to one principal's row, to judge that scope, and to no row of two
-/// principals' scopes. The first principal reads her own row and the shared one. Each walk is served under a budget
-/// of the rows it reads and one more for each scope it judges, which a walk by the commits spends, and its candidates
-/// are no other principal's.
+/// A walk reads the rows of its reader's scopes beside any number of the project's principals, also where more scopes
+/// can match than a list keeps, which is 512: the walk then lists the scopes that no exact `entity` term settles for
+/// another reader. A reader with no scope of its own reads the shared scope's rows, and no row where there is none,
+/// of one principal's scope as of many. The first principal reads her own row and the shared one. Each walk is
+/// served under a budget of the rows it reads and one more for each scope it is walked by, which a walk by the
+/// commits spends, and its candidates are no other principal's.
+///
+/// Then a term of the second principal's scope is damaged, one that no listing reads. Up to 512 scopes that scope
+/// counts as admitted, and the first principal's walk meets its decision and fails. At 513 the walk's own list
+/// leaves the scope out, and she is served her two rows as before.
 #[test]
 fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_of_principals() {
-    for (shared, principals) in [(1, 511), (1, 512), (0, 1), (0, 2)] {
+    for (shared, principals) in [(1, 511), (1, 512), (0, 512), (0, 1), (0, 2)] {
         let root = tempfile::tempdir().unwrap();
         let store = store_of_scopes(root.path(), shared);
         let names: Vec<String> = (0..principals).map(|index| format!("p-{index}")).collect();
@@ -1017,15 +1024,102 @@ fn a_walk_reads_the_rows_of_its_readers_scopes_beside_any_number_of_principals()
         let [nobody, first] = ["nobody", "p-0"]
             .map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
         let what = format!("{shared} shared, {principals} principals");
-        store.set_matching_walk_rows_for_test(shared + 1);
+        store.set_matching_walk_rows_for_test(2 * shared);
         for reader in [everyone, nobody] {
             assert_eq!(walk_of(&store, &reader), (true, expected.clone()), "{what}");
         }
         store.set_matching_walk_rows_for_test(2 * shared + 2);
         let mut hers = vec!["object-own-scope-p-0".to_string()];
         hers.extend(expected);
-        assert_eq!(walk_of(&store, &first), (true, hers), "{what}");
+        assert_eq!(walk_of(&store, &first), (true, hers.clone()), "{what}");
+        if principals > 1 {
+            let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+                 VALUES('scope-p-1',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-p-1'),
+                        'branch','set',CAST('not json' AS BLOB))";
+            assert_eq!(connection(root.path()).execute(damage, []), Ok(1));
+            store.set_matching_walk_rows_for_test(usize::MAX);
+            let tip = store.tip().unwrap();
+            let served = walk_by(&store, &first, tip, None, None, UNBOUNDED)
+                .map(|(found, _)| ids(&found).into_iter().map(|(_, id)| id).collect());
+            let by_the_rule = match shared + principals > 512 {
+                true => Ok(hers),
+                false => Err(kernel::KernelError::CorruptCanonicalRow),
+            };
+            assert_eq!(served, by_the_rule, "{what}, behind the damage");
+        }
     }
+}
+
+/// A store of one shared scope of `alpha` and `principals` principals, `p-0` and on, with one decision under each
+/// scope, and the first principal as a reader.
+fn store_of_principals(root: &std::path::Path, principals: usize) -> (KernelStore, ProjectScope) {
+    let store = store_of_scopes(root, 1);
+    let names: Vec<String> = (0..principals).map(|index| format!("p-{index}")).collect();
+    insert_principals(&store, &names);
+    let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
+    commit_under(&store, "own", &scopes);
+    let first = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    (store, first.with_entity("principal:p-0"))
+}
+
+/// A reader's own scope whose `entity` value no longer reads as text fails the walk that meets its decision, in a
+/// project of 512 scopes and in one of 513, where the walk lists its reader's scopes itself: that list leaves out a
+/// scope only where its `entity` value reads as another reader's. Ahead of the damage she is served her own row and
+/// the shared one. A wrong list that takes every value but her own for another reader's leaves her scope out at 513
+/// scopes, and the walk is served the shared row alone, with no sign that her record is missing.
+#[test]
+fn a_readers_own_scope_whose_entity_value_does_not_read_fails_her_walk_at_any_number_of_scopes() {
+    for principals in [511, 512] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, first) = store_of_principals(root.path(), principals);
+        let own = ["object-own-scope-p-0", "object-rows-scope-a-0"].map(str::to_string);
+        assert_eq!(
+            walk_of(&store, &first),
+            (true, own.to_vec()),
+            "{principals}"
+        );
+        let damage = "UPDATE scope_term SET exact_value=CAST(x'ff' AS TEXT)||exact_value
+             WHERE scope_id='scope-p-0' AND dimension='entity'";
+        assert_eq!(connection(root.path()).execute(damage, []), Ok(1));
+        let tip = store.tip().unwrap();
+        let served = walk_by(&store, &first, tip, None, None, UNBOUNDED);
+        let failed = served.map(|(found, _)| ids(&found)).err();
+        assert_eq!(failed, Some(kernel::KernelError::Io), "{principals}");
+    }
+}
+
+/// Where more scopes can match than a list keeps and a stored set of another scope's project term does not parse,
+/// the walk is made by the commit index, as before it listed its reader's scopes: that listing reads on past the
+/// scopes at which the first one stopped, fails on the set, and is then no list. While the scope of the set holds no
+/// decision, the walk meets none of it and the first principal is served her own row and the shared one. A wrong
+/// walk that takes the listing's failure for its own fails every page of that project. Once that scope holds a
+/// decision, the walk meets it and fails, as before: the listing's failure alone is passed over.
+#[test]
+fn a_set_that_does_not_parse_sends_a_walk_past_the_list_to_the_commit_index() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, first) = store_of_principals(root.path(), 512);
+    let laid = store.commit(intent("unparsed"), |envelope| {
+        envelope.insert_scope(project_scope("scope-unparsed", BETA_DIGEST))?;
+        Ok(String::new())
+    });
+    laid.unwrap();
+    let damage =
+        "UPDATE scope_term SET operator='set',exact_value=NULL,set_values=CAST('not json' AS BLOB)
+         WHERE scope_id='scope-unparsed'";
+    let connection = connection(root.path());
+    assert_eq!(connection.execute(damage, []), Ok(1));
+    let own = ["object-own-scope-p-0", "object-rows-scope-a-0"].map(str::to_string);
+    assert_eq!(walk_of(&store, &first), (false, own.to_vec()));
+    let mend = "UPDATE scope_term SET operator='exact',exact_value=?1,set_values=NULL
+                WHERE scope_id='scope-unparsed'";
+    assert_eq!(connection.execute(mend, [BETA_DIGEST]), Ok(1));
+    commit_under(&store, "met", &["scope-unparsed".to_string()]);
+    assert_eq!(connection.execute(damage, []), Ok(1));
+    let met = walk_by(&store, &first, store.tip().unwrap(), None, None, UNBOUNDED);
+    assert_eq!(
+        met.map(|(found, _)| ids(&found)).err(),
+        Some(kernel::KernelError::Io)
+    );
 }
 
 /// The form of `reader`'s walk of every payload at the tip, and the ids of its candidates.
@@ -1042,15 +1136,14 @@ fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
     (found.by_scope, candidates)
 }
 
-/// A principal's scope is listed also where its only row is retired. Its own reader, beside a shared scope, is walked
-/// by the two scopes' rows and is served the shared row under a budget of that row and the same row again, behind
-/// the judge. Another reader, where two principals' rows were written and none is shared, is admitted to neither
-/// scope and is served under a budget of no row; where one of the two rows stands, a listing that left out the scope
-/// of the other would find one scope and step to its row to judge it. That reader is served so at the snapshot
-/// ahead of the retirement as well, where both rows stand: a walk with no admitted scope reads no decision at any
-/// snapshot.
+/// A principal whose only row is retired is served the shared row, under a budget of that row and the same row again,
+/// behind the judge: the case holds what she is served and the rows stepped to, and not that her scope is listed.
+/// Another reader, where two principals' rows were written and none is shared, is admitted to neither scope and is
+/// served under a budget of no row, also where one principal's only row is retired and the other's stands. That
+/// reader is served so at the snapshot ahead of the retirement as well, where both rows stand: a walk with no
+/// admitted scope reads no decision at any snapshot.
 #[test]
-fn a_principals_scope_is_listed_for_a_walk_behind_its_only_rows_retirement() {
+fn a_principals_retired_row_leaves_each_readers_walk_to_its_own_rows() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let of = |name: &str| everyone.clone().with_entity(&format!("principal:{name}"));
     for (shared, names, retired, reader, listed) in [
@@ -1092,9 +1185,9 @@ fn a_principals_scope_is_listed_for_a_walk_behind_its_only_rows_retirement() {
     }
 }
 
-/// Where the one scope the statement keeps for the term does not name the project, the walk reads that scope's
-/// rows alone and tests none of them, and decodes no id of them: a decision of the scope whose object id is not
-/// UTF-8 fails no walk, where a wrong walk that decodes the id before it judges the scope fails. Where the
+/// Where the one scope the statement keeps for the term does not name the project, the walk reads no row of it:
+/// held to a budget of no row it is served, with no candidate, also where a decision of the scope has an object id
+/// that is not UTF-8. A wrong walk that steps to the scope's first row to judge it spends that budget. Where the
 /// scope's terms do not load, a walk that meets one of its decisions fails,
 /// and a walk at a snapshot that holds none of them is served. So is a walk that goes on behind the scope's one
 /// decision, which passes over it and judges no scope; a wrong walk that judges the scope before it passes over
@@ -1120,6 +1213,7 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
         .unwrap();
     commit_under(&store, "range-rows", &["scope-range".to_string()]);
     let tip = store.tip().unwrap();
+    store.set_matching_walk_rows_for_test(0);
     let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
     assert!(found.by_scope, "the statement keeps one scope");
     assert!(ids(&found).is_empty() && handed.is_empty(), "{handed:?}");
@@ -1134,6 +1228,7 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
         let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
         assert!(found.by_scope && ids(&found).is_empty() && handed.is_empty());
     }
+    store.set_matching_walk_rows_for_test(usize::MAX);
     connection
         .execute(
             "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
@@ -1760,7 +1855,8 @@ fn generated(root: &std::path::Path, seed: u64) -> (KernelStore, Vec<Row>) {
 type Position = (i64, String);
 
 /// What `written` gives a walk over `scopes` at `as_of` behind `after` under `bounds`: its candidates in serving
-/// order, the commit it ends before, and the payloads its test is handed, in their order. The decisions it tests are
+/// order, the commit it ends before, and each payload its test is handed beside the id of its decision, sorted, since
+/// the walk promises its test no order. The decisions it tests are
 /// those of `scopes` that the snapshot holds, behind the position, the newer commit first and in a commit the lower
 /// id first. It tests whole commits, ends before the first commit that would bring the decisions tested past their
 /// bound or that follows once their payloads have passed theirs, and tests its first commit whatever it holds. A
@@ -1771,7 +1867,7 @@ fn worked(
     as_of: i64,
     after: Option<&Position>,
     bounds: WalkBounds,
-) -> (Vec<Position>, Option<i64>, Vec<String>) {
+) -> (Vec<Position>, Option<i64>, Vec<(String, String)>) {
     let stands = |row: &&Row| {
         row.created <= as_of
             && row.retired.is_none_or(|retired| retired > as_of)
@@ -1801,21 +1897,22 @@ fn worked(
                 candidates.push((row.created, row.object_id.clone()));
             }
             if !unread {
-                handed.push(stored);
+                handed.push((row.object_id.clone(), stored));
             }
         }
     }
+    handed.sort();
     (candidates, cut, handed)
 }
 
 /// Over 120 generated stores and four readers (no principal, each of the two principals, and one with no scope of
 /// its own), at the tip and at an older snapshot, each walk gives what [`worked`] works from the written rows, in
-/// its candidates, its cut, its tip and the payloads its test is handed: a walk with no bound; one behind a candidate
-/// and one behind a commit; each page of a walk bounded in its decisions or in its payload bytes, and the pages laid
-/// one behind the other, which give the unbounded list; and a walk that reads no payload. A reader of one or two
-/// scopes is walked by their rows, under a budget of those scopes' rows and two more, for the row at which each
-/// scope is judged, which the walk steps to again; a reader of three, a principal in a store of two shared scopes,
-/// is walked by the commits.
+/// its candidates, its cut, its tip and the payloads its test is handed, each with the id of its decision: a walk
+/// with no bound; one behind a candidate and one behind a commit; each page of a walk bounded in its decisions or in
+/// its payload bytes, and the pages laid one behind the other, which give the unbounded list; and a walk that reads
+/// no payload. A reader of one or two scopes is walked by their rows, under a budget of those scopes' rows and one
+/// more for each of them that holds a row, for the row at which the scope is judged, which the walk steps to again;
+/// a reader of three, a principal in a store of two shared scopes, is walked by the commits.
 ///
 /// Rejects a walk of two scopes that goes through the commit index, which steps to the rows of the other scopes and
 /// spends the budget; one that takes the scopes one behind the other, which gives way or lists a commit's rows out
@@ -1844,7 +1941,9 @@ fn a_walk_gives_what_the_rows_give_and_steps_to_no_row_of_another_scope() {
             let scopes: Vec<&str> = shared.iter().copied().chain(*own).collect();
             let of_scopes = |row: &&Row| row.scope.is_some_and(|scope| scopes.contains(&scope));
             let reads_rows = scopes.len() <= 2;
-            let budget = written.iter().filter(of_scopes).count() + 2;
+            let judged = |scope: &&&str| written.iter().any(|row| row.scope == Some(**scope));
+            let budget =
+                written.iter().filter(of_scopes).count() + scopes.iter().filter(judged).count();
             store.set_matching_walk_rows_for_test(if reads_rows { budget } else { usize::MAX });
             // A walk by the commits steps at the tip to each row that no commit retired.
             let standing = written.iter().filter(|row| row.retired.is_none()).count();
@@ -1854,8 +1953,9 @@ fn a_walk_gives_what_the_rows_give_and_steps_to_no_row_of_another_scope() {
                 let held = |after: Option<&Position>, bounds: WalkBounds| {
                     let what = format!("{what} behind {after:?} under {bounds:?}");
                     let behind = after.map(|(created, object_id)| (*created, object_id.as_str()));
-                    let (found, handed) = walk_by(&store, reader, as_of, behind, None, bounds)
+                    let (found, mut handed) = walk_by(&store, reader, as_of, behind, None, bounds)
                         .unwrap_or_else(|error| panic!("{what}: {error:?}"));
+                    handed.sort();
                     let (candidates, cut, tested) = worked(&written, &scopes, as_of, after, bounds);
                     let answered = (ids(&found), found.cut, found.tip);
                     assert_eq!(answered, (candidates, cut, tip), "{what}");
