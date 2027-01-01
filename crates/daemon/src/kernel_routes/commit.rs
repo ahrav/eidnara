@@ -1544,7 +1544,12 @@ fn run(
             applied
         },
     );
-    if overwrote && !store.owe_purge() {
+    // Outside seat h497's prototype: under the rule of `KernelStore::defer_purges` the purge is a debt.
+    let owed = overwrote.then(|| store.owe_purge());
+    if owed == Some(kernel::PurgeOwed::Now) {
+        store.pay_purge(true);
+    }
+    if owed == Some(kernel::PurgeOwed::Off) {
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
             .deadline()

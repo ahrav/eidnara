@@ -1,13 +1,16 @@
 //! Outside seat h497's prototype, which stands on the branch `eid-outside/eid-1/outside-h497-fields` alone: the purge
-//! of an overwritten text as a debt that one thread pays, in place of one truncating checkpoint inside each request.
+//! of an overwritten text as a debt, in place of one truncating checkpoint inside each request.
 //!
 //! The rule is off unless [`KernelStore::defer_purges`] turns it on, so every caller of the landed rule is served as
-//! before. Under it a commit that overwrote owes a purge ([`KernelStore::owe_purge`]) and answers without one. The
-//! payer waits one period behind the first debt, so that a burst's further overwrites join it, and then runs one
-//! truncating checkpoint that waits for a reader no longer than the rule's short wait. One that passed pays everything
-//! owed ahead of its begin; one that a reader held back is run again a period later, and behind [`QUICK_RUNS`] such
-//! runs in a row at twice the pause each time, a second at most, until one passes. Turning the rule on owes one purge,
-//! which pays what a process that was killed left in the log. The debt itself is kept in memory.
+//! before. Under it a commit that overwrote owes a purge ([`KernelStore::owe_purge`]). A debt is paid by one
+//! truncating checkpoint that waits for a reader no longer than the rule's short wait, and one that passed pays
+//! everything owed ahead of its begin. Two callers pay. A request that owes while the oldest unpaid debt is a period
+//! old pays inside itself, as a group commit's leader syncs for its group, so that a host that sends one request behind
+//! the other runs one checkpoint a period and not one a request. A thread pays what no request came to pay, two periods
+//! behind the debt, and runs a checkpoint that a reader held back again: a period later, and behind [`QUICK_RUNS`] such runs
+//! in a row at twice the pause each time, a second at most, until one passes. No request pays while the last run
+//! stands held back. Turning the rule on owes one purge, which pays what a process that was killed left in the log.
+//! The debt itself is kept in memory.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -18,8 +21,10 @@ use crate::KernelStore;
 const LONGEST_PAUSE: Duration = Duration::from_secs(1);
 /// How many held-back runs in a row keep the period as their pause.
 const QUICK_RUNS: u32 = 8;
-/// How long the payer sleeps with nothing owed before it looks whether its store still stands.
+/// How long the thread sleeps with nothing owed before it looks whether its store still stands.
 const IDLE_LOOK: Duration = Duration::from_millis(500);
+/// How long a payer waits for the store's writer.
+const WRITER_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub(crate) struct PurgeDebt {
@@ -29,13 +34,19 @@ pub(crate) struct PurgeDebt {
 
 #[derive(Default)]
 struct State {
-    /// Whether the rule is on.
-    is_on: bool,
+    /// The period and the wait for a reader, where the rule is on.
+    rule: Option<(Duration, Duration)>,
     /// How many commits have overwritten under the rule, and how many of them a checkpoint that passed has paid.
     owed: u64,
     paid: u64,
-    /// The checkpoints that the payer ran, and those of them that a reader held back.
+    /// When the oldest debt that no run has begun to pay was owed.
+    oldest: Option<Instant>,
+    /// Whether a run is under way, and how many runs in a row a reader has held back.
+    is_paying: bool,
+    held_in_a_row: u32,
+    /// The checkpoints that were run, those of them that a request ran, and those that a reader held back.
     runs: u64,
+    runs_in_a_request: u64,
     held_back: u64,
     /// Each checkpoint that passed: the debt it paid up to, and when it ended.
     passed: Vec<(u64, Instant)>,
@@ -47,8 +58,20 @@ pub struct PurgeDebtRead {
     pub owed: u64,
     pub paid: u64,
     pub runs: u64,
+    pub runs_in_a_request: u64,
     pub held_back: u64,
     pub passed: Vec<(u64, Instant)>,
+}
+
+/// What a commit that overwrote does about its purge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PurgeOwed {
+    /// The rule is off: the caller runs the landed checkpoint.
+    Off,
+    /// The debt stands, and another caller pays it.
+    Later,
+    /// The oldest debt is a period old: the caller pays with [`KernelStore::pay_purge`].
+    Now,
 }
 
 impl PurgeDebt {
@@ -58,29 +81,64 @@ impl PurgeDebt {
 }
 
 impl KernelStore {
-    /// Turns the rule on for this store and starts the thread that pays its debts, which ends once the store is gone.
-    /// `period` is the pause ahead of a checkpoint, and `reader_wait` how long one waits for a reader with the
-    /// store's writer held.
+    /// Turns the rule on for this store and starts the thread that pays what no request pays, which ends once the
+    /// store is gone. `period` is how old a debt grows ahead of its checkpoint, and `reader_wait` how long a checkpoint
+    /// waits for a reader with the store's writer held.
     pub fn defer_purges(self: &Arc<Self>, period: Duration, reader_wait: Duration) {
         let mut state = self.purge_debt.state();
-        if state.is_on {
+        if state.rule.is_some() {
             return;
         }
-        state.is_on = true;
+        state.rule = Some((period, reader_wait));
         state.owed += 1;
+        state.oldest = Some(Instant::now());
         let (debt, store) = (Arc::clone(&self.purge_debt), Arc::downgrade(self));
-        std::thread::spawn(move || pay(&debt, &store, period, reader_wait));
+        std::thread::spawn(move || pay_behind(&debt, &store, period));
     }
 
-    /// Takes the purge of a commit that overwrote as a debt. `false` where the rule is off: the caller runs its own.
-    pub fn owe_purge(&self) -> bool {
+    /// Takes the purge of a commit that overwrote as a debt, and says who pays it.
+    pub fn owe_purge(&self) -> PurgeOwed {
         let mut state = self.purge_debt.state();
-        if !state.is_on {
-            return false;
-        }
+        let Some((period, _)) = state.rule else {
+            return PurgeOwed::Off;
+        };
         state.owed += 1;
+        let oldest = *state.oldest.get_or_insert_with(Instant::now);
+        if !state.is_paying && state.held_in_a_row == 0 && oldest.elapsed() >= period {
+            state.is_paying = true;
+            return PurgeOwed::Now;
+        }
         self.purge_debt.owed_more.notify_one();
-        true
+        PurgeOwed::Later
+    }
+
+    /// Runs the checkpoint of a caller that [`Self::owe_purge`] answered [`PurgeOwed::Now`], or of the thread.
+    pub fn pay_purge(&self, in_a_request: bool) {
+        let (owed, reader_wait) = {
+            let mut state = self.purge_debt.state();
+            // A commit that owed ahead of this read stands in the log ahead of the checkpoint's begin, and one that
+            // owes behind it begins the next period.
+            state.oldest = None;
+            (state.owed, state.rule.map_or(Duration::ZERO, |rule| rule.1))
+        };
+        let soon = Instant::now() + WRITER_WAIT;
+        let passed = self.checkpoint_truncate_waiting(soon, reader_wait) == Ok(true);
+        let mut state = self.purge_debt.state();
+        state.is_paying = false;
+        state.runs += 1;
+        state.runs_in_a_request += u64::from(in_a_request);
+        if passed {
+            state.paid = owed;
+            state.passed.push((owed, Instant::now()));
+            state.held_in_a_row = 0;
+        } else {
+            state.held_back += 1;
+            state.held_in_a_row += 1;
+            state.oldest.get_or_insert_with(Instant::now);
+        }
+        if state.owed > state.paid {
+            self.purge_debt.owed_more.notify_one();
+        }
     }
 
     pub fn purge_debt(&self) -> PurgeDebtRead {
@@ -89,14 +147,15 @@ impl KernelStore {
             owed: state.owed,
             paid: state.paid,
             runs: state.runs,
+            runs_in_a_request: state.runs_in_a_request,
             held_back: state.held_back,
             passed: state.passed.clone(),
         }
     }
 }
 
-fn pay(debt: &PurgeDebt, store: &Weak<KernelStore>, period: Duration, reader_wait: Duration) {
-    let (mut pause, mut held_in_a_row) = (period, 0u32);
+/// The thread: pays a debt that has stood a period with no request to pay it, and runs a held-back checkpoint again.
+fn pay_behind(debt: &PurgeDebt, store: &Weak<KernelStore>, period: Duration) {
     loop {
         let mut state = debt.state();
         while state.owed == state.paid {
@@ -107,26 +166,29 @@ fn pay(debt: &PurgeDebt, store: &Weak<KernelStore>, period: Duration, reader_wai
                 return;
             }
         }
+        // With no run held back a request that owes pays once the oldest debt is a period old, so the thread waits a
+        // period more: it pays what no request came to pay. A held-back run is the thread's alone to run again.
+        let doublings = state.held_in_a_row.saturating_sub(QUICK_RUNS).min(8);
+        let pause = match state.held_in_a_row {
+            0 => period * 2,
+            _ => (period * 2u32.pow(doublings)).min(LONGEST_PAUSE),
+        };
+        let due = state
+            .oldest
+            .map_or_else(Instant::now, |oldest| oldest + pause);
         drop(state);
-        std::thread::sleep(pause);
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
         let Some(store) = store.upgrade() else { return };
-        // A commit that owed ahead of this read stands in the log ahead of the checkpoint's begin.
-        let owed = debt.state().owed;
-        let soon = Instant::now() + Duration::from_secs(5);
-        let passed = store.checkpoint_truncate_waiting(soon, reader_wait) == Ok(true);
-        drop(store);
         let mut state = debt.state();
-        state.runs += 1;
-        if passed {
-            state.paid = owed;
-            state.passed.push((owed, Instant::now()));
-            (pause, held_in_a_row) = (period, 0);
-        } else {
-            state.held_back += 1;
-            held_in_a_row += 1;
-            if held_in_a_row > QUICK_RUNS {
-                pause = (pause * 2).min(LONGEST_PAUSE);
-            }
+        let is_due = state.oldest.is_some_and(|oldest| oldest.elapsed() >= pause);
+        if state.is_paying || state.owed == state.paid || !is_due {
+            drop(state);
+            // A request is paying, has paid, or a later debt began a new period: look again shortly.
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
         }
+        state.is_paying = true;
+        drop(state);
+        store.pay_purge(false);
     }
 }

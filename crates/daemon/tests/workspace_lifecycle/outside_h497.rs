@@ -154,7 +154,7 @@ fn row(name: &str, took: &mut [Duration], more: &str) {
     );
 }
 
-/// The fields of the record `index` at `revision`: a title and a place, 58 to 64 bytes together.
+/// The fields of the record `index` at `revision`: a title and a place, 56 bytes together at a revision of one digit.
 fn fields(index: usize, revision: i64) -> Vec<String> {
     vec![
         format!("quarterly ledger {index:06} draft {revision}"),
@@ -173,7 +173,7 @@ async fn h497_the_operations_in_turn() {
     let checkpoints = set_arm(&daemon, origin);
     let count = keys();
     println!(
-        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tcheckpoints\tin_checkpoint_s\tstore_bytes\tlog_bytes\tunpaid_median_us\tunpaid_p95_us\tunpaid_max_us\tpayer_runs\theld_back"
+        "h497\tarm\tphase\tcalls\tmedian_us\tp95_us\tmax_us\tsum_s\tcheckpoints\tin_checkpoint_s\tstore_bytes\tlog_bytes\tunpaid_median_us\tunpaid_p95_us\tunpaid_max_us\tpayer_runs\tof_them_in_a_request\theld_back"
     );
     let phases: [(&str, i64, bool); 5] = [
         ("first", 1, false),
@@ -216,13 +216,14 @@ async fn h497_the_operations_in_turn() {
         let (store, log) = sizes(&root);
         let payer = daemon.store().purge_debt();
         let more = format!(
-            "{}\t{:.3}\t{store}\t{log}\t{:.0}\t{:.0}\t{:.0}\t{}\t{}",
+            "{}\t{:.3}\t{store}\t{log}\t{:.0}\t{:.0}\t{:.0}\t{}\t{}\t{}",
             checkpoints.began.load(SeqCst) - began,
             in_checkpoint as f64 / 1e9,
             at(0.5),
             at(0.95),
             at(1.0),
             payer.runs - payer_ahead.runs,
+            payer.runs_in_a_request - payer_ahead.runs_in_a_request,
             payer.held_back - payer_ahead.held_back,
         );
         row(phase, &mut took, &more);
@@ -500,6 +501,7 @@ async fn h497_a_reader_holds_the_log() {
         row.get::<_, i64>(0)
     });
     assert_eq!(held, Ok(3));
+    let held_since = Instant::now();
     let over = refer("ledger-0", 2, 2, &["the russethalyard chart".to_owned()]);
     let memory = async {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -515,6 +517,21 @@ async fn h497_a_reader_holds_the_log() {
     said("a memory sent 100 ms behind it", waited, &state);
     let (answer, call) = timed(&daemon, alice, "retire", retire("ledger-1", 1)).await;
     said("retirement of ledger-1, reader held", call, &answer);
+    // With `H497_HOLD_S` set the reader stands that long in all, and the payer's runs meanwhile are told.
+    if let Some(hold) = std::env::var("H497_HOLD_S")
+        .ok()
+        .and_then(|n| n.parse().ok())
+    {
+        let until = held_since + Duration::from_secs(hold);
+        tokio::time::sleep(until.saturating_duration_since(Instant::now())).await;
+        let debt = store.purge_debt();
+        let told = json!({"runs": debt.runs, "held_back": debt.held_back, "owed": debt.owed, "paid": debt.paid});
+        said(
+            &format!("the reader has stood {hold} s"),
+            Duration::ZERO,
+            &told,
+        );
+    }
     drop(reader);
     let gone = Instant::now();
     let wait = std::env::var("H497_WAIT_S")
@@ -532,6 +549,38 @@ async fn h497_a_reader_holds_the_log() {
     }
     let (answer, call) = timed(&daemon, alice, "memory-later", insert_decision(2)).await;
     said("a memory written then", call, &answer);
+    // With `H497_MEMORIES` set, other callers' memories follow until no file holds the two earlier words of the
+    // overwritten and the retired reference, or until that many are written: what other writing does to them.
+    let further = std::env::var("H497_MEMORIES")
+        .ok()
+        .and_then(|n| n.parse().ok());
+    let (mut written, mut stood) = (0usize, places(&root, &words[..2]));
+    while written < further.unwrap_or(0) && stood.contains("kernel") {
+        for _ in 0..10 {
+            written += 1;
+            let memory = insert_decision(10 + i64::try_from(written).unwrap());
+            let sent = format!("memory-further-{written}");
+            assert_eq!(
+                state_kind(&daemon.commit(&sent, vec![memory]).await),
+                "available"
+            );
+        }
+        let stands = places(&root, &words[..2]);
+        if stands != stood {
+            println!(
+                "h497\t{}\t{written} further memories written\t0\tnull\t{stands}",
+                arm()
+            );
+            stood = stands;
+        }
+    }
+    if further.is_some() {
+        said(
+            &format!("{written} further memories written in all"),
+            Duration::ZERO,
+            &json!(null),
+        );
+    }
     let over = refer("ledger-2", 2, 2, &["the mapleoar chart".to_owned()]);
     let (answer, call) = timed(&daemon, alice, "over-later", over).await;
     said("hand-in over ledger-2, no reader", call, &answer);
@@ -560,4 +609,88 @@ async fn h497_a_reader_holds_the_log() {
         debt.owed,
         debt.paid
     );
+}
+
+/// Waits until the store owes no purge, ten seconds at most.
+async fn paid(daemon: &KernelDaemon) {
+    let (store, waited) = (daemon.store(), Instant::now());
+    while store.purge_debt().paid < store.purge_debt().owed {
+        assert!(
+            waited.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            store.purge_debt()
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
+/// Whether a file under `root` holds `word`.
+fn stands(root: &Path, word: &str) -> bool {
+    !super::support::data_files::holding(root, &[word])[0].is_empty()
+}
+
+/// The prototype's rule: a hand-in over an earlier one answers with no checkpoint of its own, and the earlier field is
+/// in no file once the debt is paid, with nothing further written. Rejects a debt that nobody pays, and a payer that
+/// takes the standing field too.
+#[tokio::test]
+async fn a_deferred_purge_takes_the_earlier_field_with_no_further_write() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home().to_owned(), alice(&daemon).await);
+    daemon
+        .store()
+        .defer_purges(Duration::from_millis(20), Duration::from_millis(25));
+    let first = refer("ledger-0", 1, 1, &["the lanternquay chart".to_owned()]);
+    assert_eq!(
+        timed(&daemon, alice, "first", first).await.0["outcome"],
+        "done"
+    );
+    assert!(stands(&root, "lanternquay"));
+    let over = refer("ledger-0", 2, 2, &["the russethalyard chart".to_owned()]);
+    assert_eq!(
+        timed(&daemon, alice, "over", over).await.0["outcome"],
+        "done"
+    );
+    paid(&daemon).await;
+    assert!(!stands(&root, "lanternquay"));
+    assert!(stands(&root, "russethalyard"));
+    let debt = daemon.store().purge_debt();
+    // One debt of the rule's start and one of the hand-in over the first.
+    assert_eq!((debt.owed, debt.paid), (2, 2), "{debt:?}");
+}
+
+/// The prototype's rule behind a reader that stands on an earlier snapshot: the retirement answers without the reader's
+/// leave, the field stands while the reader does, and it is in no file once the reader has gone, with nothing written.
+/// Rejects a request that waits for the reader as the landed one does, and a payer that gives up behind a held-back run.
+#[tokio::test]
+async fn a_deferred_purge_is_run_again_behind_a_reader() {
+    let daemon = KernelDaemon::start().await;
+    let (root, alice) = (daemon.data_home().to_owned(), alice(&daemon).await);
+    daemon
+        .store()
+        .defer_purges(Duration::from_millis(20), Duration::from_millis(25));
+    let first = refer("ledger-0", 1, 1, &["the cobaltmooring chart".to_owned()]);
+    assert_eq!(
+        timed(&daemon, alice, "first", first).await.0["outcome"],
+        "done"
+    );
+    // The debt of the rule's start moves the hand-in into the store's file.
+    paid(&daemon).await;
+    let reader = kernel(&root);
+    reader.execute_batch("BEGIN").unwrap();
+    let held = reader.query_row("SELECT COUNT(*) FROM decisions", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(held, Ok(1));
+    let (answer, call) = timed(&daemon, alice, "retire", retire("ledger-0", 1)).await;
+    assert_eq!(answer["outcome"], "done");
+    assert!(
+        call < Duration::from_secs(2),
+        "the retirement waited {call:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(daemon.store().purge_debt().held_back >= 1);
+    assert!(stands(&root, "cobaltmooring"));
+    drop(reader);
+    paid(&daemon).await;
+    assert!(!stands(&root, "cobaltmooring"));
 }
