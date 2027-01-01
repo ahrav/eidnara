@@ -517,7 +517,8 @@ repository.
 
 ### D29. An agent's drop of a user's text is refused
 
-- State: in force from the pull request that lands this entry.
+- State: in force from the pull request that lands this entry. Ticket #1324 changes what a fold reads of an answer
+  that the user typed into OpenCode's question tool (D35) and leaves the request as this entry has it.
 - Choice: `eidnara_reduce` takes no text of a user's message out of the model's view. A request to do so applies
   nothing. The next full pass that Eidnara folds, with the message in its window, takes the request out of the queue
   when it commits. A pass under the harness's own compaction, or one that waits for a pending rewrite, serves the
@@ -534,8 +535,10 @@ repository.
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
-  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
-  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  the user typed into the host's question tool is a tool result in the request: a drop of it still applies, and the
+  selection by age and at an emergency can take it too, although only the user could give it again. A fold reads the
+  window as the harness sends it, so the model that writes the summary is still shown such an answer as the user's
+  words (D35). A drop an earlier version froze
   stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
   covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
   includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
@@ -682,7 +685,9 @@ repository.
 
 ### D35. A typed answer to OpenCode's question tool and a line comment are captured from the host's record
 
-- State: in force from 2026-12-24.
+- State: in force from 2026-12-24. From the pull request for ticket #1324 that changes this line, the model that
+  writes a session's summary is shown a typed answer as the user's words too, by the same proof of the record, and
+  its lift evidence reads the answer.
 - Choice: an answer the user typed into OpenCode's `question` tool, and the comment they wrote on a line in its app, are
   offered to memory as messages of the user, each under an id made from its part's. An answer counts when the part is
   the tool's completed call and its output is exactly what OpenCode writes for the answers it records; a chosen option
@@ -706,15 +711,24 @@ repository.
   permission in a subagent reaches no event and stays out. An answer that the daemon refuses is offered again when the
   turn ends, as a prompt is, so what is typed in between reaches the daemon ahead of it. In a session that never comes
   to rest again after a refused offer, the answer waits until the session comes to rest in a later process, within 48
-  hours. The summarizer's lift evidence reads neither: a constraint that the user lifts only in a typed answer or in a
-  line comment stays in the folded history.
+  hours. The summarizer is shown a typed answer on a line of the user's own behind the tool's line, whose output has a
+  mark in the answer's place, and its lift evidence reads the answer. It still reads no line comment as such evidence:
+  a constraint that the user lifts only in a line comment stays in the folded history. Where `question` is a transient
+  tool, the summarizer is shown neither the output nor the answer. It is shown an answer of any age, where memory takes
+  the last 48 hours: a fold reads each message of its window, and the summarizer had the same words as the tool's
+  output before. An answer that equals the label of an option of its
+  question counts as chosen for the summarizer too, since the record does not say which the user typed.
 - Evidence: the shared cases in `packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json`, which
   both readers answer alike and four of which were recorded from OpenCode 1.19.6 (its 2.5.0 writes the same sentence, by
   a read of the binary); `answers to OpenCode's question tool` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`; and
   `an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers` and
   `an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained` in
-  `crates/daemon/src/source_capture_tests.rs`.
+  `crates/daemon/src/source_capture_tests.rs`. For the summarizer:
+  `crates/daemon/src/history_summarizer_typed_answers_tests.rs#a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line`,
+  `crates/daemon/src/history_summarizer_typed_answers_tests.rs#the_places_name_the_typed_answers_of_the_shared_cases`,
+  `crates/daemon/src/history_open_items_tests.rs#a_lift_typed_as_an_answer_retires_the_constraint_and_a_chosen_option_does_not`
+  and, through the store, `crates/daemon/src/transient_tests.rs#a_rule_typed_as_an_answer_is_folded_as_the_users_words`.
   No development data holds a question or a line comment, so what this adds to memory is not measured.
 
 ### D38. A configuration file that gives no object turns memory off

@@ -229,6 +229,13 @@ pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutpu
     digest_prefix(status, joined_len(&text)) + OUTPUT_WITHHELD
 }
 
+/// The outcome half of the digest of a result of which `shown` stands in the place of the output's text: its status and its size are the output's own, and `shown` is shown whole or by its outer lines as a text of its size is.
+pub(crate) fn outcome_showing(output: &memory_store::ToolOutput, shown: &str) -> String {
+    let (status, text) = from_output(output);
+    let of_shown = outcome_digest(status, &OutputText::Text(shown));
+    digest_prefix(status, joined_len(&text)) + &of_shown[digest_prefix(status, shown.len()).len()..]
+}
+
 /// The outcome half of the digest of `output`, read through [`from_output`].
 pub fn output_outcome(output: &memory_store::ToolOutput) -> String {
     let (status, text) = from_output(output);

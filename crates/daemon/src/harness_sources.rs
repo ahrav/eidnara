@@ -342,13 +342,13 @@ fn part_key(id: &str) -> Cow<'_, str> {
 /// How the capture id of what the person typed into OpenCode's `question` tool begins.
 pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
 
-/// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
+/// What the user typed in answer to OpenCode's `question` tool, each with its capture id and the place in the output where it begins; a chosen option holds the agent's words and is none. The part's metadata holds every answer as a string and does not say which of them the user typed: one that equals a label of its question's options counts as chosen, also where the user typed those words. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
     message_id: &str,
     part: &'v Value,
     state: &'v Value,
-) -> Option<Vec<(String, &'v str)>> {
+) -> Option<Vec<(String, &'v str, usize)>> {
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
     let proven = text(part, "tool")? == crate::tool_vocabulary::QUESTION_TOOL
         && text(state, "status")? == "completed"
@@ -361,7 +361,8 @@ fn question_answers<'v>(
     }
     let key = part_key(text(part, "id")?);
     let mut typed = Vec::new();
-    let mut pairs = Vec::with_capacity(asked.len());
+    // The sentence OpenCode 1.19 and 2.5 hand the agent, made piece by piece: an answer's place is where it is put, and no text is searched.
+    let mut output = "User has answered your questions: ".to_owned();
     for (index, (asked, given)) in asked.iter().zip(answers).enumerate() {
         let question = text(asked, "question")?;
         let labels = asked
@@ -375,25 +376,31 @@ fn question_answers<'v>(
             .iter()
             .map(Value::as_str)
             .collect::<Option<Vec<_>>>()?;
+        output = output + if index == 0 { "\"" } else { ", \"" } + question + "\"=\"";
         for (place, answer) in given.iter().enumerate() {
+            output.push_str(if place == 0 { "" } else { ", " });
             if !labels.contains(answer) && !is_blank(answer) {
                 let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
-                typed.push((id, *answer));
+                typed.push((id, *answer, output.len()));
             }
+            output.push_str(answer);
         }
-        let given = if given.is_empty() {
-            "Unanswered".to_owned()
-        } else {
-            given.join(", ")
-        };
-        pairs.push(format!("\"{question}\"=\"{given}\""));
+        let unanswered = if given.is_empty() { "Unanswered" } else { "" };
+        output = output + unanswered + "\"";
     }
-    // The sentence OpenCode 1.19 and 2.5 hand the agent.
-    let output = format!(
-        "User has answered your questions: {}. You can now continue with the user's answers in mind.",
-        pairs.join(", ")
-    );
+    output.push_str(". You can now continue with the user's answers in mind.");
     (text(state, "output")? == output).then_some(typed)
+}
+
+/// Where in the output of an OpenCode tool part each answer stands that the user typed into it ([`question_answers`]), for a part of the assistant's message that `info` describes: `None` where there is no such answer.
+pub(crate) fn typed_places(info: &Value, part: &Value) -> Option<Vec<std::ops::Range<usize>>> {
+    let of_info = |name| info.get(name).and_then(Value::as_str);
+    let is_asked = of_info("role") == Some("assistant");
+    let state = part.get("state").filter(|_| is_asked)?;
+    let typed = question_answers(of_info("sessionID")?, of_info("id")?, part, state)?;
+    let place = |(_, answer, at): (String, &str, usize)| at..at + answer.len();
+    let places: Vec<_> = typed.into_iter().map(place).collect();
+    (!places.is_empty()).then_some(places)
 }
 
 /// Whether an OpenCode part is text of the message's own: a text part whose `ignored` and `synthetic` are each absent or `false` and that is no line comment ([`line_comment`]), as the plugin's reader counts it. A flag of any other value marks the part, and a synthetic part is injected context.
@@ -628,7 +635,7 @@ pub fn opencode_units_within(
                 }
                 if role == "assistant" && is_young(&tool.result_revision) {
                     let answers = question_answers(&session.session_id, message_id, part, state);
-                    for (id, answer) in answers.into_iter().flatten() {
+                    for (id, answer, _) in answers.into_iter().flatten() {
                         let revision = &tool.result_revision;
                         if !kept.keep(session.message_unit(&id, 0, revision, "user", false, answer))
                         {

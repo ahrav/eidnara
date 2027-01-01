@@ -469,9 +469,11 @@ mod tests {
             json["is_added"] = json!(true);
             json["typed_line_bytes"] = json!(1);
             json["called_tools"] = json!(["vault"]);
+            json["typed_answers"] = json!([{ "start": 0, "end": 1 }]);
             let block = serde_json::from_value::<WireBlock>(json).unwrap();
             assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
             assert!(!block.is_added && block.called_tools.is_empty());
+            assert!(block.typed_answers.is_none());
         }
     }
 

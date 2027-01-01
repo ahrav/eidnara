@@ -160,9 +160,10 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "pub provider_extras: ProviderExtras,",
             "pub not_typed: bool,",
             "pub is_added: bool,",
-            "pub typed_line_bytes: usize,",
+            "pub typed_line_bytes: u32,",
             "pub called_tools: Box<[String]>,",
             "pub shell_output: Option<std::ops::Range<usize>>,",
+            "pub typed_answers: Option<Box<Vec<std::ops::Range<usize>>>>,",
         ]
     );
     for handwritten in [

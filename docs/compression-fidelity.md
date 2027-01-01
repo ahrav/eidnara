@@ -311,6 +311,17 @@ A text under the user's role that a record of the harness shows as added, such a
 stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
 shows and counts that text without the mark. An output that is withheld has no mark at either site.
 
+An answer that a person typed into OpenCode's `question` tool is the user's own in the chunk, and no output of the tool.
+The codec names where each such answer stands in the output (`WireBlock::typed_answers`), by the proof that capture asks
+of the call's record (`crates/daemon/src/harness_sources.rs#question_answers`): the assistant's completed call, in its
+own message and session, whose output is the sentence that OpenCode writes for exactly the answers of the record. The
+result's digest then shows `[typed by the user]` in each answer's place, under the status and the size of the output as the
+tool printed it, and the
+answers stand behind the tool's line on a line of the user's own under the message's ordinal, `[N] U: «sK»…`, each
+cleaned as a typed message is, with ` / ` between two. No chunk ends between the two lines. An option that the person
+chose stays in the tool's output, and so does an answer whose record is not whole. A transient result shows neither.
+The boundary shows and counts the output as the tool printed it.
+
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
 block id and validated by the block's byte length and content hash, so a warm

@@ -66,6 +66,19 @@ part's `metadata` into that namespace, and the plugin's
 (`packages/opencode-plugin/src/hooks/context/read-session-formatting.ts`)
 reads such a part as machine-authored.
 
+An answer that a person typed into OpenCode's `question` tool has ranges too,
+though its message is the assistant's.
+`crates/daemon/src/history_summarizer_chunk.rs#answers_part` presents the
+answers of a message on a part of their own, behind the tool's line, and gives
+`user_text_ranges` each answer as a typed text, so the prose reading judges it
+as it judges a typed block. `crates/daemon/src/history_summarizer_chunk.rs#typed_answers`
+reads the answers by the places that the OpenCode codec names on the result's
+block (`WireBlock::typed_answers`), which
+`crates/daemon/src/harness_sources.rs#question_answers` proves from the call's
+record and never from a search of the output. An option that the user chose
+stays in the result's digest, which has no range, and a transient result gives
+no such part.
+
 The codec that derives the window sets `not_typed` on a decoded block whose
 native part or row carries one of the marks memory capture's source adapters
 read, through the helpers of `crates/daemon/src/harness_sources.rs` those
@@ -133,7 +146,10 @@ the_ranges_hold_each_word_of_the_prose_and_no_other,
 a_block_over_the_native_text_bound_has_no_range}`,
 `crates/daemon/src/chunk_text.rs#a_typed_line_keeps_its_range_ahead_of_text_the_cleaning_changes`,
 `crates/daemon/src/history_summarizer_not_typed_tests.rs#the_users_ranges_cover_the_typed_words_behind_a_mark`,
-which checks the ranges that the rule reads and no claim, and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
+which checks the ranges that the rule reads and no claim,
+`crates/daemon/src/history_open_items_tests.rs#a_lift_typed_as_an_answer_retires_the_constraint_and_a_chosen_option_does_not`,
+`crates/daemon/src/history_summarizer_typed_answers_tests.rs#a_typed_answer_stands_on_a_line_of_the_users_behind_its_tools_line`,
+which checks the ranges of an answer's part and of its tool's line, and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
 a_pi_row_is_marked_user_only_when_it_is_a_user_message,
 an_opencode_part_with_a_marker_kind_is_not_user_text}`.
 

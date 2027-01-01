@@ -1654,6 +1654,35 @@ fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does()
     assert_eq!(failed, Vec::<&str>::new());
 }
 
+/// A lift that the user typed as an answer to OpenCode's `question` is the user's own, and retires the constraint. The
+/// same words as an option that the user chose are the agent's, and leave it. A reader that takes the result's whole
+/// output for the user's retires it by the option, and one that takes none of it keeps it against the typed answer.
+#[test]
+fn a_lift_typed_as_an_answer_retires_the_constraint_and_a_chosen_option_does_not() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let asked = |labels: &[&str]| {
+        let output = format!(
+            "User has answered your questions: \"What now?\"=\"{lift}\". You can now continue with the user's answers in mind."
+        );
+        let options: Vec<Value> = (labels.iter())
+            .map(|label| json!({ "label": label }))
+            .collect();
+        let state = json!({
+            "status": "completed", "output": output, "metadata": { "answers": [[lift]] },
+            "input": { "questions": [{ "question": "What now?", "options": options }] },
+        });
+        let part = json!({
+            "id": "prt_5", "sessionID": "ses_1", "messageID": "msg_5", "type": "tool", "callID": "call_5",
+            "tool": "question", "state": state,
+        });
+        let info = json!({ "id": "msg_5", "sessionID": "ses_1", "role": "assistant" });
+        let fifth = json!({ "info": info, "parts": [part] });
+        native_constraint_session(SerializerProfile::OpencodeAiSdk, "Write it up.", fifth)
+    };
+    assert!(lifts_by_citing(&asked(&["Go on."]), 5));
+    assert!(!lifts_by_citing(&asked(&["Go on.", &lift]), 5));
+}
+
 /// A `synthetic` or `ignored` flag that is a string or `null`, and a `synthetic` of `true`,
 /// withholds its own part alone, and a flag of `false` withholds none. A record on any of the
 /// message's own text parts withholds each part of the message, and a record of another value

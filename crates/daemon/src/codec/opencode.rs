@@ -342,7 +342,8 @@ fn decode_rows<'a, E>(
                     blocks.push(block, part_index, part, "redacted_reasoning");
                 }
                 "tool" => {
-                    decode_tool_part(ordinal, part_index, part, &mut emitted_calls, &mut blocks);
+                    let calls = &mut emitted_calls;
+                    decode_tool_part(ordinal, part_index, info, part, calls, &mut blocks);
                 }
                 "file" | "image" => {
                     let media = media_from_part(part);
@@ -623,6 +624,7 @@ fn stopped_call_text(part: &Value) -> Option<&str> {
 fn decode_tool_part<'a>(
     ordinal: u64,
     part_index: usize,
+    info: &Value,
     part: &'a Value,
     emitted_calls: &mut HashSet<Cow<'a, str>>,
     blocks: &mut Blocks,
@@ -675,12 +677,13 @@ fn decode_tool_part<'a>(
                 .to_string();
             tool_output_from_part(part, is_error, output_text)
         };
-        let result_block = WireBlock::bare(BlockKind::ToolResult {
+        let mut result_block = WireBlock::bare(BlockKind::ToolResult {
             id: id.to_string(),
             tool_name,
             output,
             provider_executed,
         });
+        result_block.typed_answers = crate::harness_sources::typed_places(info, part).map(Box::new);
         blocks.push_with_native_id(result_block, part_index, "tool_result", Some(&id));
     } else if !fresh_call {
         blocks.folded.push(part_index);

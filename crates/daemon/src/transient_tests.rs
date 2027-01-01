@@ -3862,6 +3862,49 @@ async fn a_typed_answer_goes_by_the_list_while_its_tools_output_stays_withheld()
     }
 }
 
+/// A rule that a person typed as an answer reaches the model that writes the session's summary as her own words: once,
+/// on a line of the user's, with a mark in its place in the tool's output. Where `question` is listed, the result is
+/// withheld and the rule with it. A chunk that shows the tool's output whole holds the rule twice, and one that goes by
+/// the member alone shows it under the list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_typed_as_an_answer_is_folded_as_the_users_words() {
+    let rule = "Always squash the pull requests of this project";
+    let output = format!(
+        "User has answered your questions: \"Which merge policy?\"=\"{rule}\". You can now continue with the user's answers in mind."
+    );
+    let mut turn = opencode_turn();
+    turn.rows[1]["parts"] = json!([{ "id": "prt_1", "sessionID": SESSION, "messageID": "a1", "type": "tool", "callID": "c1",
+        "tool": "question", "state": { "status": "completed", "title": "", "output": output,
+            "input": { "questions": [{ "question": "Which merge policy?", "options": [{ "label": "merge" }] }] },
+            "metadata": { "answers": [[rule]] }, "time": { "start": AT_MS + 2, "end": AT_MS + 3 } } }]);
+    for (tools, lines) in [
+        (
+            &[][..],
+            format!(
+                "\n[2] A: «s2»TC: question; completed; bytes=160; output=\"User has answered your questions: 'Which merge policy?'='[typed by the user]'. You can now continue with the user's answers in mind.\"\n[2] U: «s3»{rule}\n"
+            ),
+        ),
+        (
+            &["question"][..],
+            "\n[2] A: «s2»TC: question; completed; bytes=160; output withheld\n".to_owned(),
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let unlisted = keeping(TransientTools::default());
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+        bind_list(&handler, &turn, &project, tools, false);
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        wait_for_idle(&store).await;
+        settled(&handler).await;
+        let prompts = producer.prompts.lock().unwrap().concat();
+        assert!(prompts.contains(&lines), "{tools:?}: {prompts}");
+        assert_eq!(prompts.matches(rule).count(), 1 - tools.len(), "{prompts}");
+    }
+}
+
 /// OpenCode holds a call and its result in one message, which is the turn's newest while the model answers. A listed result
 /// that only that pass has shown stays withheld under another list too, so the pass stores its word though it stores no
 /// other row of a message that the turn can still be writing. With no tool listed it is kept.

@@ -10220,7 +10220,7 @@ fn tagged_block_kind(
 
 /// The text a tool output's tag and reminder edits address: the whole text for a text
 /// output, the first text block for a content output, nothing otherwise.
-fn tool_output_text(output: &wire::ToolOutput) -> Option<&String> {
+pub(crate) fn tool_output_text(output: &wire::ToolOutput) -> Option<&String> {
     match &output.kind {
         wire::OutputKind::Text { text } | wire::OutputKind::ErrorText { text } => Some(text),
         wire::OutputKind::Content { blocks } | wire::OutputKind::ErrorContent { blocks } => {

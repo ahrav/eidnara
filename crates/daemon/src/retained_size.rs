@@ -242,10 +242,15 @@ fn kind_heap_bytes(kind: &BlockKind) -> usize {
 pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
     let called_tools = size_of_val(&*block.called_tools)
         + (block.called_tools.iter().map(String::capacity)).sum::<usize>();
+    let places = block.typed_answers.as_deref();
+    let places = places.map_or(0, |places| {
+        size_of_val(places) + size_of_val(places.as_slice())
+    });
     size_of::<WireBlock>()
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
         .saturating_add(called_tools)
+        .saturating_add(places)
 }
 
 /// Estimates total bytes retained by one wire message.
@@ -343,6 +348,13 @@ mod tests {
         let bare = wire_block_retained_bytes(&bare);
         let headers = 2 * size_of::<String>();
         assert_eq!(wire_block_retained_bytes(&block), bare + headers + names);
+        // The places of typed answers stand on no byte of the wire either: the list and two words for each.
+        block.typed_answers = Some(Box::new(vec![0..1, 2..3]));
+        let places = size_of::<Vec<std::ops::Range<usize>>>() + 4 * size_of::<usize>();
+        assert_eq!(
+            wire_block_retained_bytes(&block),
+            bare + headers + names + places
+        );
     }
 
     #[test]

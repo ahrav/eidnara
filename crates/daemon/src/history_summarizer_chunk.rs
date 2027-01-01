@@ -344,6 +344,14 @@ impl<'a> Builder<'a> {
         true
     }
 
+    /// Ends the run of the message pushed last, one of the assistant's, on `part`, what a person typed into that message ([`answers_part`]). The message's entry goes on with it, so the message has two parts, which no chunk end parts and of which the second stands on a line of the user's own ([`format_block`]).
+    fn push_answers(&mut self, part: FrozenAlias) -> bool {
+        if let Some(meta) = self.current_block.as_mut().and_then(|run| run.meta.pop()) {
+            self.push_message(meta, MessagePart::ToolOnly(part));
+        }
+        self.flush_current_block()
+    }
+
     /// Takes the run into the chunk, or as many of its first messages as fit. `false` when messages of it are left, which ends the chunk: its last message is then the last one that the text shows.
     fn flush_current_block(&mut self) -> bool {
         let Some(mut block) = self.current_block.take() else {
@@ -443,6 +451,8 @@ impl<'a> Builder<'a> {
         let can_end = |count: &usize| {
             let last = block.meta_through(*count).last();
             last.is_some_and(|meta| meta.anchorable && !self.splits_an_arc(meta.ordinal))
+                && (block.parts.get(*count))
+                    .is_none_or(|next| next.part.ordinal > block.end_ordinal(*count))
         };
         if let Some(count) = (1..=fitting).rev().find(can_end) {
             return count;
@@ -628,10 +638,12 @@ fn build_chunk<'a>(
             (
                 message_meta(&message),
                 message_part(&message, &tool_pairs, digest_call),
+                answers_part(&message),
             )
         },
-        |(meta, part)| {
-            if !builder.push_message(meta, part) {
+        |(meta, part, answers)| {
+            let is_whole = builder.push_message(meta, part);
+            if !is_whole || answers.is_some_and(|answers| !builder.push_answers(answers)) {
                 is_cut = true;
                 return false;
             }
@@ -1474,7 +1486,7 @@ fn text_parts<'a>(
                 let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
                 let typed_bytes = match block.wire.not_typed {
-                    true => block.wire.typed_line_bytes,
+                    true => block.wire.typed_line_bytes as usize,
                     false => text.len(),
                 };
                 let typed = text
@@ -1576,16 +1588,46 @@ fn tool_parts(
                 tool_name, output, ..
             } => {
                 let (name, input) = crate::tool_outcome::answered_call(pairs, &block.id, tool_name);
-                let (call, outcome) = (
-                    digest_call(name, input),
-                    crate::tool_outcome::shown_outcome(block.transient, output),
-                );
+                let call = digest_call(name, input);
+                let outcome = match typed_answers(block) {
+                    Some((_, shown)) => crate::tool_outcome::outcome_showing(output, &shown),
+                    None => crate::tool_outcome::shown_outcome(block.transient, output),
+                };
                 parts.push((crate::tool_outcome::digest(&call, &outcome), true));
             }
             _ => {}
         }
     }
     parts
+}
+
+/// The answers that a person typed into the result `block` ([`crate::wire::WireBlock::typed_answers`]), and its output with `[typed by the user]` in the place of each, since they stand on a line of the user's own ([`answers_part`]). `None` for a transient result, whose output is withheld whole, for a block that names no such answer, and where a place does not fit the text.
+fn typed_answers<'a>(block: &&'a FlatBlock) -> Option<(Vec<&'a str>, String)> {
+    let BlockKind::ToolResult { output, .. } = block.wire.kind() else {
+        return None;
+    };
+    let (text, mut from) = (crate::transform::tool_output_text(output)?, 0);
+    let (mut answers, mut shown) = (Vec::new(), String::new());
+    for place in (block.wire.typed_answers.as_deref()).filter(|_| !block.transient)? {
+        answers.push(text.get(place.clone())?);
+        shown = shown + text.get(from..place.start)? + "[typed by the user]";
+        from = place.end;
+    }
+    Some((answers, shown + &text[from..]))
+}
+
+/// The part that shows what a person typed into the results of `message` as the user's own words: each answer cleaned as a typed text is, with the ranges that the evidence of a lift reads ([`user_text_ranges`]).
+fn answers_part(message: &FlatMessage<'_>) -> Option<FrozenAlias> {
+    let mut parts = Vec::new();
+    for answer in (message.blocks.iter().filter_map(typed_answers)).flat_map(|typed| typed.0) {
+        let shown = normalize_text(&clean_user_text(answer));
+        parts.extend((!shown.is_empty()).then_some((shown, Some((answer, answer.len())))));
+    }
+    let texts: Vec<_> = parts.iter().map(|(text, _)| text.as_str()).collect();
+    (!texts.is_empty()).then(|| {
+        let ranges = user_text_ranges("user", message.mid, &parts);
+        Builder::part(message, texts.join(" / "), true).with_user_text(ranges)
+    })
 }
 
 /// `tool_pairs` pairs results with calls across message boundaries in `blocks`.
@@ -1646,9 +1688,9 @@ fn format_call(name: &str, input: &Value, argument: impl FnOnce() -> Option<Stri
     normalize_text(&summary)
 }
 
-/// Renders the first `count` parts of a run, each prefixed by its marker; a part the full table could not alias renders bare.
+/// Renders the first `count` parts of a run, each prefixed by its marker; a part the full table could not alias renders bare. The second part of a message, what a person typed into it, ends its run on a line of the user's own.
 fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) -> String {
-    let parts: Vec<String> = block.parts[..count]
+    let mut parts: Vec<String> = block.parts[..count]
         .iter()
         .zip(markers)
         .map(|(part, alias)| match alias {
@@ -1656,13 +1698,17 @@ fn format_block(block: &ChunkBlock, markers: &[Option<String>], count: usize) ->
             None => part.part.presented.clone(),
         })
         .collect();
+    let end = block.end_ordinal(count);
+    let is_answered = count > 1 && block.end_ordinal(count - 1) == end;
+    let typed = parts.split_off(count - usize::from(is_answered));
+    let typed = is_answered.then(|| format!("\n{}", format_block_line("U", end, end, &[], &typed)));
     format_block_line(
         &block.role,
         block.start_ordinal,
         block.end_ordinal(count),
         &block.commit_hashes(count),
         &parts,
-    )
+    ) + &typed.unwrap_or_default()
 }
 
 /// [`presented_input`] for a chunk of `messages` and `blocks`. Where the budget would cut its text, commands and addresses are left out first, so that they take no output and no words out at its end.
@@ -1797,8 +1843,8 @@ fn says_no_word(message: &crate::wire::WireMessage) -> bool {
         BlockKind::Opaque(part) => matches!(part.kind.as_str(), "step-start" | "step-finish"),
         BlockKind::Reasoning { .. }
         | BlockKind::RedactedReasoning { .. }
-        | BlockKind::ToolCall { .. }
-        | BlockKind::ToolResult { .. } => true,
+        | BlockKind::ToolCall { .. } => true,
+        BlockKind::ToolResult { .. } => block.typed_answers.is_none(),
     })
 }
 
@@ -5576,3 +5622,7 @@ mod digest_chunk_tests {
 #[cfg(test)]
 #[path = "history_summarizer_not_typed_tests.rs"]
 mod not_typed_tests;
+
+#[cfg(test)]
+#[path = "history_summarizer_typed_answers_tests.rs"]
+mod typed_answers_tests;
