@@ -520,6 +520,14 @@ impl BuildProvider {
         }
     }
 
+    /// The object id that this provider keeps of a setup statement's record under this pair, for a caller that files an event of the product on it; it asks
+    /// no daemon. Refused behind this provider's stop, on a data root no longer its own and for a pair it does not keep. A contract `write` moves nothing here, a
+    /// setup statement that fails can leave a pair out or keep one that is retired, and a case's pairs stand until the next `open` succeeds.
+    pub fn head_object_id(&self, key: &str, revision: u64) -> Result<&str, ProviderError> {
+        self.runs_its_own_daemon()?;
+        Ok(&self.kept(key, revision)?.head.object_id)
+    }
+
     /// Stops the daemon where a stop is owed, and returns whether the host command's `stop` says that it ended a running
     /// one.
     fn stop_daemon(&mut self) -> Result<bool, ProviderError> {

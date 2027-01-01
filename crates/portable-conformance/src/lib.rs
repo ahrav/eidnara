@@ -23,7 +23,7 @@
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
 //! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
 //! `host-records-beside-hidden.json` and `shared-case-3-fresh-run-behind-a-hide.json`), and the release 1 build serves
-//! none of them. No case holds what a merged or folded key answers, since no statement merges or
+//! none of them in a [`run`]; [`run_with_marks`] leaves that need out, for a provider that states both itself. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
@@ -135,7 +135,7 @@ pub use provider::{
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision,
-    run, run_dir,
+    run, run_dir, run_with_marks,
 };
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,

@@ -203,7 +203,7 @@ impl ScriptedProvider {
     }
 
     /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
-    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it in a [`run`](crate::run), and it
     /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
