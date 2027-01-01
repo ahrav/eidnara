@@ -729,9 +729,15 @@ async fn a_killed_harness_leaves_the_run_of_its_summary_two_minutes() {
         live.get("ses").is_none_or(|run| run.retired.is_cancelled())
     };
     tokio::time::pause();
-    pass(Duration::from_secs(119)).await;
+    // The clock ran from the close of the route to this pause, for less than a second.
+    let due = core.live_history_summarizer_sessions.lock().unwrap()["ses"].ends_at;
+    let left = due.expect("the close set the run's instant") - tokio::time::Instant::now();
+    let bound = Duration::from_secs(119)..=Duration::from_secs(120);
+    assert!(bound.contains(&left), "{left:?}");
+    pass(left - Duration::from_millis(1)).await;
     let early = retired();
-    tokio::time::advance(Duration::from_secs(1)).await;
+    pass(Duration::from_millis(3)).await;
+    let ended = retired();
     tokio::time::resume();
     watchdog(async {
         while core
@@ -744,6 +750,6 @@ async fn a_killed_harness_leaves_the_run_of_its_summary_two_minutes() {
         }
     })
     .await;
-    assert!(!early, "the run has its two minutes");
+    assert_eq!((early, ended), (false, true), "the run has two minutes");
     assert_eq!(producer.cancels.lock().unwrap().len(), 1);
 }
