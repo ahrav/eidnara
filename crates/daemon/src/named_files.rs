@@ -2050,6 +2050,9 @@ mod bounds_tests {
         let mut memo = NamedFileMemo::default();
         let here = ("here".to_owned(), "s".to_owned());
         let there = ("there".to_owned(), "s".to_owned());
+        // The paths that a named person recorded under the session's id are held by her reader's key.
+        let hers = NamedFiles::owner(&project(&[]).1.read_by(Some("alice")), "s");
+        memo.record(&hers, "docs/a.md");
         memo.record(&here, "docs/a.md");
         memo.record(&owner("other"), "docs/a.md");
         assert!(memo.recorded(&here, "docs/a.md"));
@@ -2059,6 +2062,7 @@ mod bounds_tests {
         assert_eq!(memo.deletes, 1);
         assert!(!memo.recorded(&here, "docs/a.md"));
         assert!(!memo.recorded(&there, "docs/a.md"));
+        assert!(!memo.recorded(&hers, "docs/a.md"));
         assert!(memo.recorded(&owner("other"), "docs/a.md"));
     }
 

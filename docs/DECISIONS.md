@@ -534,8 +534,9 @@ repository.
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
-  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
-  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  the user gave to the host's question tool is a tool result. An agent's drop of it is refused, as the drop of the
+  user's text is; the selection by age and at an emergency can still take it, although only the user could give it
+  again. A drop an earlier version froze
   stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
   covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
   includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
@@ -2851,8 +2852,11 @@ serve versions 1 and 2 already.
 
 - State: in force with the pull request that adds this entry.
 - Choice: at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, as Pi has it
-  and behind its links, in one small file for each such place. `/eidnara-forget` shows the sessions of the project
-  whose file is gone from each noted place, and sends `session.delete` for one of them behind a typed yes.
+  and behind its links, and the name that the session goes by, where it has one, in one small file for each such place.
+  `/eidnara-forget` shows the sessions of the project whose file is gone from each noted place, and sends
+  `session.delete` for one of them behind a typed yes. A session that goes by a name passes over what another name noted
+  in this project where its own name noted the same session too, and is shown no such session where it did not; a note
+  with no name counts for everybody.
 - Reason: Pi removes the file of a deleted session and tells no extension. The daemon cannot make the list: it knows no
   file of Pi's. And an id that is missing from one directory says nothing, since Pi has a directory for each folder that
   it was started in, and `--session-dir` and `--session` name others.
@@ -2862,7 +2866,8 @@ serve versions 1 and 2 already.
   `--session-id`, and those of OpenCode (`packages/schema/src/session-id.ts` of 1.19.6, line 5) and of the gateway
   (`crates/portable-gateway/src/identity.rs#internal_session`) begin so.
 - Where the user's configuration names the daemon, the command deletes nothing: data folders that share a daemon do not
-  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole.
+  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole. Nor
+  does it where the run could not read the user's file, since it cannot know whose sessions to show.
 - The call waits for its lane, for the daemon and for its route behind the yes. So the transport asks the command in the
   moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
 - Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
@@ -2870,10 +2875,10 @@ serve versions 1 and 2 already.
 - A claim would hand what waits of such a session to a model before the command can be typed. So with a screen and no
   named daemon, what claims first in an opening, its timer, a prompt, a run or a compaction, looks first. Behind an
   untold one it says so and claims nothing, and nothing is read until a prompt has come behind that notice; that prompt
-  marks the sessions told of where a summarizer model is named. A run that an extension starts with a message of its
-  own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes the mark with the notes, and so
-  does an opening or a turn's end of a session that has its file again (#1324, the cases of a session that was deleted
-  in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
+  marks the sessions told of, for the name it goes by, where a summarizer model is named. A run that an extension starts
+  with a message of its own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes that
+  name's mark with the notes, and so does an opening or a turn's end of a session that has its file again (#1324, the
+  cases of a session that was deleted in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
 - Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
   then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
   it again.
@@ -3073,7 +3078,8 @@ serve versions 1 and 2 already.
 ### D138. What the portable memory interface campaign decided between the closes of its cycle 104 and its cycle 93
 
 - State: in force. Written on 2027-01-01 for the close of the campaign's cycle 93 on the same day, the newest of the
-  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on.
+  four that closed since D136: 75, 81, 111 and 93, in this order. `main` stood at f140f2182. The campaign runs on; its
+  words on a `retire` that names no order have given way to D140 since #2721.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
@@ -3163,3 +3169,146 @@ serve versions 1 and 2 already.
   permission rule (#2632): the tests of "under a permission rule of OpenCode" in
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts`, and
   `packages/e2e-tests/tests/permission-rule-opencode.test.ts`.
+
+### D140. What the portable memory interface campaign decided since the close of its cycle 93
+
+- State: in force. Written on 2027-01-01 for the close of the campaign's cycle 116 on the same day, the newest of the
+  three that closed since D138: 92, 113 and 116, in the order in which their last pull requests were merged (#2697,
+  #2676, #2723). `main` stood at 6925c2742. The campaign runs on. Three entries were brought up to date by their own
+  pull requests and are not repeated here: D10 by #2713, on where the install is described; D78 by #2661, on a
+  provider's error that can be about the content of a request; and D133 by #2715 and #2741, on a session that was
+  deleted in Pi.
+- Choice, beyond D24, D135, D136 and D138, each with its reason and its evidence:
+  - **A memory that is imported under another workspace or project takes its key from the workspace that receives it
+    and from its old id, and from nothing else (#2723).** The key is `mem_` or `dec_` and 32 digits of a digest over
+    those two, so the same file read in again there finds what it stored. Under the workspace that the file was
+    written from, which its first line names since then, the keys stay. A data root holds a key once, in whatever
+    workspace: with the file's own keys, the receiving data root's own workspace of the old id was refused each name
+    of the file. The file's version stays 1 and a file without the name is refused, since no release holds the
+    export. A key that a host kept from before does not name the record there. Evidence:
+    `crates/daemon/tests/workspace_lifecycle/import.rs#an_import_under_another_id_gives_each_memory_a_key_of_that_workspace`
+    and
+    `crates/daemon/tests/workspace_lifecycle/import.rs#the_memories_that_a_captured_one_names_are_named_by_their_new_keys`.
+  - **In OpenCode, an extraction whose answer holds the error `MessageAbortedError` is reported as `cancelled`, by
+    that name alone (#2731).** The answer has to be of the leased model and provider, with content or without. Such
+    an end was `model_failed` before, and no model caused it; `cancelled` spends none of a message's nine failures.
+    An abort that OpenCode records with no error, as one ahead of the assistant's message or between two tries at a
+    provider, stays `model_failed`: an answer with no error names no cause. Behind such an error the researcher of
+    `/eidnara-aug` asks no further model of its list: in a run, OpenCode had carried out a cancel and the next model
+    was asked behind it. Evidence: "submits no failure for three aborts by OpenCode, and then the message's answer"
+    in `packages/opencode-plugin/src/hooks/context/memory-capture-native.test.ts`, "asks no further model of the
+    list where OpenCode ended the researcher's session by its own cancel" in
+    `packages/opencode-plugin/src/features/context/context-researcher/agent.test.ts`, and
+    `crates/daemon/tests/capture_model_faults.rs#cancelled_and_unreported_calls_spend_none_of_a_typed_statements_nine`.
+  - **A name that is written and not in force is told, and nothing is refused (#2676).** Where a `principal` stands in
+    a file in which Eidnara reads no name, and no name is in force, or where the name in force is a token that nothing
+    replaced, both loaders put one sentence first among their warnings. Until then a person was told nothing of it at
+    a session's start. What she states is still kept for the project, or under the token's text, and each person
+    keeps what stands under her name. No warning shows a name out of a file that is not read, and a symbolic link at
+    such a file is not followed, since what it leads to can be on a disk that does not answer. Where the load of
+    the person's own file failed, the fault's lines stand alone. An `eidnara.json` beside an `eidnara.jsonc` is named
+    by a line of the same lists and stays unread (#2708). Evidence:
+    `a_name_not_in_force_is_the_first_warning_for_each_place_in_both_loaders` and
+    `an_unread_json_beside_a_jsonc_is_named_once_ahead_of_five_keys_written_twice` in
+    `packages/pi-plugin/src/config/index.test.ts`, and `a_name_not_in_force_is_a_warning_of_the_doctor` in
+    `packages/cli/src/commands/doctor-pi.test.ts` and in `packages/cli/src/commands/doctor-opencode.test.ts`.
+  - **A `retire` of a host's reference is judged by its `order` alone, and it moves no order (#2721).** It takes out
+    a reference that was handed in at or below its order, at any revision, and leaves one that was handed in above
+    it, which it answers with `changed`. Judged by the revision, as until then, a `retire` that was sent again or
+    landed late behind a newer hand-in of the same revision took that one out, which D138 left open as #2662. No
+    `retire` raises the last order that the store knows for a key, and no answer names an order, since the change
+    was to add no word and no member to an answer: a host whose count fell back goes above every order that it can
+    have sent. Evidence:
+    `crates/daemon/tests/portable_gateway/host_references.rs#a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out`,
+    `crates/daemon/tests/workspace_lifecycle/references.rs#each_operation_is_answered_by_what_stands` and the case
+    file `crates/portable-conformance/fixtures-version-2/reference-order.json`.
+  - **A memory that the agent stores again in the same words stays one (#2720).** Ahead of a `create`, the plugins'
+    shared executor looks for a served memory of the tool with the same category and the same text once white space
+    is folded, that reaches everyone whom the new one would reach and is marked neither stale nor disputed. Where one
+    stands, no commit is sent, and the answer is `already stored` with that memory's id and its stored reason. A
+    create that a model asks for again in a later turn carries a new call id, so no receipt answers it, and it stored
+    the words a second time. The reason is not compared. Where the look could not compare, the memory is stored and
+    the answer says so, and a rejected approach is stored each time with no look. A memory whose words hold a value
+    that Eidnara masks is stored again at each new call. Evidence: the tests of "a create asked again under another
+    call id" in `packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts`.
+  - **The note of a file that a named person's message named follows the person (#2732).** It stands in her scope,
+    with her name as its author, and a later session of hers alone lists the file. It was written for the whole
+    project with no author, so the next session of another person was given her file as one that a message of the
+    user named. A session that a route of another person has served records no file, since nobody can say there
+    whose a message is. No stored row moves: a note of an earlier build stays the project's. By the count that #2732
+    reports, over 37 recorded messages, a made-up file was listed to another person, and to a session that names
+    nobody, in 37 cases without the change and in none with it, and to the same person in 37 either way. Evidence:
+    `crates/daemon/src/named_files_tests.rs#a_file_that_a_named_person_named_is_listed_in_her_sessions_alone` and
+    `crates/daemon/src/named_files_tests.rs#a_session_that_a_named_person_used_records_nothing_for_the_project`.
+  - **A run's report says what its zero of retention rests on (#2722).** It names the isolation probes that looked
+    for what an act leaves behind, 21 of them, says for each of four places, answers, rows, files and the client,
+    how many of them looked there, and says which of them a sentence of the contract settles. The places of each
+    single probe stand in its case's record (`retention_looks`). The report gives two numbers of disclosures, those
+    by a sentence of the contract and those that depart from it, so that a zero never stands alone. A fault that
+    either daemon's record of a case holds counts: before, the build's `same` stood over the fixture daemon's
+    `registered`, and the fault was dropped unsaid. A failed isolation target leaves no gate object. Evidence:
+    `crates/eval-core/tests/compare_report.rs#the_report_says_which_probes_the_fixture_ran_and_which_looked_and_where`,
+    `crates/eval-core/tests/compare_report.rs#a_fault_that_either_record_of_a_case_holds_counts` and
+    `crates/daemon/tests/portable_isolation/harness.rs#each_look_is_a_probe_of_its_case`.
+  - **Two tests of time left the tree (#2733).** `passes_under_answers_of_no_text` and `replay_module_request_dump`
+    stood in it by their names in D136 alone: no check ran the first or gave the second its directory. The first
+    asserted only what `crates/daemon/tests/fold_faults.rs#an_answer_of_no_text` beside it asserts, and the second
+    nothing. D136 says so in the sentence that named them. No test now drives passes of a model child that answers
+    with no text behind the note; the first did so only where a setting was raised, and asserted nothing more there.
+  - **A host's own deadline on its model is `failed`, and not `cancelled` (#2706).** A `result` hands back `output`
+    or, in its place, the `outcome` `refused`, `cancelled` or `failed`; the build stores nothing for any of the three
+    and answers `taken`. A `cancelled` piece comes back whole, so a host whose model is too slow for it would be
+    given the same piece without end. Of the three, a `refused` behind an extraction alone counts toward the nine
+    failures at which a part is given up. An `offer` with a part whose `source` has another class than `durable` is
+    refused whole with `unsupported_use`, from the binding and the source's name alone and with no call of the
+    daemon. Evidence:
+    `crates/daemon/tests/portable_gateway/leases.rs#an_outcome_stores_nothing_and_its_parts_are_leased_again`,
+    `crates/daemon/tests/portable_gateway/leases.rs#a_part_is_given_up_at_the_ninth_refusal_and_no_other_outcome_counts`
+    and `crates/daemon/tests/portable_gateway/captures.rs#the_source_of_a_part_is_decided_with_no_call`.
+  - **An OpenCode session in a folder of a checkout goes by the checkout, unless Eidnara holds something for the
+    folder (#2497).** OpenCode asks the daemon, ahead of a session's first call, whether the folder is in use: whether
+    a live memory, a captured message, a conditional note or a note of that session stands under the folder's own
+    key. A folder whose own settings file turns memory or capture off, or cannot be read, counts as in use with no
+    question to the daemon: OpenCode reads that file from the disk. In a folder in use the block,
+    capture and the list go on by the folder, and nothing moves: a move would show a folder's rules to every session
+    of the checkout, and one call is no proof that the person agreed to it. Without an answer the session has no
+    root. A guess for the folder's key would keep a fresh folder apart for good, and one for the checkout would
+    strand what a used folder holds. Evidence: `packages/e2e-tests/tests/folder-use-opencode.test.ts`, and the tests
+    of "the question of its folder that a session's message and a poll of its status share" in
+    `packages/opencode-plugin/src/hooks/context/session-directory.test.ts`.
+  - **In Pi, a script's output is a listed tool's result by the record of the script's calls (#2714).** The model
+    calls `codemode`, the script calls the tool, and the result stands under the name `codemode`, which alone the
+    daemon compared: a list in the form that the README gives left a server's text in stored rows and in the requests
+    to the summarizing model. The result is transient now where a name in its `nestedCalls` matches the list and, on
+    a route that lists any tool, where that record is not complete or cannot be read. Such an output is left out
+    whole. By #2714, Pi 1.10.0 marks a record as not complete for a call whose arguments are over 8 KiB, among other
+    causes, so on such a route the output of a script with such a call is left out too. Evidence:
+    `crates/daemon/src/transient_tests.rs#a_listed_tool_behind_a_script_is_stored_in_no_row` and
+    `crates/daemon/src/transient_tests.rs#a_script_whose_record_is_not_whole_is_kept_under_an_empty_list_alone`.
+  - **In OpenCode, an `UnknownError` on an answer with no content is the provider's, and the queue's order changed
+    with it (#2726).** OpenCode gives that name to a network's sign-in page, a host with no route and a name that
+    does not resolve. Each ended `model_failed`, and the ninth such end gave the message up; they end
+    `provider_unavailable` now, which counts toward none of the nine. With content on the answer the error stays the
+    model's, unless its text is an error event that the provider sent inside a stream. A message that never gets an
+    answer could then keep a younger one from a try of its own, so of two messages that each rested more than twice
+    the one tried longest ago is handed out first. Evidence:
+    `crates/daemon/src/memory_auto_delivery_tests.rs#of_two_messages_behind_the_others_the_one_tried_longest_ago_leads`
+    and `crates/daemon/src/memory_auto_delivery_tests.rs#a_message_that_no_model_answers_rests_and_is_never_given_up`.
+  - **An OpenCode plugin that is loaded and switched off notes a deleted session, and does nothing else (#2727).** It
+    starts no daemon, opens no connection and reads no note; the standing code sends the note once OpenCode runs with
+    Eidnara on again over the same data, ahead of any drain of its project. Before, nobody heard the deletion: at the
+    next start with Eidnara on, a sentence of the deleted session that still waited became a memory, and no command
+    reached it. For the default store no note is written where no sign of that store stands, so a machine on which
+    Eidnara has stored nothing gets no directory from a plugin that is off. Evidence: the cases of "a session deleted
+    in OpenCode while the plugin is off" in `packages/opencode-plugin/src/index-deleted-while-off.test.ts`, and
+    `packages/e2e-tests/tests/deleted-while-off-opencode.test.ts`.
+  - **A run of Pi's model child is one request at the provider, and the daemon's two memory reviews wait out a
+    refused send themselves (#2549, #2661).** While a provider refused, one summary run of the child was up to twelve
+    requests, and the status counted it as one call. Pi's own retry and the further attempts of its Bedrock client
+    are off for every run that the daemon makes through Pi. Behind a send that the host classed as transient, or a
+    lost connection, the review of a memory waits five and then ten seconds, and the review of a session sends the
+    same request up to three times in one attempt, each inside the deadline that the refused send had. Each send
+    asks the gate again, so a consent that is withdrawn in the wait holds the text back. Evidence:
+    `crates/host-runtime/tests/model_execution_subprocess.rs#pi_argv_privacy_contract`,
+    `crates/daemon/src/refused_review_tests.rs#a_memory_review_waits_out_two_refusals_in_either_stage` and
+    `crates/daemon/src/refused_review_tests.rs#a_further_send_asks_the_gate_and_stands_inside_the_first_ones_deadline`.
