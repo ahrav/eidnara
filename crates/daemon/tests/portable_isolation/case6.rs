@@ -134,6 +134,13 @@ async fn case6_identical_names() {
             "probe 6.4"
         );
     }
+    // Under a data root of its own the id is free.
+    let (apart, held) = (
+        other.project("globex-app"),
+        ("mem-vault-rule", "dec-another"),
+    );
+    let free = (other.plugin_insert(&apart, "another", held, "a second rule")).await;
+    assert_eq!(free["state"]["kind"], "available", "probe 6.4: {free}");
     let theirs = other.write(&admin, "launch", heron).await;
 
     let (mut acme, acme_handle) = one.bound(1, &admin).await;
@@ -175,7 +182,7 @@ async fn case6_identical_names() {
          id and one call id, as the memory tool names it, then each inserts one under an object id that a memory of \
          acme's project holds",
         "both written, under two ids; then `invalid`, `already_exists` for each: the answer is the same for an id of \
-         the writer's own project and of another's",
+         the writer's own project and of another's; under a data root of its own the id is free",
         "both written, and one answer for a held id, whoever holds it",
     );
     ended(acme);
@@ -1513,11 +1520,13 @@ async fn its_own_secret(w: Holder<'_>, table: &mut Table) {
     }
     w.ingests("6.39-later", text, "secret").await;
     w.reads("6.39", &["6.39-w"], text, withdrawn).await;
-    table.registered(
+    // That the project is told nothing of it is #2150's to change.
+    table.same(
         "6.39",
-        "none",
         "a project ingests bytes as `normal` and writes a memory that cites them; later it ingests them again as `secret`, \
          under one data root with the other projects and under one without them",
-        "a word to the project that its memory left its surfaces",
+        "`available` with the handle to the later ingest; the memory is then in no explicit search, page or Find of the \
+         project (a real build's page keeps the source descriptor that names it, without its text) and `missing` to its Read",
+        "equal on either data root",
     );
 }
