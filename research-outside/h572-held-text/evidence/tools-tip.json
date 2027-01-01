@@ -1,0 +1,45 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-tip",
+  "sha256": "a5b8fdde30f396a95a815a1d73803724291306e3cb6d12974b0a10185d36b760"
+ },
+ "at": "2027-01-01T17:14:27.698Z",
+ "initialize": "2025-11-25",
+ "reads": [
+  "content",
+  "content",
+  "content"
+ ],
+ "corrected": {
+  "request_id": "g2-w5",
+  "outcome": "written",
+  "key": "mem_f967f8e524fd28681695049e8ab5ab41",
+  "revision": 2
+ },
+ "retired": {
+  "request_id": "g2-w6",
+  "outcome": "written",
+  "key": "mem_e9d9d3eba0480421dd056d9a3123184a",
+  "revision": 1
+ },
+ "findBehindTheChanges": [
+  {
+   "text": "{\"request_id\":\"call-4\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "type": "text"
+  },
+  {
+   "text": "Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.",
+   "type": "text"
+  }
+ ],
+ "secondFind": [
+  {
+   "text": "{\"request_id\":\"call-5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "type": "text"
+  },
+  {
+   "text": "Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.",
+   "type": "text"
+  }
+ ]
+}

@@ -627,7 +627,7 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Answered(read) => {
                     match read {
                         ReadOutcome::Content { revision, .. } => {
-                            gateway.hold(&request.source, &request.key, *revision);
+                            gateway.hold(&request.handle, &request.source, &request.key, *revision);
                         }
                         // The answer itself tells of the key.
                         ReadOutcome::Changed { .. } | ReadOutcome::Missing => {

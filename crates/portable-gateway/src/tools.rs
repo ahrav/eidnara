@@ -480,6 +480,13 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
         json!({"type": "text", "text": text}),
         json!({"type": "text", "text": next}),
     ];
+    // Prototype of the outside seat h572: what the member `moved` asks of the caller.
+    if answer["moved"]
+        .as_array()
+        .is_some_and(|moved| !moved.is_empty())
+    {
+        blocks.push(json!({"type": "text", "text": MOVED_STEP}));
+    }
     let labels: BTreeSet<_> = of_results
         .iter()
         .map(|found| &found["label"])
@@ -502,6 +509,11 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     }
     Ok(result)
 }
+
+/// What the member `moved` of an answer asks of the caller (prototype of the outside seat h572).
+const MOVED_STEP: &str = "moved: each pair it lists is one that an earlier `memory_read` of this server answered \
+     `content` for, and a read of it would now answer `changed` or `missing`. Do not use the text you were given for \
+     it as current: for `changed`, read the pair under `current` with `memory_read`; for `missing`, drop the key.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.

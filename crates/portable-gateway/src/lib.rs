@@ -296,6 +296,11 @@ const END: &str = "end";
 /// The word of Bind's `operations` by which a host allows a binding model work that the host runs.
 const INFER: &str = "infer";
 
+/// The word of Bind's `operations` by which a host asks to be told, in the member `moved` of a later Find's or Read's
+/// answer, of each pair that the binding was answered `content` for and that has moved (prototype of the outside
+/// seat h572; the word is the seat's own choice). A binding that does not list it is served as before.
+const WATCH: &str = "watch";
+
 /// Where a gateway finds its daemon, the paths its identity rules read, and the data root that its log names.
 #[derive(Debug, Clone)]
 pub struct GatewayConfig {
@@ -436,6 +441,8 @@ pub struct Binding<D: Daemon = Wire> {
     lists_end: bool,
     /// Whether Bind's `operations` listed `write`.
     lists_write: bool,
+    /// Whether Bind's `operations` listed `watch`.
+    lists_watch: bool,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -760,8 +767,12 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// Remembers that the binding was answered `content` for the pair, in the place of an earlier pair of its key.
-    pub(crate) fn hold(&mut self, source: &str, key: &str, revision: u64) {
+    /// Remembers that the binding `handle` was answered `content` for the pair, in the place of an earlier pair of its
+    /// key, where its Bind listed `watch`.
+    pub(crate) fn hold(&mut self, handle: &str, source: &str, key: &str, revision: u64) {
+        if !self.watches(handle) {
+            return;
+        }
         let was_empty = self.held.is_empty();
         self.forget(source, key);
         self.held.push(Held {
@@ -776,6 +787,12 @@ impl<D: Daemon> Gateway<D> {
             // The pair's head was read by the last page, at the state that page named.
             self.held_at = self.met.tip.load(Ordering::Relaxed);
         }
+    }
+
+    /// Whether `handle` is the binding's and its Bind listed `watch`.
+    fn watches(&self, handle: &str) -> bool {
+        self.binding(handle)
+            .is_ok_and(|binding| binding.lists_watch)
     }
 
     /// Forgets the pair of `key`, of which the answer to a Read of that key has just told.
@@ -819,22 +836,30 @@ impl<D: Daemon> Gateway<D> {
         if self.held.is_empty() {
             return Vec::new();
         }
-        let Some(budget) = Budget::starting(received, deadline_ms, &self.clock, &self.met) else {
+        // The calls below are the gateway's own and no part of the request: what they meet of the daemon, a lost
+        // connection among it, marks nothing, so the request's answer and the gateway's next one stand as without
+        // them.
+        let marks = Met::default();
+        let Some(budget) = Budget::starting(received, deadline_ms, &self.clock, &marks) else {
             return Vec::new();
         };
         let Ok(binding) = self.binding(handle) else {
             return Vec::new();
         };
-        if read_no_page && let Some(source) = binding.source(&self.held[0].source, Operation::Read)
-        {
+        let mut tip = self.met.tip.load(Ordering::Relaxed);
+        if read_no_page {
+            let Some(source) = binding.source(&self.held[0].source, Operation::Read) else {
+                return Vec::new();
+            };
             let nothing = route::Rows::Objects {
                 ids: &[],
                 as_of: None,
             };
-            // The page is read for the state it names, which `find::page` keeps.
-            let _ = find::page(&self.daemon, &source, &budget, nothing).await;
+            let Ok(Some(_)) = find::page(&self.daemon, &source, &budget, nothing).await else {
+                return Vec::new();
+            };
+            tip = marks.tip.load(Ordering::Relaxed);
         }
-        let tip = self.met.tip.load(Ordering::Relaxed);
         if tip == self.held_at {
             return Vec::new();
         }
@@ -1026,6 +1051,7 @@ impl<D: Daemon> Gateway<D> {
             lists_reach: lists(REACH),
             lists_end: lists(END),
             lists_write: request.allows(Operation::Write),
+            lists_watch: lists(WATCH),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
