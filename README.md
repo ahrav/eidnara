@@ -1561,7 +1561,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
 - The tool mode serves no `host_references`: a Find of it reports `denied`, since no host stands between the result and its reader.
 - **Connections.** Each running server holds one of the daemon's connections until it ends, beside those of your terminals.
 - **A lost daemon.** A server whose daemon is lost during a call answers that call `unavailable` and ends with status 1. A new launch serves again once a daemon runs; whether the harness makes that launch by itself is the harness's.
-- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time.
+- **What a call returns.** The result holds the contract's answer whole, as `structuredContent` and as the same JSON in the first text block. A second text block says what to do next: for a Find it goes by the outcome of `memory` and, for `complete`, by whether the answer holds a result, for a `write` by its word, and for a call refused with `malformed_request` it names the rule that was broken and, where it is known and one of the tool's own, the argument at fault, and where the answer carries a label, a further block says what the label asks; a client decides which blocks its model is given. A well-formed Find that names no `memory` is told what a denied one is. The mode serves no source that takes candidates: where the launch lists `host_records`, its line in the log lists no capability for it, and a Find that names it reports it `denied`. The `request_id` in the answer is the server's own. A call with an argument that the tool does not define, or with a value out of its bound, answers the refusal `malformed_request` with `isError` set to `true` and reaches no daemon. Every other answer, `denied` and `unavailable` among them, is no error. A call of any other tool is an error of the protocol. Calls are worked one at a time. No answer names the workspace, the principal or the directory that the launch bound, and a `key` with its `revision` belongs to the memory of the server that gave it: through a server of another memory the pair reads `missing`. Where a harness holds more than one such server, name each registration for its memory, and carry a pair to another session together with its launch. A caller that was given a key, or the id of a later version of the record, and no revision reads under revision 0: the answer is `changed` with the current pair, or `missing`. A number is written with digits alone: a client whose JSON writer spells a whole number with a fraction, as `5.0`, is refused at each call that carries `limit` or `revision`, with the sentence for a wrong type, though a check against the listed schema passes it.
 - **The listing.** `memory_find` carries the contract's Find, `memory_read` its Read and `memory_write` its `write`. The third is listed only where the launch offers version 2 and lists `write` and `memory`; under any other launch it is an unknown tool:
 
   ```text
@@ -1574,7 +1574,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "properties": {
           "query": {"type": "string", "description": "A few distinctive words that the record's text would hold, at most 4,096 bytes. A query with no word finds nothing."},
           "sources": {"type": "array", "items": {"type": "string"}, "description": "The sources to search: 1 to 16 distinct source names, each 1 to 64 bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass `[\"memory\"]`."},
-          "limit": {"type": "integer", "description": "The most results to return, 1 to 32. A number outside that range is refused."}
+          "limit": {"type": "integer", "description": "The most results to return, 1 to 32. Write it in digits alone: `8`, never `8.0`. A number outside that range is refused."}
         },
         "required": ["query", "sources", "limit"],
         "additionalProperties": false
@@ -1589,7 +1589,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "properties": {
           "source": {"type": "string", "description": "The `source` of the result, copied as it stands, such as \"memory\". It is no file path."},
           "key": {"type": "string", "description": "The `key` of the result or of a `changed` answer, copied whole, 1 to 512 bytes."},
-          "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."}
+          "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied in digits alone, 0 to 9007199254740991. Where you were given a key and no revision, pass 0: the answer names the current pair."}
         },
         "required": ["source", "key", "revision"],
         "additionalProperties": false
@@ -1628,7 +1628,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
             "description": "New text in the place of the text of the record that the pair names.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
-              "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."},
+              "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied in digits alone, 0 to 9007199254740991. Do not guess it."},
               "content": {
                 "type": "object",
                 "description": "The record's whole text, at most 131,072 bytes in its three strings together.",
@@ -1649,7 +1649,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
             "description": "The end of the record that the pair names: no search finds it afterwards.",
             "properties": {
               "key": {"type": "string", "description": "The record's `key`, copied whole, 1 to 512 bytes."},
-              "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied, 0 to 9007199254740991. Do not guess it."}
+              "revision": {"type": "integer", "description": "The `revision` that came with that `key`, copied in digits alone, 0 to 9007199254740991. Do not guess it."}
             },
             "required": ["key", "revision"],
             "additionalProperties": false

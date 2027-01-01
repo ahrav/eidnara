@@ -692,8 +692,8 @@ fn tools(writes: bool) -> Vec<Value> {
                          `[\"memory\"]`."
                     )},
                     "limit": {"type": "integer", "description": format!(
-                        "The most results to return, {fewest_results} to {most_results}. A number outside that range \
-                         is refused."
+                        "The most results to return, {fewest_results} to {most_results}. Write it in digits alone: `8`, never \
+                         `8.0`. A number outside that range is refused."
                     )},
                 },
                 "required": FIND.arguments,
@@ -714,7 +714,8 @@ fn tools(writes: bool) -> Vec<Value> {
                          bytes."
                     )},
                     "revision": {"type": "integer", "description": format!(
-                        "The `revision` that came with that `key`, copied, 0 to {MAX_REVISION}. Do not guess it."
+                        "The `revision` that came with that `key`, copied in digits alone, 0 to {MAX_REVISION}. Where \
+                         you were given a key and no revision, pass 0: the answer names the current pair."
                     )},
                 },
                 "required": READ.arguments,
@@ -747,7 +748,7 @@ fn write_tool() -> Value {
         "The record's `key`, copied whole, {fewest_key} to {most_key} bytes."
     )});
     let revision = json!({"type": "integer", "description": format!(
-        "The `revision` that came with that `key`, copied, 0 to {MAX_REVISION}. Do not guess it."
+        "The `revision` that came with that `key`, copied in digits alone, 0 to {MAX_REVISION}. Do not guess it."
     )});
     let content = object(
         &format!(

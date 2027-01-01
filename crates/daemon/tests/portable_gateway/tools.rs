@@ -1216,6 +1216,43 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
     assert_eq!(server.finish().0, 0);
 }
 
+/// `memory_read`'s word on a key that came with no revision holds: a Read under revision 0 answers `changed` with the
+/// current pair, under the key and under the id that a correction printed, and a Read of that pair is the content. A
+/// build that refused revision 0, that read it as a revision of its own, or that answered the later id `missing`
+/// fails, and so does a listing that tells the caller of a key alone nothing.
+#[tokio::test]
+async fn a_key_that_came_with_no_revision_is_read_under_revision_0() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let workspace = "ws-key-alone";
+    let kept = seeded(&daemon, &put(workspace, "one", "a lantern stands")).await;
+    let correct = json!({"workspace": workspace, "write": {"correct": {"predecessor": kept,
+        "memory": text("a lantern stands lit")}}});
+    let head = seeded(&daemon, &correct.to_string()).await;
+    assert_ne!(head["object_id"], kept["object_id"]);
+    let mut server = server(&daemon, workspace).await;
+    let listed = result(
+        &mut server,
+        &request(1, "tools/list", json!({})).to_string(),
+    );
+    let revision = &listed["tools"][1]["inputSchema"]["properties"]["revision"];
+    let told = revision["description"].as_str().expect("a description");
+    assert!(told.contains("no revision, pass 0"), "{told}");
+    for (id, key) in [(2, &kept["object_id"]), (3, &head["object_id"])] {
+        let answer = result(&mut server, &read_call(id, key, 0))["structuredContent"].take();
+        let pair = [&answer["outcome"], &answer["key"], &answer["revision"]];
+        assert_eq!(
+            pair,
+            [&json!("changed"), &kept["object_id"], &json!(2)],
+            "{answer}"
+        );
+    }
+    let read =
+        result(&mut server, &read_call(4, &kept["object_id"], 2))["structuredContent"].take();
+    assert_eq!(read["content"]["summary"], "a lantern stands lit", "{read}");
+    assert_eq!(server.finish().0, 0);
+}
+
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
 pub(super) fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
