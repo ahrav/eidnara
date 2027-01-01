@@ -591,28 +591,103 @@ describe("a create asked again under another call id", () => {
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
-    // The store masks the value, and the plugin does not hold the store's rules: a wrong guess would take one text for another.
-    test("a memory whose stored words are masked is stored again at each new call", async () => {
-        const { kernel, client } = harness();
+    const MASKED_PART =
+        " Its stored text holds a mask in the place of a value, and that part was not compared.";
+
+    // Rejects a masked text taken for other words, so that each new call stores again; an answer that is silent about the part that was not compared; and a second value at the mask's place taken for a second memory, though the store holds neither.
+    test("a memory whose stored words are masked is stored once, and the answer says what was not compared", async () => {
+        const { kernel, transport, client } = harness();
         const content = ["passphrase", ": ", "'blue horse nine'"].join("");
         const masked = ["passphrase", ": ", "<PASSPHRASE_REDACTED>"].join("");
-        for (const call of ["call-1", "call-2"]) {
-            const answer = await create(client, { ...ARGS, content }, call);
-            expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
-            const stored = kernel.objects.get(answer.objectId)?.decision;
-            if (!stored) throw new Error("the create stored no decision");
-            stored.payload = { ...stored.payload, summary: masked };
+        const { objectId } = await create(client, { ...ARGS, content }, "call-1");
+        const stored = kernel.objects.get(objectId)?.decision;
+        if (!stored) throw new Error("the create stored no decision");
+        stored.payload = { ...stored.payload, summary: masked };
+        const note = STANDS(objectId).replace("written.", `written.${MASKED_PART}`);
+        for (const words of [content, content.replace("blue horse", "red fox")]) {
+            const again = await create(client, { ...ARGS, content: words }, `call-${words}`);
+            expect(again).toMatchObject({ outcome: "already stored", objectId, note });
         }
-        expect(kernel.liveRows()).toHaveLength(2);
+        // The mask itself, stated as the stored text has it, is equal sign for sign.
+        const same = await create(client, { ...ARGS, content: masked }, "call-mask");
+        expect(same).toMatchObject({ outcome: "already stored", note: STANDS(objectId) });
+        expect(kernel.liveRows()).toHaveLength(1);
+        expect(sentCommits(transport)).toHaveLength(1);
     });
 
-    test("an anti-memory is stored again with no look", async () => {
-        const { transport, client } = harness();
-        const anti = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
-        for (const call of ["call-1", "call-2"]) {
-            expect(await create(client, anti, call)).toMatchObject({ outcome: "applied" });
+    // Rejects a mask that stands for no sign; a comparison of the head or of the tail alone; one that passes over the text between two masks; a text of masks alone taken for any words; and a part of a mask taken for a whole one, as the pattern of `memory-show.ts` takes it.
+    test.each([
+        [true, "Set token <JWT_REDACTED> and user <REDACTED:user> first", "a.b c and user bob"],
+        [false, "Set token <JWT_REDACTED> and user <REDACTED:user> first", "abc and user"],
+        [false, "Set token <JWT_REDACTED> and user <REDACTED:user> first", "abc or user bob"],
+        [false, "set token <JWT_REDACTED> and user <REDACTED:user> first", "abc and user bob"],
+        [false, "Set token <JWT_REDACTED> and user <REDACTED:user> first.", "abc and user bob"],
+        [true, "Set token <A_REDACTED><REDACTED:b> first", "xy"],
+        [false, "Set token <A_REDACTED><REDACTED:b> first", "x"],
+        [false, "<REDACTED:secret>", ""],
+        [false, " <REDACTED:secret> <JWT_REDACTED>", ""],
+        [false, "Set token X_REDACTED> first", "Xs"],
+    ])("it is %p that a stored %j holds the words of a create with %j at its masks", async (held, summary, said) => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary });
+        const answer = await create(client, { ...ARGS, content: `Set token ${said} first` }, "c");
+        expect(answer.outcome).toBe(held ? "already stored" : "applied");
+    });
+
+    // Rejects a search of its own that loses its place where a part holds its own beginning again, by another reader of the same rule: one expression for each stored text, which is safe on texts this short.
+    test("a stored text with masks holds the words that an expression of its parts holds, for 400 texts of two letters", async () => {
+        let seed = 7;
+        const next = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+        const letters = (length: number) => Array.from({ length }, () => "ab"[next(2)]).join("");
+        let held = 0;
+        for (let round = 0; round < 400; round += 1) {
+            const parts = Array.from({ length: 2 + next(3) }, () => letters(next(4)));
+            const content = letters(1 + next(12));
+            const { kernel, client } = harness();
+            kernel.seedDecision({
+                ...EQUAL,
+                object_id: "mem_a",
+                summary: parts.join("<A_REDACTED>"),
+            });
+            const holds =
+                parts.join("") !== "" && new RegExp(`^${parts.join("[^]+")}$`).test(content);
+            const { outcome } = await create(client, { ...ARGS, content }, "call-1");
+            expect([parts, content, outcome]).toEqual([
+                parts,
+                content,
+                holds ? "already stored" : "applied",
+            ]);
+            held += holds ? 1 : 0;
         }
-        expect(transport.methods()).toEqual(["kernel.commit", "kernel.commit"]);
+        // Both answers are reached often.
+        expect(held).toBeGreaterThan(40);
+        expect(held).toBeLessThan(360);
+    });
+
+    // Rejects a create of a rejected approach that is sent with no look; a comparison that drops an expiry which the call states; and one that takes a stored expiry which a call stated for one that the tool gave.
+    test("a rejected approach is the same memory under the expiry that its call states, or under one that the tool gave where it states none", async () => {
+        const { kernel, transport, client } = harness();
+        const stated = (Math.floor(Date.now() / 86_400_000) + 5) * 86_400_000 + 1;
+        const outcomes: string[] = [];
+        for (const expiresAt of [stated, stated, stated + 1, undefined, undefined]) {
+            const antiMemory = { ...ANTI_MEMORY, expiresAt };
+            const anti = { category: "REJECTED_APPROACH", antiMemory };
+            outcomes.push((await create(client, anti, `call-${outcomes.length}`)).outcome);
+        }
+        expect(outcomes).toEqual([
+            "applied",
+            "already stored",
+            "applied",
+            "applied",
+            "already stored",
+        ]);
+        expect(kernel.liveRows()).toHaveLength(3);
+        expect(transport.methods().slice(-4)).toEqual([
+            "kernel.read",
+            "kernel.commit",
+            "kernel.read",
+            "kernel.chain",
+        ]);
     });
 });
 

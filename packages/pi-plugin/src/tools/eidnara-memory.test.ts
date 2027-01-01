@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,6 +16,7 @@ import {
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
+import { ASKED_AGAIN } from "@eidnara/opencode/testing/asked-again-table";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -184,6 +185,18 @@ describe("Pi eidnara_memory create", () => {
         expect(result.isError).toBe(true);
         expect(textOf(result)).toBe("Error: The memory request was cancelled before it completed.");
         expect(tool.kernel.objects.size).toBe(0);
+    });
+});
+
+describe("Pi eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    it.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        const create = async (args: Record<string, unknown>, call: string) =>
+            textOf(await execute(args, call));
+        const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });
 

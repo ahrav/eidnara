@@ -831,6 +831,43 @@ function foldedText(text: string): string {
         .trim();
 }
 
+/** A mask that stands for a secret in a stored text, whole: the two shapes that `redaction_token_length` in `crates/context-core/src/redaction.rs` takes, to be changed with it. */
+const MASK = /<(?:REDACTED:\w+|\w+_REDACTED)>/;
+
+/** The first place at or behind `from` where `text` holds `part`, or -1, as `indexOf` gives it. The search of a runtime can read a long text once for each sign of a long part; this one reads each sign of the two a bounded number of times, by the table of Knuth, Morris and Pratt. */
+function placeOf(text: string, part: string, from: number): number {
+    const back = [0];
+    for (let at = 1, fit = 0; at < part.length; at += 1) {
+        while (fit > 0 && part.charCodeAt(at) !== part.charCodeAt(fit)) fit = back[fit - 1];
+        if (part.charCodeAt(at) === part.charCodeAt(fit)) fit += 1;
+        back[at] = fit;
+    }
+    for (let at = from, fit = 0; ; at += 1) {
+        if (fit === part.length) return at - fit;
+        if (at >= text.length) return -1;
+        while (fit > 0 && text.charCodeAt(at) !== part.charCodeAt(fit)) fit = back[fit - 1];
+        if (text.charCodeAt(at) === part.charCodeAt(fit)) fit += 1;
+    }
+}
+
+/** How the stored text of `row` holds `text`, the folded words of a create: `"equal"` sign for sign, or `"masked"` where each mask of the store stands for a run of one sign or more of `text` and the text around the masks is equal sign for sign. A stored text of masks alone holds no words. Each part between two masks is looked for once, behind the part ahead of it and by no expression. */
+function heldWords(row: ReadRow, text: string | undefined): "equal" | "masked" | undefined {
+    if (text === undefined) return undefined;
+    const stored = foldedText(row.decision?.payload.summary ?? "");
+    if (stored === text) return "equal";
+    const [first = "", ...parts] = stored.split(MASK);
+    const last = parts.pop();
+    if (last === undefined || !(first + parts.join("") + last).trim()) return undefined;
+    if (!text.startsWith(first)) return undefined;
+    let at = first.length;
+    for (const part of parts) {
+        at = placeOf(text, part, at + 1);
+        if (at < 0) return undefined;
+        at += part.length;
+    }
+    return text.endsWith(last) && text.length - last.length > at ? "masked" : undefined;
+}
+
 /** Whether a stored row reaches everyone that the new memory would reach, which `isOwn` says is kept for the route's person. A row of the project's reaches every session of it, and one that is kept for the route's person reaches that person alone. */
 function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
     return keptFor(row) === "project" || (isOwn && isOwnRow(row));
@@ -838,8 +875,9 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
 
 /**
  * Looks for the memory that `create` would store a second time, since a model that asks again in a later turn sends a
- * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category and the text of
- * `spec`, whatever its reason, that the route is served, that reaches everyone whom the new memory would reach, that no
+ * new call id, which no receipt answers. The answer is a memory of the tool's lineage with the category of `spec` whose
+ * text holds the words that `textBeside` gives for it (`heldWords`), whatever its reason, that the route is served, that
+ * is no rejected approach past its expiry, that reaches everyone whom the new memory would reach, that no
  * mark holds stale or disputed, and that is still the live head of its chain when the marks are asked. `keptForPerson`
  * says whether the new memory is kept for the route's person, and is asked behind the read, which can open the route.
  * The answer is "not_compared" where the daemon did not serve every row or every mark that it
@@ -848,7 +886,8 @@ function reachesReadersOf(isOwn: boolean, row: ReadRow): boolean {
  */
 async function findEqualMemory(
     client: KernelClient,
-    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind" | "payload">,
+    spec: Pick<DecisionSpecInput, "object_id" | "source_id" | "decision_kind">,
+    textBeside: (row: ReadRow) => string | undefined,
     keptForPerson: () => boolean,
     signal?: AbortSignal,
 ): Promise<ReadRow | "not_compared" | undefined> {
@@ -862,15 +901,16 @@ async function findEqualMemory(
     if (!isAvailable(read)) return "not_compared";
     if (read.rows.some((row) => row.object.object_id === spec.object_id)) return undefined;
     if (read.truncated) return "not_compared";
-    const text = foldedText(spec.payload.summary);
     const isOwn = keptForPerson();
+    const nowMs = Date.now();
     const equal = read.rows.filter(
         (row) =>
             isMemoryDecisionRow(row) &&
             row.object.source_id === spec.source_id &&
             row.decision.decision_kind === spec.decision_kind &&
-            foldedText(row.decision.payload.summary) === text &&
-            reachesReadersOf(isOwn, row),
+            heldWords(row, textBeside(row)) !== undefined &&
+            reachesReadersOf(isOwn, row) &&
+            isServedMemoryDecisionRow(row, nowMs),
     );
     // Only a labeled row can be marked.
     const unlabeled = equal.find((row) => !row.labeled);
@@ -890,12 +930,13 @@ async function findEqualMemory(
     return stands ?? (isWhole ? undefined : "not_compared");
 }
 
-/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone. */
+/** The answer to a create whose words `row` holds already: that memory's id and its stored reason, and that nothing was written. The note quotes an id that is no plain word. `isOwn` says that the create was for the route's person alone, and `isMasked` that a mask of the store stood for a part of the words. */
 function renderStoredOutcome(
     client: KernelClient,
     action: EidnaraMemoryAction,
     row: ReadRow,
     isOwn: boolean,
+    isMasked: boolean,
 ): string {
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
     const id = contestMemoryId(objectId);
@@ -912,6 +953,9 @@ function renderStoredOutcome(
             ? " That gives the reason to every session of the project, so ask the user first."
             : "";
     const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
+    const masked = isMasked
+        ? " Its stored text holds a mask in the place of a value, and that part was not compared."
+        : "";
     return JSON.stringify({
         action,
         outcome: "already stored",
@@ -919,7 +963,7 @@ function renderStoredOutcome(
         knownAsOf: row.token.known_as_of,
         ...written,
         rationale: boundedText(row.decision?.payload.rationale ?? "", MAX_RENDER_FIELD_BYTES),
-        note: `${written.note} These words are stored already as ${id}; nothing was written. ${reason}`,
+        note: `${written.note} These words are stored already as ${id}; nothing was written.${masked} ${reason}`,
         objects: [objectId],
     });
 }
@@ -1132,13 +1176,26 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
-        // An anti-memory is stored with no look for an equal one: the look compares the text of a memory in plain words, and an anti-memory's text is rendered from its fields and its expiry.
-        const equal = args.antiMemory
-            ? undefined
-            : await findEqualMemory(client, spec, keptForPerson, signal);
+        const text = foldedText(spec.payload.summary);
+        // A rejected approach whose expiry the tool generated is compared under the expiry of the stored one, where that one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states is compared as it stands, so a stored one of the same fields and another expiry is another memory.
+        const textBeside = (row: ReadRow): string | undefined => {
+            if (!generatedExpiry || !args.antiMemory) return text;
+            try {
+                const { expiresAt } = parseAntiMemoryContent(row.decision?.payload.summary ?? "");
+                if (!plausiblyGeneratedExpiry(expiresAt, args.antiMemory.expiresAt))
+                    return undefined;
+                return foldedText(renderAntiMemoryContent({ ...args.antiMemory, expiresAt }));
+            } catch {
+                return undefined;
+            }
+        };
+        const equal = await findEqualMemory(client, spec, textBeside, keptForPerson, signal);
         const isOwn = keptForPerson();
         if (isMoved) return MOVED_ROUTE;
-        if (typeof equal === "object") return renderStoredOutcome(client, action, equal, isOwn);
+        if (typeof equal === "object") {
+            const isMasked = heldWords(equal, textBeside(equal)) === "masked";
+            return renderStoredOutcome(client, action, equal, isOwn, isMasked);
+        }
         if (isOwn) spec.principal_only = true;
         // The commit can open the route anew. It goes out only over a route that names the person whom the memory is kept for, or nobody where it is the project's because the route named nobody, as the user's mark goes out under the name that it was previewed under; a call that says `forProject` asks for no name. The executor sends the create's operation itself, since the client's `create` takes no such name.
         const expectedPerson = args.forProject === true ? undefined : { name: owner };
