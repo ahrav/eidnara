@@ -72,6 +72,41 @@ describe("the model calls of Eidnara", () => {
         for (const own of [since_ms, undefined, 0, "x"]) expect(linesFrom(own)).toHaveLength(1);
     });
 
+    // Rejects a line for each row, a sum without the counts that one model reported beside one that reported none, and
+    // counts of a sum where those of one model are gone.
+    it("say one sum of the session's summaries, which the daemon counts by model", () => {
+        const by = (model: string, more: object) => ({
+            kind: "summary",
+            model,
+            refused: 0,
+            ...more,
+        });
+        const tokens = { input: 1_000, output: 40, cache_read: 200, cache_write: 30 };
+        const reached = by("a/one", { calls: 2, unreported: 0, refused: 1, ...tokens });
+        const other = by("b/two", { calls: 3, unreported: 1, ...none, input: 500, output: 60 });
+        const refusedOnce = "  - Answers among them that Eidnara could not use: 1.";
+        expect(
+            linesOf({ session: [reached, by("c/three", { calls: 1, unreported: 1 }), other] }),
+        ).toEqual([
+            "- Summaries of this session: 6 calls, 1,730 tokens read (200 of them from the cache), 100 output tokens, with the model's reasoning. 2 of them reported no usage.",
+            refusedOnce,
+        ]);
+        expect(
+            linesOf({ session: [reached, by("d/four", { calls: 2, unreported: 1 }), other] }),
+        ).toEqual([
+            "- Summaries of this session: 7 calls, token counts not available. 2 of them reported no usage.",
+            refusedOnce,
+        ]);
+        const since_ms = 1_766_880_000_000;
+        // The rows of a session began together, and the line says so once.
+        const [first, later] = [reached, other].map((row) => ({
+            ...row,
+            since_ms: since_ms + 86_400_000,
+        }));
+        const lines = linesOf({ since_ms, session: [first, later] });
+        expect(lines.filter((line) => line.includes("Counted since "))).toHaveLength(1);
+    });
+
     it("are not spoken of where the daemon gives none or has made no call", () => {
         for (const status of [undefined, null, {}, { model_usage: null }, { model_usage: [] }])
             expect(modelUsageLines(status, true)).toEqual([]);

@@ -1,7 +1,7 @@
 /**
  * What a status says of the model calls of Eidnara and the tokens they took, by `model_usage` of `session.status`: the
- * numbers that came with the answers, since the daemon started. It names no price and adds no lines up, and where nobody
- * counted it says so in place of a zero.
+ * numbers that came with the answers, since the daemon started. It names no price and adds up the rows of one kind
+ * alone, and where nobody counted it says so in place of a zero.
  */
 
 type Row = Record<string, unknown>;
@@ -87,6 +87,30 @@ function linesOf(row: Row, scope: string, since: unknown): string[] {
     ];
 }
 
+const COUNTS = ["input", "output", "cache_read", "cache_write"] as const;
+
+/**
+ * One row a kind: a session has a `summary` row for each model, and a status says their sum. A row with a reported call
+ * tells its counts, and the sum has counts where each such row has them. The rows of one account began together.
+ */
+function summed(rows: Row[]): Row[] {
+    const sums = new Map<unknown, Row>();
+    for (const row of rows) {
+        const sum = sums.get(row.kind);
+        if (!sum) {
+            sums.set(row.kind, { ...row });
+            continue;
+        }
+        const told = [sum, row].filter((part) => countOf(part.unreported) < countOf(part.calls));
+        const isTold = told.length > 0 && told.every((part) => tokensOf(part) !== undefined);
+        for (const count of COUNTS)
+            sum[count] = isTold ? told.reduce((all, part) => all + Number(part[count]), 0) : null;
+        for (const count of ["calls", "unreported", "refused"])
+            sum[count] = countOf(sum[count]) + countOf(row[count]);
+    }
+    return [...sums.values()];
+}
+
 /**
  * Nothing where the daemon gives neither member, as one of an earlier build or one that has seen no call. The word on the
  * recorded approval stands without a row too: it says of no review that it was made. Without `isProjectKnown` the rows
@@ -97,9 +121,9 @@ export function modelUsageLines(status: unknown, isProjectKnown: boolean): strin
     const usage = isRow(status.model_usage) ? status.model_usage : {};
     const { since_ms: since } = usage;
     const all = (rows: unknown, scope: string): string[] =>
-        (Array.isArray(rows) ? rows : [])
-            .filter(isRow)
-            .flatMap((row) => linesOf(row, scope, since));
+        summed((Array.isArray(rows) ? rows : []).filter(isRow)).flatMap((row) =>
+            linesOf(row, scope, since),
+        );
     const lines = [
         ...all(usage.session, " of this session"),
         ...(isProjectKnown ? all(usage.project, ", for the whole project") : []),

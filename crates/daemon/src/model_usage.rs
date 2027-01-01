@@ -8,6 +8,7 @@ use host_runtime::model_execution::config::MAX_ROUTE_SESSION_BYTES;
 use host_runtime::model_execution::usage::{
     MAX_TOKEN_COUNT, RunObservation, TokenUsage, UsageReceipt,
 };
+use memory_store::summarizer_timeline::FAILED_MODEL_MAX_BYTES;
 use serde::Serialize;
 
 use crate::SessionBinding;
@@ -19,9 +20,12 @@ const LIMITS: Limits = Limits {
     pending: 128,
 };
 const SCOPE_BYTES: usize = 512;
+/// The `summary` rows of a session that name a model. The runs of a further model share the row without a name.
+const NAMED_ROWS: usize = 8;
 /// Bounded keys, rows, pending registrations, and recent deletions. No request text is retained.
 pub(crate) const RETAINED_BYTES_BOUND: u64 = 2048
     * (LIMITS.sessions + LIMITS.projects + LIMITS.pending) as u64
+    + (LIMITS.sessions * NAMED_ROWS * 2 * FAILED_MODEL_MAX_BYTES) as u64
     + DELETED_SESSIONS_BYTES_BOUND;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -106,6 +110,8 @@ impl Counts {
 #[derive(Serialize)]
 struct Row {
     kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
     calls: u64,
     unreported: u64,
     refused: u64,
@@ -130,16 +136,22 @@ struct Account {
     identity: Arc<()>,
     since_ms: Option<i64>,
     counts: [Counts; Kind::ALL.len()],
+    /// A session's summaries by model, in the order of each one's first counted run, [`NAMED_ROWS`] at most.
+    named: Vec<(String, Counts)>,
 }
 
 impl Account {
     fn rows(&self) -> Vec<Row> {
-        Kind::ALL
-            .into_iter()
-            .zip(self.counts)
-            .filter(|(_, counts)| counts.calls != 0)
-            .map(|(kind, counts)| Row {
+        let named =
+            (self.named.iter()).map(|(model, counts)| (Kind::Summary, Some(model), *counts));
+        let unnamed =
+            (Kind::ALL.into_iter().zip(self.counts)).map(|(kind, counts)| (kind, None, counts));
+        named
+            .chain(unnamed)
+            .filter(|(_, _, counts)| counts.calls != 0)
+            .map(|(kind, model, counts)| Row {
                 kind,
+                model: model.cloned(),
                 calls: counts.calls,
                 unreported: counts.unreported,
                 refused: counts.refused,
@@ -156,6 +168,8 @@ impl Account {
 struct Registration {
     scope: Scope,
     kind: Kind,
+    /// The model of an attempt at a summary, where a row can name it.
+    model: Option<String>,
     identity: Weak<()>,
 }
 
@@ -182,23 +196,26 @@ impl State {
         self.pending.len() < self.limits.pending
     }
 
-    fn register(&mut self, scope: Scope, kind: Kind) -> Arc<()> {
+    fn register(&mut self, scope: Scope, kind: Kind, model: Option<String>) -> Arc<()> {
         let identity = Arc::new(());
         self.pending.push(Registration {
             scope,
             kind,
+            model,
             identity: Arc::downgrade(&identity),
         });
         identity
     }
 
+    /// Counts a run in the row of its model, or in the one without a name, and says which: the place among the named.
     fn observed(
         &mut self,
         scope: Scope,
         kind: Kind,
+        model: Option<String>,
         usage: Option<TokenUsage>,
         now_ms: i64,
-    ) -> Option<Weak<()>> {
+    ) -> Option<(Weak<()>, Option<usize>)> {
         let mut account =
             if let Some(pos) = self.accounts.iter().position(|kept| kept.scope == scope) {
                 self.accounts.remove(pos)
@@ -239,10 +256,24 @@ impl State {
                     identity: Arc::new(()),
                     since_ms: partial.then_some(now_ms),
                     counts: [Counts::default(); Kind::ALL.len()],
+                    named: Vec::new(),
                 }
             };
-        let counted = account.counts[kind as usize].observe(usage);
-        let identity = counted.then(|| Arc::downgrade(&account.identity));
+        let named = &mut account.named;
+        let row = model.and_then(|model| {
+            let held = named.iter().position(|(name, _)| *name == model);
+            if held.is_none() && named.len() < NAMED_ROWS {
+                named.push((model, Counts::default()));
+                return Some(named.len() - 1);
+            }
+            held
+        });
+        let counts = match row {
+            Some(at) => &mut named[at].1,
+            None => &mut account.counts[kind as usize],
+        };
+        let counted = counts.observe(usage);
+        let identity = counted.then(|| (Arc::downgrade(&account.identity), row));
         self.accounts.push(account);
         identity
     }
@@ -327,7 +358,7 @@ impl ModelUsage {
             return None;
         }
         Some(PendingCall {
-            identity: state.register(scope, kind),
+            identity: state.register(scope, kind, None),
             state: Arc::downgrade(&self.state),
         })
     }
@@ -392,7 +423,9 @@ pub(crate) struct PendingCall {
 impl PendingCall {
     /// Reserves another attempt within a still-live firing's scope. A delete or account eviction
     /// that retired the firing's registration also prevents subsequent attempts from reusing it.
-    pub(crate) fn fork(&self) -> Option<Self> {
+    /// The attempt counts in the row of `model`, the chain's name for it, where the store would write that name whole
+    /// and unchanged into `history_summarizer.model_failures`; a name that it would redact or cut stands in no row.
+    pub(crate) fn fork(&self, model: &str) -> Option<Self> {
         let state = self.state.upgrade()?;
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         if !state.registration_room() {
@@ -404,8 +437,10 @@ impl PendingCall {
             .iter()
             .find(|run| run.identity.ptr_eq(&identity))?;
         let (scope, kind) = (parent.scope.clone(), parent.kind);
+        let written =
+            memory_store::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES);
         Some(Self {
-            identity: state.register(scope, kind),
+            identity: state.register(scope, kind, (written == model).then_some(written)),
             state: self.state.clone(),
         })
     }
@@ -425,11 +460,12 @@ impl PendingCall {
             .iter()
             .position(|run| run.identity.ptr_eq(&identity))?;
         let run = state.pending.swap_remove(pos);
-        let account = state.observed(run.scope, run.kind, usage, now_ms)?;
+        let (account, named) = state.observed(run.scope, run.kind, run.model, usage, now_ms)?;
         Some(Call {
             account,
             state: self.state,
             kind: run.kind,
+            named,
         })
     }
 }
@@ -476,6 +512,8 @@ pub(crate) struct Call {
     account: Weak<()>,
     state: Weak<Mutex<State>>,
     kind: Kind,
+    /// The place of the run's row among the account's named ones.
+    named: Option<usize>,
 }
 
 impl Call {
@@ -489,7 +527,11 @@ impl Call {
             .iter_mut()
             .find(|entry| Arc::ptr_eq(&entry.identity, &account))
         {
-            entry.counts[self.kind as usize].refused += 1;
+            let counts = match self.named {
+                Some(at) => &mut entry.named[at].1,
+                None => &mut entry.counts[self.kind as usize],
+            };
+            counts.refused += 1;
         }
     }
 }
@@ -566,7 +608,7 @@ mod tests {
         let other_harness = usage.prepare_session("linked", "opencode", "s").unwrap();
         let elsewhere = usage.prepare_session("other", "pi", "s").unwrap();
         let firing_scope = usage.prepare_session("named", "pi", "s").unwrap();
-        let pending = firing_scope.fork().unwrap();
+        let pending = firing_scope.fork("a-model").unwrap();
         assert!(
             usage
                 .prepare_project("named", ProjectKind::Review)
@@ -586,7 +628,7 @@ mod tests {
         );
         assert!(pending.observe(Some(tally(12))).is_none());
         assert!(other_harness.observe(Some(tally(12))).is_none());
-        assert!(firing_scope.fork().is_none());
+        assert!(firing_scope.fork("a-model").is_none());
         assert!(usage.prepare_session("linked", "pi", "s").is_none());
         assert!(usage.prepare_session("named", "pi", "s").is_none());
         assert!(
@@ -602,6 +644,64 @@ mod tests {
             json!([
                 { "kind": "summary", "calls": 1, "unreported": 1, "refused": 0, "since_ms": 7 }
             ])
+        );
+    }
+
+    /// A session's summaries stand in one row a model: the chain's first, whose answer was refused, its second, whose
+    /// answer was kept, and the six of a chain that took its place while the session ran. A ninth and a tenth model share
+    /// the row without a name with a name that the store would redact and one that it would cut, each call once, and a
+    /// later call of the first model still counts in its own row. Fails for one row a session, for a refusal that lands
+    /// in another model's row, for a ninth named row, and for a row that names what `model_failures` hides. Behind an
+    /// eviction the rows of a session's two models carry the one start of their account.
+    #[test]
+    fn a_session_has_a_summary_row_for_each_of_its_first_eight_models_and_one_for_the_rest() {
+        let row = |model: &str, calls: u64, refused: u64, input: u64| {
+            json!({ "kind": "summary", "model": model, "calls": calls, "unreported": 0, "refused": refused,
+                "input": input, "output": 2 * calls, "cache_read": 0, "cache_write": 0 })
+        };
+        let usage = ModelUsage::new(1, LIMITS);
+        let firing = usage.prepare_session("root", "pi", "s").unwrap();
+        let count = |model: &str, input| {
+            let attempt = firing.fork(model).unwrap();
+            attempt.observe(Some(tally(input))).unwrap()
+        };
+        count("a/first", 7).refuse();
+        count("b/second", 11);
+        // Ahead of the eighth model, so that no room among the named is what keeps them out.
+        count("custom/m/password=hunter-two", 100);
+        count(&"m".repeat(FAILED_MODEL_MAX_BYTES + 1), 1000);
+        let later = ["c", "d", "e", "f", "g", "h"];
+        for model in later {
+            count(model, 1);
+        }
+        count("i/ninth", 50);
+        count("j/tenth", 60).refuse();
+        count("a/first", 30);
+        let mut rest = row("", 4, 1, 1210);
+        rest.as_object_mut().unwrap().remove("model");
+        let mut rows = vec![row("a/first", 2, 1, 37), row("b/second", 1, 0, 11)];
+        rows.extend(later.map(|model| row(model, 1, 0, 1)));
+        rows.push(rest);
+        assert_eq!(
+            json!(usage.read("root", "pi", "s").unwrap())["session"],
+            json!(rows)
+        );
+
+        let one = Limits {
+            sessions: 1,
+            projects: 1,
+            pending: 3,
+        };
+        let usage = ModelUsage::new(1, one);
+        let evicted = usage.prepare_session("root", "pi", "a").unwrap();
+        assert!(evicted.fork("x").unwrap().observe_at(None, 2).is_some());
+        let firing = usage.prepare_session("root", "pi", "b").unwrap();
+        assert!(firing.fork("y").unwrap().observe_at(None, 3).is_some());
+        assert!(firing.fork("z").unwrap().observe_at(None, 5).is_some());
+        let began = |model: &str| json!({ "kind": "summary", "model": model, "calls": 1, "unreported": 1, "refused": 0, "since_ms": 3 });
+        assert_eq!(
+            json!(usage.read("root", "pi", "b").unwrap())["session"],
+            json!([began("y"), began("z")])
         );
     }
 

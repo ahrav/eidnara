@@ -7,7 +7,7 @@ import {
     type SimpleStreamOptions,
     streamSimple,
 } from "@earendil-works/pi-ai/compat";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, UsageRecord } from "@earendil-works/pi-coding-agent";
 import {
     countsTokens,
     MAX_SCAN_CHARS,
@@ -175,6 +175,21 @@ async function hasCredential(
     }
 }
 
+/** The models of this Pi that the daemon's name for a model can mean, in the order in which {@link leasedModel} takes them. */
+export function listedModels(ctx: ExtensionContext, lease: string): Model<Api>[] {
+    return [...new Set([resolveModelRefForPi(lease), lease])].flatMap((ref) => {
+        const separator = ref.indexOf("/");
+        const provider = ref.slice(0, separator);
+        const id = ref.slice(separator + 1);
+        const model =
+            ctx.model?.provider === provider && ctx.model.id === id
+                ? ctx.model
+                : ctx.modelRegistry.find(provider, id);
+        // A provider that an extension registers can list a model under another provider's name.
+        return model?.provider === provider && model.id === id ? [model] : [];
+    });
+}
+
 /**
  * The model of this Pi that a lease goes to. The daemon's configured chain names canonical refs, and Pi lists OpenAI's
  * models under two providers, `openai-codex` and `openai`, which can be two accounts. An `openai/...` lease goes to the
@@ -186,17 +201,7 @@ async function leasedModel(
     lease: string,
     signal: AbortSignal,
 ): Promise<Model<Api> | undefined> {
-    const listed = [...new Set([resolveModelRefForPi(lease), lease])].flatMap((ref) => {
-        const separator = ref.indexOf("/");
-        const provider = ref.slice(0, separator);
-        const id = ref.slice(separator + 1);
-        const model =
-            ctx.model?.provider === provider && ctx.model.id === id
-                ? ctx.model
-                : ctx.modelRegistry.find(provider, id);
-        // A provider that an extension registers can list a model under another provider's name.
-        return model?.provider === provider && model.id === id ? [model] : [];
-    });
+    const listed = listedModels(ctx, lease);
     if (listed.length > 1)
         for (const model of listed)
             if (await hasCredential(ctx, model.provider, signal)) return model;
@@ -204,9 +209,8 @@ async function leasedModel(
 }
 
 /**
- * What Pi says a call took that wrote `text`, in the wire's four counts. Pi's totals hold nothing of it. Its output count
- * has the reasoning in it, and reasoning alone does not tell what was written. An extension's stream can end with a
- * message without counts.
+ * What Pi says a call took that wrote `text`, in the wire's four counts. Its output count has the reasoning in it, and
+ * reasoning alone does not tell what was written. An extension's stream can end with a message without counts.
  */
 function usageOf(usage: AssistantMessage["usage"] | undefined, text: string) {
     if (!usage || text === "") return undefined;
@@ -230,8 +234,15 @@ function usageOf(usage: AssistantMessage["usage"] | undefined, text: string) {
  * the caller ended is `cancelled`. Every other failure is `provider_unavailable`: any other status, a stream that
  * breaks, also behind a cut answer, stalls or is no event stream, a thrown error, and the time limit, which this
  * executor holds from the stream's start. The pump bounds the waits ahead of it.
+ *
+ * `book` gets what Pi says a call took, with its cost, once for each call that reports its counts to the daemon: also
+ * one whose answer was cut at the output cap or was of no use, and none that was cancelled or told no counts. It is
+ * Pi's `appendUsage`, which adds the call to the totals of the session that is open, whichever session's message was read.
  */
-export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExecutor {
+export function piMemoryCaptureExecutor(
+    ctx: ExtensionContext,
+    book?: (record: UsageRecord) => void,
+): NativeCaptureExecutor {
     return async (work, signal, reportUsage) => {
         const controller = new AbortController();
         const abort = () => controller.abort();
@@ -311,7 +322,15 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 if (answer?.provider !== model.provider || answer.model !== model.id) return;
                 if (!["stop", "length", "toolUse"].includes(answer.stopReason)) return;
                 const usage = usageOf(answer.usage, text);
-                if (usage) reportUsage?.(usage);
+                if (!usage) return;
+                reportUsage?.(usage);
+                const spent = { provider: model.provider, model: model.id, usage: answer.usage };
+                try {
+                    if (Number.isFinite(spent.usage.cost?.total))
+                        book?.({ kind: "eidnara_extraction", ...spent });
+                } catch {
+                    // Pi has replaced the session: its totals take nothing, and the answer stands.
+                }
             };
             const read = async () => {
                 let text = "";

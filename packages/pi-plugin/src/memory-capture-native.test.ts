@@ -798,8 +798,12 @@ function captureResult(text: string): AssistantMessage {
 
 // Rejects a report with a cache count in the input or without the reasoning in the output, one for a message without whole
 // counts, with reasoning alone or of another model, one of a broken stream's opening, and none for an answer that was cut.
+// Pi's totals get the call once where the daemon gets its report: what Pi says it took, with the cost, under the model's
+// own provider. Rejects the wire's four counts in Pi's entry, an entry for a cancelled call or for one that told no
+// counts, none for a cut answer, and one without a cost, which Pi's footer could not add up.
 it("reports the call's counts with the reasoning in the output, and nothing where Pi names none", async () => {
-    const counts = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2 };
+    const cost = { input: 0.31, output: 0.17, cacheRead: 0.05, cacheWrite: 0.02, total: 0.55 };
+    const counts = { input: 31, output: 17, cacheRead: 5, cacheWrite: 2, cost };
     const cut = { stopReason: "length" };
     // The last member of each is whether the stream ends by its message alone, with no `done` event.
     for (const [usage, text, more, end, isReported, isAlone] of [
@@ -820,10 +824,12 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         [{ ...counts, reasoning: 9.5 }, "{}", {}, undefined, false],
         [{ ...counts, reasoning: -9 }, "{}", {}, undefined, false],
         [{ ...counts, output: 9, reasoning: 9 }, "{}", {}, undefined, false],
+        [{ ...counts, cost: undefined }, "{}", {}, undefined, true],
     ] as const) {
         const reported: unknown[] = [];
+        const booked: unknown[] = [];
         const message = { ...captureResult(text), usage, ...more } as AssistantMessage;
-        const executor = piMemoryCaptureExecutor({
+        const ctx = {
             modelRegistry: {
                 find: () => captureModel,
                 getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key" }),
@@ -842,7 +848,12 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
                     return events;
                 },
             },
-        } as never);
+        };
+        // Pi throws on a session that it has replaced, and the reading's answer stands all the same.
+        const executor = piMemoryCaptureExecutor(ctx as never, (record) => {
+            booked.push(record);
+            throw new Error("Pi replaced the session");
+        });
         const ended = await executor(
             { ...CAPTURE_WORK, model: "custom-native/m" },
             new AbortController().signal,
@@ -852,6 +863,8 @@ it("reports the call's counts with the reasoning in the output, and nothing wher
         expect(reported).toEqual(
             isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
         );
+        const entry = { kind: "eidnara_extraction", provider: "custom-native", model: "m", usage };
+        expect(booked).toEqual(isReported && usage.cost ? [entry] : []);
     }
 });
 
