@@ -229,6 +229,14 @@ that serves version 1 alone (the 221 planted ones). On the pinned build of relea
 the suite reached the real gateway, the 20 refused ones among them, and the two verdicts agreed on each but the two
 Finds with `candidates`.
 
+A count that uses neither the checker nor the crate, plain `awk` over the traces, agrees with the tables. The
+gateway's own `malformed_request` answers in a run of the release set: 2 behind `client_filter`, 0 behind h133's
+client and behind the strict writer, 1 behind h325's, 22 behind `env`, h414's and h501's (the 20 of R1 and the 2
+Finds with `candidates`); on the pinned build 2, 0 and 22 in the same order for `client_filter`, the strict writer
+and `env`; in a run of version 2's cases 34 behind `env`, h414's and h501's (28, 2 and the 4 `reach`es) and 4 behind
+the strict writer. Request ids that stand twice in one trace file: 372 and 1,008 in the two runs of `inject
+reuse-id`, 0 in the runs without it.
+
 ## 9. The monitor's own checks
 
 `./selftest.sh <wiretap> <scratch dir>` needs no daemon and no build of the product. It runs 14 planted hosts of
