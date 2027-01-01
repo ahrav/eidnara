@@ -575,7 +575,18 @@ open, continue and delete the other's there, whatever `principal` is set.
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
 names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
 `PI_CODING_AGENT_DIR` as well, and no session directory that both name. Under one login this keeps the memories and
-sessions of the two from mixing, and each can still read the other's files.
+sessions of the two from mixing, and each can still read the other's files. The plugins then keep a log for each data
+home, whose path `eidnara doctor` prints, and the doctor and its `--issue` report under a data home read that log
+alone. Leave `EIDNARA_LOG_PATH` unset for it, or give each launch a file of its own: an absolute path there is the log
+of every launch that has it, for the plugins, the doctor and the report, whatever the data home and the harness, and a
+relative one is taken from the directory in which each of them runs. A data home is
+told by its path as the launch writes it, with no symbolic link followed, so write it the same way for the harness
+and for the doctor. The log that they kept for the whole login before this release stays where it was, with the
+lines of both up to then. From then on it is the log of the login's own home, and of a launch that has no data home
+at all: a launch whose data home is the
+`.local/share` of the home that the system records for the login, named or not, goes on in it, and a launch with any
+other data home, named or taken from another `HOME`, neither writes nor reads it any more. Delete it, and an
+`eidnara.log.1` beside it, where those lines are to go: the plugins begin a new one.
 
 ## Install
 
@@ -1975,11 +1986,15 @@ notes.
   that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
-  an `eidnara.log` and at most one full `eidnara.log.1`, one for all your data roots, the reports of
-  `eidnara doctor --issue`, and what a run that was cut off left there.
+  an `eidnara.log` and at most one full `eidnara.log.1` of the launches whose data home is the `.local/share` of the
+  login's own home, or that have none, and beside them a directory `data-home-` and 16 hexadecimal digits with the same
+  two files for each other data home of a launch, the reports of `eidnara doctor --issue`, and what a run that was cut
+  off left there.
 
 Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
-`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the
+`~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`; where `EIDNARA_LOG_PATH` is set, the
+plugins' log is the file that it names, a relative path from the directory in which the harness ran, and it is set
+aside at 16 MiB only where it stands below your `eidnara-` directory of the temporary directory. The settings are apart, in the
 directory of [your user file](#configuration) and in the `.eidnara` directory of a project. What stays are the harness's own
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
@@ -2343,8 +2358,12 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
-only to sessions of the same project that name the same principal. The list of files that your messages named goes the
-same way. A file that an earlier release noted in such a session stays the project's. In a session
+only to sessions of the same project that name the same principal. The list of files that your messages named is kept
+apart further: a session that names you lists the files that sessions under your name noted, and no others. A file
+that a session with no name noted, or that an earlier release noted in any session, is listed only in sessions that
+name nobody, so once you set a name your sessions no longer list those, and a block that then lists no file gives your
+statements no time of their recording; a session that was given such a line
+before keeps it until its memory block is composed anew. In a session
 that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
