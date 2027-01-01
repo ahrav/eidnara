@@ -673,7 +673,7 @@ describe("EidnaraConfigSchema", () => {
             );
         });
 
-        it("builds the refusal without serializing the issue list, while the schema's own error does", () => {
+        it("builds the refusal without serializing the issue list, while the message of the schema's own error does", () => {
             const long = "k".repeat(4096);
             const raw = {
                 enabled: "yes",
@@ -690,7 +690,8 @@ describe("EidnaraConfigSchema", () => {
             try {
                 error = refusal(raw, written);
                 gateSerializations = issueLists();
-                EidnaraConfigSchema.safeParse(raw);
+                // Zod builds the message of its own error when the message is first read.
+                void EidnaraConfigSchema.safeParse(raw).error?.message;
                 schemaSerializations = issueLists();
             } finally {
                 stringify.mockRestore();

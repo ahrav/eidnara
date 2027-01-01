@@ -1383,7 +1383,7 @@ class EidnaraConfigIssues {
 }
 
 /**
- * Zod's own error class sets its message to the JSON of every issue, which repeats each unknown key
+ * The message of Zod's own error class is the JSON of every issue, which repeats each unknown key
  * and each record key on an issue path. `z.core._safeParse` is Zod 4's parse entry that takes the
  * failure class.
  */
