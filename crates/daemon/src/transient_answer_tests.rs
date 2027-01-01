@@ -1011,6 +1011,36 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         let answers = TransientAnswers::of(&messages, &rows, &listed(&[]), &known, last);
         assert_eq!(withheld(&answers, &messages), ["m5#0"], "{id:?}");
     }
+    // The same step has lost the result of one call alone, and both calls stand. A call of a step that broke off ahead of any
+    // result has lost none, so the answer behind it comes back.
+    for (shown, is_withheld) in [
+        ("call crane, call lathe | result lathe | say", true),
+        ("call lathe, call crane | result lathe | say", true),
+        ("ask | result lathe | call crane | say", false),
+    ] {
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window("pi", 3, &shown);
+        let broken = native.iter().zip(&shown).map(|(row, shown)| {
+            let mut row = row.clone();
+            if shown.starts_with("call") {
+                Arc::make_mut(&mut row)["message"]["stopReason"] = json!("aborted");
+            }
+            row
+        });
+        let native: Vec<_> = broken.collect();
+        let newest = messages.last().unwrap().mid.clone();
+        let known = stored(&[
+            ["m4", "tool_result", "transient, unread"],
+            [&newest, "text", "transient, unread"],
+        ]);
+        let begins = id_digest("m3");
+        let last = LastWindow {
+            first: Some(&begins),
+            ..LastWindow::default()
+        };
+        let answers = TransientAnswers::of(&messages, &native, &listed(&[]), &known, last);
+        assert_eq!(answers.include(&newest), is_withheld, "{shown:?}");
+    }
     // A window that is empty, or that holds the summary of Pi's own compaction alone, leaves the answer to come.
     let summary = json!({ "role": "compactionSummary", "summary": "made", "tokensBefore": 1, "timestamp": AT_MS });
     let summary = [Arc::new(pi_row("eidnara:made", summary))];
