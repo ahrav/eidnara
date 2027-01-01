@@ -1680,7 +1680,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
         // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
         const file = ctx.sessionManager.getSessionFile?.();
-        if (file && existsSync(file)) rmSync(toldFile(sessionId), { force: true });
+        try {
+            if (file && existsSync(file)) rmSync(toldFile(sessionId), { force: true });
+        } catch (error) {
+            warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
+        }
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;
     /**
@@ -2341,6 +2345,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
         const looked = toldAtOpening.get(scope.sessionId);
         if (looked) return looked.length > 0;
+        // With no summarizer model no claim reads a text, so nothing is looked for, told of or marked.
+        const { config, admission } = resolveCurrentProjectDeps(ctx);
+        if (memoryExtractionNotice(config, admission)) return false;
         // The command deletes nothing in a named daemon, and without a screen nobody could be told.
         const isTellable = ctx.hasUI && daemonSessionDeps.isNamedDaemon !== true;
         const untold = isTellable ? untoldGoneSessions(scope.projectRoot, scope.sessionId) : [];

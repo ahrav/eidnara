@@ -1719,10 +1719,11 @@ this: its session file holds the newest summaries and keeps every message.
    terminal in its project with Eidnara on says that Pi has no file of it any more, and reads nothing that waits until
    you send a message behind that notice. Run `/eidnara-forget` ahead of that message, once for each such session, and
    what still waited of it goes too. Give that Pi no message on its command line: as a rule one comes ahead of the
-   notice and reads nothing, but it can come behind it. All of this holds for a session that the command can show, and
-   with no daemon named in your configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is
-   `false` by then: [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how,
-   and which those are.
+   notice and reads nothing, but it can come behind it. Where you open Pi with one message on its command line each
+   time, each such opening shows the notice, and what waits is read once a second message follows. All of this holds
+   for a session that the command can show, and with no daemon named in your configuration; otherwise the opening reads
+   what waits, unless `memory.auto_capture` is `false` by then:
+   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of

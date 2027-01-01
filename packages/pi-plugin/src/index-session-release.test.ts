@@ -1315,7 +1315,8 @@ describe("Pi daemon transport across runtime teardown", () => {
     /**
      * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
      * `stay`. `open` starts a session there and lets both of its opening times pass, or none where it is `early`. `quit`
-     * ends the runtime as where Pi is quit, and loads the extension anew over the same files.
+     * ends the runtime as where Pi is quit, and loads the extension anew over the same files. Where `modelLater`, the
+     * configuration names a summarizer model from the first `quit` on.
      */
     type Opened = ReturnType<typeof captureContext>;
     async function behindDeletion(
@@ -1327,14 +1328,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                 quit: () => Promise<void>;
             },
         ) => Promise<void>,
-        { named = false, stay = false } = {},
+        { named = false, stay = false, modelLater = false } = {},
     ): Promise<void> {
         const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-gone-")));
         tempRoots.push(folder);
         const host = { connection_file: join(folder, "host.json") };
         if (named) writeFileSync(host.connection_file, "{}");
         const config = named ? { ...SUMMARIZER, host } : SUMMARIZER;
-        const runtime = await openingRuntime(config, ({ method }) =>
+        const runtime = await openingRuntime(modelLater ? undefined : config, ({ method }) =>
             method === "session.delete"
                 ? { ok: true }
                 : { state: method === "memory.capture" ? "accepted" : "ready" },
@@ -1518,6 +1519,28 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(state()).toEqual([1, true, 1]);
         });
+    });
+
+    // Rejects a look with no summarizer model named, at a compaction or a prompt: no text was read there, and that
+    // prompt's mark would let the opening behind the model's naming read what waits of the deleted session with no word.
+    it("looks at nothing with no summarizer model, and holds and tells once one is named", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open, quit }) => {
+                const first = await open("first-behind-it");
+                for (const on of ["session_before_compact", "before_agent_start"]) {
+                    await handler(on)({ reason: "manual", systemPromptOptions: {} }, first);
+                    await __test.settleMemoryCapture();
+                }
+                expect(first.ui.notify).not.toHaveBeenCalled();
+                await quit();
+                const claimed = drains();
+                const second = await open("second-behind-it");
+                expect(drains()).toBe(claimed);
+                expect(second.ui.notify).toHaveBeenCalledTimes(1);
+            },
+            { modelLater: true },
+        );
     });
 
     // Rejects a mark that a turn's end alone takes: a session that is back, closed with no turn and deleted again handed
