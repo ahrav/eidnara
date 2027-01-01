@@ -922,8 +922,6 @@ export class PassDeclined extends Error {
     wasSent = false;
     /** What {@link noAnswerOf} says of the call that failed, or that the end of a wait cut off a call that was sent. */
     noAnswer: NoAnswer | undefined;
-    /** Whether the daemon's look for the boundary failed by a {@link STORE_FAULT}. */
-    isStoreFault = false;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1216,21 +1214,13 @@ export function refusedNotice(
     harness: keyof typeof HALF_REMEDIES,
 ): string | undefined {
     if (outcome.kind !== "declined" || !outcome.refusedFor) return undefined;
-    const { refusedFor, servedLastApplied } = outcome;
+    const { refusedFor } = outcome;
     if (refusedFor === "unwritten")
         return "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
-    if (refusedFor === "failed") {
-        const sent =
-            servedLastApplied && !outcome.isWithoutMemory
-                ? "with the summary and the memory that it had, also what you marked or erased since, and nothing new"
-                : "without its new summaries and memory";
-        return `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
-    }
-    const left = servedLastApplied
-        ? "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new."
-        : "It gets no new summary and no memory from here on; the conversation itself stays as it was.";
+    if (refusedFor === "failed")
+        return "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
     const remedy = refusedFor === "half" ? HALF_REMEDIES[harness] : REFUSED_REMEDIES[refusedFor];
-    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. ${left} ${remedy}`;
+    return `Eidnara can take in nothing more of this session, since ${REFUSED_CAUSES[refusedFor]}. It gets no new summary and no memory from here on; the conversation itself stays as it was. ${remedy}`;
 }
 
 /**
@@ -1239,14 +1229,6 @@ export function refusedNotice(
  */
 const STORE_UNWRITTEN =
     /database or disk is full|disk I\/O error|attempt to write a readonly database/;
-/** Those, and SQLite's for a damaged file. */
-const STORE_FAULT = new RegExp(
-    `${STORE_UNWRITTEN.source}|database disk image is malformed|malformed database schema|file is not a database`,
-);
-
-/** Whether the daemon answered `code` for a {@link STORE_FAULT}. */
-const isStoreFault = (error: unknown, code: string): boolean =>
-    isHostCallError(error) && error.code === code && STORE_FAULT.test(error.message);
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1290,25 +1272,17 @@ function refusedOnceMore(
 export const NOT_UP_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon is not up yet.";
 
-/** Shown once behind {@link NOT_UP_NOTICE} or its form for the last output, at the first request that has the memory block. */
+/** Shown once behind {@link NOT_UP_NOTICE}, at the first request that has the memory block. */
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
-/** Shown once in each outage of a session whose pass was declined with `noAnswer`, where the harness's own messages went out. */
+/** Shown once in each outage of a session whose pass was declined with `noAnswer`. */
 export const NO_ANSWER_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon gave no answer.";
 
-/** The same where the last output went out once more. */
-export const NO_ANSWER_LAST_FORM_NOTICE =
-    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
-
-/** Shown once behind either of them, at the first request that the daemon serves, with a memory block or without one. */
+/** Shown once behind it, at the first request that the daemon serves, with a memory block or without one. */
 export const ANSWERS_AGAIN_NOTICE =
     "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
-
-/** {@link NOT_UP_NOTICE} where the last output went out once more. */
-export const NOT_UP_LAST_FORM_NOTICE =
-    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
 
 /** What the gate read of a request that it declined, for {@link overLimitNotice}. */
 export interface OverLimit {
@@ -1341,13 +1315,11 @@ export type TransformPassOutcome =
           readonly isWithoutHistory?: true;
       }
     | {
-          /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
+          /** The pass declined or failed; `servedLastApplied` names a fail-open publication, which holds none of the project's memory. */
           readonly kind: "declined";
           readonly servedLastApplied: boolean;
           /** What was served so has a placeholder in the place of the history. */
           readonly isWithoutHistory?: true;
-          /** What was served so lacks the project's memory that it had. */
-          readonly isWithoutMemory?: true;
           /** What Eidnara adds does not fit the model's window. */
           readonly overLimit?: OverLimit;
           /** The daemon's build does not know the session's stored state, and refused the pass for it. */
@@ -1592,13 +1564,10 @@ export function createTransformSessionClient(
         state: TransformSessionState,
         error: unknown,
         servedLastApplied: boolean,
-        isWithoutMemory: boolean,
     ): void => {
         state.consecutiveFailures += 1;
         state.failureCount += 1;
-        const lastApplied = isWithoutMemory
-            ? "the last applied output without the project's memory"
-            : "the last applied output with the messages appended since";
+        const lastApplied = "the last applied output without the project's memory";
         sessionLog.warn(
             sessionId,
             `rust transform failed; serving ${servedLastApplied ? lastApplied : "the input unchanged"}:`,
@@ -2238,10 +2207,10 @@ export function createTransformSessionClient(
          * pass declared at the retained basis republishes the applied output followed by the window
          * messages after the acknowledged prefix. Messages are appended whole, so a tool part keeps
          * its call and result together. No basis is promoted; any doubt serves the input unchanged.
-         * With `isWithoutMemory` the project's memory of that time stays out of it. It is judged at the size that it had,
-         * so it goes out only where the whole of it would.
+         * The project's memory of that time stays out of it, since no pass that failed can say which memories still hold.
+         * It is judged at the size that it had, so it goes out only where the whole of it would.
          */
-        const serveLastApplied = (isWithoutMemory = false): boolean => {
+        const serveLastApplied = (): boolean => {
             const failOpen = failOpenSource;
             const applied = failOpen?.previous.applied;
             if (!failOpen || !applied || source.failOpen === false) return false;
@@ -2304,7 +2273,7 @@ export function createTransformSessionClient(
                     retainedOutputs.dropApplied(sessionId, failOpen.previous);
                     return false;
                 }
-                if (isWithoutMemory && !cutMemory(source, served)) return false;
+                if (!cutMemory(source, served)) return false;
                 const { boundaryIndex, end } = failOpen;
                 if (source.publicationRejection(served.length + host.length - end) !== null)
                     return false;
@@ -2522,7 +2491,6 @@ export function createTransformSessionClient(
                     failed.later = answersLater(error);
                     failed.wasSent = wasSent(error);
                     failed.noAnswer = noAnswerOf(error);
-                    failed.isStoreFault = isStoreFault(error, "store_load_failed");
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3399,12 +3367,6 @@ export function createTransformSessionClient(
             const firstId = lastId === undefined || isOver ? undefined : compactedHead();
             const isUnreadable = reason === "history_unreadable";
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
-            // Until somebody acts no pass can say which memories still hold.
-            const isWithoutMemory =
-                later === "failed" ||
-                (caught instanceof PassDeclined
-                    ? caught.isStoreFault
-                    : isStoreFault(caught, "transform_failed"));
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";
@@ -3417,21 +3379,14 @@ export function createTransformSessionClient(
                     LAST_APPLIED_DECLINES.has(error.reason) &&
                     // It can be the very request that the model refused.
                     !(isUnreadable && source.isRefused?.()) &&
-                    (hasServedLast ?? serveLastApplied(isWithoutMemory))
-                ) {
+                    (hasServedLast ?? serveLastApplied())
+                )
                     servedFrom = "last_applied";
-                    if (isWithoutMemory)
-                        sessionLog.warn(
-                            sessionId,
-                            "rust transform declined; serving the last applied output without the project's memory",
-                        );
-                }
             } else {
                 decision = "error";
-                const servedLastApplied = serveLastApplied(isWithoutMemory);
+                const servedLastApplied = serveLastApplied();
                 if (servedLastApplied) servedFrom = "last_applied";
-                if (!rerun?.absent)
-                    markFailure(sessionId, state, error, servedLastApplied, isWithoutMemory);
+                if (!rerun?.absent) markFailure(sessionId, state, error, servedLastApplied);
             }
             // The harness sends its own array all the same, of which no more than the first id behind a compaction is told
             // here, or the last output, with what that put in the window's place. Only a turn that is over sends none. Of a
@@ -3452,9 +3407,6 @@ export function createTransformSessionClient(
                 ...(servedFrom === "last_applied" &&
                 failOpenSource?.previous.applied?.isWithoutHistory
                     ? { isWithoutHistory: true as const }
-                    : {}),
-                ...(servedFrom === "last_applied" && isWithoutMemory
-                    ? { isWithoutMemory: true as const }
                     : {}),
                 // The last candidate's verdict: a retained output can be the one that is too large.
                 ...(servedFrom === "raw" &&

@@ -99,7 +99,6 @@ import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraSearchTools } from "../../tools/eidnara-search/tools";
 import { ConnectionTurnoverHarness } from "./__tests__/connection-turnover-harness";
-import { BLOCK_STAYS } from "./command-handler";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
     clearToolPermissionDenied,
@@ -8883,6 +8882,8 @@ describe("eidnara hook", () => {
 
     it("says once in a session, and never for a subagent, that the block does not fit the window", async () => {
         useTempDataHome("hook-over-limit-");
+        // What goes out again once the daemon fails is a history, as a last form without its memory block is.
+        const HISTORY = `<session-history>\n${"m".repeat(9_960)}\n</session-history>`;
         const model = { providerID: "eidnara-test", modelID: "small-window" };
         const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
         const client = createClientMock();
@@ -8898,7 +8899,7 @@ describe("eidnara hook", () => {
                 stops = undefined;
             }
             const { native_messages: window } = body as { native_messages: unknown[] };
-            const parts = [{ type: "text", text: "m".repeat(10_000) }];
+            const parts = [{ type: "text", text: HISTORY }];
             return recipeResponse(body, [{ info: { role: "user" }, parts }, ...window]);
         });
         const hook = requireHook(
@@ -8968,7 +8969,7 @@ describe("eidnara hook", () => {
                 const texts = output.messages.map(
                     ({ parts }) => (parts[0] as { text?: string }).text,
                 );
-                expect(texts).toEqual(["m".repeat(10_000), "hello"]);
+                expect(texts).toEqual([HISTORY, "hello"]);
                 expect(stands("ses-over-limit")).toBeUndefined();
             };
             await served();
@@ -9082,30 +9083,14 @@ describe("eidnara hook", () => {
         const AGAIN = "Eidnara's daemon is up: this request carries the project's memory again.";
         const SILENT =
             "This request went out without the project's memory: Eidnara's daemon gave no answer.";
-        const SILENT_LAST_FORM =
-            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
-        const WITHOUT_LAST_FORM =
-            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
         const ANSWERS =
             "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
-        const refusal = (servedLastApplied: boolean) =>
+        const REFUSED =
             refusedNotice(
-                { kind: "declined", servedLastApplied, refusedFor: "form" },
+                { kind: "declined", servedLastApplied: true, refusedFor: "form" },
                 "opencode",
             ) ?? "";
-        const REFUSED = refusal(false);
-        const REFUSED_LAST_FORM = refusal(true);
-        const kept = [
-            WITHOUT,
-            WITHOUT_LAST_FORM,
-            AGAIN,
-            SILENT,
-            SILENT_LAST_FORM,
-            ANSWERS,
-            REFUSED,
-            REFUSED_LAST_FORM,
-            BARE_NOTICE,
-        ];
+        const kept = [WITHOUT, AGAIN, SILENT, ANSWERS, REFUSED, BARE_NOTICE];
         const failures: Record<string, Error> = {
             "a busy daemon": new HostCallError("terminal", "busy", "server_busy"),
             "a full lane": Object.assign(new Error("full"), {
@@ -9158,8 +9143,8 @@ describe("eidnara hook", () => {
                     ["no memories", []],
                     ["served", [AGAIN]],
                     ["served", []],
-                    // The last output of the daemon goes out in its place, with the block in it.
-                    ["not up", [WITHOUT_LAST_FORM]],
+                    // The last output of the daemon goes out in its place, without the block.
+                    ["not up", [WITHOUT]],
                     ["served", [AGAIN]],
                 ],
                 {},
@@ -9168,13 +9153,13 @@ describe("eidnara hook", () => {
                 "what the daemon served last",
                 [
                     ["served", []],
-                    ["not up", [WITHOUT_LAST_FORM]],
+                    ["not up", [WITHOUT]],
                     ["not up", []],
                     ["no memories", []],
                     // No return was told yet, so this is the same outage.
                     ["not up", []],
                     ["served", [AGAIN]],
-                    ["not up", [WITHOUT_LAST_FORM]],
+                    ["not up", [WITHOUT]],
                 ],
                 {},
             ],
@@ -9217,7 +9202,7 @@ describe("eidnara hook", () => {
                 "a daemon that was lost behind the request in a session that has a last form",
                 [
                     ["served", []],
-                    ["not up", [SILENT_LAST_FORM]],
+                    ["not up", [SILENT]],
                     ["no memories", [ANSWERS]],
                 ],
                 { isSent: true },
@@ -9276,12 +9261,12 @@ describe("eidnara hook", () => {
                 "a daemon that gives no answer in a session that has a last form",
                 [
                     ["served", []],
-                    ["no answer", [SILENT_LAST_FORM]],
+                    ["no answer", [SILENT]],
                     ["no answer", []],
                     ["session busy", []],
                     ["no memories", [ANSWERS]],
                     ["served", []],
-                    ["no answer", [SILENT_LAST_FORM]],
+                    ["no answer", [SILENT]],
                     ["no answer", []],
                     ["served", [ANSWERS]],
                 ],
@@ -9313,8 +9298,8 @@ describe("eidnara hook", () => {
                 [
                     ["served", []],
                     ["refuses", []],
-                    ["refuses", [REFUSED_LAST_FORM]],
-                    ["no answer", [SILENT_LAST_FORM]],
+                    ["refuses", [REFUSED]],
+                    ["no answer", [SILENT]],
                     ["refuses", []],
                     ["served", [ANSWERS]],
                 ],
@@ -9346,7 +9331,7 @@ describe("eidnara hook", () => {
                 name,
                 [
                     ["served", []],
-                    ["not up", failure instanceof WaiterDetachedError ? [WITHOUT_LAST_FORM] : []],
+                    ["not up", failure instanceof WaiterDetachedError ? [WITHOUT] : []],
                     ["served", failure instanceof WaiterDetachedError ? [AGAIN] : []],
                 ],
                 { isServed: true, failure },
@@ -9434,16 +9419,19 @@ describe("eidnara hook", () => {
         }
     });
 
-    // Rejects silence behind the last form, a notice at every request, silence where the memory goes behind it, and a return
-    // that waits for the block.
+    // Rejects a last form that goes out with its memory block or without its summary, a notice at every request, one
+    // that says more of a form with its summary, and a return that waits for the block.
     it("tells a session once that the daemon gave no answer, and once at the first request that it serves again", async () => {
         useTempDataHome("hook-no-answer-");
         const client = createClientMock(undefined, "/project");
         let isSilent = false;
         let hasBlock = true;
+        const HISTORY = "<session-history>\nTags ship.\n</session-history>";
         const fake = createFakeModuleClient(({ sessionId, body }) => {
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [...(hasBlock ? [memoryBlock(sessionId)] : []), ...window]);
+            const { info, parts } = memoryBlock(sessionId);
+            const text = hasBlock ? `${HISTORY}\n\n${parts[0]?.text}` : HISTORY;
+            return recipeResponse(body, [{ info, parts: [{ ...parts[0], text }] }, ...window]);
         });
         const { call } = fake.client;
         fake.client.hasSessionRoute = () => true;
@@ -9456,15 +9444,10 @@ describe("eidnara hook", () => {
         );
         const messages = installOneRawMessage("ses-silent");
         const said: unknown[] = [];
-        for (const [index, silent] of [false, true, true, true, true, true, false].entries()) {
+        for (const [index, silent] of [false, true, true, false].entries()) {
             isSilent = silent;
             hasBlock = index === 0;
             client.tui.showToast.mockClear();
-            if (index === 4)
-                messages.splice(0, 1, {
-                    ...messages[0],
-                    parts: [{ type: "text", text: "edited" }],
-                });
             messages.push({
                 info: { id: `m-${index + 2}`, role: "user", sessionID: "ses-silent" },
                 parts: [{ type: "text", text: "go on" }],
@@ -9472,32 +9455,25 @@ describe("eidnara hook", () => {
             const output = { messages: [...messages] };
             await hook["experimental.chat.messages.transform"]({}, output);
             await Bun.sleep(0);
+            const sent = JSON.stringify(output.messages);
             said.push([
-                JSON.stringify(output.messages).includes("<project-memory>"),
+                ["<project-memory>", "<session-history>"].map((tag) => sent.includes(tag)),
                 client.tui.showToast.mock.calls.map(
                     ([toast]) => (toast as { body: { message: string } }).body.message,
                 ),
             ]);
         }
         expect(said).toEqual([
-            [true, []],
+            [[true, true], []],
             [
-                true,
-                [
-                    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.",
-                ],
-            ],
-            [true, []],
-            [true, []],
-            [
-                false,
+                [false, true],
                 [
                     "This request went out without the project's memory: Eidnara's daemon gave no answer.",
                 ],
             ],
-            [false, []],
+            [[false, true], []],
             [
-                false,
+                [false, true],
                 [
                     "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.",
                 ],
@@ -13275,7 +13251,13 @@ describe("eidnara hook", () => {
     /** What the daemon puts ahead of a session that it takes for the user's own. */
     const ownHead = (sessionId: string) => ({
         info: { role: "user", sessionID: sessionId },
-        parts: [{ type: "text", text: "the user's profile", synthetic: true }],
+        parts: [
+            {
+                type: "text",
+                text: "the user's profile\n\n<session-history>\nTags ship.\n</session-history>",
+                synthetic: true,
+            },
+        ],
     });
 
     it.each([
@@ -14095,25 +14077,20 @@ describe("eidnara hook", () => {
         useTempDataHome("hook-unwritten-");
         const UNWRITTEN =
             "Eidnara could not write its store, so the last three requests of this session went out without the project's memory. The disk of its data root may be full or read-only. Eidnara's log has the reason.";
-        const failed = (sent: string) =>
-            `Eidnara could not prepare the last three requests of this session, so they went out ${sent}. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.`;
-        const CUT = "without its new summaries and memory";
-        const KEPT =
-            "with the summary and the memory that it had, also what you marked or erased since, and nothing new";
+        const FAILED =
+            "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
         const HISTORY = "<session-history>\nTags ship.\n</session-history>";
         const whole = `${HISTORY}\n\n<project-memory>\nmem_1: Deploy from main.\n</project-memory>`;
         const engine = "store: store: storage backend:";
-        for (const [failure, notice, form, code = "transform_failed"] of [
-            [`${engine} database or disk is full`, UNWRITTEN, HISTORY],
-            [`${engine} disk I/O error`, UNWRITTEN, HISTORY],
-            [`${engine} attempt to write a readonly database`, UNWRITTEN, HISTORY],
-            ["store: cas conflict: expected Some(3), found 4", failed(KEPT), whole],
+        for (const [failure, notice, code = "transform_failed"] of [
+            [`${engine} database or disk is full`, UNWRITTEN],
+            [`${engine} disk I/O error`, UNWRITTEN],
+            [`${engine} attempt to write a readonly database`, UNWRITTEN],
+            ["store: cas conflict: expected Some(3), found 4", FAILED],
             // Another refusal can quote the engine.
-            [`${engine} disk I/O error`, failed(KEPT), whole, "internal_error"],
+            [`${engine} disk I/O error`, FAILED, "internal_error"],
             // A damaged file has every word that stands ahead of the engine's.
-            [`${engine} database disk image is malformed`, failed(CUT), HISTORY],
-            [`${engine} malformed database schema (notes)`, failed(CUT), HISTORY],
-            [`${engine} file is not a database`, failed(CUT), HISTORY],
+            [`${engine} database disk image is malformed`, FAILED],
         ] as const) {
             const sessionID = `ses-${failure}`;
             const client = createClientMock();
@@ -14158,7 +14135,7 @@ describe("eidnara hook", () => {
             isFailing = true;
             for (const told of [[], [], [notice], [notice]])
                 expect(await say()).toEqual({
-                    sent: [ahead(form), ...messages],
+                    sent: [ahead(HISTORY), ...messages],
                     told,
                     stands: told[0],
                 });
@@ -14313,13 +14290,14 @@ describe("eidnara hook", () => {
         expect(said("changed", false)).toBe(
             "Eidnara can take in nothing more of this session, since another extension of Pi changes what this session sends. It gets no new summary and no memory from here on; the conversation itself stays as it was. Without that extension the session has both again.",
         );
-        expect(said("large", true)).toContain(
-            "It keeps the summary and the memory that it has, also what you mark or erase later, and gets nothing new. ",
+        // Rejects a notice that promises a refused session the memory that it had: what went out last has none of it.
+        expect(said("large", true)).toBe(
+            "Eidnara can take in nothing more of this session, since it holds more than Eidnara takes in at once, as where many pictures stand in it. It gets no new summary and no memory from here on; the conversation itself stays as it was. A new session has both again.",
         );
-        expect(said("failed", true)).toContain(
-            "with the summary and the memory that it had, also what you marked or erased since, and nothing new. ",
-        );
-        expect(said("failed", false)).toContain("without its new summaries and memory");
+        for (const servedLastApplied of [true, false])
+            expect(said("failed", servedLastApplied)).toContain(
+                "so they went out without its new summaries and memory. ",
+            );
         expect(refusedNotice({ kind: "declined", servedLastApplied: false }, "pi")).toBeUndefined();
         const half = { kind: "declined", servedLastApplied: false, refusedFor: "half" } as const;
         const begins =
@@ -14785,80 +14763,6 @@ describe("eidnara hook", () => {
                 call.mockRestore();
                 __sessionDirectoryTest.reset();
             }
-        }
-    });
-
-    it("says behind a mark that a refused session keeps the block that it was served, and in no other", async () => {
-        const connectionFile = join(useTempDataHome("hook-mark-refused-"), "host.json");
-        writeFileSync(connectionFile, "{}");
-        const kernel = new FakeKernel();
-        const object_id = "mem_rule";
-        kernel.seedDecision({
-            object_id,
-            decision_kind: "PROJECT_RULES",
-            summary: "User stated: Always run clippy.",
-            labeled: false,
-            source_id: "memory_capture",
-        });
-        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
-            async (request) => kernel.reply(request),
-        );
-        let isAnswered = false;
-        let refusal = new HostCallError("terminal", "refused", "unrecognized_request_shape");
-        const m0 =
-            "<session-history>\nTags ship.\n</session-history>\n\n<project-memory>\nmem_rule: Always run clippy.\n</project-memory>";
-        const ahead = { info: { role: "user" }, parts: [{ type: "text", text: m0 }] };
-        const fake = createFakeModuleClient(({ body }) => {
-            if (!isAnswered) throw refusal;
-            const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [ahead, ...window]);
-        });
-        const hook = requireHook(
-            createEidnaraHook(
-                createDeps({
-                    client: createClientMock(undefined, "/repo/project"),
-                    rustModeModuleClient: fake.client,
-                    config: {
-                        protected_tags: 3,
-                        cache_ttl: "5m",
-                        host: { connection_file: connectionFile },
-                    },
-                }),
-            ),
-        );
-        const sessionID = "ses-mark-refused";
-        const messages = installOneRawMessage(sessionID);
-        const ask = async (answered: boolean) => {
-            isAnswered = answered;
-            const info = { id: `m-${messages.length + 1}`, role: "user", sessionID };
-            messages.push({ info, parts: [{ type: "text", text: "a line" }] });
-            await hook["experimental.chat.messages.transform"]({}, { messages: [...messages] });
-        };
-        const mark = (words: string) =>
-            answerOf(
-                hook["command.execute.before"](
-                    { command: "eidnara-memory-mark", sessionID, arguments: words },
-                    { parts: [{ type: "text", text: "" }] },
-                ),
-            );
-        try {
-            // Nothing was served before, so the harness's own array goes out, without a block.
-            for (const _ of [1, 2]) await ask(false);
-            const bare = await mark(`mark_disputed ${object_id} --evidence ev_1 --yes`);
-            expect(bare).not.toContain(BLOCK_STAYS);
-            await ask(true);
-            expect(await mark(`mark_stale ${object_id} --yes`)).not.toContain(BLOCK_STAYS);
-            for (const _ of [1, 2]) await ask(false);
-            expect(await mark(`mark_stale ${object_id}`)).toEndWith(`\n\n${BLOCK_STAYS}`);
-            // What was served last goes out without the block here.
-            const failure = "store: store: storage backend: disk I/O error";
-            refusal = new HostCallError("terminal", failure, "transform_failed");
-            for (const _ of [1, 2, 3]) await ask(false);
-            expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
-            await ask(true);
-            expect(await mark(`mark_stale ${object_id}`)).not.toContain(BLOCK_STAYS);
-        } finally {
-            call.mockRestore();
         }
     });
 

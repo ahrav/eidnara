@@ -1331,11 +1331,8 @@ terminal message alone has changed and the last applied value has its ID, every
 applied value but that last one is reused, and the window follows from the live
 terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
-No new acknowledgment basis is promoted. Otherwise serve raw. Where
-`answersLater` reads the failed call as `failed`, or the daemon answers
-`transform_failed`, or `store_load_failed` to the look for the boundary, with a
-sentence of SQLite for a store that cannot be written or is damaged
-(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_FAULT`),
+No new acknowledgment basis is promoted. Otherwise serve raw. At every such
+reuse (#1324),
 the first history message of the reused values goes out as a copy that ends with
 its history, ahead of the
 `<project-memory>` block; where what is left ahead of the block does not end
@@ -1366,7 +1363,8 @@ ${status} decline" (#884);
 "serves the applied prefix with the current copy of a terminal that grew in
 place", "serves the applied prefix with a terminal object the host mutated in
 place" and
-"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295) and
+"a_refusal_that_stays_serves_the_last_form_without_the_memory_block" (#2295),
+"sends no memory with the last form while the daemon ..." (#1324) and
 "serves the last form where the look for the boundary fails with ..." (#2346) in
 `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts`; "says
 behind a failed pass that the store could not be written by the engine's words

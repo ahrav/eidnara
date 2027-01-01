@@ -159,9 +159,7 @@ import { readOwnDataProperty } from "./transform-capture";
 import {
     ANSWERS_AGAIN_NOTICE,
     BARE_NOTICE,
-    NO_ANSWER_LAST_FORM_NOTICE,
     NO_ANSWER_NOTICE,
-    NOT_UP_LAST_FORM_NOTICE,
     NOT_UP_NOTICE,
     overLimitNotice,
     type RustModeModuleClient,
@@ -331,7 +329,6 @@ const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
 const RETURN_NOTICES = [UP_AGAIN_NOTICE, ANSWERS_AGAIN_NOTICE];
-const LAST_FORM_NOTICES = [NO_ANSWER_LAST_FORM_NOTICE, NOT_UP_LAST_FORM_NOTICE];
 
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
@@ -1824,9 +1821,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const holds = () => {
             const last = noticed.peek(sessionId);
             const isAway = last !== undefined && !RETURN_NOTICES.includes(last);
-            const isLess =
-                LAST_FORM_NOTICES.includes(last ?? "") && !LAST_FORM_NOTICES.includes(message);
-            const isDue = isReturn ? isAway : !isAway || isLess;
+            const isDue = isReturn ? isAway : !isAway;
             return isDue && ended.peek(sessionId)?.includes(message) === true;
         };
         const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
@@ -2061,11 +2056,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const { enabled, auto_inject } = deps.config.memory ?? {};
         const hasMemory = enabled !== false && auto_inject?.enabled !== false;
         const without = outcome.kind === "declined" && hasMemory ? outcome : undefined;
-        const isLast = without?.servedLastApplied;
-        const noAnswerNotice = isLast ? NO_ANSWER_LAST_FORM_NOTICE : NO_ANSWER_NOTICE;
-        const notUpNotice = isLast ? NOT_UP_LAST_FORM_NOTICE : NOT_UP_NOTICE;
-        if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, noAnswerNotice);
-        else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, notUpNotice);
+        if (without?.noAnswer) noticeOwn(answerNoticed, sessionId, NO_ANSWER_NOTICE);
+        else if (without?.isNotUp) noticeOwn(memoryNoticed, sessionId, NOT_UP_NOTICE);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
         if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
@@ -2215,12 +2207,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: (sessionId) => !captureDisabled(sessionId),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
-        keepsOldBlock: (sessionId) => {
-            const last = declined.peek(sessionId);
-            return (
-                last?.refusedFor !== undefined && last.servedLastApplied && !last.isWithoutMemory
-            );
-        },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         unreadCommandLines: (sessionId) => unreadCommandLines.get(sessionId)?.size,
         resolveProjectRoot: projectRootForCommand,

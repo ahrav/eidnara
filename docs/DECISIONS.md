@@ -1828,7 +1828,8 @@ repository.
   As in a session of the user's own, a notice follows only for a store that this build cannot use or that could not be
   opened or read. A subagent that starts while the store is still opening goes without the block, and no notice says so.
   Where no answer of the daemon can be used, what the session was last served as a subagent's can go out again, until an
-  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost.
+  answer can be used. It can hold a rule that was withdrawn since, also by the very pass whose answer was lost. Since
+  #1324 the block goes at every failed pass, a short outage too (D129), so OpenCode's own messages go out then.
   How often a subagent acts against a stated rule is not counted.
 - Evidence: `a_folding_subagent_starts_with_what_its_parent_stored`,
   `an_open_subagent_loses_a_statement_that_the_user_withdrew` and
@@ -2269,7 +2270,8 @@ repository.
 ### D129. Behind a refusal of the start that stays, OpenCode's agent gets no rule of the project from before
 
 - State: in force with pull request #2295, for ticket #2132. It narrows the known limit of D83 on what a subagent was
-  last served.
+  last served. Since #1324 the block goes at every failed pass, a short outage too: a memory that was corrected,
+  deleted or expired meanwhile would else go out again, 38 of 240 cells of an outside run.
 - Choice: where the daemon's start is refused, or its memory store does not open, for a reason that stays until somebody
   acts, the form that OpenCode's plugin sends again goes out without the `<project-memory>` block and with its
   summaries. A failure that passes keeps the block, so no session loses its rules for a short outage. Pi sends its own

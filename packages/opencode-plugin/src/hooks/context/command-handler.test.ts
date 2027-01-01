@@ -38,7 +38,7 @@ import {
     evenBlanks,
     memoryReadsAs,
 } from "../../testing/named-person";
-import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
+import { createEidnaraCommandHandler } from "./command-handler";
 import {
     configurePrincipal,
     HostModuleTransport,
@@ -1690,24 +1690,6 @@ describe("createEidnaraCommandHandler", () => {
             expect(scopes).toEqual(
                 Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
-        });
-
-        it("says of a mark that was made, in a session that keeps its old block, that the agent goes on by it", async () => {
-            let keeps = true;
-            const { answer } = marked({}, { keepsOldBlock: (id) => id === "ses-mark" && keeps });
-            for (const [args, title, isMade] of [
-                ["list", "Eidnara Memory", false],
-                [`mark_stale ${RULE}`, "Eidnara Memory: Confirmation Needed", false],
-                [`mark_stale ${RULE} --yes`, "Eidnara Memory: Applied", true],
-                [`mark_stale ${RULE}`, "Eidnara Memory: Unchanged", true],
-            ] as const) {
-                const text = await answer(args);
-                expect(text).toStartWith(`${title}\n\n`);
-                expect([args, text.endsWith(`\n\n${BLOCK_STAYS}`)]).toEqual([args, isMade]);
-                expect([args, text.includes(BLOCK_STAYS)]).toEqual([args, isMade]);
-            }
-            keeps = false;
-            expect(await answer(`explicit_reject ${RULE} --yes`)).not.toContain(BLOCK_STAYS);
         });
 
         for (const [who, client, waited] of [

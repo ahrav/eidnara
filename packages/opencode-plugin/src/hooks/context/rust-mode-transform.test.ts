@@ -4608,7 +4608,13 @@ describe("a text that another plugin puts into the first prompt", () => {
     const countIn = (value: unknown): number => JSON.stringify(value).split(SKILLS).length - 1;
     const m0 = (sessionId: string): MessageLike => ({
         info: { role: "user", sessionID: sessionId },
-        parts: [{ type: "text", text: "folded history", synthetic: true }],
+        parts: [
+            {
+                type: "text",
+                text: "<session-history>\nfolded\n</session-history>",
+                synthetic: true,
+            },
+        ],
     });
     type Row = MessageLike & { parts: { id: string; type: string; text: string }[] };
 
@@ -5154,9 +5160,9 @@ describe("fail-open after an applied pass", () => {
                 "failed",
                 [`${DOCS}\n\n${HISTORY}`, SINCE],
             ],
-            [whole, "starting", "starting", [whole, SINCE]],
-            [whole, "startup_timeout", "absent", [whole, SINCE]],
-            [whole, "connections_full", "full", [whole, SINCE]],
+            [whole, "starting", "starting", [HISTORY, SINCE]],
+            [whole, "startup_timeout", "absent", [HISTORY, SINCE]],
+            [whole, "connections_full", "full", [HISTORY, SINCE]],
             [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             ["<REDACTED:secret>", "native_payload_invalid", "failed", ["<REDACTED:secret>", SINCE]],
             // A subagent's message holds the memory alone, and OpenCode's own messages do without it.
@@ -5240,10 +5246,6 @@ describe("fail-open after an applied pass", () => {
                     const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
                     expect(discoveries).toHaveLength(looks);
-                    const lines = sessionLogs(warn, sessionId);
-                    expect(
-                        lines.some((line) => line.includes("without the project's memory")),
-                    ).toBe(later === "failed" && served !== undefined);
                     // The lines of the pass name the form and quote none of it. The logger writes an error's words and
                     // every other value as JSON.
                     const written = logs
@@ -5265,13 +5267,87 @@ describe("fail-open after an applied pass", () => {
                     ).toEqual([]);
                     fault = tooLarge;
                     const { own: rest, sent: uncut } = await send(count);
-                    expect(uncut).toEqual([ahead(m0), ahead(SINCE), ...rest.slice(3)]);
+                    expect(uncut).toEqual(served ? [...served.map(ahead), ...rest.slice(3)] : rest);
                 }
                 fault = undefined;
                 expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
             } finally {
                 for (const log of logs) log.mockRestore();
             }
+        }
+    });
+
+    // Each outage is one that passes, and the daemon holds behind it what an act or the clock left of the project's
+    // memory. Rejects a last form that keeps its block or a row of it for a short outage, one that loses its summaries, a
+    // cut that is written into what the plugin keeps, so that the block stays away, and a block of before at the return.
+    it.each([
+        ["has stopped", () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" })],
+        ["is silent", () => new HostCallError("outcome_unknown", "late", "request_deadline")],
+        [
+            "is lost behind the request",
+            () => new HostCallError("outcome_unknown", "lost", "write_failed"),
+        ],
+    ])("sends no memory with the last form while the daemon %s, and at its return the block that it holds then", async (outage, failure) => {
+        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
+        const SINCE = "## 3-3 · Another title\nThe tag shipped.";
+        const [RULE, STAYS, NEW] = ["Deploy from main.", "Sign each tag.", "Deploy from release."];
+        const block = (...rules: string[]) =>
+            `\n\n<project-memory>\n${rules.map((rule, at) => `mem_${at}: ${rule}`).join("\n")}\n</project-memory>`;
+        const ahead = (text: string) => ({
+            info: { role: "user", sessionID: "ses" },
+            parts: [{ type: "text", text, synthetic: true }],
+        });
+        for (const [taken, behind] of [
+            ["erased, archived, rejected or expired", block(STAYS)],
+            ["corrected", block(NEW, STAYS)],
+            ["deleted with the project's memory", ""],
+            ["left as it was", undefined],
+        ] as const) {
+            const sessionId = `rust-outage-${outage}-${taken}-${Date.now()}`;
+            const rows = rawRows(7);
+            let held: string | undefined = block(RULE, STAYS);
+            let fault: Error | undefined;
+            const { client } = recordingClient(
+                (request) => {
+                    if (fault) throw fault;
+                    if (held !== undefined)
+                        return recipeResponse(request, [ahead(`${HISTORY}${held}`), ahead(SINCE)]);
+                    // Nothing was written, and the daemon keeps the front of its last answer as it was.
+                    const kept = { op: "keep", source: "previous", start: 0, count: 2 };
+                    const { previous_output_revision } = request;
+                    return {
+                        ...recipeResponse(request, []),
+                        previous_output_revision,
+                        operations: [kept],
+                    };
+                },
+                undefined,
+                () => {
+                    if (fault) throw fault;
+                    return { anchors: [] };
+                },
+            );
+            const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+            const send = async (count: number) => {
+                const own = rowMessages(sessionId, rows.slice(0, count));
+                const output = { messages: [...own] as unknown[] };
+                await transform.run(sessionId, output);
+                return { since: own.slice(3), sent: output.messages };
+            };
+            const first = ahead(`${HISTORY}${held}`);
+            expect((await send(3)).sent).toEqual([first, ahead(SINCE)]);
+            held = behind;
+            fault = failure();
+            for (const count of [5, 6]) {
+                const { since, sent } = await send(count);
+                expect([taken, sent]).toEqual([taken, [ahead(HISTORY), ahead(SINCE), ...since]]);
+                expect(JSON.stringify(sent)).not.toMatch(
+                    /project-memory|mem_\d|Deploy from|Sign each/,
+                );
+            }
+            fault = undefined;
+            const back = behind === undefined ? first : ahead(`${HISTORY}${behind}`);
+            expect([taken, (await send(7)).sent]).toEqual([taken, [back, ahead(SINCE)]]);
         }
     });
 
@@ -5317,18 +5393,13 @@ describe("fail-open after an applied pass", () => {
         expect(output.messages).toEqual(own);
     });
 
-    // Rejects a sign that is read of a failed pass alone, a form without the block behind each refused look, and a
-    // refusal that is told of on this way.
+    // Rejects a form with the block behind a failed look for the boundary, whatever failed it, and a refusal that is told
+    // of on this way.
     it.each([
-        ["database or disk is full", "store_load_failed", false],
-        ["disk I/O error", "store_load_failed", false],
-        ["attempt to write a readonly database", "store_load_failed", false],
-        ["database disk image is malformed", "store_load_failed", false],
-        ["malformed database schema (notes)", "store_load_failed", false],
-        ["file is not a database", "store_load_failed", false],
-        ["no such table: cache_state", "store_load_failed", true],
-        ["disk I/O error", "bad_request", true],
-    ])("serves the last form where the look for the boundary fails with %s under %s, with the memory block: %p", async (words, code, hasMemory) => {
+        ["database or disk is full", "store_load_failed"],
+        ["no such table: cache_state", "store_load_failed"],
+        ["disk I/O error", "bad_request"],
+    ])("serves the last form where the look for the boundary fails with %s under %s", async (words, code) => {
         const sessionId = `rust-fail-open-look-${words}-${code}-${Date.now()}`;
         const rows = rawRows(8);
         const HISTORY = "<session-history>\nTags ship.\n</session-history>";
@@ -5358,10 +5429,10 @@ describe("fail-open after an applied pass", () => {
         };
         await send(3);
         const before = await send(5);
-        expect(before.sent).toEqual([ahead(whole), ...before.own]);
+        expect(before.sent).toEqual([ahead(HISTORY), ...before.own]);
         for (const count of [6, 7, 8]) {
             const { outcome, sent, own } = await send(count);
-            expect(sent).toEqual([ahead(hasMemory ? whole : HISTORY), ...own]);
+            expect(sent).toEqual([ahead(HISTORY), ...own]);
             expect(outcome).not.toHaveProperty("refusedFor");
         }
         expect(discoveries).toHaveLength(4);

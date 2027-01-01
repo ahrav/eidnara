@@ -282,7 +282,8 @@ sessions, and a long session keeps working inside its context window where the h
   so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
   out whole again.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
-  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
+  summaries, or, in OpenCode, it can go out in the form that Eidnara sent last, with its summaries and without the
+  project's memory. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
   can have both back, and a new session has. Where Eidnara leaves two requests in a row as they are, for this reason or
   another, though it has met a summary of the session since the harness was started, a notice says so once. While the
@@ -315,7 +316,9 @@ sessions, and a long session keeps working inside its context window where the h
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.
   A message that holds half of a character, as where a program cut an emoji in two, keeps Eidnara from taking in
-  anything more of its session, and a notice says so. In OpenCode `/compact` can take the message out once enough stands
+  anything more of its session, and a notice says so. An OpenCode session that Eidnara can take in nothing more of, or
+  whose requests it cannot prepare, goes on with the summaries that it had and without the project's memory; one that
+  has no summary yet sends OpenCode's own messages. In OpenCode `/compact` can take the message out once enough stands
   behind it; OpenCode's own summary then takes the place of Eidnara's, and a search finds nothing in those any more.
   While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
   changed. In Pi `/tree` goes back to before it, and `/compact` can take it out once enough stands behind it.
@@ -395,8 +398,10 @@ sessions, and a long session keeps working inside its context window where the h
   `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
-  serves. In either harness a notice says once in each outage that a request went out without the project's memory, or
-  in OpenCode on the form sent last, because the daemon was not up yet or gave no answer, and once more when it is back:
+  serves. In OpenCode such a request goes out on the form that Eidnara prepared last, with its summaries and without
+  the project's memory, or as OpenCode made it where the session has no summary yet. In either harness a notice says
+  once in each outage that a request went out without the project's memory, because the daemon was not up yet or gave
+  no answer, and once more when it is back:
   behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
   request that carries the memory again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the
@@ -2126,12 +2131,10 @@ A source message that the memory cites, which is stored only where source
 capture or memory review was turned on, stays for as long as its session holds it, which ends with the session's delete
 or, at the earliest, with the message's 30 days, or another memory cites it; where
 neither holds it, the erase ends it, and once the erase prints `done` it can no longer be read; the contract's section
-[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
-start is not refused, but whose requests the daemon refuses for another reason than a store that it cannot write or that
-is damaged, goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
-session. While the daemon is away, stopped or still starting, an open OpenCode session can do the same until the daemon
-has answered it once. That holds as well for a rule that you
-corrected or marked, and for the memory of a project that you deleted.
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose
+requests the daemon refuses, or does not answer because it is away, stopped or still starting, sends no block of the
+project's memory, and so none with the erased words in it, until the daemon serves it again. That holds as well for a
+rule that you corrected or marked, and for the memory of a project that you deleted.
 A session that typed the text or was shown it keeps it in
 its stored history; on OpenCode deleting that session with Eidnara's plugin loaded
 and your configuration file in order removes that history, once OpenCode runs with Eidnara on again over the same data

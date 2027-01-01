@@ -107,7 +107,7 @@ nobody can tell, it is `provider_address_mismatch`.
 | --- | --- |
 | OpenCode has not yet given the plugin its list of providers, right behind its start | summaries and memory, until it has |
 | The daemon was started anew | the daemon's own calls for a harness, until a session of that harness opens |
-| The daemon is not up yet, or gives no answer | the request goes out without memory, or in OpenCode on the form sent last, and the user is told once. What is typed is handed in later |
+| The daemon is not up yet, or gives no answer | the request goes out without memory, in OpenCode with the summaries that it had, and the user is told once. What is typed is handed in later |
 
 ### By what is installed and set
 
