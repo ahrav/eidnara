@@ -1031,7 +1031,9 @@ What a fresh install does:
 `release/contract-release.json` is the manifest of release 1 of the [portable contract](docs/portable-contract.md),
 the Bind, Find and Read that a host or a client of your own speaks with a daemon of this product. It names the
 contract, its case files, the reference client, the conformance suite and one pinned build, all in this repository.
-The build holds the daemon's binary and the reference client, and needs no coding agent and no model.
+The build holds the daemon's binary and the reference client, and needs no coding agent and no model. The manifest's
+`build.contract_versions` lists the versions of the contract that this build binds, which is version 1 alone, and
+`build.program_sha256` is the SHA-256 of its `eidnara-host`.
 
 It runs on x86-64 Linux with kernel 4.18 or newer, glibc 2.28 or newer, and a process file system at `/proc` from whose
 `/proc/self/fd` a program can be executed. `start` and `restart` check the kernel and that `/proc/self/fd` is there
@@ -1349,12 +1351,29 @@ it to a provider which records a bounded scan reads; the cases with a scan bound
 write first, a correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
-`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
+`fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No contract
+release names these cases yet: version 2 is a draft until one publishes it, and its cases are run on a build of the same
+commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
+`eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
+start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
+`build`. Take the case files from a checkout of the release's tag. The second line that
+`package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
+result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
+`BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
+scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and serves `write`, and which leaves the
 cases that need `capture`, `select`, `summarize` or `edit` not served; they are part of no run against the pinned build
-of release 1, which binds version 1 alone.
+of release 1, which binds version 1 alone. The count of 6 in the block above is the tag's: the crates of the default branch
+hold more cases that the pinned build does not serve, so the block fails there at its last line. Such a run compares
+`report.not_served` with the manifest's `not_served` of the same checkout, as
+`crates/portable-conformance/tests/release.rs` does.
+
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
+correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
+`shared-case-3-`.
 
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
@@ -1368,12 +1387,21 @@ Where the store is put back from an earlier copy or made anew, the references st
 answer says so: the host hands each record in again and retires again what it retired since.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran: `contract_version` is the version of the contract that the release states, `build` is the name
-that the provider gave its build, for `from_release` the manifest's `build.sha256` and for a launcher of your own its
-SHA-256, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit or the release
-of the host or the client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions
-of the contract that the run accepted in the answers to its Binds. No contract release has published version 2 yet,
-and its case files still change between commits: note the checkout's commit beside a result that lists 2.
+members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+version of the contract that the release states, `build` is the name that the provider gave its build, for
+`from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
+not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
+or the release of the host or the client that ran the suite. In the crates of the default branch three more members say
+what ran. `program` is the SHA-256 of the build's own `eidnara-host`, the same whichever way the build was started; it
+is `null` where a script starts the build and the provider was not told which program that is, and a compiled launcher
+of your own that names none stands there itself. `case_set` holds the count of the case files and one digest, the first
+word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their directory. A case file that runs alone and
+the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
+the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
+`bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
+release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
+a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
+that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
@@ -1405,7 +1433,9 @@ build's `eidnara-host` and the call's arguments behind the program's own, and ha
 unchanged. There the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon, and the
 launcher runs with the `env` of its `Launch` and the data root as its whole environment. The `start_args` of that
 `Launch` are what follows `start` in this section's first block: `--payload-dir` and `--payload-manifest-digest`, each
-with its value. A client in Rust that implements `CaseClient` runs through `ThroughClient`.
+with its value. In the crates of the default branch, name the build's `eidnara-host` to the provider there with
+`BuildProvider::name_program`, so that the report's `program` is that file and not your script. A client in Rust that
+implements `CaseClient` runs through `ThroughClient`.
 
 From the root of the `contract-release-1` checkout, not the second repository, run
 `cargo doc --locked -p portable-conformance --no-deps` and open `target/doc/portable_conformance/index.html`.

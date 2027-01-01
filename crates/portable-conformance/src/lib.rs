@@ -5,8 +5,8 @@
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
-//! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
-//! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
+//! fails or is not served, and the [`Report`] names the contract version, the build identity and the program the provider
+//! supplied, the case files and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
 //! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
 //! against a build of the product started as child processes.
 //!
@@ -123,11 +123,11 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
-    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef, LabelWord,
-    Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect,
-    ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
+    EndCall, EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef,
+    LabelWord, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall,
+    ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
+    WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
