@@ -378,6 +378,28 @@ async fn a_record_that_is_gone_at_the_second_reading_leaves_no_gap_where_it_disp
     assert_eq!(never["results"].as_array().map(Vec::len), Some(32));
     assert_eq!(gone["results"].as_array().map(Vec::len), Some(32), "{gone}");
     assert_eq!(gone["results"], never["results"]);
+    assert_eq!(gone["sources"], never["sources"]);
+}
+
+/// Of 31 memories and four records of one term the list of 32 holds one record, the one of the lowest key. A service
+/// that gives none of them at the second reading loses one to each of the four Finds, and the host's word is `partial`.
+#[tokio::test]
+async fn a_record_that_the_fourth_find_still_loses_leaves_partial_for_the_service() {
+    let host = Host::start().await;
+    let memory = |at| insert_decision(&format!("mem_{at:032x}"), "harbor", json!({}));
+    let (root, more) = (Path::new(ALPHA_ROOT), (0..29).map(memory).collect());
+    host.daemon.commit(root, "more", more).await;
+    let mut held = Held::new();
+    let keys = ["harbor-a", "harbor-b", "harbor-c", "harbor-d"];
+    keys.iter().for_each(|key| held.put(key, 1, "harbor"));
+    held.readers.insert("ada", keys.to_vec());
+    held.raw = Some(("record", r#"{"given":null}"#));
+    let service = Service::start(held);
+    let line = host.ask(&service, "ada").await;
+    assert_eq!(line["results"].as_array().map(Vec::len), Some(31), "{line}");
+    assert_eq!(line["sources"][1]["outcome"], "partial");
+    let asked = "access ada -;records ada -;record ada harbor-a;record ada harbor-b;record ada harbor-c;record ada harbor-d;";
+    assert_eq!(service.held().log, asked);
 }
 
 #[test]
