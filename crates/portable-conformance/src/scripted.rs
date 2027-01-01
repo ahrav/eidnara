@@ -1259,7 +1259,7 @@ impl Provider for ScriptedProvider {
                         }
                         CaptureOutcome::Accepted
                     }
-                    CaptureForm::Work(WorkForm {}) => self.lease(of)?,
+                    CaptureForm::Work(WorkForm { .. }) => self.lease(of)?,
                     CaptureForm::Result(result) => self.take(&of, &owner, &result)?,
                 }
             }

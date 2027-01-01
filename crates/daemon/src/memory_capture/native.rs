@@ -654,6 +654,7 @@ impl HandlerCore {
         };
         CaptureWork {
             runs_its_own,
+            room: None,
             store,
             kernel: Arc::clone(&self.kernel),
             models,
@@ -729,13 +730,23 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.next",
-            &["model", "unattended"],
+            &["model", "unattended", "room_bytes"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
         };
         let Some(is_unattended) = is_unattended(request) else {
             return unattended_refusal();
+        };
+        // A prototype of the outside seat h545: what the caller can take in one piece.
+        let room = match request.get("room_bytes") {
+            None => None,
+            Some(room) => match room.as_u64().filter(|room| *room > 0) {
+                Some(room) => Some(usize::try_from(room).unwrap_or(usize::MAX)),
+                None => {
+                    return invalid_params_error("capture room must be a count of bytes above 0");
+                }
+            },
         };
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
@@ -825,6 +836,7 @@ impl HandlerCore {
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(&binding);
         let mut work = self.native_capture_work(store, binding);
+        work.room = room;
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
@@ -2201,6 +2213,14 @@ impl CaptureWork {
         Ok(Some(model.clone()))
     }
 
+    /// The most bytes of a prompt beside the system text `system`: the build's own bound and, as a prototype of the
+    /// outside seat h545, what the room that the caller stated leaves of it.
+    fn prompt_bound(&self, system: &str) -> usize {
+        self.room.map_or(MAX_NATIVE_PROMPT_BYTES, |room| {
+            (room.saturating_sub(system.len())).min(MAX_NATIVE_PROMPT_BYTES)
+        })
+    }
+
     fn next_native_plan(
         &self,
         compact_references: bool,
@@ -2341,7 +2361,8 @@ impl CaptureWork {
                 let prompt = super::reading::render_reading_prompt(&job.text);
                 // So is a message whose reading request would pass the
                 // prompt ceiling.
-                if prompt.len() > MAX_NATIVE_PROMPT_BYTES {
+                if prompt.len() > self.prompt_bound(super::reading::STATEMENT_READING_SYSTEM_PROMPT)
+                {
                     state.readings.record(job.rowid, Vec::new());
                     continue;
                 }
@@ -2384,7 +2405,10 @@ impl CaptureWork {
                     // A message with no delivered statement to compare
                     // with, and one whose request would pass the prompt
                     // ceiling, has no change reading.
-                    if delivered.is_empty() || prompt.len() > MAX_NATIVE_PROMPT_BYTES {
+                    if delivered.is_empty()
+                        || prompt.len()
+                            > self.prompt_bound(super::reading::STATEMENT_CHANGE_SYSTEM_PROMPT)
+                    {
                         self.native
                             .lock()
                             .expect("native capture leases mutex")
@@ -2410,6 +2434,32 @@ impl CaptureWork {
                 }
             }
         }
+        // A prototype of the outside seat h545. Where the caller stated its room, the piece is cut to it by the build's
+        // own order for its own bound, with the room in that bound's place: the stored rows give way first, then the
+        // last source. A source that does not fit alone, with no stored row beside it, is handed to this caller in no
+        // piece and waits for one with more room, and the sources behind it have their turn. No dispatch and no failure
+        // is recorded for it.
+        let bound = self.prompt_bound(CAPTURE_SYSTEM_PROMPT);
+        if self.room.is_some() {
+            let mut fitting = Vec::with_capacity(unprepared.len());
+            for job in unprepared {
+                let alone = messages_for(std::slice::from_ref(&job));
+                if render_capture_prompt_with_existing(&alone, &[])?.len() <= bound {
+                    fitting.push(job);
+                }
+            }
+            unprepared = fitting;
+            if unprepared.is_empty() {
+                return nothing_new;
+            }
+            // The sources alone say how many of them a piece can hold at most, with no look at the store.
+            while unprepared.len() > 1
+                && render_capture_prompt_with_existing(&messages_for(&unprepared), &[])?.len()
+                    > bound
+            {
+                unprepared.pop();
+            }
+        }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
         let mut withheld = None;
@@ -2422,7 +2472,7 @@ impl CaptureWork {
         }
         let prompt = loop {
             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
-            if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
+            if prompt.len() <= bound {
                 break prompt;
             }
             if let Some(row) = existing.pop() {

@@ -794,7 +794,7 @@ fn a_work_and_a_result_decode_to_their_forms_and_encode_back() {
             form,
         })
     };
-    let work = request(CaptureForm::Work(WorkForm {}));
+    let work = request(CaptureForm::Work(WorkForm::default()));
     assert_eq!(decoded(&capture_of(WORK)), work);
     let result = |result| {
         let work_id = "w".to_owned();
@@ -842,6 +842,45 @@ fn each_value_of_a_result_is_held_to_its_bound() {
             refused_with_id(&line);
             faults(&line, "out_of_range", Some("result"));
         }
+    }
+}
+
+/// A prototype of the outside seat h545: a `work` states the bytes that the host can take in one piece, or nothing.
+/// Rejects a decoder that drops the member, one that takes a room of 0 or of more than the bounds of `system` and
+/// `prompt` together (65,536 and 262,144 bytes), and one that takes another type or another member in its place.
+#[test]
+fn a_work_states_the_hosts_room_or_nothing() {
+    let request = |room_bytes| {
+        Request::Capture(CaptureRequest {
+            request_id: "r-1".to_owned(),
+            handle: "h".to_owned(),
+            deadline_ms: 10,
+            form: CaptureForm::Work(WorkForm { room_bytes }),
+        })
+    };
+    assert_eq!(decoded(&capture_of(WORK)), request(None));
+    for room in [1, 16_384, 327_680] {
+        let line = capture_of(&format!(r#""work":{{"room_bytes":{room}}}"#));
+        assert_eq!(decoded(&line), request(Some(room)));
+    }
+    let of_work = Some("work");
+    for (form, what, member) in [
+        (r#""work":{"room_bytes":0}"#, "out_of_range", of_work),
+        (r#""work":{"room_bytes":327681}"#, "out_of_range", of_work),
+        (r#""work":{"room_bytes":null}"#, "wrong_type", of_work),
+        (r#""work":{"room_bytes":"16384"}"#, "wrong_type", of_work),
+        (r#""work":{"room_bytes":1.5}"#, "wrong_type", of_work),
+        (r#""work":{"room_bytes":-1}"#, "out_of_range", of_work),
+        (r#""work":{"room":16384}"#, "unknown_member", None),
+        (
+            r#""work":{"room_bytes":16384,"room_bytes":16384}"#,
+            "repeated_member",
+            None,
+        ),
+    ] {
+        let line = capture_of(form);
+        refused_with_id(&line);
+        faults(&line, what, member);
     }
 }
 

@@ -328,8 +328,9 @@ pub struct Commit<'a> {
 pub enum CaptureStep<'a> {
     /// `memory.capture`: queues the messages, 1 to 32 of them.
     HandIn(&'a [HandedIn<'a>]),
-    /// `memory.capture.next`: leases a piece of the model work that the queue needs.
-    Next,
+    /// `memory.capture.next`: leases a piece of the model work that the queue needs. `room_bytes` is the prototype of
+    /// the outside seat h545: the bytes of the piece's `system` and `prompt` together that the host can take.
+    Next { room_bytes: Option<u32> },
     /// `memory.capture.submit`: hands back what came of the piece under `lease`, a model's output or, as the error, the
     /// daemon's word for why there is none.
     Submit {
@@ -576,9 +577,12 @@ impl Daemon for Wire {
                 body["messages"] = json!(messages);
                 body
             }
-            CaptureStep::Next => {
+            CaptureStep::Next { room_bytes } => {
                 let mut body = route.body("memory.capture.next");
                 body["unattended"] = json!(true);
+                if let Some(room) = room_bytes {
+                    body["room_bytes"] = json!(room);
+                }
                 body
             }
             CaptureStep::Submit { lease, result } => {

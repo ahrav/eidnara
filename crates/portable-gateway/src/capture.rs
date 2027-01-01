@@ -63,7 +63,9 @@ pub(crate) async fn capture<D: Daemon>(
             }
             CaptureStep::HandIn(&messages)
         }
-        CaptureForm::Work(WorkForm {}) => CaptureStep::Next,
+        CaptureForm::Work(WorkForm { room_bytes }) => CaptureStep::Next {
+            room_bytes: *room_bytes,
+        },
         CaptureForm::Result(ResultForm { work_id, result }) => {
             if !is_lease(work_id) {
                 return CaptureOutcome::Expired;
@@ -153,14 +155,14 @@ impl StepAnswer {
         Some(match (step, self.state.as_str()) {
             (_, "disabled") => CaptureOutcome::Denied,
             (CaptureStep::HandIn(_), "accepted") => CaptureOutcome::Accepted,
-            (CaptureStep::Next, "work") => CaptureOutcome::Work(LeasedWork {
+            (CaptureStep::Next { .. }, "work") => CaptureOutcome::Work(LeasedWork {
                 work_id: self.lease?,
                 system: self.system?,
                 prompt: self.prompt?,
                 max_output_tokens: self.max_output_tokens?,
                 lease_ms: LEASE_MS,
             }),
-            (CaptureStep::Next, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
+            (CaptureStep::Next { .. }, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
             (CaptureStep::Submit { .. }, "processed") => CaptureOutcome::Taken,
             (CaptureStep::Submit { result: Err(_), .. }, "pending") if !self.settling => {
                 CaptureOutcome::Taken

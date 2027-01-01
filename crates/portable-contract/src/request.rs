@@ -24,9 +24,9 @@ use crate::{
     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
     MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
     MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
-    NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES,
+    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WORK_PROMPT_BYTES,
+    MAX_WORK_SYSTEM_BYTES, MAX_WRITE_CONTENT_BYTES, NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES,
+    WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
@@ -357,10 +357,19 @@ pub struct Part {
     pub source: Option<String>,
 }
 
-/// The request for a piece of model work, which holds no member.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The request for a piece of model work.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct WorkForm {}
+pub struct WorkForm {
+    /// A prototype of the outside seat h545, which no release of the contract names: the bytes of `system` and `prompt`
+    /// together that the host can take in one piece. A provider that reads it hands out no piece that is larger.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub room_bytes: Option<u32>,
+}
 
 /// What came of the host's work on a leased piece.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1152,7 +1161,11 @@ impl CaptureForm {
     fn in_range(&self) -> bool {
         let parts = match self {
             Self::Offer(OfferForm { parts }) => parts,
-            Self::Work(WorkForm {}) => return true,
+            Self::Work(WorkForm { room_bytes }) => {
+                return room_bytes.is_none_or(|room| {
+                    (1..=MAX_WORK_SYSTEM_BYTES + MAX_WORK_PROMPT_BYTES).contains(&(room as usize))
+                });
+            }
             Self::Result(ResultForm { work_id, result }) => {
                 let is_within = match result {
                     WorkResult::Output(output) => output.len() <= MAX_WORK_OUTPUT_BYTES,

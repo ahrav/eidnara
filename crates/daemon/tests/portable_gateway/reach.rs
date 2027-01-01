@@ -372,7 +372,7 @@ impl Seam for Workspaces {
         store.elapsed += takes.unwrap_or_default();
         let step = match step {
             CaptureStep::HandIn(messages) => json!({ "messages": messages }),
-            CaptureStep::Next => json!("next"),
+            CaptureStep::Next { .. } => json!("next"),
             CaptureStep::Submit { lease, result } => match result {
                 Ok(output) => json!({"lease": lease, "output": output}),
                 Err(error) => json!({"lease": lease, "error": error}),
