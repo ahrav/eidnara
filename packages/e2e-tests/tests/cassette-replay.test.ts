@@ -208,6 +208,8 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
             unconsumed: recordedRequests.length,
         });
         await idle.stop();
+        // A replay adds no file and takes none away.
+        expect(readdirSync(dir)).toEqual(["fresh.json"]);
     });
 
     it("a changed tool result is a ToolResultDrift miss", async () => {
@@ -247,6 +249,9 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
 
     it("refuses to persist a planted credential and writes no cassette", async () => {
         const path = join(dir, "canary.json");
+        // The first test leaves its cassette, and this one can run without it.
+        const standing = readdirSync(dir);
+        expect(standing.filter((name) => name !== "fresh.json")).toEqual([]);
         const recorder = await startOracle();
         await recorder.open("record", NAMESPACE, path);
         h.mock.reset();
@@ -264,7 +269,8 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
         expect(closed).toBeInstanceOf(CassetteRefused);
         expect((closed as CassetteRefused).kind).toBe("RedactionRefused");
         await recorder.stop();
-        expect(readdirSync(dir)).toEqual(["fresh.json"]);
-        expect(readFileSync(cassettePath, "utf8")).not.toContain(CANARY);
+        expect(readdirSync(dir)).toEqual(standing);
+        for (const name of standing)
+            expect(readFileSync(join(dir, name), "utf8")).not.toContain(CANARY);
     });
 });
