@@ -1,0 +1,24 @@
+principal	alice@example.com	"bound"	written
+principal	EXAMPLE\alice	"bound"	written
+principal	550e8400-e29b-41d4-a716-446655440000	"bound"	written
+principal	auth0|5f7c8ec7c33c6c004bbafe82	"bound"	written
+principal	google-oauth2|103547991597142817347	"bound"	written
+principal	9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08	"bound"	written
+principal	user:12345	"bound"	written
+principal	S-1-5-21-3623811015-3361044348-30300820-1013	"bound"	written
+key	docs/plan-7	-	written
+key	https://wiki.example.com/pages/viewpage.action?pageId=12345	-	written
+key	s3://bucket/path/file.pdf	-	written
+key	rec_8f14e45fceea167a5a36dedd4bea2543	-	written
+key	550e8400-e29b-41d4-a716-446655440000	-	written
+key	9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08	-	written
+key	arn:aws:s3:::example-bucket/reports/q3.pdf	-	written
+key	gid://shopify/Product/123	-	written
+key	aGVsbG8gd29ybGQgdGhpcyBpcyBhIGtleQ==	-	written
+key	https://files.example.com/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit	-	written
+field	Password policy 2027	-	written
+field	API key rotation runbook	-	written
+field	How to reset your password	-	written
+field	Secrets management: overview	-	written
+field	Token budget for the summarizer	-	written
+field	Customer list (confidential)	-	written

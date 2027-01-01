@@ -1,0 +1,76 @@
+1	alice finds the record granted to her (same gateway)	1	expected 1
+1	bob, same workspace, no grant: Find	0	expected 0
+1	alice, Find over memory and host_references	1	expected 1
+1	alice behind the retire, same gateway	0	expected 0
+1	alice behind the retire, new gateway	0	expected 0
+1	alice behind the retire and a daemon restart, new gateway	0	expected 0
+2	alice finds two records granted to her	2	expected 2
+2	alice behind end of host_references, same gateway: Find	0	report [{"source":"host_references","outcome":"denied"}]
+2	retire behind the end, same gateway: answer	-	{"outcome":"denied"}
+2	alice on a new gateway behind end (no retire settled): Find	2	0 wanted by O2.4; keys ["docs/plan-8","docs/plan-9"]
+2	alice behind the retires sent on the new gateway	0	expected 0
+3	regrant, refer at the order of the first hand-in (1): answer	-	{"outcome":"missing"}
+3	alice behind that regrant: Find	0	1 wanted by the grant
+3	regrant, refer at order 2: answer	-	{"outcome":"written","key":"docs/plan-8","revision":2}
+3	alice behind the regrant at order 2: Find	1	expected 1
+3	retire at revision 7 where revision 2 stands: answer	-	{"outcome":"changed","key":"docs/plan-8","revision":2}
+3	alice behind that retire: Find	1	0 wanted by the taking back
+3	alice behind the retire at the standing revision	0	expected 0
+3	retire of a key never handed in: answer	-	{"outcome":"missing"}
+3	retire sent again where the key stands retired: answer	-	{"outcome":"written","key":"docs/plan-8","revision":2}
+4	carol, member of the group: Find on the group's binding	2	expected 2
+4	dave, member of the group: Find on the group's binding	2	expected 2
+4	carol on her own binding: Find (the group's two are another principal's)	1	1: her own alone; the group's are found on G alone
+4	carol behind her leaving, a Find that still reaches the group's binding under its handle	2	0 wanted by O2.4; nothing in the store or the binding tells her from dave
+4	retire of the group's key on carol's own binding: answer	-	{"outcome":"missing"}
+4	the group's binding behind that retire: Find	2	2: nothing was taken out
+4	dave, still a member, behind the end on the group's binding	0	2 wanted: he is still a member; report [{"source":"host_references","outcome":"denied"}]
+4	Bind of the group's principal with memory beside host_references: answer	-	{"version":2,"scope":{"workspace":"ws-c4-run22","principal":"group:north"},"refusal":null}
+4	dave on the new group binding	2	expected 2
+7	alice finds the record granted to her	1	expected 1
+7	alice under the archive: Find on her standing binding	0	report [{"source":"host_references","outcome":"complete","freshness":"stale"}]
+7	retire under the archive, standing binding: answer	-	{"outcome":"denied"}
+7	retire under the archive, new gateway: answer	-	{"outcome":"denied"}
+7	alice behind the restore, standing binding: Find	1	0 wanted by O2.4: her access ended under the archive; keys ["docs/merger"]
+7	alice behind the restore, the gateway whose retire was denied: Find	1	0 wanted by O2.4
+7	the owed retire sent again behind the restore: answer	-	{"outcome":"written","key":"docs/merger","revision":1}
+7	alice behind the owed retire	0	expected 0
+8	alice, version 2, finds the record granted to her	1	expected 1
+8	alice on a binding of version 1: Find of host_references	0	report [{"source":"host_references","outcome":"denied"}]
+8	alice in another workspace that reaches this one by an alias: Find over memory, host_references and the alias	0	expected 0: a reach carries memory alone; report ["memory:complete","host_references:complete","team:complete"]
+8	refer at order 2^53-1: answer	-	{"outcome":"written","key":"docs/pier","revision":1}
+8	regrant of that key behind its retire, same order (none is higher): answer	-	{"outcome":"missing"}
+8	regrant at order 2^53: answer	-	{"refusal":"malformed_request"}
+8	alice, regranted the record: Find	0	1 wanted by the grant; no hand-in of this key can stand again for this principal while the store stands
+9	alice finds the record granted to her	1	expected 1
+9	retire on a binding made while memory is off: answer	-	{"outcome":"denied"}
+9	alice on that binding: Find	0	report [{"source":"host_references","outcome":"complete","freshness":"stale"}]
+9	the owed retire sent again on the same gateway, memory on again: answer	-	{"outcome":"denied"}
+9	alice on a new gateway, memory on again, the retire still owed: Find	1	0 wanted by O2.4; keys ["docs/layoff"]
+9	the owed retire on the new gateway: answer	-	{"outcome":"written","key":"docs/layoff","revision":1}
+9	alice behind it	0	expected 0
+14	retire at the record's current revision 7 (handed in at 2): answer	-	{"outcome":"changed","key":"docs/salary-bands","revision":2}
+14	alice on a new gateway behind a retire that answered changed and an end	1	0 wanted by O2.4; keys ["docs/salary-bands"]
+14	alice behind a retire of the pair that changed named	0	expected 0
+14	newer hand-in without the field, order left at 1: answer	-	{"outcome":"changed","key":"docs/board-pack","revision":3} (the pair sent was docs/board-pack, 3)
+14	alice asks for the word of the field that was to go	1	0 wanted; keys ["docs/board-pack"]
+14	the same behind the hand-in at order 2	0	expected 0
+15	retire under the archive: answer	-	{"outcome":"denied"}
+15	end of host_references on alice's standing binding, under the archive: answer	-	{"outcome":"ended"}
+15	alice behind the restore, standing binding whose source the host ended	0	expected 0; report [{"source":"host_references","outcome":"denied"}]
+15	the owed retire, first line of alice's next binding: answer	-	{"outcome":"written","key":"docs/merger","revision":1}
+15	alice's first Find on that binding	0	expected 0
+17	Read of a reference: answer	-	{"outcome":"denied"}
+17	Find for a word of a field	1	expected 1
+17	Find for a word of the key that no field holds (ledger)	0	the contract: key, revision or fields hold a term
+17	Find for the number in the key (2031)	0	-
+17	Find for the revision (41)	0	-
+17	the standing refer sent again, equal in every member: answer	-	{"outcome":"written","key":"archive/ledger-2031","revision":41}
+17	refer with an empty list of fields: answer	-	{"outcome":"written","key":"archive/minutes-2030","revision":1}
+17	Find for a word of that key	0	-
+17	alice, granted again at order 2	1	expected 1
+17	the first retire's line sent again, same write_id: answer	-	{"outcome":"written","key":"archive/ledger-2031","revision":41}
+17	alice behind the late line	0	1 wanted by the second grant; the contract: a write_id is correlation alone
+17	retire at revision 99 of a key that stands retired: answer	-	{"outcome":"written","key":"archive/ledger-2031","revision":99}
+17	newer hand-in whose field holds a made-up token: answer	-	{"outcome":"written","key":"archive/vault-note","revision":1}
+17	Find for a word of the earlier fields behind it	0	the contract: a reference that stands under the key stays as it was

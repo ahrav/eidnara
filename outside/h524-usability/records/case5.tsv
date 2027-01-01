@@ -1,0 +1,6 @@
+10	1	10	0.044	10	{"outcome":"complete","freshness":"stale"}	10	0.099	0
+10	2	10	0.046	10	{"outcome":"complete","freshness":"stale"}	10	0.098	0
+100	1	100	0.413	32	{"outcome":"complete","freshness":"stale"}	100	0.940	0
+100	2	100	0.425	32	{"outcome":"complete","freshness":"stale"}	100	0.934	0
+1000	1	1000	4.621	32	{"outcome":"complete","freshness":"stale"}	539	5.347	32
+1000	2	1000	4.799	32	{"outcome":"complete","freshness":"stale"}	542	5.349	32
