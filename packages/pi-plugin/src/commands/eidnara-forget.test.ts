@@ -385,6 +385,8 @@ describe("/eidnara-forget", () => {
             expect(await asked()).toBe(
                 (await asked("mira"))?.replace(STAYS, "goes with them. It does"),
             );
+            gone("nobodys", { name: "otto", sessionFile: fileIn(sessions, "his") });
+            expect(await asked()).toContain("goes with them. It does");
         });
 
         // Rejects a name that is none read as another person's, whose file holds nothing back from her.
@@ -407,17 +409,26 @@ describe("/eidnara-forget", () => {
                 resolvedFile: sessionFile,
             }));
             const [first, second] = places.sort((a, b) => (noteFile(a) < noteFile(b) ? -1 : 1));
-            const own = gone("half", { name: "mira", sessionFile: first?.sessionFile });
-            const older = gone("half", { sessionFile: second?.sessionFile });
-            const removals = spyOn(fs, "rmSync").mockImplementation((file) => {
-                if (!existsSync(noteFile(older)) || !existsSync(noteFile(own)))
-                    throw new Error("the second removal failed");
-                unlinkSync(file);
-            });
+            for (const by of ["mira", undefined]) {
+                const own = gone("half", { name: "mira", sessionFile: first?.sessionFile });
+                const older = gone("half", { sessionFile: second?.sessionFile });
+                const removals = spyOn(fs, "rmSync").mockImplementation((file) => {
+                    if (!existsSync(noteFile(older)) || !existsSync(noteFile(own)))
+                        throw new Error("the second removal failed");
+                    unlinkSync(file);
+                });
+                await as(by)
+                    .run()
+                    .finally(() => removals.mockRestore());
+                const left = [older, own].map((place) => existsSync(noteFile(place)));
+                expect(left).toEqual([false, true]);
+                expect((await as("otto").run()).asked).toBeUndefined();
+            }
+            // A name on any of its notes is a name in use, and not on the first alone.
             await as("mira").run();
-            removals.mockRestore();
-            expect([older, own].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
-            expect((await as("otto").run()).asked).toBeUndefined();
+            gone("mixed", { sessionFile: first?.sessionFile });
+            gone("mixed", { name: "otto", sessionFile: second?.sessionFile });
+            expect((await as().run()).told).toEndWith(under("no name"));
         });
 
         // Rejects a look past his note alone, which leaves the older one of his session to be shown to her.

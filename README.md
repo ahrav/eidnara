@@ -1965,8 +1965,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 - What it deletes: what Eidnara's daemon stores of the one session that you choose. Its question shows the file and the
   session's id, and it deletes when you type `yes`. No command brings it back; an older copy of the store does, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other session or project stored since. A message of yours that still waits to be read
   for memory goes as well, and no memory comes of it. One that waits under another `principal` can stay, and where
-  Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name,
-  the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
+  Eidnara knows of a name the answer says so. Where Eidnara has no note of the session under that name, or
+  the yes was given under none, the command then no longer shows it, and an opening under that name reads the message. One that was read already, as when you opened Pi, can be a memory by
   then, and that memory stays. Where source capture or memory review is turned on, the session's
   stored messages and outputs of tools go too, but for one that a memory cites. The file of such a text leaves the
   disk at one of the daemon's next maintenance passes, which run every 30 seconds, and with ranked search at the first
@@ -1987,7 +1987,8 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   An opening tells of none of these, and reads what waits.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
   data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there,
-  and reads what waits.
+  and reads what waits. It deletes and lists nothing either where your user file could not be read when Pi started:
+  correct it and type `/reload`.
 - What it answers: deleted, not confirmed, or left alone, as where the file is back by then. Nothing is sent again by
   itself. Run the command again to see whether it still shows the session.
 - A Pi that still has the session open stores it anew with its next request, and Eidnara takes no memory from what you

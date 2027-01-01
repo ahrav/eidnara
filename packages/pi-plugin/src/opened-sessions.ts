@@ -27,7 +27,7 @@ export interface Place {
     /** Where the file lay behind the links on its path as it was noted. A link can lead elsewhere since. */
     readonly resolvedFile: string;
     /** The name that the session went by as the place was noted. A note from before notes held one has none. */
-    readonly name?: string | undefined;
+    readonly name: string | undefined;
 }
 
 const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
@@ -61,7 +61,7 @@ function read(file: string): Place | undefined {
 }
 
 /** Pi makes the file with the first message, and nothing is noted until then. */
-export function noteOpened(opened: Omit<Place, "resolvedFile"> & Record<"name", unknown>): void {
+export function noteOpened(opened: Omit<Place, "resolvedFile">): void {
     if (canBeAnothers(opened.sessionId) || !existsSync(opened.sessionFile)) return;
     // Pi has a file of it again, so a later deletion of it is told of anew.
     rmSync(toldFile(opened.sessionId, opened.name), { force: true });

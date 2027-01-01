@@ -2860,7 +2860,8 @@ serve versions 1 and 2 already.
   `--session-id`, and those of OpenCode (`packages/schema/src/session-id.ts` of 1.19.6, line 5) and of the gateway
   (`crates/portable-gateway/src/identity.rs#internal_session`) begin so.
 - Where the user's configuration names the daemon, the command deletes nothing: data folders that share a daemon do not
-  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole.
+  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole. Nor
+  does it where the run could not read the user's file, since it cannot know whose sessions to show.
 - The call waits for its lane, for the daemon and for its route behind the yes. So the transport asks the command in the
   moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
 - Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
