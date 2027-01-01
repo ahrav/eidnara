@@ -7,7 +7,8 @@
 //! composed. A session whose route names a person writes its records for
 //! that person, whose sessions alone are delivered them; those that an
 //! earlier build wrote for it are the project's. A record holds the path,
-//! the session, and the time of the pass that showed the use, and holds none
+//! the session, the time of the pass that showed the use, and the name of the
+//! person where the route names one, and holds none
 //! of the file's content. A delivered line also gives the time the file last
 //! changed ([`changes`]), and the `User stated` lines of a read that finds a
 //! file to list give the time memory recorded each ([`date_statements`]),
@@ -804,7 +805,7 @@ impl NamedFiles {
         used_ms: i64,
     ) -> Option<NamedFileRecord> {
         if !is_stored_as_written(&rationale(session, used_ms))
-            || (project.principal()).is_some_and(|name| !is_stored_as_written(name))
+            || (project.principal()).is_some_and(|name| !kernel::is_clean_identity(name))
         {
             return None;
         }

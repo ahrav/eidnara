@@ -75,20 +75,17 @@ fn persons_binding(
     session: &str,
 ) -> SessionBinding {
     SessionBinding {
-        harness: harness.to_owned(),
         principal: person.map(str::to_owned),
-        ..session_binding(project, session)
-    }
-}
-
-fn session_binding(project: &Path, session: &str) -> SessionBinding {
-    SessionBinding {
         config: DaemonConfig {
             memory_auto_capture: true,
             ..default_test_config()
         },
-        ..binding_with_harness(project.to_str().unwrap(), "pi", session)
+        ..binding_with_harness(project.to_str().unwrap(), harness, session)
     }
+}
+
+fn session_binding(project: &Path, session: &str) -> SessionBinding {
+    persons_binding(project, "pi", None, session)
 }
 
 /// A Pi window of `session`, whose working directory is the project root. The Pi row of a
@@ -248,10 +245,15 @@ fn delivered_lines_within(
 
 /// The lines of the element that a pass on the binding's route reads.
 fn lines_read_by(handler: &Handler, binding: &SessionBinding) -> Vec<String> {
-    handler
+    let read = handler
         .project_memory_read(binding, &binding.config, &binding.session)
-        .unwrap()
-        .rows()
+        .unwrap();
+    assert!(
+        matches!(read, canonical_memory::CanonicalMemoryRead::Available(_)),
+        "{:?}",
+        read.composition()
+    );
+    read.rows()
         .iter()
         .filter(|row| row.category == memory_render::NAMED_FILES_SECTION)
         .map(|row| row.content.clone())
@@ -2644,13 +2646,10 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
     let store = handler.kernel.kernel_store().unwrap();
     let hers = persons_binding(&project, "pi", Some("alice"), "reader");
-    let record = || {
-        for reader in [session_binding(&project, "s1").reader(), hers.reader()] {
-            let deadline = Instant::now() + Duration::from_secs(5);
-            named_files::record(&store, &reader, "s1", NOTES, 1_000, deadline).unwrap();
-        }
-    };
-    record();
+    let writers = [None, Some("alice")].map(|who| persons_binding(&project, "pi", who, "s1"));
+    for writer in &writers {
+        notes_are_read(&handler, writer).await;
+    }
     assert_eq!(delivered_paths(&handler, &project, "reader"), [NOTES]);
     assert_eq!(paths_of(&lines_read_by(&handler, &hers)), [NOTES]);
     let request = kernel_route_fixtures::commit_request(
@@ -2666,18 +2665,22 @@ async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_n
     // This handler has no data home, so it cannot tell of a projection.
     assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
     let tip = store.tip().unwrap();
-    record();
+    for writer in &writers {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(&store, &writer.reader(), "s1", NOTES, 1_000, deadline).unwrap();
+    }
     assert_eq!(store.tip().unwrap(), tip);
     assert!(delivered_paths(&handler, &project, "reader").is_empty());
     assert!(lines_read_by(&handler, &hers).is_empty());
     let rows = decision_rows(&handler);
     assert_eq!(rows.len(), 2, "{rows:?}");
     for (id, _, payload) in &rows {
-        assert!(
-            id.starts_with("nfu_") && !payload.contains("release-notes"),
-            "{rows:?}"
-        );
+        let erased = r#"{"summary":"[redacted:operator]","rationale":""}"#;
+        assert!(id.starts_with("nfu_") && payload == erased, "{rows:?}");
     }
+    let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
+    let file = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    assert_eq!(file.query_row(live, [], |row| row.get(0)), Ok(0));
 }
 
 /// The decisions of the store's file in the order of their commits: the object id, the scope and the stored payload.
@@ -2696,16 +2699,6 @@ fn decision_rows(handler: &Handler) -> Vec<(String, String, String)> {
         .unwrap()
 }
 
-fn root_digest(project: &Path) -> String {
-    sha256_hex(
-        project
-            .canonicalize()
-            .unwrap()
-            .as_os_str()
-            .as_encoded_bytes(),
-    )
-}
-
 /// The SHA-256 over the reader's key, the session's id and the path, each behind its length in eight bytes, little-endian.
 fn framed_digest(reader: &str, session: &str, path: &str) -> String {
     let mut framed = Vec::new();
@@ -2716,10 +2709,13 @@ fn framed_digest(reader: &str, session: &str, path: &str) -> String {
     sha256_hex(&framed)
 }
 
+/// The time of the passes of [`notes_are_read`].
+const USED_MS: i64 = 1_700_000_000_123;
+
 /// Shows the daemon a pass of the binding's session that used [`NOTES`], and waits for the write that the pass starts.
 async fn notes_are_read(handler: &Handler, binding: &SessionBinding) {
     let observed = observed_on(handler, binding);
-    handler.keep_named_files(binding, &observed, now_ms());
+    handler.keep_named_files(binding, &observed, USED_MS);
     settle(handler).await;
 }
 
@@ -2733,44 +2729,32 @@ async fn a_file_that_a_named_person_named_is_listed_in_her_sessions_alone() {
     let hers = persons_binding(&project, "pi", Some("alice"), "s1");
     notes_are_read(&handler, &hers).await;
     assert!(lines_read_by(&handler, &hers).is_empty());
-    let listed = [
-        ("opencode", Some("bob")),
-        ("pi", Some("bob")),
-        ("pi", None),
-        ("opencode", Some("alice")),
-        ("pi", Some("alice")),
-    ]
-    .map(|(harness, person)| {
+    for (harness, person, listed) in [
+        ("opencode", Some("bob"), &[][..]),
+        ("pi", Some("bob"), &[]),
+        ("pi", None, &[]),
+        ("opencode", Some("alice"), &[NOTES]),
+        ("pi", Some("alice"), &[NOTES]),
+    ] {
         let reader = persons_binding(&project, harness, person, "s2");
-        (harness, person, paths_of(&lines_read_by(&handler, &reader)))
-    });
-    assert_eq!(
-        listed,
-        [
-            ("opencode", Some("bob"), vec![]),
-            ("pi", Some("bob"), vec![]),
-            ("pi", None, vec![]),
-            ("opencode", Some("alice"), vec![NOTES.to_owned()]),
-            ("pi", Some("alice"), vec![NOTES.to_owned()]),
-        ]
-    );
+        let paths = paths_of(&lines_read_by(&handler, &reader));
+        assert_eq!(paths, listed, "{person:?} in {harness}");
+    }
 
     let rows = decision_rows(&handler);
     let [(id, scope, payload)] = &rows[..] else {
         panic!("one record: {rows:?}");
     };
-    let reader = format!("{}:{ALICES_TERM}", root_digest(&project));
+    let reader = format!("{}:{ALICES_TERM}", capture_key(&project));
     let framed = framed_digest(&reader, "s1", NOTES);
     assert_eq!(*id, format!("nfu_{}", &framed[..32]));
     assert_eq!(*scope, format!("project:{reader}"));
     let mut payload: Value = serde_json::from_str(payload).unwrap();
     let rationale = payload.as_object_mut().unwrap().remove("rationale");
-    let mut rationale: Value = serde_json::from_str(rationale.unwrap().as_str().unwrap()).unwrap();
-    let used_ms = rationale.as_object_mut().unwrap().remove("used_ms");
-    assert!(used_ms.is_some_and(|at| at.is_i64()));
+    let rationale: Value = serde_json::from_str(rationale.unwrap().as_str().unwrap()).unwrap();
     assert_eq!(
         rationale,
-        json!({ "source": "named_file_use", "session": "s1" })
+        json!({ "source": "named_file_use", "session": "s1", "used_ms": USED_MS })
     );
     assert_eq!(
         payload,
@@ -2787,7 +2771,7 @@ async fn a_session_with_no_name_records_a_file_for_every_reader_under_the_same_i
     for (person, session) in [(Some("alice"), "s1"), (None, "s2")] {
         notes_are_read(&handler, &persons_binding(&project, "pi", person, session)).await;
     }
-    let digest = root_digest(&project);
+    let digest = capture_key(&project);
     let rows = decision_rows(&handler);
     let (id, scope, payload) = &rows[1];
     let framed = framed_digest(&digest, "s2", NOTES);
@@ -2861,7 +2845,7 @@ async fn a_person_with_no_place_left_takes_none_of_a_session_with_no_name() {
     notes_are_read(&handler, &session_binding(&project, "s1")).await;
     let rows = decision_rows(&handler);
     assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0].1, format!("project:{}", root_digest(&project)));
+    assert_eq!(rows[0].1, format!("project:{}", capture_key(&project)));
 }
 
 /// A route whose principal's name the redaction would rewrite shows a use and stores no record, for that principal or
