@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
-use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, pi_units};
+use daemon::harness_sources::{
+    Harness, Representation, SessionIdentity, SourcePublisher, SourceUnit, pi_units,
+};
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
     memory_decision_spec, read_request, route_identity, sha256_hex,
@@ -15,6 +17,7 @@ use daemon::kernel_route_fixtures::{
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use daemon::search_seed::SeedVerification;
 use host_runtime::{BindOutcome, CompositeComponent as _, HostConfig, RouteHandle};
+use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactStorageStep, DecisionSpec, EventKind, KernelStore, ProviderEgress, Sensitivity,
     SessionRole, SourceClass, TaintClass, UseOutcomeSpec,
@@ -2055,9 +2058,13 @@ async fn a_citation_by_another_projects_decision_keeps_the_delete_pending() {
     }
 }
 
-/// What a delete leaves (Section 7.17): a source message that source capture stored under the project's scope, with its
-/// descriptor, its evidence and its artifact, and the record that a session was served a decision which the delete
-/// takes. Each row that names one of them, and the artifact's file, stand unchanged behind `done`.
+/// What a delete leaves (Section 7.17): a source message that source capture stored under the project's scope and the
+/// kept copy of a listed project file, each with its descriptor, its evidence and its artifact, and the record that a
+/// session was served a decision which the delete takes. Each row that names one of them, and each artifact's file,
+/// stand unchanged behind `done`.
+///
+/// Rejects a delete that takes every source under the project's scope, and one that takes a document's copy with the
+/// memories, which the delete's own line says that it does not reach.
 #[tokio::test]
 async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served() {
     let daemon = KernelDaemon::start().await;
@@ -2104,10 +2111,30 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
     let units = pi_units(&session, &entry).unwrap();
     assert_eq!(units.len(), 1);
     let source = publisher.publish(&units[0], NOW).unwrap();
+    // The copy of a listed file, as source capture publishes it: a document of the project, under the same scope.
+    let listed = "The listed file names port 8765zq in its second chapter.";
+    let document = SourceUnit {
+        class: OccurrenceClass::RepositoryDocuments,
+        identity: vec![
+            ("project_id", session.project_id.clone()),
+            ("repository_id", "a-repository".to_owned()),
+            ("relative_path", "ARCHITECTURE.md".to_owned()),
+        ],
+        revision: "1".to_owned(),
+        representation: Representation::Text,
+        text: listed.to_owned(),
+        role: "document".to_owned(),
+        not_typed: false,
+        outcome: None,
+    };
+    let copy = publisher.publish(&document, NOW).unwrap();
     let marks = [
         source.object_id,
         source.evidence_object_id,
         source.evidence_id,
+        copy.object_id,
+        copy.evidence_object_id,
+        copy.evidence_id,
         served,
     ];
     let kept = || {
@@ -2116,10 +2143,14 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
             lines.retain(|line| marks.iter().any(|mark| line.contains(mark)));
             !lines.is_empty()
         });
-        let mut files = holding(root, &[said]).remove(0);
-        files.retain(|file| file.contains("artifacts/objects"));
+        let mut files = holding(root, &[said, listed]);
+        for files in &mut files {
+            files.retain(|file| file.contains("artifacts/objects"));
+        }
         (rows, files)
     };
+    // The decision that the delete takes cites the copy, which stands behind the end of that citation too.
+    cite(&store, "dec-note", &marks[5]);
     let stood = kept();
     let tables = [
         "observations",
@@ -2130,11 +2161,11 @@ async fn a_delete_leaves_a_stored_source_message_and_a_record_of_what_was_served
     for table in tables {
         assert!(stood.0.contains_key(table), "{table}: {stood:?}");
     }
-    assert_eq!(stood.1.len(), 1, "{stood:?}");
-    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
+    assert!(stood.1.iter().all(|files| files.len() == 1), "{stood:?}");
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (2, 2));
 
     let answer = write(&daemon, "delete", vec![delete()]).await;
     assert_eq!((&answer["erase"], left(root)), (&done(), 0));
     assert_eq!(kept(), stood);
-    assert_eq!((live(root, "observation"), live(root, "evidence")), (1, 1));
+    assert_eq!((live(root, "observation"), live(root, "evidence")), (2, 2));
 }

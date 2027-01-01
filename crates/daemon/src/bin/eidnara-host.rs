@@ -644,16 +644,16 @@ fn workspace_values<const N: usize>(
 }
 
 /// Holds a workspace and a directory to a Bind's bounds, and refuses a workspace with no directory that is spelled as
-/// `eidnara projects` names a project whose path the store does not keep, `project:` and 64 lower-case hexadecimal
-/// digits: alone it is the id of a host's workspace, which holds nothing, and an act would answer for that one.
+/// `eidnara projects` names a project whose path the store does not keep: alone it is read as the id of a host's
+/// workspace of that spelling, and an act would answer for that one and not for the listed project. A workspace that a
+/// host keeps under an id of that spelling is refused with it. Beside a directory the gateway holds such a name to the
+/// directory's project, but for a read.
 fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), String> {
     if workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
     }
-    let digest = (workspace.strip_prefix("project:")).filter(|_| directory.is_none());
-    let is_digit = |digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f');
-    if digest.is_some_and(|digest| digest.len() == 64 && digest.bytes().all(is_digit)) {
-        return Err("--workspace holds the name that `eidnara projects` prints for a project, which is no workspace's id: add --directory with that project's folder".to_owned());
+    if directory.is_none() && portable_gateway::is_listed_name(workspace) {
+        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES

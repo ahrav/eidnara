@@ -955,9 +955,14 @@ What a fresh install does:
   waits in each, says how many more were not shown, and opens no session. The store names a project by a digest of its
   root's path, and the command prints the path where the store keeps one. The store keeps a path with a session of Pi or
   OpenCode: a project whose sessions you deleted in OpenCode, and one that only a host with tool access wrote to, is
-  named by its digest alone. That printed name is no id, and a `workspace` command refuses it: give the project's folder
-  with `--directory`, whose `show` prints the name. `printf %s "<root>" | sha256sum` prints the digest of a path that
-  you remember. `eidnara-host workspace show` prints such a project's count, with the workspace's id, or with any id and
+  named by its digest alone. That printed name, `project:` and the digest, is no id, and a `workspace` command that is
+  given it alone as `--workspace` refuses it. For a project, add its folder with `--directory`: `show` then prints the
+  folder's own name as `project`, and every other command goes on only where the name given is that one. A row can
+  also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
+  and the id that its host binds alone reaches it. The digest without `project:` is taken as such an id, and what a
+  command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the digest of a root
+  that you remember, given as its real path with no slash at its end; a `'` in the path is written `'\''` there.
+  `eidnara-host workspace show` prints such a project's count, with the workspace's id, or with any id and
   the project's root as `--directory`. Moving a project leaves its memories under the
   old project's digest, and `eidnara projects` shows the old path if the store still keeps it. The count is of the memories
   that stand, also those that you rejected. It leaves out a memory that the agent archived, whose text stays stored until
@@ -1507,7 +1512,8 @@ word of a record's body, which Eidnara does not hold; it fetches the record thro
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
 answer says so: the host hands each record in again and retires again what it retired since. A hand-in of every record
 takes out no reference of a record that is gone. A host that kept no list of those retires each one that a Find names
-and its own fetch refuses; until then it stands.
+and whose record its own fetch shows to be deleted or out of the principal's reach; until then it stands. A fetch that
+fails for another cause, or for one reader of several, retires nothing.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
@@ -1787,7 +1793,7 @@ be read. `memory.enabled` in the daemon's user file is no archive of one workspa
 workspace of the data root. An id under which nothing is stored is archived as well, and its first write is then refused until a restore, so read the workspace first with
 `eidnara-host workspace show`. For the memory of a project that a harness works in, or that a host mapped, add
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
-meant.
+meant. A name that `eidnara projects` printed is held to the folder: `archive` and `restore` refuse another project's.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
 Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
 `archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
@@ -2051,7 +2057,8 @@ works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved or was deleted is named by
 its old path once a directory stands there again; an empty one is enough, and where a directory above it holds a
-`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`.
+`.git`, one that holds an empty `.git` of its own. Remove what you made there once the erase says `done`. A name that
+`eidnara projects` printed is no such id: beside a directory the erase goes on only where it is that project's own.
 The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode keeps for a folder below a checkout's root that has a
 memory of its own, which `eidnara projects` lists, or the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it
@@ -2182,7 +2189,8 @@ file does not shrink by it. It also deletes
 the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import of a file that holds its memories, as [the hand-over](#handing-one-workspaces-memory-to-another-data-root) says; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
-deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
+deleted, and the id is not read, unless it is a name that `eidnara projects` printed: the delete is then refused where
+that is another project's name. So check the directory before you run it. A folder below such a root is refused, with
 nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
 folder than its spelling says. No command deletes what OpenCode keeps for a folder below the root that has a memory of its
 own, other than [deleting all](#removing-what-eidnara-stored), unless the folder has become a repository of its
@@ -2571,7 +2579,7 @@ holds with `memory.enabled` at `false`. With either off, a rule that you type in
 only as the summary words it: say it again in a message where it matters. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages, the results of tools and the project documents for later lookups, and `memory_reviewer.enabled` stores them
-too; the agent's search reads no stored project document. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
+too; the agent's search returns no stored project document, though with ranked search their words can change which memories it returns. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
 can send that text to its models, also what you said while capture was off or the workspace was
 archived. The review of whole sessions, which is the default, does not.
 
@@ -2637,7 +2645,7 @@ next composition of the session-start message: the start of a new session or a s
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
 harness process restarts, at its next composition. Do not list your harness's rule file there: a listed file is given
 as reference material, whatever its name, and an instruction inside it carries no authority from the user.
-A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes stay on the disk for 14 days behind that end, and longer while another record has the same text; with ranked search the search files keep the text until the next rebuild, and the 14 days begin there. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session that names no person, in each project that had a session while it was on, and turn it off once these are answered. Restore an archived project first, and make an empty folder where a project's folder is gone. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
+A file that you delete stays in an open session until that session's next composition. Each session keeps the text of its last composition in the Memory Store, whether source capture is on or off, until the next one replaces it or what Eidnara stored of the session is deleted. Where `source_capture.enabled` or `memory_reviewer.enabled` is on together with `memory.enabled`, Eidnara also keeps the exact text of each listed file of at most 64 KiB in which it recognizes no secret, however old, but not from a session that names its person. That copy ends when a later composition finds the file gone, off the list, or with a newer text that it stores in its place, but not where a memory cites it. A file that Eidnara cannot read, as one whose directory is gone too, that grew past that size or whose newer text holds a secret that Eidnara recognizes, keeps its last copy, until you take it off the list. A list that Eidnara refuses, as one that names a file twice, ends no copy. A session that was open when you changed the list can store a file again until its harness starts anew. Its bytes stay on the disk for at least 14 days, counted from that end or, where a memory review, a backup under way or ranked search held them, from the end of the last such hold; a later maintenance pass of the daemon can then take them, and takes none while another record has the same text. With ranked search the search files keep a copy of the text of their own until the next rebuild. A copy that was kept because a memory cited it stays, also once that memory is erased and the recipe below is run again; [deleting all](#removing-what-eidnara-stored) removes it. Turning the switch off removes none: to remove them, empty the list while it and `memory.enabled` are on, start the harness anew, send a message in a new session that names no person, in each project that had a session while it was on, and turn it off once these are answered. Restore an archived project first: it is served its memory again from then on, so archive it again behind the last of these messages. Where a project's folder is gone, make an empty folder at its old path first, with no link on the way to it and with an empty `.git` in it where a folder above holds one, and leave it there until an archived project is archived again. The removal runs in the background and is left out where Eidnara is busy, so a second new session with a message, ahead of turning it off, makes it surer. Sessions that are open when you turn it off go on storing until their harness starts anew. A text that an earlier release left behind stays.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a

@@ -2382,8 +2382,9 @@ says so.
   principal, but with `--directory` it counts the resolved project and prints its `root`. On builds that support it,
   each `eidnara-host workspace` command refuses, with nothing written, a workspace id spelled `project:` and 64
   lower-case hexadecimal digits where no `--directory` stands beside it: under that spelling `eidnara projects` lists
-  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`; a Bind takes such
-  an id as any other, and those commands then reach no unmapped workspace that has one.
+  a project whose path the store does not keep, and `show` prints it as `project` beside the `root`. Beside a
+  `--directory` each of those commands but `show` refuses an id of that spelling that is not the resolved project's
+  own name. A Bind takes such an id as any other, and those commands then reach no unmapped workspace that has one.
 
   The memory of an unmapped workspace is created by the first write under its id, and no request of version 1 creates
   it; a workspace mapped to an existing project has that project's memory. Under version 2 a `put` can be the first write that
