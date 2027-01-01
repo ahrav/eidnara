@@ -274,6 +274,7 @@ async fn case6_identical_names() {
     ids_that_read_alike(&one, &mut table).await;
     typed_messages(&one, &other, &mut table).await;
     ahead_of_any_pass(&one, &other, &mut table).await;
+    super::deployed::a_root_each_with_one_name(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 

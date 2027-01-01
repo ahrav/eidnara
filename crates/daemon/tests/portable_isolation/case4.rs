@@ -191,5 +191,6 @@ async fn case4_a_shared_project() {
         "refused, or the writer named",
     );
     ended(hers);
+    super::deployed::listed_members(&one, &mut table).await;
     table.finish(&NAMES);
 }

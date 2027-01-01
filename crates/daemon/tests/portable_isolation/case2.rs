@@ -136,5 +136,6 @@ async fn case2_two_overlapping_teams() {
     );
     ended(carol);
     ended(bob);
+    super::deployed::one_checkout(&site, &mut table).await;
     table.finish(&NAMES);
 }
