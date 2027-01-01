@@ -2671,6 +2671,34 @@ fn a_word_is_marked_that_stands_for_want_of_a_readable_list_alone() {
     }
 }
 
+/// A result whose own call names the file to which the harness saved it was read from no earlier one. So it comes back behind
+/// the repair of an unreadable list, with its answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_result_whose_call_names_its_own_file_comes_back_behind_the_repair() {
+    let mut turn = copy_turn("opencode");
+    turn.rows[1]["parts"][0]["state"]["input"] = json!({ "filePath": COPY });
+    turn.rows.truncate(4);
+    for is_native in [false, true] {
+        let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
+        let mut held = Vec::new();
+        for tools in [TransientTools::every(), listed(&[])] {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(tools);
+            if is_native {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(7), bound);
+            pass_over(&handler, &turn, &turn.rows).await;
+            let rows = store.all_block_identities_for_test(SESSION).into_iter();
+            let is_word =
+                |block: &memory_store::BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
+            let words = rows.filter(|(_, row)| row.iter().any(is_word));
+            held.push(words.map(|(mid, _)| mid).collect::<Vec<_>>());
+        }
+        assert_eq!(held, [vec!["a1", "a2"], vec![]], "{is_native}");
+    }
+}
+
 /// The answer behind the line, in each form that Pi can give it, is withheld whole and ends the wait, and it is known again
 /// by the row that a pass has stored of it once the line has left the window.
 #[test]

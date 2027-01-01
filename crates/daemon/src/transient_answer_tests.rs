@@ -732,6 +732,23 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
+            "the list was repaired, and a part of a tool is gone ahead of a command of the person's",
+            ["opencode", "m3"],
+            "step, say | line | ran | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m5", "tool_call", "a digest"],
+                ["m5", "tool_result", "transient, unread"],
+                ["m6", "opaque", "transient, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0 m6#1",
+            false,
+        ),
+        (
             "the list was repaired, and a call of the step is gone with its result",
             ["pi", "m3"],
             "call lathe | result lathe | say | say",
