@@ -24,10 +24,10 @@
 //! principal, it is a first write and can take effect a second time.
 //!
 //! It prints each answer to the write or the Read as one JSON line, and the answer of a refused Bind; that of a Bind that
-//! bound holds the handle, and it prints none. An answer that holds a word the example does not know has no line, which it
-//! says on standard error. It exits with 0 behind a printed `written` or `content`, with 2 for a usage error and with 1
-//! otherwise; where a `written` could not be printed, it says that the write took effect. The gateway's log stands on
-//! standard error.
+//! bound holds the handle, and it prints none. An `outcome` of a write or a Read that the example does not know is printed
+//! as `unavailable`; an answer whose refusal or scope is such a word has no line, which it says on standard error. It
+//! exits with 0 behind a printed `written` or `content`, with 2 for a usage error and with 1 otherwise; where a `written`
+//! could not be printed, it says that the write took effect. The gateway's log stands on standard error.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -230,7 +230,7 @@ fn bound(
     Some(handle.clone())
 }
 
-/// Sends the write, and again while the gateway answers `unavailable`; true where it took effect.
+/// Sends the write, and again while the gateway answers `unavailable`; true where it took effect and its answer was printed.
 fn write(client: &mut Client, handle: String, write_id: String, form: WriteForm) -> bool {
     let write = WriteRequest {
         request_id: String::new(),
@@ -271,7 +271,7 @@ fn write(client: &mut Client, handle: String, write_id: String, form: WriteForm)
     false
 }
 
-/// Reads the pair and follows `changed`; true where a Read answered with content.
+/// Reads the pair and follows `changed`; true where a Read answered with content and that answer was printed.
 fn read(client: &mut Client, handle: String, key: String, revision: u64) -> bool {
     let mut read = ReadRequest {
         request_id: String::new(),
