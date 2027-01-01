@@ -1,0 +1,11 @@
+release	files on its page (gh release view, 1 January 09:48 UTC)
+eidnara-2026.12.27	none
+eidnara-2026.12.27.2	none
+eidnara-2026.12.28	none
+eidnara-2026.12.28.2	none
+eidnara-2026.12.28.3	none
+eidnara-2026.12.28.4	the-checks-of-this-release.md
+eidnara-2026.12.29	eidnara-cli-0.1.0.tgz eidnara-host-linux-x64-gnu-0.1.0.tgz eidnara-opencode-0.1.0.tgz eidnara-pi-0.1.0.tgz eidnara-shm-native-0.1.0.tgz SHA256SUMS the-checks-of-this-release.md
+contract-release-1	none
+
+the host package of eidnara-2026.12.29: SHA256SUMS check "eidnara-host-linux-x64-gnu-0.1.0.tgz: OK"; payload/bin/eidnara-host sha256 4e85fc7e31a70feb5dcedda743a9b11b22f9b0e00392275be4ace92c7ddeb53d; payload-manifest digest (head -c -1 | sha256sum) b2382bbed86bae9315bb1e72d146740f29d515bf48145245f87d2253d195cfec; the program digest stands 0 times in the page body (15,120 bytes), 0 in SHA256SUMS (466 bytes), 0 in the-checks-of-this-release.md (8,067 bytes), 1 in the package payload-manifest.json, 0 in tracked files of the default branch

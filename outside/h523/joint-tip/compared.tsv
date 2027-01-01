@@ -1,0 +1,138 @@
+fixtures	authority.json	not carried
+fixtures	behind-the-end.json	alike
+fixtures	bind-accepted.json	alike
+fixtures	bind-second.json	not carried
+fixtures	bind-unknown-version.json	alike
+fixtures	changed-after-two-corrections.json	alike
+fixtures	denied.json	alike
+fixtures	find-expiry.json	alike
+fixtures	find-limit.json	alike
+fixtures	find-matched-text.json	alike
+fixtures	find-no-match.json	alike
+fixtures	find-no-term.json	alike
+fixtures	find-prefix.json	alike
+fixtures	find-scan-bound-lifted.json	alike
+fixtures	find-scan-bound-visible.json	alike
+fixtures	find-scan-bound.json	alike
+fixtures	find-stale-corrected.json	not carried
+fixtures	find-stale-retired.json	not carried
+fixtures	find-stale-scan-bound.json	not carried
+fixtures	find-stale.json	not carried
+fixtures	find-term-ranks-ahead.json	alike
+fixtures	hide.json	not carried
+fixtures	host-records-behind-a-restart.json	alike
+fixtures	host-records-beside-hidden.json	not carried
+fixtures	host-records-beside-memory.json	alike
+fixtures	host-records-withheld.json	alike
+fixtures	identity-project.json	alike
+fixtures	label-cautioned.json	not carried
+fixtures	label-inferred.json	alike
+fixtures	out-of-range.json	alike
+fixtures	pair-equal-directories.json	alike
+fixtures	pair-no-directory.json	alike
+fixtures	pair-one-mapped.json	alike
+fixtures	read-changed.json	alike
+fixtures	read-missing.json	alike
+fixtures	read-out-of-bounds.json	not carried
+fixtures	read-restart.json	alike
+fixtures	rebind-to-another-workspace.json	alike
+fixtures	restart-under-a-binding.json	alike
+fixtures	retired-behind-a-restart.json	alike
+fixtures	return-behind-a-loss.json	alike
+fixtures	round-trip.json	alike
+fixtures	shared-case-2-delayed-search.json	not carried
+fixtures	shared-case-2-in-a-repository-shared-record.json	alike
+fixtures	shared-case-2-outside-a-repository.json	alike
+fixtures	shared-case-3-fresh-run-behind-a-hide.json	not carried
+fixtures	shared-case-3-fresh-run-behind-a-retirement.json	alike
+fixtures	shared-case-3-replay-and-fresh-work.json	alike
+fixtures	unavailable.json	alike
+fixtures	workspaces-that-read-alike.json	alike
+fixtures	writers.json	alike
+fixtures-version-2	author-of-a-note.json	alike
+fixtures-version-2	candidates-under-both-versions.json	alike
+fixtures-version-2	capture-alone.json	alike
+fixtures-version-2	capture-answered.json	not carried
+fixtures-version-2	capture-before-bind.json	not carried
+fixtures-version-2	capture-by-no-author.json	not carried
+fixtures-version-2	capture-by-tool-and-assistant.json	not carried
+fixtures-version-2	capture-by-user.json	not carried
+fixtures-version-2	capture-not-listed.json	not carried
+fixtures-version-2	capture-of-an-alias-binding.json	not carried
+fixtures-version-2	capture-offer-twice.json	not carried
+fixtures-version-2	capture-on-version-1.json	not carried
+fixtures-version-2	capture-quoting-another-part.json	not carried
+fixtures-version-2	capture-result-twice.json	not carried
+fixtures-version-2	capture-with-a-member-that-turns-a-word-on.json	not carried
+fixtures-version-2	capture-without-infer.json	not carried
+fixtures-version-2	capture-work-behind-a-reach.json	not carried
+fixtures-version-2	capture-work-of-another-binding.json	not carried
+fixtures-version-2	class-of-each-source.json	not carried
+fixtures-version-2	coverage-of-each-source.json	not carried
+fixtures-version-2	deleted-beside-a-workspace.json	not carried
+fixtures-version-2	edit-alone.json	alike
+fixtures-version-2	end-ahead-of-a-reach.json	not carried
+fixtures-version-2	end-denied.json	not carried
+fixtures-version-2	end-of-a-binding.json	not carried
+fixtures-version-2	end-of-an-alias.json	not carried
+fixtures-version-2	erased-behind-a-restart.json	not carried
+fixtures-version-2	existing-project.json	not carried
+fixtures-version-2	four-workspaces.json	not carried
+fixtures-version-2	host-records-change-between-finds.json	not carried
+fixtures-version-2	host-records-key-and-revision.json	alike
+fixtures-version-2	members-name-no-workspace.json	not carried
+fixtures-version-2	own-note.json	not carried
+fixtures-version-2	principals-that-read-alike.json	alike
+fixtures-version-2	reach-denied.json	not carried
+fixtures-version-2	reach-of-a-host-name.json	not carried
+fixtures-version-2	reach-once.json	not carried
+fixtures-version-2	reach-refused-sets-nothing.json	not carried
+fixtures-version-2	records-of-an-alias.json	not carried
+fixtures-version-2	reference-behind-a-delete.json	not carried
+fixtures-version-2	reference-beside-a-memory.json	not carried
+fixtures-version-2	reference-capability.json	not carried
+fixtures-version-2	reference-fields-bound.json	not carried
+fixtures-version-2	reference-forms-of-each-source.json	not carried
+fixtures-version-2	reference-handed-in-again.json	not carried
+fixtures-version-2	reference-of-its-principal.json	not carried
+fixtures-version-2	reference-order.json	not carried
+fixtures-version-2	reference-read.json	not carried
+fixtures-version-2	reference-stale.json	not carried
+fixtures-version-2	reference-under-a-scan-bound.json	not carried
+fixtures-version-2	select-alone.json	alike
+fixtures-version-2	select-and-edit-without-infer.json	alike
+fixtures-version-2	shared-case-2-in-a-repository-under-a-scan-bound.json	alike
+fixtures-version-2	shared-case-2-in-a-repository.json	alike
+fixtures-version-2	shared-case-2-second-harness-write.json	not carried
+fixtures-version-2	shared-case-3-fresh-run-behind-an-end.json	not carried
+fixtures-version-2	shared-case-3-transient-input.json	alike
+fixtures-version-2	sources-not-reached.json	not carried
+fixtures-version-2	summarize-alone.json	alike
+fixtures-version-2	summarize-without-infer.json	alike
+fixtures-version-2	version-1-binding.json	not carried
+fixtures-version-2	words-on-version-1.json	alike
+fixtures-version-2	write-acceptance-in-a-repository.json	not carried
+fixtures-version-2	write-acceptance-of-an-unmapped-workspace.json	not carried
+fixtures-version-2	write-acceptance-reversed.json	not carried
+fixtures-version-2	write-acceptance-without-a-repository.json	not carried
+fixtures-version-2	write-again-behind-a-later-correct.json	not carried
+fixtures-version-2	write-again-by-two-principals.json	not carried
+fixtures-version-2	write-again-correct.json	not carried
+fixtures-version-2	write-again-put.json	not carried
+fixtures-version-2	write-again-retire.json	not carried
+fixtures-version-2	write-again-with-other-members.json	not carried
+fixtures-version-2	write-at-a-later-revision.json	not carried
+fixtures-version-2	write-at-an-older-revision.json	not carried
+fixtures-version-2	write-before-bind.json	not carried
+fixtures-version-2	write-behind-an-end.json	not carried
+fixtures-version-2	write-correct.json	not carried
+fixtures-version-2	write-not-listed.json	not carried
+fixtures-version-2	write-of-a-blank-category.json	not carried
+fixtures-version-2	write-of-a-key-out-of-reach.json	not carried
+fixtures-version-2	write-of-an-alias.json	not carried
+fixtures-version-2	write-of-host-records.json	not carried
+fixtures-version-2	write-of-memory-not-listed.json	not carried
+fixtures-version-2	write-on-version-1.json	not carried
+fixtures-version-2	write-put.json	not carried
+fixtures-version-2	write-retire.json	not carried
+fixtures-version-2	write-under-another-handle.json	not carried

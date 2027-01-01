@@ -1,0 +1,54 @@
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	absent	absent	7a0de214695e	h523-host
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	3aac68418798	capture-answered.json: unknown variant `work`, expected `offer` at line 10 column 69 
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	tip-fixtures	refused	-	-	-	-	-	-	-	-	-	fb8e9fc12486	restart-under-a-binding.json: step 6: a restart ends every binding, so a case closes each bound gateway ahead of it 
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	absent	absent	7a0de214695e	h523-host
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	c4cba88a56d6	deleted-beside-a-workspace.json: unknown variant `delete`, expected one of `workspace`, `put`, `correct`, `retire`, `caution`, `hide`, `store`, `bind`, `reach`,
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	tip-fixtures	refused	-	-	-	-	-	-	-	-	-	fb8e9fc12486	restart-under-a-binding.json: step 6: a restart ends every binding, so a case closes each bound gateway ahead of it 
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	c9b29fac6b73	reach-of-a-host-name.json: step 8: no answer to this `reach`, which the binding allows, is Denied 
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	tip-fixtures	refused	-	-	-	-	-	-	-	-	-	fb8e9fc12486	restart-under-a-binding.json: step 6: a restart ends every binding, so a case closes each bound gateway ahead of it 
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	c9b29fac6b73	reach-of-a-host-name.json: step 8: no answer to this `reach`, which the binding allows, is Denied 
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	747e97f14604	write-of-a-blank-category.json: step 4: no answer to this `write`, which the binding allows, is Refused(MalformedRequest) 
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	747e97f14604	write-of-a-blank-category.json: step 4: no answer to this `write`, which the binding allows, is Refused(MalformedRequest) 
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	747e97f14604	write-of-a-blank-category.json: step 4: no answer to this `write`, which the binding allows, is Refused(MalformedRequest) 
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	747e97f14604	write-of-a-blank-category.json: step 4: no answer to this `write`, which the binding allows, is Refused(MalformedRequest) 
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	[1]	absent	7a0de214695e	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	tip-fixtures-version-2	failed	87	74	8	5	1	a93cc15ebf12	absent	[1,2]	absent	5a0b8a6fe6c0	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	absent	[1]	absent	3ecfaee2549d	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	tip-fixtures-version-2	failed	87	74	8	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	5a0b8a6fe6c0	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	tip-fixtures-version-2	failed	87	74	8	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	5a0b8a6fe6c0	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	release1-fixtures	failed	37	1	36	0	1	a93cc15ebf12	absent	absent	absent	944321519dd1	h523-host
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	tip-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	3aac68418798	capture-answered.json: unknown variant `work`, expected `offer` at line 10 column 69 
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	tip-fixtures	refused	-	-	-	-	-	-	-	-	-	fb8e9fc12486	restart-under-a-binding.json: step 6: a restart ends every binding, so a case closes each bound gateway ahead of it 
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	tip-fixtures	passed	51	42	0	9	1	a93cc15ebf12	null	[1]	22d2ce6d076b	3ecfaee2549d	h523-host

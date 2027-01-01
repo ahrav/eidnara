@@ -1,0 +1,1 @@
+{"request_id":"b-1","version":1,"handle":"a6776bead96fc2b4950a6bf49c9d78ae5e4384ddc98fb3fca552078ddd434bf9","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}

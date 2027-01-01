@@ -1,0 +1,68 @@
+//! Outside seat h523: runs a case directory on the scripted provider of this checkout and prints what its report says.
+//! `whole <mode> <dir> <host revision>` prints the report of `run_dir` as JSON, or the loader's refusal.
+//! `each <mode> <dir> <host revision>` runs every file of the directory alone and prints one line a file.
+use std::path::{Path, PathBuf};
+
+use portable_conformance::{ScriptedProvider, run_dir};
+
+//LABEL
+
+fn provider(mode: &str) -> ScriptedProvider {
+    match mode {
+        "new" => ScriptedProvider::new(),
+        //MODES
+        other => panic!("this checkout has no mode {other}"),
+    }
+}
+
+fn refusal(error: &dyn std::fmt::Display) -> String {
+    let text = serde_json::to_string(&error.to_string()).expect("a string");
+    format!("{{\"refused\": {text}}}")
+}
+
+fn whole(mode: &str, dir: &Path, host: &str) -> String {
+    match run_dir(&mut provider(mode), dir, host) {
+        Ok(report) => serde_json::to_string_pretty(&report).expect("a report"),
+        Err(error) => refusal(&error),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["which"] {
+        println!("{BUILT_FOR}");
+        return;
+    }
+    let [what, mode, dir, host] = args.as_slice() else {
+        panic!("whole|each <mode> <dir> <host revision>");
+    };
+    let dir = PathBuf::from(dir);
+    if what == "whole" {
+        println!("{}", whole(mode, &dir, host));
+        return;
+    }
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("the directory")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.extension().is_some_and(|it| it == "json"))
+        .collect();
+    files.sort();
+    let scratch = std::env::temp_dir().join(format!("h523-each-{}", std::process::id()));
+    for file in files {
+        let alone = scratch.join("one");
+        std::fs::create_dir_all(&alone).expect("a directory for one file");
+        let name = file.file_name().expect("a name");
+        std::fs::copy(&file, alone.join(name)).expect("the file alone");
+        let line = match run_dir(&mut provider(mode), &alone, host) {
+            Ok(report) => {
+                let value = serde_json::to_value(&report).expect("a report");
+                let cases = serde_json::to_string(&value["cases"]).expect("the cases");
+                format!("passed={}\t{cases}", value["passed"])
+            }
+            Err(error) => format!("refused\t{}", refusal(&error)),
+        };
+        println!("{}\t{line}", name.to_string_lossy());
+        std::fs::remove_dir_all(&alone).expect("the directory removed");
+    }
+    let _ = std::fs::remove_dir_all(&scratch);
+}

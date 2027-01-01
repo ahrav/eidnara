@@ -1,0 +1,229 @@
+p01-f3413d97cf	f3413d97cf	2026-12-20T15:46:30-08:00	-	no-build(101)
+p02-daf120aaa2	daf120aaa2	2026-12-20T16:16:13-08:00	-	no-build(101)
+p03-4c6d718e59	4c6d718e59	2026-12-20T16:44:53-08:00	-	no-build(101)
+p04-3d70d80b24	3d70d80b24	2026-12-20T21:38:25-08:00	-	no-build(101)
+p05-5990c3d25c	5990c3d25c	2026-12-20T23:45:32-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p05-5990c3d25c	5990c3d25c	2026-12-20T23:45:32-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	62a3d3aa2844	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `before`, `sources`, `equal_to`, `prefix_of` at
+p05-5990c3d25c	5990c3d25c	2026-12-20T23:45:32-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	62a3d3aa2844	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `before`, `sources`, `equal_to`, `prefix_of` at
+p06-7f03accb82	7f03accb82	2026-12-21T01:59:44-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p06-7f03accb82	7f03accb82	2026-12-21T01:59:44-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	62a3d3aa2844	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `before`, `sources`, `equal_to`, `prefix_of` at
+p06-7f03accb82	7f03accb82	2026-12-21T01:59:44-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	62a3d3aa2844	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `before`, `sources`, `equal_to`, `prefix_of` at
+p07-37a4ccdbc9	37a4ccdbc9	2026-12-21T04:45:06-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p07-37a4ccdbc9	37a4ccdbc9	2026-12-21T04:45:06-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p07-37a4ccdbc9	37a4ccdbc9	2026-12-21T04:45:06-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p08-78cb65f1dd	78cb65f1dd	2026-12-21T06:15:38-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p08-78cb65f1dd	78cb65f1dd	2026-12-21T06:15:38-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p08-78cb65f1dd	78cb65f1dd	2026-12-21T06:15:38-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p09-965ee9daea	965ee9daea	2026-12-21T10:25:13-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p09-965ee9daea	965ee9daea	2026-12-21T10:25:13-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p09-965ee9daea	965ee9daea	2026-12-21T10:25:13-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p10-03c8825086	03c8825086	2026-12-21T12:33:57-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p10-03c8825086	03c8825086	2026-12-21T12:33:57-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p10-03c8825086	03c8825086	2026-12-21T12:33:57-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p11-a3df4e6751	a3df4e6751	2026-12-21T14:42:56-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p11-a3df4e6751	a3df4e6751	2026-12-21T14:42:56-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p11-a3df4e6751	a3df4e6751	2026-12-21T14:42:56-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p12-f90a673391	f90a673391	2026-12-21T20:47:59-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p12-f90a673391	f90a673391	2026-12-21T20:47:59-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p12-f90a673391	f90a673391	2026-12-21T20:47:59-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p13-8bd3ec01be	8bd3ec01be	2026-12-22T02:29:49-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p13-8bd3ec01be	8bd3ec01be	2026-12-22T02:29:49-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p13-8bd3ec01be	8bd3ec01be	2026-12-22T02:29:49-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p14-42fe8162c6	42fe8162c6	2026-12-22T14:07:49-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p14-42fe8162c6	42fe8162c6	2026-12-22T14:07:49-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p14-42fe8162c6	42fe8162c6	2026-12-22T14:07:49-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p15-96997af05b	96997af05b	2026-12-22T22:46:38-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p15-96997af05b	96997af05b	2026-12-22T22:46:38-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p15-96997af05b	96997af05b	2026-12-22T22:46:38-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p16-18536391be	18536391be	2026-12-23T22:01:26-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p16-18536391be	18536391be	2026-12-23T22:01:26-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p16-18536391be	18536391be	2026-12-23T22:01:26-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p17-65c5911a54	65c5911a54	2026-12-24T05:02:52-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p17-65c5911a54	65c5911a54	2026-12-24T05:02:52-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p17-65c5911a54	65c5911a54	2026-12-24T05:02:52-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p18-095717dfe4	095717dfe4	2026-12-24T08:20:06-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p18-095717dfe4	095717dfe4	2026-12-24T08:20:06-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p18-095717dfe4	095717dfe4	2026-12-24T08:20:06-08:00	release1-fixtures	refused	-	-	-	-	-	-	-	-	-	38ee62603a85	find-matched-text.json: unknown field `all_or_none`, expected one of `refused`, `count`, `includes`, `excludes`, `labels`, `before`, `sources`, `equal_to`, `pre
+p19-358e379f3e	358e379f3e	2026-12-24T10:34:44-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p19-358e379f3e	358e379f3e	2026-12-24T10:34:44-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p19-358e379f3e	358e379f3e	2026-12-24T10:34:44-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p20-6849321ece	6849321ece	2026-12-24T13:55:11-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p20-6849321ece	6849321ece	2026-12-24T13:55:11-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p20-6849321ece	6849321ece	2026-12-24T13:55:11-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p21-9569ab216e	9569ab216e	2026-12-24T15:35:00-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p21-9569ab216e	9569ab216e	2026-12-24T15:35:00-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p21-9569ab216e	9569ab216e	2026-12-24T15:35:00-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p22-58bd7525cb	58bd7525cb	2026-12-24T21:57:28-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p22-58bd7525cb	58bd7525cb	2026-12-24T21:57:28-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p22-58bd7525cb	58bd7525cb	2026-12-24T21:57:28-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p23-c708e0e5ac	c708e0e5ac	2026-12-25T00:21:27-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p23-c708e0e5ac	c708e0e5ac	2026-12-25T00:21:27-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p23-c708e0e5ac	c708e0e5ac	2026-12-25T00:21:27-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p24-b373551c24	b373551c24	2026-12-25T09:22:13-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p24-b373551c24	b373551c24	2026-12-25T09:22:13-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p24-b373551c24	b373551c24	2026-12-25T09:22:13-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p25-9e3cff10a6	9e3cff10a6	2026-12-25T15:14:17-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p25-9e3cff10a6	9e3cff10a6	2026-12-25T15:14:17-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p25-9e3cff10a6	9e3cff10a6	2026-12-25T15:14:17-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p26-6d0acb7d48	6d0acb7d48	2026-12-25T16:05:24-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p26-6d0acb7d48	6d0acb7d48	2026-12-25T16:05:24-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p26-6d0acb7d48	6d0acb7d48	2026-12-25T16:05:24-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p27-0382cd6eba	0382cd6eba	2026-12-25T17:39:40-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p27-0382cd6eba	0382cd6eba	2026-12-25T17:39:40-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p27-0382cd6eba	0382cd6eba	2026-12-25T17:39:40-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p28-bf8b055e7c	bf8b055e7c	2026-12-26T05:53:31-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p28-bf8b055e7c	bf8b055e7c	2026-12-26T05:53:31-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p28-bf8b055e7c	bf8b055e7c	2026-12-26T05:53:31-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p29-3219dd2fd9	3219dd2fd9	2026-12-26T18:46:08-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p29-3219dd2fd9	3219dd2fd9	2026-12-26T18:46:08-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p29-3219dd2fd9	3219dd2fd9	2026-12-26T18:46:08-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p30-463e8f7a48	463e8f7a48	2026-12-26T21:02:56-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p30-463e8f7a48	463e8f7a48	2026-12-26T21:02:56-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p30-463e8f7a48	463e8f7a48	2026-12-26T21:02:56-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p31-3c1ce6641e	3c1ce6641e	2026-12-27T00:03:15-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p31-3c1ce6641e	3c1ce6641e	2026-12-27T00:03:15-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p31-3c1ce6641e	3c1ce6641e	2026-12-27T00:03:15-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p32-2691b4a243	2691b4a243	2026-12-27T02:42:24-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p32-2691b4a243	2691b4a243	2026-12-27T02:42:24-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+p32-2691b4a243	2691b4a243	2026-12-27T02:42:24-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p33-09db2e7af0	09db2e7af0	2026-12-27T03:27:31-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p33-09db2e7af0	09db2e7af0	2026-12-27T03:27:31-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p33-09db2e7af0	09db2e7af0	2026-12-27T03:27:31-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p34-1c1a35b846	1c1a35b846	2026-12-27T14:33:56-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p34-1c1a35b846	1c1a35b846	2026-12-27T14:33:56-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p34-1c1a35b846	1c1a35b846	2026-12-27T14:33:56-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p35-8f4363d8c5	8f4363d8c5	2026-12-27T17:13:58-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p35-8f4363d8c5	8f4363d8c5	2026-12-27T17:13:58-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p35-8f4363d8c5	8f4363d8c5	2026-12-27T17:13:58-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p36-e001c3f4e0	e001c3f4e0	2026-12-27T19:29:23-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p36-e001c3f4e0	e001c3f4e0	2026-12-27T19:29:23-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p36-e001c3f4e0	e001c3f4e0	2026-12-27T19:29:23-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p37-2fe2744861	2fe2744861	2026-12-27T23:24:42-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p37-2fe2744861	2fe2744861	2026-12-27T23:24:42-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p37-2fe2744861	2fe2744861	2026-12-27T23:24:42-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p38-850c8766c1	850c8766c1	2026-12-28T08:00:49-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p38-850c8766c1	850c8766c1	2026-12-28T08:00:49-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p38-850c8766c1	850c8766c1	2026-12-28T08:00:49-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p39-61e637ee4d	61e637ee4d	2026-12-28T10:13:27-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+p39-61e637ee4d	61e637ee4d	2026-12-28T10:13:27-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p39-61e637ee4d	61e637ee4d	2026-12-28T10:13:27-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p40-4f77235b71	4f77235b71	2026-12-28T15:05:21-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	d53dc5f2a245	capture-alone.json: unknown variant `capture`, expected `find` or `read` at line 3 column 59 
+p40-4f77235b71	4f77235b71	2026-12-28T15:05:21-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p40-4f77235b71	4f77235b71	2026-12-28T15:05:21-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p41-4cb89076b7	4cb89076b7	2026-12-28T16:39:07-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	31e09a55615d	capture-alone.json: unknown variant `capture`, expected one of `find`, `read`, `write` at line 3 column 59 
+p41-4cb89076b7	4cb89076b7	2026-12-28T16:39:07-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p41-4cb89076b7	4cb89076b7	2026-12-28T16:39:07-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p42-84fc65037f	84fc65037f	2026-12-28T16:55:54-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	31e09a55615d	capture-alone.json: unknown variant `capture`, expected one of `find`, `read`, `write` at line 3 column 59 
+p42-84fc65037f	84fc65037f	2026-12-28T16:55:54-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p42-84fc65037f	84fc65037f	2026-12-28T16:55:54-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p43-aa03a202cf	aa03a202cf	2026-12-28T22:11:39-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	92078aa8b499	capture-before-bind.json: unknown variant `capture`, expected one of `workspace`, `put`, `correct`, `retire`, `caution`, `hide`, `store`, `bind`, `reach`, `end`
+p43-aa03a202cf	aa03a202cf	2026-12-28T22:11:39-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p43-aa03a202cf	aa03a202cf	2026-12-28T22:11:39-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p44-550f4540dd	550f4540dd	2026-12-29T01:56:54-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	92078aa8b499	capture-before-bind.json: unknown variant `capture`, expected one of `workspace`, `put`, `correct`, `retire`, `caution`, `hide`, `store`, `bind`, `reach`, `end`
+p44-550f4540dd	550f4540dd	2026-12-29T01:56:54-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p44-550f4540dd	550f4540dd	2026-12-29T01:56:54-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p45-5da9ad248d	5da9ad248d	2026-12-29T04:03:35-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	92078aa8b499	capture-before-bind.json: unknown variant `capture`, expected one of `workspace`, `put`, `correct`, `retire`, `caution`, `hide`, `store`, `bind`, `reach`, `end`
+p45-5da9ad248d	5da9ad248d	2026-12-29T04:03:35-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p45-5da9ad248d	5da9ad248d	2026-12-29T04:03:35-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p46-6633489a9d	6633489a9d	2026-12-29T07:51:00-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p46-6633489a9d	6633489a9d	2026-12-29T07:51:00-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p46-6633489a9d	6633489a9d	2026-12-29T07:51:00-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p47-467b11a0ba	467b11a0ba	2026-12-29T11:15:49-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p47-467b11a0ba	467b11a0ba	2026-12-29T11:15:49-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p47-467b11a0ba	467b11a0ba	2026-12-29T11:15:49-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p48-7be3a4e388	7be3a4e388	2026-12-29T13:24:46-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p49-5bab9f454d	5bab9f454d	2026-12-29T14:08:51-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p49-5bab9f454d	5bab9f454d	2026-12-29T14:08:51-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p49-5bab9f454d	5bab9f454d	2026-12-29T14:08:51-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p50-26a13abc0d	26a13abc0d	2026-12-29T18:04:09-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p50-26a13abc0d	26a13abc0d	2026-12-29T18:04:09-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p50-26a13abc0d	26a13abc0d	2026-12-29T18:04:09-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p51-3a878c4558	3a878c4558	2026-12-29T21:26:25-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p51-3a878c4558	3a878c4558	2026-12-29T21:26:25-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p51-3a878c4558	3a878c4558	2026-12-29T21:26:25-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p52-ec3d93829f	ec3d93829f	2026-12-30T00:12:42-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p53-3da6638898	3da6638898	2026-12-30T04:29:58-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+p53-3da6638898	3da6638898	2026-12-30T04:29:58-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+p53-3da6638898	3da6638898	2026-12-30T04:29:58-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+p54-44048b7d3f	44048b7d3f	2026-12-30T05:45:06-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p54-44048b7d3f	44048b7d3f	2026-12-30T05:45:06-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p54-44048b7d3f	44048b7d3f	2026-12-30T05:45:06-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p55-3f3e860677	3f3e860677	2026-12-30T07:32:08-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p55-3f3e860677	3f3e860677	2026-12-30T07:32:08-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p55-3f3e860677	3f3e860677	2026-12-30T07:32:08-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p56-dec6dd2dbd	dec6dd2dbd	2026-12-30T08:49:55-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p57-59ad26f513	59ad26f513	2026-12-30T11:21:59-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p57-59ad26f513	59ad26f513	2026-12-30T11:21:59-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p57-59ad26f513	59ad26f513	2026-12-30T11:21:59-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p58-d9a3085232	d9a3085232	2026-12-30T13:10:17-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p59-933049fe7d	933049fe7d	2026-12-30T16:23:36-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p59-933049fe7d	933049fe7d	2026-12-30T16:23:36-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p59-933049fe7d	933049fe7d	2026-12-30T16:23:36-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p60-a075ecd200	a075ecd200	2026-12-30T18:50:54-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p61-db44bdccaa	db44bdccaa	2026-12-30T20:07:06-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p62-75df4d0ac6	75df4d0ac6	2026-12-30T21:32:39-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p63-2375c87dbd	2375c87dbd	2026-12-30T21:59:42-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	[1,2]	absent	feb74cbff6f2	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	[1]	absent	31a7f2a54b44	h523-host
+p64-4f9459afa6	4f9459afa6	2026-12-31T10:22:18-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	[1]	absent	7a0de214695e	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p68-939f2d2a11	939f2d2a11	2026-12-31T19:38:53-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p69-293cd85071	293cd85071	2026-12-31T20:10:31-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+p70-1483604872	1483604872	2026-12-31T21:05:54-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.27.2	56769b1cbe	2026-12-27T04:49:03-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.27.2	56769b1cbe	2026-12-27T04:49:03-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.27.2	56769b1cbe	2026-12-27T04:49:03-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.27	9bf1e8da97	2026-12-26T22:14:58-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.27	9bf1e8da97	2026-12-26T22:14:58-08:00	rel1229-fixtures	refused	-	-	-	-	-	-	-	-	-	d01111220c7e	host-records-behind-a-restart.json: unknown variant `restarted`, expected `unavailable` or `behind` at line 21 column 25 
+tag-eidnara-2026.12.27	9bf1e8da97	2026-12-26T22:14:58-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.28.2	873e59cb36	2026-12-28T02:42:10-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.28.2	873e59cb36	2026-12-28T02:42:10-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.28.2	873e59cb36	2026-12-28T02:42:10-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.28.3	0e915779a4	2026-12-28T16:33:12Z	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.28.3	0e915779a4	2026-12-28T16:33:12Z	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.28.3	0e915779a4	2026-12-28T16:33:12Z	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.28.4	a932e6fb7f	2026-12-28T14:56:01-08:00	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.28.4	a932e6fb7f	2026-12-28T14:56:01-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.28.4	a932e6fb7f	2026-12-28T14:56:01-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.28	6b9105fe6b	2026-12-28T01:33:58Z	rel1229-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1
+tag-eidnara-2026.12.28	6b9105fe6b	2026-12-28T01:33:58Z	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.28	6b9105fe6b	2026-12-28T01:33:58Z	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	absent	absent	absent	feb74cbff6f2	h523-host
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	absent	absent	absent	31a7f2a54b44	h523-host
+tag-eidnara-2026.12.29	64398ec5ba	2026-12-29T12:41:50-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	absent	absent	absent	7a0de214695e	h523-host
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	rel1229-fixtures-version-2	passed	49	33	0	16	1	4e85fc7e31a7	4e85fc7e31a7	[1,2]	99d1fad02506	feb74cbff6f2	h523-host
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	rel1229-fixtures	passed	42	35	0	7	1	4e85fc7e31a7	4e85fc7e31a7	[1]	3a56584f78fa	31a7f2a54b44	h523-host
+tip	c3d6bb2bfd	2027-01-01T00:17:04-08:00	release1-fixtures	passed	37	31	0	6	1	4e85fc7e31a7	4e85fc7e31a7	[1]	b7868bfbc764	7a0de214695e	h523-host

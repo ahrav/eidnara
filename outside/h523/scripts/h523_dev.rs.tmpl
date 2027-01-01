@@ -1,0 +1,42 @@
+//! Outside seat h523: runs a case directory on a development build behind the launcher that the daemon crate's own lane
+//! makes, and prints what the report says. `<launcher> <payload dir> <data root> <config home> <dir> <host revision>`.
+use std::path::Path;
+
+use portable_conformance::{BuildProvider, Launch, run_dir};
+
+//LABEL
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["which"] {
+        println!("{BUILT_FOR}");
+        return;
+    }
+    let [launcher, payload, data, config, dir, host] = args.as_slice() else {
+        panic!("<launcher> <payload dir> <data root> <config home> <dir> <host revision>");
+    };
+    let launch = Launch {
+        launcher: launcher.into(),
+        start_args: vec!["--payload-dir".into(), payload.into()],
+        env: vec![
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+            ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+            ("XDG_CONFIG_HOME".into(), config.into()),
+            ("HOME".into(), config.into()),
+        ],
+    };
+    let mut provider = BuildProvider::new(launch, Path::new(data)).expect("the provider");
+    let report = run_dir(&mut provider, Path::new(dir), host);
+    let stopped = provider.stop();
+    match report {
+        Ok(report) => println!("{}", serde_json::to_string_pretty(&report).expect("a report")),
+        Err(error) => {
+            let text = serde_json::to_string(&error.to_string()).expect("a string");
+            println!("{{\"refused\": {text}}}");
+        }
+    }
+    if let Err(error) = stopped {
+        eprintln!("stop: {error:?}");
+        std::process::exit(3);
+    }
+}

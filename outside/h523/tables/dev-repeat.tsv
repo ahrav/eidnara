@@ -1,0 +1,8 @@
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p65-f62d7a779f	f62d7a779f	2026-12-31T12:49:47-08:00	tip-fixtures-version-2	failed	87	74	8	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	5a0b8a6fe6c0	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p66-dce77f7b4d	dce77f7b4d	2026-12-31T16:14:05-08:00	tip-fixtures-version-2	failed	87	74	8	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	5a0b8a6fe6c0	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	release1-fixtures	passed	37	31	0	6	1	a93cc15ebf12	null	[1]	b7868bfbc764	7a0de214695e	h523-host
+p67-fc15120e6d	fc15120e6d	2026-12-31T17:32:09-08:00	tip-fixtures-version-2	passed	87	82	0	5	1	a93cc15ebf12	null	[1,2]	ec8a1d51d53a	c99a821879b6	h523-host
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	release1-fixtures	failed	37	1	36	0	1	a93cc15ebf12	absent	absent	absent	944321519dd1	h523-host
+tag-contract-release-1	9e3cff10a6	2026-12-25T15:14:17-08:00	tip-fixtures-version-2	refused	-	-	-	-	-	-	-	-	-	298119648b98	author-of-a-note.json: unknown field `author`, expected one of `memory`, `workspace`, `category`, `summary`, `rationale`, `writer`, `lineage` at line 5 column 1

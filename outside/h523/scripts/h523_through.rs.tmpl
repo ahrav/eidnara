@@ -1,0 +1,33 @@
+//! Outside seat h523: runs a case directory on the scripted provider of this checkout through a client that is a
+//! program, and prints what the report says. `<program> <pipes directory> <dir> <host revision>`.
+use std::path::{Path, PathBuf};
+
+use portable_conformance::{ScriptedProvider, ThroughProgram, run_dir};
+
+//LABEL
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["which"] {
+        println!("{BUILT_FOR}");
+        return;
+    }
+    let [program, pipes, dir, host] = args.as_slice() else {
+        panic!("<program> <pipes directory> <dir> <host revision>");
+    };
+    let mut provider = ThroughProgram::new(
+        ScriptedProvider::new(),
+        vec![program.into()],
+        Vec::new(),
+        PathBuf::from(pipes),
+    );
+    let report = run_dir(&mut provider, Path::new(dir), host);
+    drop(provider);
+    match report {
+        Ok(report) => println!("{}", serde_json::to_string_pretty(&report).expect("a report")),
+        Err(error) => {
+            let text = serde_json::to_string(&error.to_string()).expect("a string");
+            println!("{{\"refused\": {text}}}");
+        }
+    }
+}
