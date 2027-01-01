@@ -1282,9 +1282,11 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, the lineage rule, session lane wait, the walk of the
-transient answers where the route lists a tool or the session has withheld
-something, and unit permit, less the
+decode, request checks, the lineage rule, session lane wait, the question
+which results of the window an earlier session of the project withheld, where
+no window of this one has reached the end of the array, the walk of the
+transient answers where the route lists a tool, the session has withheld
+something or that question found a result, and unit permit, less the
 derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
