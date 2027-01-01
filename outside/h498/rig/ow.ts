@@ -1,5 +1,6 @@
 // Seat h498: one OpenCode session of a person over the rig of seat h303 (lib.ts: a server of OpenCode's own, its HTTP interface).
 // bun ow.ts <label> <directory> [--session <id>] [--nowait] [--hold <ms>] [--cmds "eidnara-status|eidnara-memory-mark list"] -- <sentence>...
+import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { OcSession, peerRecords, personEnv, S, setCell, sleep, waitFor } from "./lib";
 
@@ -17,6 +18,16 @@ const oc = await OcSession.open(directory, env, `${S}/out/rec/${person}/${label}
 await sleep(2000);
 console.log(JSON.stringify({ label, at: new Date().toISOString(), opened: directory, id: oc.id, toldAtOpen: [...oc.told] }));
 for (const sentence of sentences) {
+    // A step that is no typed message: "@sleep <ms>" waits, "@sh <command>" runs a command of the seat's own shell.
+    if (sentence.startsWith("@sleep ")) {
+        await sleep(Number(sentence.slice(7)));
+        continue;
+    }
+    if (sentence.startsWith("@sh ")) {
+        const done = spawnSync("bash", ["-c", sentence.slice(4)], { encoding: "utf8" });
+        console.log(JSON.stringify({ at: new Date().toISOString(), ran: sentence.slice(4), status: done.status, out: `${done.stdout}${done.stderr}`.slice(0, 300) }));
+        continue;
+    }
     let answer: string;
     try {
         answer = await oc.prompt(sentence);

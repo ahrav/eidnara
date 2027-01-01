@@ -36,7 +36,7 @@ checked by its `SHA256SUMS`. The paths in the records are those of the seat's sc
   and put back), `o2` (OpenCode: the update without the stop, and two sessions deleted under the mismatched daemon).
 - `rec/peer-<person>/<label>.jsonl`: each request that the scripted model was sent under that label, whole where it is
   under 64 KiB. `rec/forget-*.screen.txt`: the screens of `/eidnara-forget`. `rec/k1.out`, `rec/t1.out`, `rec/race1.out`,
-  `rec/v2.out`: sessions
+  `rec/v2.out`, `rec/late1.out`: sessions
   that ran beside a command.
 - `requests/`: the seat's requests as filed, the result table among them.
 

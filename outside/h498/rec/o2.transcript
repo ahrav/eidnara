@@ -205,3 +205,32 @@ $ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts m5 /data/tsw/tmp/h498.fuS1du/
 {"toldInAll":["[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"]}
 --- stderr
 --- status 0
+
+## opencode:late1 (o2; the peer answers a capture call 100 s late; the server stays up for 100 s)
+{"label":"late1","at":"2027-01-01T04:48:37.442Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d306bf595ffeRK5gKhutRO893S","toldAtOpen":[]}
+{"at":"2027-01-01T04:48:38.065Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:48:38.499Z","typed":"The shard count is qvx68zed.","answered":"Noted."}
+{"at":"2027-01-01T04:50:18.517Z","command":"eidnara-status","said":"Eidnara Status\n\n### Module Cache\n- Usage: 13,206 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 3 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc; session ses_d306bf59 (last active 1m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 3 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h498.fuS1du/o2/.config/eidnara/eidnara.jsonc\n- Context: 13.2k / 150k usable (8.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 14 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/o2/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 4:48 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:58 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 2 calls, 6,072 tokens read, 54 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"toldInAll":[]}
+
+## model-saw:late1  [04:50:32 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts late1 o2
+--- stdout
+{"at":"2027-01-01T04:48:37.511Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:48:38.006Z","caller":"conversation","bytes":52824,"anywhere":"qvx85zed","inBlock":"qvx85zed","blocks":1}
+{"at":"2027-01-01T04:48:38.141Z","caller":"conversation","bytes":52951,"anywhere":"qvx68zed,qvx85zed","inBlock":"qvx85zed","blocks":1}
+{"at":"2027-01-01T04:48:38.892Z","caller":"memory_capture","bytes":12226,"anywhere":"qvx68zed,qvx85zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:qvx68zed","assistant:Noted."],"existing":"qvx85zed","replyMarks":"qvx68zed"}
+{"at":"2027-01-01T04:50:08.258Z","caller":"memory_capture","bytes":12084,"anywhere":"qvx85zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx85zed","replyMarks":""}
+{"at":"2027-01-01T04:50:18.893Z","caller":"late-answer","anywhere":"","inBlock":"","blocks":0,"waitedMs":100000,"readerGone":true}
+--- stderr
+--- status 0
+
+## opencode:late2  [04:51:27 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts late2 /data/tsw/tmp/h498.fuS1du/o2/work/shop --nowait --hold 5000 --cmds eidnara-memory-mark\ list\ qvx68 -- Hello.
+--- stdout
+{"label":"late2","at":"2027-01-01T04:51:20.902Z","opened":"/data/tsw/tmp/h498.fuS1du/o2/work/shop","id":"ses_d30697711ffeqB1KmNwX6klhb6","toldAtOpen":[]}
+{"at":"2027-01-01T04:51:21.428Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:51:26.448Z","command":"eidnara-memory-mark list qvx68","said":"Eidnara Memory\n\n1 of 2 memories of /data/tsw/tmp/h498.fuS1du/o2/work/shop with \"qvx68\".\n\n- mem_fc8a00fbca6c244d48c0155f8734b7b2\n  block: User stated: The shard count is qvx68zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":[]}
+--- stderr
+--- status 0

@@ -743,3 +743,85 @@ drwx------. 2 tsw tsw   6 Jan  1 04:07 .
 drwx------. 6 tsw tsw 162 Jan  1 03:59 ..
 --- stderr
 --- status 0
+
+## opencode:hang1  [04:49:31 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts hang1 /data/tsw/tmp/h498.fuS1du/o1/work/shop --nowait --hold 8000 --cmds eidnara-memory-mark\ list\ qvx69 -- Hello. @sh\ kill\ -STOP\ 98472 The\ hang\ marker\ is\ qvx69zed. @sleep\ 15000 @sh\ kill\ -CONT\ 98472 @sleep\ 3000 Hello\ after\ the\ hang.
+--- stdout
+{"label":"hang1","at":"2027-01-01T04:48:58.740Z","opened":"/data/tsw/tmp/h498.fuS1du/o1/work/shop","id":"ses_d306ba263ffe2UaeBsvafI3Bxf","toldAtOpen":[]}
+{"at":"2027-01-01T04:48:59.365Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:48:59.367Z","ran":"kill -STOP 98472","status":0,"out":""}
+{"at":"2027-01-01T04:49:04.456Z","typed":"The hang marker is qvx69zed.","answered":"Noted."}
+{"at":"2027-01-01T04:49:19.459Z","ran":"kill -CONT 98472","status":0,"out":""}
+{"at":"2027-01-01T04:49:22.636Z","typed":"Hello after the hang.","answered":"Noted."}
+{"at":"2027-01-01T04:49:30.660Z","command":"eidnara-memory-mark list qvx69","said":"Eidnara Memory\n\n1 of 8 memories of /data/tsw/tmp/h498.fuS1du/o1/work/shop with \"qvx69\".\n\n- mem_e9852cf3eee821254bd15f2b7a08ef6f\n  block: User stated: The hang marker is qvx69zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[toast warning] Eidnara memory capture: Not handed in for memory: Eidnara's daemon is still starting."]}
+--- stderr
+--- status 0
+
+## model-saw:hang1  [04:49:31 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts hang1 o1
+--- stdout
+{"at":"2027-01-01T04:48:58.811Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:48:59.308Z","caller":"conversation","bytes":53325,"anywhere":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:04.424Z","caller":"conversation","bytes":53440,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:22.599Z","caller":"conversation","bytes":53572,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:23.389Z","caller":"memory_capture","bytes":13281,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:Hello after the hang.","assistant:Noted.","user:qvx69zed","assistant:Noted."],"existing":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":"qvx69zed"}
+{"at":"2027-01-01T04:49:23.506Z","caller":"memory_capture","bytes":13149,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## model-saw:hang1  [04:49:44 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts hang1 o1
+--- stdout
+{"at":"2027-01-01T04:48:58.811Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:48:59.308Z","caller":"conversation","bytes":53325,"anywhere":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:04.424Z","caller":"conversation","bytes":53440,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:22.599Z","caller":"conversation","bytes":53572,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:49:23.389Z","caller":"memory_capture","bytes":13281,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:Hello after the hang.","assistant:Noted.","user:qvx69zed","assistant:Noted."],"existing":"qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":"qvx69zed"}
+{"at":"2027-01-01T04:49:23.506Z","caller":"memory_capture","bytes":13149,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":""}
+--- stderr
+--- status 0
+
+## opencode:stop1  [04:52:12 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts stop1 /data/tsw/tmp/h498.fuS1du/o1/work/shop --nowait --hold 14000 -- Hello. The\ stop\ marker\ is\ qvx70zed. @sleep\ 4000 @sh\ eidnara\ daemon\ stop\ \|\ head\ -1
+--- stdout
+{"label":"stop1","at":"2027-01-01T04:51:52.350Z","opened":"/data/tsw/tmp/h498.fuS1du/o1/work/shop","id":"ses_d3068fc3affeGu4Nd26HJrWjqj","toldAtOpen":[]}
+{"at":"2027-01-01T04:51:52.967Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:51:53.435Z","typed":"The stop marker is qvx70zed.","answered":"Noted."}
+{"at":"2027-01-01T04:51:57.881Z","ran":"eidnara daemon stop | head -1","status":0,"out":"Daemon stop: stopped (stopped)\n"}
+{"toldInAll":[]}
+--- stderr
+--- status 0
+
+## opencode:stop2  [04:52:30 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/ow.ts stop2 /data/tsw/tmp/h498.fuS1du/o1/work/shop --nowait --hold 6000 --cmds eidnara-memory-mark\ list\ qvx70 -- Hello.
+--- stdout
+{"label":"stop2","at":"2027-01-01T04:52:23.371Z","opened":"/data/tsw/tmp/h498.fuS1du/o1/work/shop","id":"ses_d3068830cffeMQ96AiJ9NzEIx2","toldAtOpen":[]}
+{"at":"2027-01-01T04:52:23.881Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:52:29.905Z","command":"eidnara-memory-mark list qvx70","said":"Eidnara Memory\n\n1 of 9 memories of /data/tsw/tmp/h498.fuS1du/o1/work/shop with \"qvx70\".\n\n- mem_c8d5a3a4c580f48b94fe46671c676ead\n  block: User stated: The stop marker is qvx70zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":[]}
+--- stderr
+--- status 0
+
+## model-saw:stop1  [04:52:38 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts stop1 o1
+--- stdout
+{"at":"2027-01-01T04:51:52.425Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:51:52.911Z","caller":"conversation","bytes":53406,"anywhere":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:51:53.068Z","caller":"conversation","bytes":53533,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:51:53.839Z","caller":"memory_capture","bytes":13291,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:qvx70zed","assistant:Noted."],"existing":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":"qvx70zed"}
+{"at":"2027-01-01T04:52:08.839Z","caller":"late-answer","anywhere":"","inBlock":"","blocks":0,"waitedMs":15000,"readerGone":true}
+{"at":"2027-01-01T04:52:09.749Z","caller":"memory_capture","bytes":13356,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:qvx70zed","assistant:Noted.","assistant:Noted."],"existing":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":"qvx70zed"}
+{"at":"2027-01-01T04:52:24.750Z","caller":"late-answer","anywhere":"","inBlock":"","blocks":0,"waitedMs":15000,"readerGone":true}
+--- stderr
+--- status 0
+
+## model-saw:stop2  [04:52:38 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts stop2 o1
+--- stdout
+{"at":"2027-01-01T04:52:22.787Z","caller":"memory_capture","bytes":13356,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","user:qvx70zed","assistant:Noted.","assistant:Noted."],"existing":"qvx69zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":"qvx70zed"}
+{"at":"2027-01-01T04:52:23.404Z","caller":"title","bytes":2753,"anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:52:23.821Z","caller":"conversation","bytes":53487,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","blocks":1}
+{"at":"2027-01-01T04:52:23.931Z","caller":"memory_capture","bytes":13359,"anywhere":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","inBlock":"","blocks":0,"offered":["user:Hello.","assistant:Noted."],"existing":"qvx69zed,qvx70zed,qvx91zed,qvx92zed,qvx93zed,qvx94zed,qvx95zed,qvx97zed,qvx98zed","replyMarks":""}
+--- stderr
+--- status 0
