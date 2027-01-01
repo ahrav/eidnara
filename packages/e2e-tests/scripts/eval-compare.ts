@@ -365,7 +365,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
     });
     if (first) {
         // The step has said why on its own line. The directory was empty at the claim, and serves again.
-        for (const made of ["records", ".claimed"]) rmSync(join(out, made), { recursive: true });
+        const records = join(out, "records");
+        rmSync(join(records, "manifest.json"));
+        if (!isUsedRunDir(records)) rmSync(records, { recursive: true });
+        rmSync(join(out, ".claimed"));
         return first;
     }
     const registry = join(repo, "crates/eval-core/fault-cases.tsv");

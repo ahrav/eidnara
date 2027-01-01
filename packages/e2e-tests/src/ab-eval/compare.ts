@@ -4,7 +4,7 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { linkSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { MAX_RENDER_FIELD_BYTES } from "@eidnara/opencode/tools/eidnara-search/bounds";
@@ -942,10 +942,14 @@ async function runArm(
         run: livedRun(arm, lived),
         tasks: rows.length,
     };
-    // The scorer refuses all records beside one cut short: each gets its name whole, and `results/` keeps a link to it.
-    const whole = join(context.resultsDir, "record.jsonl");
-    writeFileSync(whole, recordText(head, rows), { flag: "wx" });
-    linkSync(whole, join(dir, "records", `${name}.jsonl`));
+    // The scorer refuses all records beside one that was cut short, so each gets its name once it is whole.
+    const staged = join(dir, "records", `${name}.staged`);
+    try {
+        writeFileSync(staged, recordText(head, rows), { flag: "wx" });
+        linkSync(staged, join(dir, "records", `${name}.jsonl`));
+    } finally {
+        rmSync(staged, { force: true });
+    }
     // No arm can write in this directory of its results while the sandbox is on, so none leaves a file of this name.
     const marks = join(context.resultsDir, "marks.json");
     writeFileSync(marks, `${JSON.stringify(told.marks)}\n`, { flag: "wx" });
@@ -1068,7 +1072,7 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
  * manifest and a record an arm, `results/<arm>/marks.json` with the arm's marks, and `work.json` beside them, which
  * holds the reports of the arms that have ended, their marks among them. A mark ends no comparison; whether the run
  * counts is decided behind it. It returns the reports. It throws ahead of the first arm where the model does not
- * answer or `onManifest` throws, and at the first arm that does not live its sessions.
+ * answer, and at the first arm that does not live its sessions.
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);

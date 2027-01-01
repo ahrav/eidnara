@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -247,7 +248,12 @@ describe("eval:compare", () => {
         // Neither is JSON, so a command that read one for its form would end here.
         for (const path of [thresholds, given.files.labels])
             writeFileSync(path, "An invented value, kept from the arms.");
+        const read = spyOn(fs, "readFileSync");
         expect(await command(["--thresholds", thresholds])).toBe(0);
+        const opened = read.mock.calls.map(([path]) => path);
+        read.mockRestore();
+        expect(opened).toContain(given.files.harness);
+        for (const path of [thresholds, given.files.labels]) expect(opened).not.toContain(path);
         const handed = started.filter(isScoring).map(({ argv }) => argv);
         expect(handed.map((argv) => argv[argv.indexOf("--thresholds") + 1])).toEqual([
             thresholds,
@@ -719,11 +725,13 @@ describe("eval:compare", () => {
         // What this start did not write stays.
         out = join(root, "runs/two");
         const planted = (of: Start) => {
-            if (isScoring(of)) writeFileSync(join(out, "of another"), "");
+            for (const name of ["of another", "records/of another"])
+                writeFileSync(join(out, name), "");
             return start(of);
         };
         expect(await command([], { start: planted })).toBe(3);
-        expect(readdirSync(out)).toEqual(["of another"]);
+        const left = readdirSync(out, { recursive: true }).sort();
+        expect(left).toEqual(["of another", "records", "records/of another"]);
     });
 
     it("ends in one line where the first scoring does not come to its end, and takes it for no broken arm", async () => {

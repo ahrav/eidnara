@@ -21,7 +21,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { main } from "../scripts/eval-compare";
 import type { Arm } from "../src/ab-eval/arms";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
@@ -334,13 +334,17 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         async () => {
             const write = fs.writeFileSync;
             const cut = spyOn(fs, "writeFileSync").mockImplementation((path, data, options) => {
-                const isCut = /outside-fresh-keyed(\/record)?\.jsonl$/.test(String(path));
+                const isCut = /outside-fresh-keyed\.(staged|jsonl)$/.test(String(path));
                 write(path, isCut ? String(data).slice(0, 40) : data, options);
                 if (isCut) throw new Error("an invented full disk");
             });
             const { status, out, said } = await run("cut").finally(() => cut.mockRestore());
             expect([status, said.at(-1)]).toEqual([1, "eval:compare: an invented full disk"]);
             expect(reportOf(out)).toContain(leftRecords(1, 4));
+            expect(readdirSync(join(out, "records")).sort()).toEqual([
+                "manifest.json",
+                "outside-fresh-none.jsonl",
+            ]);
         },
         WINDOW_MS,
     );
@@ -376,7 +380,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     it("writes what the two steps write by hand over the same directory", async () => {
         const byHand = join(root, "by-hand");
         const scores = join(byHand, "scores.json");
-        const runner = await buildDaemonExample(EVAL_RUNNER);
+        const runner = resolve(await buildDaemonExample(EVAL_RUNNER));
         const step = (...words: string[]) =>
             expect(Bun.spawnSync([runner, ...words]).exitCode).toBe(0);
         const { out } = whole;
