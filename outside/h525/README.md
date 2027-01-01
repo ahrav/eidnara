@@ -61,5 +61,11 @@ Added behind the first commit of these records:
 - `runs/repair-2.jsonl.gz`: the second run of `repair.ts`, which gives a write's time by its kind.
   `runs/recheck-time.jsonl.gz`: the times once more at 09:57 UTC, with three times the references in the workspace.
 
+- `random.ts`, `runs/random-tip.jsonl.gz`, `runs/random-proto.jsonl.gz`: 600 made-up cases from one seed (records that were
+  not picked by hand), the prototype's rule and the host's rule held against the target on each.
+- `verify.ts`: the rows of the findings' tables made again from the analysis tables and looked up in the requests.
+- `series-time2.sh`, `series-time2.log`, `times2.md`, `runs/time2-*.jsonl.gz`: the doubled Find's time against the plain one's.
+- `runs/*-dl10.jsonl.gz`, `reports-dl10.log`: the Find of all three under a deadline of 10 ms.
+
 The scripts name the seat's own paths (`/home/tsw/research/outside`, the scratch directory in `scratch-path`, the
 builds under it) and run under Bun 1.3.14 with the Node of line 24 first on the PATH.
