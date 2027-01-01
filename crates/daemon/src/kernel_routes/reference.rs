@@ -49,7 +49,9 @@ pub(super) struct Refer {
 #[serde(deny_unknown_fields)]
 pub(super) struct Retire {
     key: String,
+    /// The host's own statement, held to its bounds and not compared.
     revision: i64,
+    order: i64,
 }
 
 fn pair_is_in_range(key: &str, revision: i64) -> bool {
@@ -85,7 +87,7 @@ impl Retire {
     /// Whether each member is in its bounds. The key is not scanned: an earlier build can have kept one that this
     /// build's scan finds a secret in, and it has to go.
     pub(super) fn is_taken(&self) -> bool {
-        pair_is_in_range(&self.key, self.revision)
+        pair_is_in_range(&self.key, self.revision) && is_in_range(self.order)
     }
 }
 
@@ -99,7 +101,7 @@ pub(super) enum Answer {
         revision: Option<i64>,
         order: i64,
     },
-    /// Another reference stands, and nothing was written.
+    /// A reference that the operation leaves as it is stands, and nothing was written.
     Stands { revision: i64, order: i64 },
     /// The key stands retired at an order that the `refer` does not pass, and nothing was written.
     Retired { order: i64 },
@@ -260,7 +262,8 @@ pub(super) fn refer(
     Ok(handed_in)
 }
 
-/// Retires the reference of a pair and keeps its row with the order.
+/// Retires the reference of a key where the row's order is not above the operation's, at any revision, and keeps the row
+/// with its own order.
 pub(super) fn retire(
     envelope: &mut Envelope<'_>,
     project: &ProjectBinding,
@@ -273,7 +276,7 @@ pub(super) fn retire(
     };
     let order = newest.order;
     if let Some((revision, _)) = newest.standing
-        && revision != retire.revision
+        && order > retire.order
     {
         return Ok(Answer::Stands { revision, order });
     }
