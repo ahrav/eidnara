@@ -8,7 +8,8 @@
  * - `ANSWERED` stands in the result and in the model's first answer, and in no other text. No byte of the product's may
  *   hold it where the tool is listed.
  * - `REPEATED` stands in a later answer too, which is kept as any text is.
- * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, which is kept as well (#2361).
+ * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, of which the text is kept in a
+ *   control session alone (#2361).
  *
  * `ADDED` stands in the first answer alone, so that its text is searched for apart from the result's.
  *

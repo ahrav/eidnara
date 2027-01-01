@@ -10065,6 +10065,8 @@ impl HandlerCore {
                 );
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_window:{session_id}"));
         let parsed = Arc::clone(&ready.request);
         let initial_snapshot = match store
             .load_history_summarizer_assembly_snapshot(&session_id, WRAPUP_REFERENCE_ROWS)
@@ -10078,6 +10080,8 @@ impl HandlerCore {
                 };
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_assembled:{session_id}"));
         if ready.revert_epoch != initial_snapshot.revert_epoch {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::SnapshotStale,
@@ -37971,6 +37975,52 @@ mod tests {
             assert_eq!(
                 response["history_summarizer"]["fired"], fires,
                 "summary {summary}, {role}, queued {queued}: {response}"
+            );
+        }
+    }
+
+    /// The fold's count of room goes by the refusal too. Late drops of the results of `read`, more than half of the
+    /// window, promise room enough to put the fold off. Of the answers to the question tool they will be refused, so
+    /// the fold fires as with no drop. A count that refuses text alone fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_answers_does_not_put_a_fold_off() {
+        for (tool, queued, fires) in [
+            ("read", false, true),
+            ("read", true, false),
+            ("question", true, true),
+        ] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let segment = stored_comp(1, 1, 2, "r1", "seed");
+            store.append_history_segments("ses", &[segment]).unwrap();
+            let words = "word ".repeat(1_600);
+            let (mut messages, mut targets) = (Vec::new(), Vec::new());
+            for n in 1..=40 {
+                let (call, result) = (format!("c{n}"), format!("r{n}"));
+                let exchange = transform::tests::answered_call(&call, &result, [tool; 2], &words);
+                messages.extend(exchange);
+                targets.push(format!("{result}#0"));
+            }
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            *handler
+                .between_transform_and_prepare
+                .lock()
+                .expect("interleave hook mutex") = Some(Box::new(move || {
+                if queued {
+                    store
+                        .append_pending_agent_drops("ses", &targets[1..24], 1)
+                        .unwrap();
+                }
+            }));
+            // 80 percent of the window, under the band in which the pass takes old results itself, and about 35 with those
+            // results gone.
+            let pass = request_with_usage(messages, 40_000, 50_000);
+            let response = call_transform_request(&handler, pass).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], fires,
+                "{tool}, queued {queued}: {response}"
             );
         }
     }
