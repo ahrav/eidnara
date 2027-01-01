@@ -7,7 +7,6 @@ use std::path::Path;
 
 use portable_conformance::{
     CaseResult, Report, ScriptedProvider, fixtures_dir, fixtures_version_2_dir, run_dir,
-    suite_source,
 };
 use serde_json::{Value, json};
 
@@ -64,7 +63,6 @@ fn h523_each_directory_leaves_a_joint_record_of_both_runners() {
         let on_real = run_dir(&mut real, &dir, &host).expect("the cases load");
         real.stop().expect("the daemon stops");
         assert_eq!(build.state(), "stopped", "the run left its daemon running");
-        assert_eq!(on_scripted.suite, suite_source());
         assert_eq!(on_real.suite, on_scripted.suite);
         assert_eq!(on_real.case_set, on_scripted.case_set);
         let cases: Vec<Value> = (on_scripted.cases.iter().zip(&on_real.cases))

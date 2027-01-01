@@ -231,7 +231,7 @@ const SOURCES: &[(&str, &[u8])] = &[
 
 /// The digest that [`Report::suite`] holds: of one line for each source file, in the order of the paths' bytes, which holds
 /// the SHA-256 of the file's bytes, two spaces, its path under `crates` and a line feed.
-pub fn suite_source() -> &'static str {
+fn suite_source() -> &'static str {
     static DIGEST: OnceLock<String> = OnceLock::new();
     DIGEST.get_or_init(|| {
         let mut files = SOURCES.to_vec();

@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use portable_conformance::{ScriptedProvider, run, suite_source};
+use portable_conformance::{ScriptedProvider, run};
 
 /// The line of the page of `Report::suite`, run in the directory `crates`.
 const LINE: &str = "(export LC_ALL=C; sha256sum $(find lease/src/ancestry.rs portable-contract/src portable-conformance/src -name '*.rs' | sort)) | sha256sum";
@@ -33,7 +33,6 @@ fn printed() -> String {
 #[test]
 fn a_report_names_the_suite_by_the_digest_that_the_shell_line_prints() {
     let expected = printed();
-    assert_eq!(suite_source(), expected);
     let report = run(&mut ScriptedProvider::new(), &[], "suite-source");
     assert_eq!(report.suite, expected);
     let written = serde_json::to_value(&report).expect("the report as JSON");
