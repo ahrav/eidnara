@@ -19,6 +19,8 @@ export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
 /** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
 export const MAX_TRANSIENT_TOOLS = 64;
 export const MAX_TRANSIENT_TOOL_BYTES = 256;
+/** The daemon counts a transient tool's name in bytes. Zod's `max` counts code points and stays for the generated schema. */
+const fitsToolBytes = (name: string) => Buffer.byteLength(name) <= MAX_TRANSIENT_TOOL_BYTES;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -682,7 +684,7 @@ export const EidnaraConfigSchema = z
         retention: z
             .strictObject({
                 transient_tools: z
-                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES).refine(fitsToolBytes))
                     .max(MAX_TRANSIENT_TOOLS)
                     .optional()
                     .describe(
@@ -1383,19 +1385,24 @@ class EidnaraConfigIssues {
 }
 
 /**
- * Zod's own error class sets its message to the JSON of every issue, which repeats each unknown key
- * and each record key on an issue path. `z.core._safeParse` is Zod 4's parse entry that takes the
- * failure class.
+ * The message of Zod's own error class is the JSON of every issue, which repeats each unknown key
+ * and each record key on an issue path; Zod 4.6.7 builds it when it is first read. A failure of
+ * this class has no message for a caller to read or log. `z.core._safeParse` is Zod 4's parse
+ * entry that takes the failure class.
  */
 const safeParseToIssues = z.core._safeParse(
-    // SAFETY: `_safeParse` only calls `new Err(issues)` with the finalized issue list and returns
-    // the instance as `error`; `EidnaraConfigParse` exposes that instance as `{ issues }` alone.
+    // SAFETY: Zod uses the class for one call: the first read of the result's `error` runs
+    // `new Err(issues)` with the finalized issue list. `EidnaraConfigParse` exposes that instance
+    // as `{ issues }` alone.
     EidnaraConfigIssues as unknown as z.core.$ZodErrorClass,
 );
 
+/** English texts for stock issues, whatever locale the process's shared Zod configuration holds: a loader tells a stock text by its English beginning. */
+const ENGLISH_ISSUE_TEXTS = { error: z.locales.en().localeError };
+
 /** Parses `raw` with `EidnaraConfigSchema`; the work grows with the issues, since no message joins them. */
 export function parseEidnaraConfig(raw: unknown): EidnaraConfigParse {
-    return safeParseToIssues(EidnaraConfigSchema, raw);
+    return safeParseToIssues(EidnaraConfigSchema, raw, ENGLISH_ISSUE_TEXTS);
 }
 
 /**
