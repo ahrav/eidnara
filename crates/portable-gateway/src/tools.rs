@@ -515,8 +515,8 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
 /// sentence asks for a resend, and a harness that does not start the server again has taken its tools away by then.
 const SERVER_ENDS: &str = "This server lost its daemon during this call and ends with this answer: it answers no \
      later call, so a resend through it reaches nothing. Tell the person that memory is out of reach here until a \
-     daemon runs and the harness has started this server again, which some harnesses do only when they are \
-     started again themselves.";
+     daemon runs and the harness has started this server again, which some harnesses do only at the person's hand \
+     or when they are started again themselves.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.

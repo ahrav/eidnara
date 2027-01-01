@@ -1341,7 +1341,7 @@ fn sentence(word: &str) -> String {
 /// sentence in the mode shows.
 pub(super) const SERVER_ENDS: &str = "This server lost its daemon during this call and ends with this answer: it answers no later \
     call, so a resend through it reaches nothing. Tell the person that memory is out of reach here until a daemon runs \
-    and the harness has started this server again, which some harnesses do only when they are started again themselves.";
+    and the harness has started this server again, which some harnesses do only at the person's hand or when they are started again themselves.";
 
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
 /// id, the answer of a plain gateway to the same request; the second block is the answer's sentence; a third stands where
