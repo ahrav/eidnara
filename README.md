@@ -2676,6 +2676,10 @@ one is stale. That file also holds what release 1's build does and the default b
 connections, its refusal of a data root whose parent the group may write, and a provider that lists `memory` alone. A
 release that pins another build changes those with the build, and the sections "What a build of release 1 serves" and
 "What the default branch's build serves" of the [contract](docs/portable-contract.md) with them.
+Two tests outside that check take the manifest's build for release 1's: the digest of its program stands once more as
+`PROGRAM` in `crates/portable-conformance/tests/through_program.rs`, and
+`cargo test --locked -p daemon --test portable_release_root` goes from a data root of release 1's build to this
+checkout's build and back. With the default branch's build in the pinned one's place, one test of each fails.
 
 ## License
 
