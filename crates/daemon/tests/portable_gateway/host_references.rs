@@ -17,13 +17,15 @@ use serde_json::{Value, json};
 use sha2::Digest as _;
 use tokio::sync::Notify;
 
+use super::find::find_request;
+use super::label::disposition;
 use super::memory_off::{OFF, ON, checkout, switch_memory, user_tier};
 use super::own::flagged;
 use super::write_effects::{
     WORKSPACE, Writer, commits, named, order, pair_of, put, said, write_request, writing,
 };
 use super::write_receipts::named_route;
-use super::{ALPHA_ROOT, Daemon, Unhurried, handle_of, start};
+use super::{ALPHA_ROOT, Daemon, Unhurried, decoded, find, handle_of, insert_decision, start};
 
 const SOURCE: &str = "host_references";
 
@@ -346,6 +348,35 @@ async fn candidates_and_references_make_one_list() {
             assert_eq!(keys_of(&answer), order[..limit], "{sources:?} {limit}");
         }
     }
+}
+
+/// Two newer memories of the workspace's own that the store hides, one `secret` and one rejected, each with every word of
+/// the query, move no byte of a Find of `memory` and the references whose results fill the limit and whose rows fill the
+/// scan bound. The same text in a memory that is served moves it. Rejects a page, a bound or a cut that counts a hidden
+/// row or gives one a place.
+#[tokio::test]
+async fn a_find_of_memory_and_references_is_byte_equal_beside_the_workspaces_hidden_rows() {
+    let daemon = Daemon::start().await;
+    let (root, words) = (Path::new(ALPHA_ROOT), "harbor lantern quay beacon");
+    let memory = |id, text, extra| vec![insert_decision(id, text, extra)];
+    let kept = memory("kept", "harbor lantern", json!({}));
+    daemon.commit(root, "kept", kept).await;
+    let gateway = daemon.unhurried().with_clock(start).with_scan_bound(1);
+    let host = Host::of(gateway, "s-1").await;
+    host.hand_in(&["doc-1"], "harbor quay").await;
+    let mut request = find_request(&host.handle, words, 2);
+    request.sources.push(SOURCE.to_owned());
+    let asked = || async { String::from_utf8(find(&host.gateway, &request).await).unwrap() };
+    let before = asked().await;
+    assert_eq!(keys_of(&decoded(before.as_bytes())), ["kept", "doc-1"]);
+    let mut hidden = memory("secret", words, json!({"sensitivity": "secret"}));
+    hidden.extend(memory("rejected", words, json!({})));
+    hidden.push(disposition("rejected", "explicit_reject"));
+    daemon.commit(root, "hidden", hidden).await;
+    assert_eq!(asked().await, before);
+    let shown = memory("shown", words, json!({}));
+    daemon.commit(root, "shown", shown).await;
+    assert_ne!(asked().await, before);
 }
 
 /// KTD13: a Find of an archived workspace names no reference, and both forms are `denied` there, on a binding made ahead of

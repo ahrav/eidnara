@@ -317,7 +317,9 @@ charge of up to an eighth of the budget can displace lasting facts. The
 pass's work on them runs in this order. It reads the project's records of the
 domain at the pass's tip: the Kernel query has no row limit and returns every
 served decision of the domain that its scope prefilter keeps, the daemon drops
-each of them whose scope does not name the project, and then keeps the newest
+each of them whose scope does not name the project and each that stands under
+another scope than the reader's own, the route's principal's or, on a route
+that names none, the project's, and then keeps the newest
 8,192 within the read's payload budget
 and parses the rationale of each kept row the recorder wrote. A session writes
 one record for each path it records and the recorder retires none, so this
@@ -948,12 +950,12 @@ them without creating implementation tickets.
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [read-callback]: ../../../crates/storage/src/lib.rs#L355
 [write-callback]: ../../../crates/storage/src/lib.rs#L448
-[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3913
+[prepared-execute]: ../../../crates/memory-store/src/lib.rs#L3923
 [hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
-[core-prep]: ../../../crates/memory-store/src/lib.rs#L5532-L5564
-[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L5566-L5598
-[prepare-field]: ../../../crates/memory-store/src/lib.rs#L3855-L3868
+[core-prep]: ../../../crates/memory-store/src/lib.rs#L5542-L5574
+[transaction-prep]: ../../../crates/memory-store/src/lib.rs#L5576-L5608
+[prepare-field]: ../../../crates/memory-store/src/lib.rs#L3865-L3878
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/kernel_routes/read.rs#L159-L248
 [conversion-reference]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/canonical_memory.rs#L184-L212

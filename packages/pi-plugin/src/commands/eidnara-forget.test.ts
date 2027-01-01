@@ -340,11 +340,30 @@ describe("/eidnara-forget", () => {
                 `${HEAD}Deleted: 1. ${his.sessionFile}${under("no name")}`,
             );
             expect(sent).toEqual([["nobodys", project]]);
-            expect(existsSync(noteFile(nobodys))).toBe(false);
+            // A yes under no name takes the notes of every name, as before. Hers is there to be taken, and stays.
+            const noted = [nobodys, his, hers].map((place) => existsSync(noteFile(place)));
+            expect(noted).toEqual([false, false, true]);
             const marks = ["mira", "otto"].map((name) => existsSync(toldFile("nobodys", name)));
             expect(marks).toEqual([false, true]);
             gone("odd", { name: "mi\nra" });
             expect((await as("mi\nra").run()).told).toEndWith(under("the name mi\\u000ara"));
+        });
+
+        // The daemon takes a name byte for byte. Rejects a comparison of names that folds the case of a letter, drops a
+        // blank at an end, or reads the beginning of a name alone.
+        it("shows her nothing that a name like hers noted", async () => {
+            const [hers, nobodys] = [gone("hers", { name: "mira" }), gone("nobodys")];
+            const like = ["Mira", "mira2", "mir", "mira "].map((name, at) =>
+                gone(`like-${at}`, { name }),
+            );
+            expect((await as("mira").run()).listed).toEqual(numbered(nobodys, hers));
+            expect((await as("mir").run()).listed).toEqual(numbered(nobodys, like[2] as Place));
+            // Each of the six is there to be shown.
+            expect((await as().run()).listed).toHaveLength(6);
+            // Nor does the mark of such a name stand for hers.
+            noteGoneTold(project, "open-now", "Mira", ["nobodys"]);
+            const marks = ["Mira", "mira"].map((name) => existsSync(toldFile("nobodys", name)));
+            expect(marks).toEqual([true, false]);
         });
 
         // Pi takes any id by `--session-id`. Rejects a look at each file of the id, whoever noted it.
@@ -458,10 +477,14 @@ describe("/eidnara-forget", () => {
     // Rejects a deletion by the root of this project, or by both: the daemon deletes most rows by the id alone.
     it("leaves out what was used in another project too, and says of how many", async () => {
         const other = folder("other");
-        for (const id of ["both", "too"]) {
-            gone(id, { name: "mira" });
-            const there = { projectRoot: other, sessionFile: fileIn(sessions, `${id}-there`) };
-            gone(id, { ...there, name: "otto" });
+        // One that two names noted, and one that no name noted, as each note was before notes held a name.
+        for (const [id, here, there] of [
+            ["both", "mira", "otto"],
+            ["too", undefined, undefined],
+        ] as const) {
+            gone(id, { name: here });
+            const elsewhere = { projectRoot: other, sessionFile: fileIn(sessions, `${id}-there`) };
+            gone(id, { ...elsewhere, name: there });
         }
         const { run, sent } = forgetting();
         const LEFT_OUT = "\n\nLeft out, since they were used in another project too: 2. ";
@@ -641,11 +664,18 @@ describe("the note of where Pi keeps a session", () => {
         const file = `${digest("one")}-${digest(project, sessionFile, fileIn(sessions, "one"))}.json`;
         expect(toldFile("one", undefined)).toEndWith(`/${digest("one")}.told`);
         for (const name of ["mira", undefined]) {
-            // The first name that a place was noted under stays.
-            for (const by of [name, "otto"]) opened("one", { name: by, sessionFile });
-            expect(notes()).toContain(file);
             const note = join(getEidnaraStorageDir(), "opened-pi", file);
-            expect(JSON.parse(readFileSync(note, "utf8")).name).toBe(name);
+            // The first name that a place was noted under stays, whatever name or none a later turn there goes by.
+            for (const by of [name, "otto", undefined]) {
+                opened("one", { name: by, sessionFile });
+                expect(notes()).toContain(file);
+                // Its members are the place and that name, and nothing else.
+                expect(JSON.parse(readFileSync(note, "utf8"))).toStrictEqual({
+                    ...{ sessionId: "one", projectRoot: project, sessionFile },
+                    resolvedFile: fileIn(sessions, "one"),
+                    ...(name === undefined ? {} : { name }),
+                });
+            }
             rmSync(note);
         }
     });

@@ -104,6 +104,7 @@ impl Facts {
                 anchor_id: None,
                 evidence_id: None,
             },
+            rejected_approach_summary: None,
             own_admission: self.disposition.map(admission),
             lineage_admission: self.lineage.map(admission),
             served: self.served,

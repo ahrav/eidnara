@@ -1060,7 +1060,8 @@ pub(crate) fn with_own_statements(
     // Neither proves a change.
     let mut returned = std::collections::HashSet::new();
     let mut behind = std::collections::HashSet::new();
-    // The walk tests no visibility and no category: one that is for search alone takes no place here.
+    // The walk leaves out what its own newest admission hides on every surface, and tests no other visibility and no
+    // category: one that is for search alone takes no place here.
     while !ids.is_empty() {
         let page: Vec<String> = ids.drain(..ids.len().min(MAX_READ_OBJECT_IDS)).collect();
         let mut read = read_visible_page(

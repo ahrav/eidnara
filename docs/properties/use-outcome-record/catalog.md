@@ -552,11 +552,13 @@ tests cover receipts and rechecks
 Guarantee: The capture expiry sweeps retire at most 64 captures per call, oldest
 deadline first, each under a reserved-producer receipt keyed by cutoff and id
 and rechecked under the writer.
-Check: `always` - one call retires at most one page; a backlog of N drains in
+Check: `always` - one call retires at most one page; a backlog of N that no
+MemoryReviewer hold, refusal or standing receipt of that cutoff touches drains in
 ceil(N / 64) calls.
-Fault/timing angle: A pin taken after selection; a replayed receipt.
-Required faults and enabling state: More than 64 expired captures; a hold
-acquired between selection and commit.
+Fault/timing angle: A MemoryReviewer hold taken after selection; a replayed
+receipt.
+Required faults and enabling state: More than 64 expired captures; a
+MemoryReviewer hold acquired between selection and commit.
 Confidence: high -
 [evidence](evidence/uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts.md).
 `crates/kernel/src/local_file.rs:26`, `expire_captures`
@@ -569,7 +571,10 @@ Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
 (`crates/daemon/tests/harness_sources.rs:3799`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
-(`crates/kernel/src/local_file.rs:737`). Status: unaudited.
+(`crates/kernel/src/local_file.rs:737`);
+`a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`
+(`crates/kernel/src/local_file.rs#a_capture_that_a_review_holds_after_its_selection_is_kept_by_the_sweep`).
+Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
 would recur there.
 Open questions: None.
@@ -579,25 +584,41 @@ Open questions: None.
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - the harness drain test holds and cites captures; the descriptor
-test refuses cited evidence
-Guarantee: Capture expiry keeps evidence a live hold pins and evidence another
-live row cites.
-Check: `always` - after any sweep, no retired evidence row had a live pin or a
-live citation at its retiring commit.
-Fault/timing angle: A citation or pin that appears after selection.
+Exercised: yes - the harness drain test holds captures for a review, under a
+source hold and a backup's pin, and cites one; the descriptor test refuses cited
+evidence
+Guarantee: Capture expiry keeps evidence a live MemoryReviewer hold pins and
+evidence another live row cites, and no other hold keeps evidence past its
+deadline.
+Check: `always` - after any sweep, no retired evidence row had a live
+MemoryReviewer hold or a live citation at its retiring commit, and each capture
+of the page that the sweep selected which is due, uncited and under no live
+MemoryReviewer hold at its recheck under the writer is retired, whatever other
+pin names it, but for one whose retirement the store refused or whose receipt at
+that cutoff stood already. The check speaks of the selected page alone: a
+capture that comes due, or whose hold ends, behind the selection waits for a
+later sweep, and a short result shows nothing of what the store still holds.
+Fault/timing angle: A citation or MemoryReviewer hold that appears after
+selection.
 Required faults and enabling state: An expired capture cited by a live
-observation; one pinned by a live hold.
+observation; one pinned by a live MemoryReviewer hold; one that a live source
+hold and a live backup's pin name.
 Confidence: high -
 [evidence](evidence/uo-expiry-keeps-pinned-and-cited-evidence.md).
-`crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
+`crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`;
+`crates/kernel/src/slice/write.rs#EVIDENCE_CITED_SQL`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3799`);
+(`crates/daemon/tests/harness_sources.rs#harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
-(`crates/kernel/src/local_file.rs:760`). Status: unaudited.
+(`crates/kernel/src/local_file.rs#a_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+`a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`
+(`crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`);
+`a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs#a_message_past_its_30_days_ends_under_the_hold_of_a_search_projection`).
+Status: unaudited.
 Impact: The use-outcome cited-row exception mirrors this liveness idiom; a
 defect here predicts one there.
 Open questions:
