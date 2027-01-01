@@ -5139,7 +5139,13 @@ fn apply_once(
     let mut pending_overlays = PendingOverlayDecisions::default();
     let terse_text_compression_tagging_requested =
         req.terse_text_compression_enabled && !req.is_subagent;
-    if (tagging_active || terse_text_compression_tagging_requested)
+    // A session of the user's own in OpenCode has its rows also without the tool, whatever took it: OpenCode's
+    // configuration, the first prompt's own tools, or an answer of the plugin that is not final yet. The message typed
+    // last is carried behind a summary from them, and no tag is rendered without `tagging_active`. A session that gets
+    // the agent's drops alone is not summarized and stores none.
+    let opencode_mints = serializer_profile == Some(SerializerProfile::OpencodeAiSdk)
+        && !(req.is_subagent || req.tool_present || ctx.agent_drops_alone);
+    if (tagging_active || terse_text_compression_tagging_requested || opencode_mints)
         && !loaded.core.reconcile_pending
         && (loaded.meta.pending_rewrite.is_none() || clear_pending_rewrite_on_present)
     {
@@ -5151,7 +5157,8 @@ fn apply_once(
             tag_rows: &tag_rows,
             temporal_rows: &mut temporal_marks,
             overlay_frontier,
-            tag_mint_enabled: tagging_active || terse_text_compression_tagging_requested,
+            // Each way into this block mints.
+            tag_mint_enabled: true,
             temporal_enabled: temporal_active,
             mutation_exempt_mid,
             lineage_anchor_mid,
@@ -5161,6 +5168,17 @@ fn apply_once(
         timings.tag_mint_tokenized_bytes = pending_overlays.tag_mint_tokenized_bytes;
         timings.tag_overlay += pending_overlays.tag_mint_ms;
         timings.temporal += pending_overlays.temporal_ms;
+        // The store scans each text by itself. Without the tool the rows are new with OpenCode's own sessions, so a message
+        // whose texts tell together of a secret that none of them tells alone keeps its numbers there and stores no text.
+        let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
+        for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
+            let mid = of(&rows[0]).unwrap_or_default();
+            let mut texts = stored_texts(&tag_rows, &mid);
+            texts.extend(stored_texts(rows, &mid));
+            if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
+                (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
+            }
+        }
         let tag_overlay_started_at = Instant::now();
         if !pending_overlays.tag_mints.is_empty() {
             tag_rows = baseline_tag_rows
@@ -5408,7 +5426,10 @@ fn apply_once(
     } else {
         PassClass::Defer
     };
-    let tag_tokens_by_block = tag_tokens_by_block(&projection, &tag_rows);
+    // The rows that are stored without the tool show no tag, so they tell no size: the choice of the cuts here and the
+    // count of what the tail can give back go by the blocks of the window alone.
+    let counted: &[Arc<TagRow>] = if opencode_mints { &[] } else { &tag_rows };
+    let tag_tokens_by_block = tag_tokens_by_block(&projection, counted);
     let tail_for_selection =
         tail_sel_items(&live, loaded.meta.coverage_ordinal, &tag_tokens_by_block);
     // The newest to-do list, and the anchor of a frozen pair, can stand behind the window.
@@ -5467,7 +5488,7 @@ fn apply_once(
             todo_meta.synthetic_todo.as_ref(),
             todo_synthesis_verdict(req),
         );
-    let tag_window_protected_block_ids = if tagging_surface_requested {
+    let tag_window_protected_block_ids = if tagging_surface_requested || opencode_mints {
         let protection_tags = if suppress_bootstrap_reduction_tag_overlay {
             baseline_tag_rows.as_ref()
         } else {
@@ -6806,7 +6827,7 @@ fn apply_once(
         timings.compose_m0m1 += elapsed_ms(compose_started_at);
     }
     let hygiene_tag_rows =
-        tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
+        tag_rows_for_hygiene(&projection, counted, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
     let hygiene_measurement = crate::tail_hygiene::hygiene_memos().with_session(
         store.tag_cache_namespace(),
@@ -8725,6 +8746,14 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
             .then_some((index, text))
     });
     texts.collect()
+}
+
+/// Whether the `texts` of one message, as they came and with a break between them, tell together of a secret that none
+/// of them tells alone: the whole masks a place that a text by itself keeps. A value with no quotes ends at the break,
+/// so a text that ends in its own secret tells nothing of the next one. A mask ahead of the look would hide a larger
+/// secret behind a smaller one. A message of one text needs no look at the whole. A scan that fails tells of one.
+fn tell_a_secret_together(texts: &[&str]) -> bool {
+    texts.len() > 1 && served_text::masks_more_together(texts, "\n") != Some(false)
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
@@ -16469,6 +16498,164 @@ pub(crate) mod tests {
         let replay = run(&store, &request, &spine());
         assert_eq!(replay.action, "SOFT+");
         assert_eq!(tail_bytes(&replay, "image-user"), "");
+    }
+
+    /// The rows that an OpenCode session stores without the tool show no tag, so the count of what its tail can give back
+    /// goes by the blocks of the window, as before the rows and as with the tool. Rejects a build in which the row of a
+    /// message that left the window stands for the whole tail.
+    #[test]
+    fn the_reclaimable_count_of_opencode_without_the_tool_goes_by_the_window() {
+        let measured = |has_left: bool, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let output = "x".repeat(900);
+            let mut messages = vec![item("head", 1, "raw")];
+            for n in 0..6 {
+                let (call, out) = (format!("call_{n}"), format!("result_{n}"));
+                messages.push(assistant_tool_call(&format!("arc_{n}"), 2 * n + 2, &call));
+                messages.push(tool_result(&out, 2 * n + 3, &call, &output));
+            }
+            let mut request = opencode_req("count", "cfg0", messages);
+            request.tool_present = tool_present;
+            request.protected_tags = 1;
+            if has_left {
+                let mut earlier = request.clone();
+                earlier
+                    .messages
+                    .0
+                    .insert(0, Arc::new(item("gone", 0, "An earlier word.")));
+                run(&s, &earlier, &spine());
+                request.render_config = "cfg1".to_string();
+            }
+            run(&s, &request, &spine());
+            let baseline = s.load("count").unwrap().meta.tail_hygiene_baseline.unwrap();
+            (baseline.baseline_u, baseline.baseline_t)
+        };
+        let fresh = measured(false, false);
+        assert!(fresh.0 > 0, "{fresh:?}");
+        assert_eq!(measured(true, false), fresh);
+        assert_eq!(measured(true, true), fresh);
+    }
+
+    /// A person who turned the tool off in OpenCode's configuration kept the newest `protected_tags` texts and outputs from
+    /// Eidnara's own cuts, since the plugin reported the tool present. They stay kept. Rejects a build that keeps nothing
+    /// in OpenCode without the tool, and one that keeps them in Pi without it, where the cut goes on as before.
+    #[test]
+    fn the_newest_outputs_stay_from_own_cuts_in_opencode_without_the_tool() {
+        let cuts = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let output = "x".repeat(900);
+            let mut messages = vec![item("head", 1, "raw")];
+            for n in 0..12 {
+                let (call, out) = (format!("call_{n}"), format!("result_{n}"));
+                messages.push(assistant_tool_call(&format!("arc_{n}"), 2 * n + 2, &call));
+                messages.push(tool_result(&out, 2 * n + 3, &call, &output));
+            }
+            let mut request = with_usage(req("kept", "cfg0", messages), 96_000, 100_000);
+            request.emergency_recovery_armed = true;
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 100;
+            let context = pctx("git:proj", "/nonexistent-docs", 0);
+            transform(&s, &request, &context).unwrap();
+            let units = s.load("kept").unwrap().core.frozen_units;
+            let cut = |unit: &&FrozenUnit| unit.key.starts_with("red:");
+            units.iter().filter(cut).count()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        // The 100 newest hold every output of the session, so nothing of it may be cut where they are kept.
+        assert_eq!(cuts(opencode, true), 0);
+        assert_eq!(cuts(opencode, false), 0);
+        assert!(cuts(SerializerProfile::Pi, false) > 0);
+    }
+
+    /// The rows that an OpenCode session stores without the tool tell Eidnara's own cuts no size, so a tool call behind
+    /// the watermark is cut by its age whatever its size, as before the rows and as in Pi without the tool. With the tool
+    /// the size decides: a small output stays and a large one goes. Rejects a build in which the rows' sizes reach the
+    /// choice without the tool: it cuts nothing there, so a pass that rewrote for the cut rewrites no longer.
+    #[test]
+    fn an_old_small_call_is_cut_by_its_age_in_opencode_without_the_tool() {
+        let is_cut = |profile: SerializerProfile, tool_present: bool, output: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("aged", &[comp(1, 1, 1, "head", "SUMMARY")])
+                .unwrap();
+            let messages = vec![
+                item("head", 1, "raw"),
+                assistant_tool_call("old-call", 2, "old"),
+                tool_result("old-result", 3, "old", output),
+                item("tail", 4, "stable tail"),
+            ];
+            let mut request = req("aged", "cfg0", messages);
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 1;
+            let mut context = pctx("git:proj", "/nonexistent-docs", 0);
+            context.cache_ttl = "never".to_string();
+            transform(&s, &with_usage(request.clone(), 10, 100), &context).unwrap();
+            // The watermark stands behind the call, and a rewrite is due under pressure.
+            let loaded = s.load("aged").unwrap();
+            let mut meta = loaded.meta.clone();
+            (meta.last_execute_ordinal, meta.soft_refresh_pending) = (3, true);
+            s.commit("aged", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            transform(&s, &with_usage(request, 70, 100), &context).unwrap();
+            frozen_red_payload(&s.load("aged").unwrap().core, "old-result#0").is_some()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        let (small, large) = ("a small output", "a line of an output\n".repeat(200));
+        assert!(!is_cut(opencode, true, small));
+        assert!(is_cut(opencode, true, &large));
+        assert!(is_cut(opencode, false, small));
+        assert!(is_cut(SerializerProfile::Pi, false, small));
+    }
+
+    /// OpenCode's rows are minted without the tool as well, so an answered image has its tag number there and stays as
+    /// long as with the tool: below the age of its tag through a rewrite, and gone at the rewrite that reaches the age.
+    /// Rejects a build whose rows change nothing for the image, and one that mints them for Pi, where the image leaves at
+    /// the first rewrite as before.
+    #[test]
+    fn an_answered_image_stays_in_opencode_without_the_tool_as_with_it() {
+        let shown = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let media = wire::MediaBlock {
+                kind: wire::MediaKind::Image,
+                media_type: "image/png".to_string(),
+                filename: None,
+                source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+            };
+            let mut image = wire_item("user", "image-user", 1, &["Look."]);
+            let picture = WireBlock::bare(wire::BlockKind::Media(media));
+            image.ck.content_mut().push(picture);
+            let answer = wire_item("assistant", "image-answer", 2, &["processed"]);
+            let mut request = req("image", "cfg0", vec![image, answer]);
+            request.provider_id = Some("anthropic".to_string());
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.clear_reasoning_age = 2;
+            let has_image = |response: &TransformResponse| {
+                let served = &response.messages()[message_index(response, "image-user")];
+                let is_image =
+                    |block: &WireBlock| matches!(block.kind(), wire::BlockKind::Media(_));
+                served.content().iter().any(is_image)
+            };
+            let first = run(&store, &request, &spine());
+            request
+                .messages
+                .push(wire_item("user", "later", 3, &["And now?"]));
+            request.render_config = "cfg1".to_string();
+            let second = run(&store, &request, &spine());
+            let third = run(&store, &request, &spine());
+            assert_eq!(second.action, "HARD", "the pass at the age rewrites");
+            [&first, &second, &third].map(has_image)
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        // The image's text has tag 1 and the age is 2: of two tags it stays, of three it leaves, and it stays away.
+        assert_eq!(shown(opencode, true), [true, false, false]);
+        assert_eq!(shown(opencode, false), [true, false, false]);
+        assert_eq!(shown(SerializerProfile::Pi, false), [false; 3]);
     }
 
     /// On ACTIVE passes, the overlay strips imitation prefixes at every assistant-text line start but preserves mid-prose references; on false passes, ingress bytes remain unchanged.
@@ -24290,6 +24477,17 @@ pub(crate) mod tests {
 
     #[test]
     fn reasoning_cutoff_batches_on_one_fold_and_survives_restart() {
+        reasoning_cutoff_batches(true);
+    }
+
+    /// A session of the user's own in OpenCode without the tool has its rows, so its old reasoning is cleared by the age
+    /// of its tag as with the tool. Rejects a build that leaves such a session with no cutoff.
+    #[test]
+    fn reasoning_cutoff_batches_in_opencode_without_the_tool_as_with_it() {
+        reasoning_cutoff_batches(false);
+    }
+
+    fn reasoning_cutoff_batches(tool_present: bool) {
         fn signed_assistant(mid: &str, ordinal: u64) -> IngressMessage {
             IngressMessage {
                 mid: mid.to_string(),
@@ -24315,12 +24513,13 @@ pub(crate) mod tests {
             }
         }
 
-        fn request(messages: Vec<IngressMessage>) -> TransformRequest {
-            let mut request = active_opencode_req("reasoning-batch", "cfg0", messages);
+        let request = |messages: Vec<IngressMessage>| {
+            let mut request = opencode_req("reasoning-batch", "cfg0", messages);
+            request.tool_present = tool_present;
             request.provider_id = Some("anthropic".to_string());
             request.clear_reasoning_age = 3;
             with_usage(request, 70, 100)
-        }
+        };
 
         fn reasoning_text<'a>(response: &'a TransformResponse, mid: &str) -> &'a str {
             response
@@ -24642,6 +24841,9 @@ pub(crate) mod tests {
         request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
         request.provider_id = Some("anthropic".to_string());
         request.clear_reasoning_age = 5;
+        // A subagent's, which stores no row. In the user's own session the texts that fill this window have rows without
+        // the tool as well, nine with the user's, and the age of 5 gives a cutoff of 4.
+        request.is_subagent = true;
 
         let first = transform(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0)).unwrap();
         assert_eq!(
@@ -30226,7 +30428,7 @@ pub(crate) mod tests {
     }
 
     /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
-    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, Pi stores no such row.
     /// This reads those rows and no other table.
     #[test]
     fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
@@ -30244,7 +30446,8 @@ pub(crate) mod tests {
                     .iter()
                     .map(|row| (row.block_id.as_str(), row.source_bytes.as_slice()))
                     .collect();
-                let expected: &[_] = match tool_present {
+                let is_stored = tool_present || profile == SerializerProfile::OpencodeAiSdk;
+                let expected: &[_] = match is_stored {
                     true => &[("m1#0", typed.as_bytes())],
                     false => &[],
                 };
@@ -30386,11 +30589,9 @@ pub(crate) mod tests {
                 .unwrap()
                 .contains("§1§")
         );
-        assert!(
-            s.load_tags_for_session("opencode-inactive")
-                .unwrap()
-                .is_empty()
-        );
+        // The row is minted for what is carried behind a summary, and no tag is rendered of it.
+        let rows = s.load_tags_for_session("opencode-inactive").unwrap();
+        assert_eq!(rows.len(), 1);
     }
 
     #[test]
@@ -30415,10 +30616,10 @@ pub(crate) mod tests {
             let transitioned_config = s.load(session).unwrap().meta.last_render_config;
             assert_eq!(transition.action, "HARD", "{session}");
             assert_eq!(tail_bytes(&transition, "m1"), "hello", "{session}");
-            assert!(
-                s.load_tags_for_session(session).unwrap().is_empty(),
-                "{session}"
-            );
+            // OpenCode has minted the row without the tool, and renders no tag of it in this pass.
+            let minted = usize::from(session == "opencode-flip");
+            let rows = s.load_tags_for_session(session).unwrap();
+            assert_eq!(rows.len(), minted, "{session}");
             assert_ne!(transitioned_config, before_config, "{session}");
             assert!(transitioned_config.contains("tfe:4:tfe3"), "{session}");
 
