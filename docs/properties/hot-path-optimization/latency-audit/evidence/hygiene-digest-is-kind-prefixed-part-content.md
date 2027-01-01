@@ -249,5 +249,5 @@ anchors above identify each branch.
 [t-hyg-golden]: ../../../../../crates/daemon/src/tail_hygiene.rs#L2573
 [count-digest]: ../../../../../crates/daemon/src/token_cache.rs#L171-L185
 [memo]: ../../../../../crates/daemon/src/tail_hygiene.rs#L71-L419
-[caller]: ../../../../../crates/daemon/src/transform.rs#L6791-L6808
+[caller]: ../../../../../crates/daemon/src/transform.rs#L6794-L6811
 [declaration]: ../../../../../crates/daemon/src/lib.rs#L2931-L2970
