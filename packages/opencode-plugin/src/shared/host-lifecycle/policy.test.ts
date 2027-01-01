@@ -3815,7 +3815,9 @@ describe("a data root on which no program may run", () => {
             const announcer = createStartRefusalAnnouncer(() => ({}), "opencode");
             const seen: [string, string][] = [];
             announcer.listen((notice, logged) => seen.push([notice, logged]));
-            const refused = await policy.start();
+            const demand = () =>
+                policy.demandStart({ origin: "managed-default", capability: "local_embeddings" });
+            const { result: refused } = await demand();
             const { reason, remediation, state } = refused;
             announcer.refused(reason, remediation, undefined, state, policy.obstacle(refused));
             const lead =
@@ -3825,8 +3827,10 @@ describe("a data root on which no program may run", () => {
 
             // The next demand tries again, and serves once the cause is gone.
             if (mode === 0o600) {
+                expect(invocations(invocationLog)).toEqual([]);
                 chmodSync(binary, 0o700);
-                expect((await policy.start()).ok).toBe(true);
+                expect((await demand()).result.ok).toBe(true);
+                expect(invocations(invocationLog)).toEqual(["start"]);
             }
         });
     });
@@ -3863,6 +3867,45 @@ describe("a data root on which no program may run", () => {
     test("a refusal that the spawn throws counts as one that it tells by its event", async () => {
         expect(await answersWith(thrown("EPERM"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
         expect(await answersWith(thrown("EACCES"))).toEqual([FILE_SYSTEM, FILE_SYSTEM]);
+    });
+
+    // Another process can take the copy's right to be run behind the last look at it. Rejects the file system's reason for
+    // such a copy, and the lost copy's for one that kept the right.
+    test.each([
+        ["start", true],
+        ["start", false],
+        ["doctor", true],
+        ["doctor", false],
+    ] as const)("%s: a copy that has just lost the right to be run (%p) keeps its own answer", async (command, isLost) => {
+        await withRoot(0o700, async (root, { binary }) => {
+            const fd = openSync(binary, "r");
+            const spawned = spyOn(childProcess, "spawn").mockImplementation((() => {
+                if (isLost) fs.fchmodSync(fd, 0o400);
+                throw coded("EPERM");
+            }) as never);
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: {
+                        kind: "retained-fd",
+                        fd,
+                        retained: { fd, path: binary, sha256: "", directory: "" },
+                    } as never,
+                });
+                const result = await policy[command]();
+                expect(`${result.reason} ${result.remediation}`).toBe(
+                    isLost ? "native_payload_invalid reinstall_eidnara" : FILE_SYSTEM,
+                );
+                expect(policy.obstacle(result)).toContain(
+                    isLost ? "the disk refused the launcher's copy" : saidOf(root),
+                );
+                expect(policy.hasLaunchTarget).toBe(!isLost);
+                expect(spawned).toHaveBeenCalledTimes(1);
+            } finally {
+                spawned.mockRestore();
+                if (!isLost) fs.closeSync(fd);
+            }
+        });
     });
 
     // Rejects each failed spawn read as the file system's, and a signal that a running launcher does not take read as a

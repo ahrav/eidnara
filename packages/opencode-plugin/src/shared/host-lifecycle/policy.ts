@@ -1526,9 +1526,12 @@ export class HostLifecyclePolicy {
                 case "unsupported_platform":
                     return localResult(command, false, state, "unsupported_platform");
                 default: {
-                    // The launcher's copy lies below the data root, on a file system that lets no program run.
-                    const isRefused = ["EACCES", "EPERM"].includes(error.systemCode ?? "");
-                    const reason = isRefused ? "unsupported_filesystem" : "internal_error";
+                    if (!["EACCES", "EPERM"].includes(error.systemCode ?? ""))
+                        return localResult(command, false, state, "internal_error", effectsKnown);
+                    // Another holder can have taken the copy's right to be run since the look ahead of this launch. Else the
+                    // copy lies below the data root, on a file system that lets no program run.
+                    const lost = this.currentTarget() === null ? this.bootstrapFailure : undefined;
+                    const reason = lost ?? "unsupported_filesystem";
                     return localResult(command, false, state, reason, effectsKnown);
                 }
             }
