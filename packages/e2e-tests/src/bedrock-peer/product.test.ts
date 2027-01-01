@@ -66,7 +66,7 @@ describe("the start of a Bedrock product", () => {
         expect(await answers(url)).toBe(false);
     });
 
-    it("takes the two settings of a host that a caller names, and no other key of what it is given", async () => {
+    it("takes the three settings of a host that a caller names, and no other key of what it is given", async () => {
         const started: HermeticHostOptions[] = [];
         const product = await startBedrockProduct(
             (dir) => dir,
@@ -77,6 +77,7 @@ describe("the start of a Bedrock product", () => {
         );
         const given = {
             daemonConfig: { source_capture: {} },
+            daemonEnv: { HOME: "/a/home" },
             productionSearchManifest: "/a/payload-manifest.json",
             dataDir: "/elsewhere",
         };
@@ -91,12 +92,18 @@ describe("the start of a Bedrock product", () => {
         const taken = started.map((options) => [
             options.dataDir,
             options.daemonConfig,
+            options.daemonEnv,
             options.productionSearchManifest,
         ]);
         expect(taken).toEqual([
-            ["/data", model, undefined],
-            ["/data", model, undefined],
-            ["/data", { ...model, ...given.daemonConfig }, given.productionSearchManifest],
+            ["/data", model, undefined, undefined],
+            ["/data", model, undefined, undefined],
+            [
+                "/data",
+                { ...model, ...given.daemonConfig },
+                given.daemonEnv,
+                given.productionSearchManifest,
+            ],
         ]);
     });
 

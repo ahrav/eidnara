@@ -500,7 +500,9 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
 /// Bind did not list is `denied`, beside one of the host's records too and in either order, and else one of the host's
 /// records or references is refused. On a binding of the host's records alone, which has no `capture`, it is `denied`. The log holds the
 /// word alone. A part that names `memory`
-/// is handed to the daemon as one that names no source, in the same bytes, which is the control of the calls.
+/// is handed to the daemon as one that names no source, in the same bytes, which is the control of the calls. On the
+/// binding that a `reach` has mapped, a part of `assistant` that names no source refuses the `offer` so too, alone and
+/// beside one that names `memory` in either order; on a binding that has reached nothing it is handed to the daemon.
 #[tokio::test]
 async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
@@ -524,6 +526,10 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
         if tick > 0 {
             let kept = answered(&bounds[0], offer_from(by, &["memory"])).await;
             assert_eq!(kept["outcome"], "unavailable");
+        }
+        for sources in [&[""][..], &["", "memory"], &["memory", ""]] {
+            let silent = answered(&bounds[0], offer_from("assistant", sources)).await;
+            assert_eq!(silent["refusal"], "unsupported_use", "{sources:?}, {tick}");
         }
         for (place, sources, answer) in [
             (0, &["host_records"][..], &refused),
@@ -559,14 +565,14 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
     double.store().tick = Duration::ZERO;
     double.store().elapsed = Duration::ZERO;
     let mut steps = Vec::new();
-    for source in ["", "memory"] {
+    for (place, by, source) in [(0, "user", ""), (0, "user", "memory"), (1, "assistant", "")] {
         let accepted = Ok(json!({"state": "accepted"}));
         double.store().step_answers.push_back(accepted);
-        let answer = answered(&bounds[0], offer_from("user", &[source])).await;
+        let answer = answered(&bounds[place], offer_from(by, &[source])).await;
         assert_eq!(answer["outcome"], "accepted");
         steps.push(double.store().steps.pop());
     }
-    assert!(steps[0].is_some());
+    assert!(steps.iter().all(Option::is_some));
     assert_eq!(steps[0], steps[1]);
 }
 

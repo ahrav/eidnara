@@ -10,7 +10,7 @@ use crate::admission::{
 use crate::cas::{ArtifactDestination, ArtifactEligibility, is_artifact_digest};
 use crate::claim_facts::{
     ClaimFactBounds, ClaimFacts, ClaimFactsError, KnownServed, ServedFacts, WantedOccurrences,
-    check_claim_bounds, load_claims_served_in_tx,
+    check_claim_bounds, load_claims_served_in_tx, load_rejected_approach_summary,
 };
 use crate::commit_read::CommitReadIncarnation;
 use crate::scope::{
@@ -610,7 +610,16 @@ impl KernelStore {
                 .cloned()
                 .collect();
             let wanted = selection.map(|selection| &selection.wanted);
-            let claims = load_claims_served_in_tx(tx, tip, &read, bounds, &limit, &served, wanted);
+            let claims = load_claims_served_in_tx(tx, tip, &read, bounds, &limit, &served, wanted)
+                .and_then(|(mut claims, missing)| {
+                    for claim in &mut claims {
+                        limit.check()?;
+                        if permitted.contains(claim.object.object_id.as_str()) {
+                            load_rejected_approach_summary(tx, claim)?;
+                        }
+                    }
+                    Ok((claims, missing))
+                });
             Ok((self.incarnation(), verdicts, claims))
         };
         let (snapshot, (incarnation, verdicts, claims)) = self.egress_read_within(&limit, read)?;
