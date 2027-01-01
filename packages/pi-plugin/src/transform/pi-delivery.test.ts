@@ -889,8 +889,9 @@ describe("Pi context handler in compaction-off mode", () => {
         const FAILED =
             "Eidnara could not prepare the last three requests of this session, so they went out without its new summaries and memory. The conversation itself stays as it was. Where a message in it is the cause, a new session has both again. Eidnara's log has the reason.";
         const engine = "store: store: storage backend:";
+        const LOST = "store: cas conflict: expected Some(3), found 4";
         let failure: string | undefined;
-        const { call } = daemon((body) => {
+        const { call, transforms } = daemon((body) => {
             if (failure === undefined) return additive(body);
             throw new HostCallError("terminal", failure, "transform_failed");
         });
@@ -905,9 +906,10 @@ describe("Pi context handler in compaction-off mode", () => {
                 [`${engine} database or disk is full`, UNWRITTEN],
                 [`${engine} disk I/O error`, UNWRITTEN],
                 [`${engine} attempt to write a readonly database`, UNWRITTEN],
-                ["store: cas conflict: expected Some(3), found 4", FAILED],
+                [LOST, FAILED],
                 [`${engine} database disk image is malformed`, FAILED],
                 [`${engine} file is not a database`, FAILED],
+                ["duplicate flattened block id: disk I/O error", FAILED],
             ] as const) {
                 const notices: string[] = [];
                 harness = await createTestAgentSession({
@@ -916,18 +918,36 @@ describe("Pi context handler in compaction-off mode", () => {
                     ui: { notify: (message) => void notices.push(message) },
                 });
                 const { session, sessionManager, requests } = harness;
+                /** The one request that `prompt` sends, whole, behind one pass. */
+                const sentBy = async (prompt: string) => {
+                    const before = [requests.length, transforms.length];
+                    await session.prompt(prompt);
+                    expect([requests.length, transforms.length]).toEqual(before.map((n) => n + 1));
+                    const sent = JSON.stringify(requests.at(-1));
+                    expect(sent).toContain(prompt);
+                    return sent;
+                };
                 failure = undefined;
-                await session.prompt("before it");
-                expect(served(requests.at(-1)).join()).toContain("<project-memory>");
+                const before = await sentBy("before it");
+                expect(before).toContain("<project-memory>");
+                expect(before).toContain("Deliver it.");
                 failure = words;
-                for (const told of [[], [], [notice], [notice]]) {
-                    await session.prompt("behind it");
+                for (const [at, told] of [[], [], [notice], [notice]].entries()) {
+                    const sent = await sentBy(`behind it ${at}`);
                     expect(notices.filter((said) => said.includes("the last three"))).toEqual(told);
-                    expect(served(requests.at(-1)).join()).not.toContain("<project-memory>");
+                    expect(sent).not.toContain("<project-memory>");
+                    expect(sent).not.toContain("Deliver it.");
                 }
                 await session.prompt("/eidnara-status");
                 const entry = sessionManager.getEntries().at(-1) as unknown as { data?: Json };
                 expect(String(entry.data?.text)).toContain(notice);
+                // Behind a notice of another cause the store is told of too, and each of them once.
+                failure = notice === UNWRITTEN ? LOST : `${engine} disk I/O error`;
+                const both = [notice, notice === UNWRITTEN ? FAILED : UNWRITTEN];
+                for (const told of [[notice], [notice], both, both]) {
+                    await session.prompt("with another cause");
+                    expect(notices.filter((said) => said.includes("the last three"))).toEqual(told);
+                }
                 await disposeHarness();
             }
         } finally {

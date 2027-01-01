@@ -1407,6 +1407,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed = new Set<string>();
     const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
@@ -1548,9 +1550,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
                 statedWindow === undefined ? undefined : noWindowNotice(statedWindow, "pi");
+            const isUnwritten = declined?.refusedFor === "unwritten";
             for (const [isDue, noticed, notice] of [
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
-                [refused, refusedNoticed, refused ?? ""],
+                [refused, isUnwritten ? unwrittenNoticed : refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
@@ -2896,6 +2899,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
+        unwrittenNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);

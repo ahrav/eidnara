@@ -1647,6 +1647,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Of a store that could not be written: a session that was told of another refusal is told of that as well. */
+    const unwrittenNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unlistedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const unresolvedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
@@ -2073,12 +2075,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
+            const holds = () => {
+                const now = declined.peek(sessionId)?.[reason];
+                return reason === "refusedFor" ? now === outcome.refusedFor : Boolean(now);
+            };
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         if (outcome.overLimit)
             tell("overLimit", overLimitNoticed, overLimitNotice(outcome.overLimit));
-        if (refused) tell("refusedFor", refusedNoticed, refused);
+        const isUnwritten = outcome.refusedFor === "unwritten";
+        if (refused) tell("refusedFor", isUnwritten ? unwrittenNoticed : refusedNoticed, refused);
         else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
         const unresolved = `${SESSION_UNRESOLVED_NOTICE} ${outcome.sessionUnresolved}`;
@@ -2128,6 +2134,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
             refusedNoticed.delete(sessionId);
+            unwrittenNoticed.delete(sessionId);
             unlistedNoticed.delete(sessionId);
             unreadCommandLines.delete(sessionId);
             memoryNoticed.delete(sessionId);

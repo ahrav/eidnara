@@ -269,6 +269,33 @@ describe("a session whose requests are refused", () => {
         expect(outcomes).toStrictEqual(expected);
     });
 
+    // Rejects a cause that is read of what the message has become, and a pass that ends with an error over it.
+    it.each([
+        ["half of a character", "a line \ud83d..."],
+        ["a value that JSON has no form for", 1n],
+    ])("names the store by its own words where a message has turned into %s meanwhile", async (_, text) => {
+        const host = plainHost(2);
+        const unwritten = () => {
+            (host.values.at(-1) as { text: unknown }).text = text;
+            throw new HostCallError(
+                "terminal",
+                "store: store: storage backend: disk I/O error",
+                "transform_failed",
+            );
+        };
+        const { client: moduleClient } = fakeTransport({
+            "transform.boundary": Array.from({ length: 20 }, () => () => ({ anchors: [] })),
+            transform: [unwritten, unwritten, unwritten],
+        });
+        const client = createTransformSessionClient({ moduleClient });
+        const outcomes: unknown[] = [];
+        for (const id of ["n1", "n2", "n3"]) {
+            host.values.splice(2, host.values.length, { id, text: "a line" });
+            outcomes.push(causeOf(await pass(client, new TransformCaptureAdmission(), host)));
+        }
+        expect(outcomes).toStrictEqual([undefined, undefined, "unwritten"]);
+    });
+
     // Rejects a status that names half of a character on, when the message that held it is gone.
     it("names what is there now, behind a message that was taken back", async () => {
         const host = plainHost(2);
