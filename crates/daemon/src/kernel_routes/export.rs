@@ -198,8 +198,8 @@ fn carried(
     let mut rows: Vec<Revision> = Vec::new();
     // Each row brings a comma or a bracket along, and the first both brackets.
     let (mut bytes, mut is_cut) = (1, false);
-    let mut behind = chosen.range(first..);
-    for (&at, &(class, before)) in behind.by_ref().take(MAX_READ_ROWS) {
+    let mut rest = chosen.range(first..);
+    for (&at, &(class, before)) in rest.by_ref().take(MAX_READ_ROWS) {
         if budget.is_exhausted() {
             return Err(KernelError::Deadline);
         }
@@ -240,7 +240,7 @@ fn carried(
         rows.push(row);
     }
     let mut answer = json!({"left_out": left_out, "archive": archive, "snapshot": snapshot});
-    if is_cut || behind.next().is_some() {
+    if is_cut || rest.next().is_some() {
         answer["next"] = json!(rows[rows.len() - 1].object_id);
     }
     answer["rows"] = json!(rows);

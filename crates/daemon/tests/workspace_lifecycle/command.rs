@@ -1068,8 +1068,10 @@ pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
     /// The answers of single methods, each in the place of an `answer` that is no error.
     pub answers: Arc<Mutex<HashMap<&'static str, Value>>>,
-    /// Answers that are each given once, in their order, ahead of the two above.
+    /// Answers that are each given once, in their order, ahead of the two above, and how long each request waits for its
+    /// answer.
     pub queue: Arc<Mutex<VecDeque<Value>>>,
+    pub wait: Arc<Mutex<Duration>>,
     /// Whether a route that names a person is refused.
     pub refuses_persons: Arc<AtomicBool>,
     pub requests: Arc<Mutex<Vec<Value>>>,
@@ -1083,6 +1085,7 @@ impl Scripted {
             answer: Arc::new(Mutex::new(Ok(answer))),
             answers: Arc::default(),
             queue: Arc::default(),
+            wait: Arc::default(),
             unshown: Arc::default(),
             refuses_persons: Arc::default(),
             requests: Arc::default(),
@@ -1168,6 +1171,8 @@ impl HostHandler for Scripted {
             json!({"state": {"kind": "available"}}).to_string()
         } else {
             self.requests.lock().unwrap().push(request);
+            let wait = *self.wait.lock().unwrap();
+            tokio::time::sleep(wait).await;
             match &*self.answer.lock().unwrap() {
                 Ok(answer) => queued()
                     .or(of_the_method)

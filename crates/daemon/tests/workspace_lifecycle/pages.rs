@@ -372,10 +372,11 @@ async fn a_page_of_another_state_than_the_first_is_refused() {
 /// A host that refuses the second page four times is asked for four first pages and no more: the export ends with the
 /// line that says so and leaves the directory as it was, and the import ends with its own. Behind three refusals the
 /// export writes the file of the fourth reading alone. A workspace that is open at the second reading is told to be
-/// archived. Each second page is asked behind the first one's last row and under its `snapshot`.
+/// archived. Each second page is asked behind the first one's last row and under its `snapshot`. A page that the host
+/// answers behind the 30 seconds of a request's default is waited for.
 ///
 /// Rejects a command that reads on without end, one that keeps the rows of a reading that was refused, one that gives up
-/// at the first refusal, and a second page that names no state.
+/// at the first refusal, a second page that names no state, and a page's request under the default limit.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     let state = super::support::gateway_process::private_dir();
@@ -455,6 +456,7 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
     );
     std::fs::remove_file(&to).unwrap();
 
+    let last = answer(1, archived.clone());
     *host.queue.lock().unwrap() = [answer(0, archived), conflict, answer(0, open)].into();
     assert_eq!(
         export_in(&root, &to),
@@ -464,6 +466,10 @@ async fn a_command_begins_again_three_times_where_the_workspace_changes() {
         (asked().len(), names(scratch.path())),
         (3, Vec::<String>::new())
     );
+    // The host answers the one page behind the 30 seconds that a request has by default.
+    *host.wait.lock().unwrap() = std::time::Duration::from_secs(31);
+    *host.answer.lock().unwrap() = Ok(last);
+    assert_eq!(export_in(&root, &to).0, 0);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }
