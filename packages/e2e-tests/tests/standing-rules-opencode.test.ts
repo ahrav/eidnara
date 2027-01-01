@@ -221,7 +221,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
     });
 
     // OpenCode hands the plugin's `config` hook that entry, and the plugin takes the tool as absent from then on. The
-    // daemon's a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce holds the results of tools.
+    // daemon's opencode_carries_the_words_where_its_configuration_took_the_tool holds the results of tools.
     it("is summarized with neither the reduce tool nor a tag where OpenCode's configuration turns the tool off", async () => {
         const TAG = /§\d+§/;
         // The peer sees each where it is: the tool, a tag in a message, and the tag that the guidance on the tool shows.
