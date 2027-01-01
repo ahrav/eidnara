@@ -13594,8 +13594,10 @@ fn preserve_transition_consumed_marker(
 }
 
 /// The one id of a call and its result. A provider can give one call id to two exchanges of a window, so
-/// that id names neither alone. Two calls of one message under one call id share this one too, and stay or
-/// go together. A result whose call is not in the window has its own.
+/// that id names neither alone. Two calls of one message under one call id share this one too, so a drop
+/// of either takes both out. Of the exchanges that are served, [`drop_later_tool_uses`] keeps the first
+/// call, also one without a result, and takes each later pair out. A result whose call is not in the
+/// window has its own.
 fn exchange_id(block: &FlatBlock) -> &str {
     block.arc_id.as_deref().unwrap_or(block.id())
 }
@@ -13863,9 +13865,9 @@ fn enforce_unique_tool_use_ids<'a>(
     drop_later_tool_uses(slots, &duplicates)
 }
 
-/// A tool result leaves with its call: a result that the provider finds no call for is refused. It stands ahead of the next
-/// message that holds a call. Where that message holds an earlier call under the id, the earlier results are those of the
-/// calls that stay.
+/// A tool result leaves with its call: a result that the provider finds no call for is refused. It stands in the call's own
+/// message or ahead of the next message that holds a call. Where the call's own message holds an earlier call under the id,
+/// the first result under it is that call's and not this one's.
 fn drop_later_tool_uses<'a>(
     slots: Vec<ServedSlot<'a>>,
     duplicates: &[(String, usize, usize)],
