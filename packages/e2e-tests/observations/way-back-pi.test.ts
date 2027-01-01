@@ -48,6 +48,12 @@ const LATER: Rule = {
     quote: "Keep each commit to one topic.",
     stated: "Keep each commit to one topic.",
 };
+/** The rule of the plain folder above which a `.git` comes to stand. */
+const PLAIN: Rule = {
+    typed: "Always begin the names of branches with kd31.",
+    quote: "Always begin the names of branches with kd31.",
+    stated: "Always begin the names of branches with kd31.",
+};
 
 const active = rustPrereqs.ok && detectPiPrereqs().ok && detectHarnessRuntimeSources().ok;
 const OUT = process.env.H571_OUT ?? join(tmpdir(), "h571-way-back-pi.jsonl");
@@ -93,7 +99,7 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in Pi", ()
     };
 
     /** One new session at `workdir`: its first request's rules, its notices, its status and its list. */
-    const session = async (stage: string, workdir: string): Promise<string[]> => {
+    const session = async (stage: string, workdir: string, rule = RULE): Promise<string[]> => {
         const t = await at(workdir);
         const id = await t.open();
         // What the extension shows beside its notices from here on: the footer and the like.
@@ -119,7 +125,7 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in Pi", ()
         record({
             stage,
             workdir,
-            rule_in_block: rules.includes(shownAs(RULE)),
+            rule_in_block: rules.includes(shownAs(rule)),
             block_rules: rules,
             block_bytes: memoryBlock(request).length,
             stored,
@@ -314,5 +320,45 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in Pi", ()
             rule_typed_under_the_archive_in_block: rules.includes(shownAs(LATER)),
         });
         projects("7 behind the restore");
+    }, 1_500_000);
+
+    it("is walked for a plain folder above which a .git comes to stand", async () => {
+        if (!env) throw new Error("nothing was started");
+        const above = join(env.baseDir, "above");
+        const plain = join(above, "plain");
+        mkdirSync(plain, { recursive: true });
+        record({ stage: "start of the plain folder", plain, above });
+
+        const stored = await state(await at(plain), [PLAIN]);
+        expect(stored.get(shownAs(PLAIN))).toBe("visible");
+        expect(await session("A the plain folder, before", plain, PLAIN)).toContain(shownAs(PLAIN));
+
+        // The act: `git init` in the folder above.
+        await talk?.close();
+        mkdirSync(join(above, ".git"));
+        await session("B a .git stands above the folder", plain, PLAIN);
+        projects("B a .git stands above the folder");
+        workspace(
+            "B a .git stands above the folder",
+            "show",
+            "--workspace",
+            "x",
+            "--directory",
+            plain,
+        );
+
+        // The folder is renamed as well, and the list's own sentence is followed: an empty directory at that path.
+        await talk?.close();
+        renameSync(plain, `${plain}-renamed`);
+        projects("C the folder renamed below that .git");
+        mkdirSync(plain);
+        await session("C an empty directory at the old path, as the list says", plain, PLAIN);
+        projects("C an empty directory at the old path");
+
+        // The README's device: an empty `.git` of its own.
+        await talk?.close();
+        mkdirSync(join(plain, ".git"));
+        await session("D an empty .git of its own in that directory", plain, PLAIN);
+        projects("D an empty .git of its own");
     }, 1_500_000);
 });

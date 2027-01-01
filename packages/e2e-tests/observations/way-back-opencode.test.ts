@@ -25,12 +25,20 @@ import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     memoryBlock,
     RULE,
+    type Rule,
     requestsFor,
     shownAs,
     standingRules,
     state,
     storedStatements,
 } from "../src/standing-rules";
+
+/** The rule of the plain folder above which a `.git` comes to stand. */
+const PLAIN: Rule = {
+    typed: "Always begin the names of branches with kd31.",
+    quote: "Always begin the names of branches with kd31.",
+    stated: "Always begin the names of branches with kd31.",
+};
 
 const active = rustPrereqs.ok && detectHarnessRuntimeSources().ok;
 const OUT = process.env.H571_OUT ?? join(tmpdir(), "h571-way-back-opencode.jsonl");
@@ -51,7 +59,7 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
         return opencodeTalk(product.peers, { ...env, workdir }, host, opencode, workdir);
     };
 
-    const session = async (stage: string, workdir: string): Promise<string[]> => {
+    const session = async (stage: string, workdir: string, rule = RULE): Promise<string[]> => {
         const t = await at(workdir);
         const id = await t.open();
         const prompt = `What is left to do here? (${stage})`;
@@ -69,7 +77,7 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
         record({
             stage,
             workdir,
-            rule_in_block: rules.includes(shownAs(RULE)),
+            rule_in_block: rules.includes(shownAs(rule)),
             block_rules: rules,
             block_bytes: memoryBlock(request).length,
             stored,
@@ -206,5 +214,34 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
             "--directory",
             old,
         );
+    }, 1_500_000);
+
+    it("is walked for a plain folder above which a .git comes to stand", async () => {
+        if (!env) throw new Error("nothing was started");
+        const above = join(dirname(env.workdir), "above");
+        const plain = join(above, "plain");
+        mkdirSync(plain, { recursive: true });
+        record({ stage: "start of the plain folder", plain, above });
+
+        const stored = await state(await at(plain), [PLAIN]);
+        expect(stored.get(shownAs(PLAIN))).toBe("visible");
+        expect(await session("A the plain folder, before", plain, PLAIN)).toContain(shownAs(PLAIN));
+
+        await opencode?.kill();
+        mkdirSync(join(above, ".git"));
+        await session("B a .git stands above the folder", plain, PLAIN);
+        projects("B a .git stands above the folder");
+
+        await opencode?.kill();
+        renameSync(plain, `${plain}-renamed`);
+        projects("C the folder renamed below that .git");
+        mkdirSync(plain);
+        await session("C an empty directory at the old path, as the list says", plain, PLAIN);
+        projects("C an empty directory at the old path");
+
+        await opencode?.kill();
+        mkdirSync(join(plain, ".git"), { recursive: true });
+        await session("D an empty .git of its own in that directory", plain, PLAIN);
+        projects("D an empty .git of its own");
     }, 1_500_000);
 });
