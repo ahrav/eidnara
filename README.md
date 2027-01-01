@@ -34,8 +34,8 @@ sessions, and a long session keeps working inside its context window where the h
   beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
-  line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
-  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, a rule between a pair of tag
+  line, a rule that comes after a line of yours ending in a colon, a sentence that touches a code
+  fence with no empty line between, a rule between a pair of tag
   lines such as `<rules>` and `</rules>`, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
@@ -818,7 +818,7 @@ What a fresh install does:
   session, tries text already queued for the project in the same harness and under the same `principal`, if any, and due
   to be read. Text that never reached the queue is not read by the opening polls.
   Work in backoff can wait longer, and the first request does not wait for a read or its memory.
-  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence or a file that Pi puts into the prompt from its command line are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
+  A rule typed as a plain paragraph counts beside other text, such as a task, a list or a code fence, with an empty line between. The common exception is a line of yours that ends in a colon anywhere above it: the rule is then kept for search at most. A list item, a quoted line, a rule between a pair of tag lines such as `<rules>` and `</rules>`, and a sentence that touches a code fence are kept for search at most: one that the summarizer model says repeats a stored fact can be left to that fact. They are not delivered as statements of their own and replace no earlier one. Paste other people's prose inside a code fence: without one the summarizer model can take it for your own words, and it is then delivered as yours and can replace a rule of yours. When Pi's adapter pairs an `/eidnara-aug` send as typed, it offers only the prompt for capture, so a rule typed there alone can count as your own.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its

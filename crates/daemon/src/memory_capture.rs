@@ -5696,6 +5696,9 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     }
     let mut blocks = Vec::new();
     let mut code_spans = Vec::new();
+    // Pi puts what was typed on the line below the files that the user gave with it, where a paragraph begins then.
+    let typed_at = crate::codec::pi::given_files_place(text, false)
+        .and_then(|place| Some(place.end + text[place.end..].find("</file>\n")? + 8));
     let mut index = 0;
     while index < lines.len() {
         if excluded[index] || lines[index].1.trim().is_empty() {
@@ -5705,6 +5708,12 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let first = index;
         while index < lines.len() && !excluded[index] && !lines[index].1.trim().is_empty() {
             index += 1;
+            if lines
+                .get(index)
+                .is_some_and(|line| Some(line.0) == typed_at)
+            {
+                break;
+            }
         }
         blocks.push((first, index));
     }
@@ -5727,7 +5736,8 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let block = &lines[first..index];
         let (at, last) = block[block.len() - 1];
         let range = (block[0].0, at + last.len());
-        let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
+        let is_below = |above: usize| excluded[above] && typed_at != Some(range.0);
+        let bordered = first.checked_sub(1).is_some_and(is_below)
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
         let mut unclosed = inline_code_spans(text, range, &mut code_spans);
@@ -11438,6 +11448,39 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
+            // Pi puts what was typed right below the files given with it, and it counts as if an empty line stood between.
+            // No other block ends so: not one of another tag, one that is no file of Pi's, or one behind other text, and a
+            // typed closing line carries the block on to itself.
+            (
+                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/a.md\">\n[output withheld; bytes=9]\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/p.png\"></file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<file name=\"/w/a.md\">\nSquash first.\n</file>\nShip on Tuesdays.\n</file>\nThanks.",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<file name=\"a.md\">\nSquash first.\n</file>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<notes>\nSquash first.\n</notes>\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                false,
+            ),
             // A line in a wrapped file's text that ends in a colon or holds
             // an unclosed code span leads in
             // no paragraph behind the block, whatever the file's path holds.

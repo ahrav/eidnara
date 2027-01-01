@@ -2769,7 +2769,8 @@ the user's from a paragraph of plain prose, whatever other paragraphs, lists or 
 a quoted line or a heading, inside a fence or text a harness puts into the message (a file Pi wraps), or on a line that
 touches such a fence or text, it is kept for explicit search unless it repeats a fact the store holds, is not delivered
 as a statement of its own, and corrects nothing; a reading (above) can judge otherwise of a list that is the whole
-message. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
+message. What a Pi user typed beside given files (below) begins on the line right below the last one's block, and
+touches none. The tag block Pi's `/eidnara-aug` appends counts as such text only where the plugin offers the entry's stored
 text (above); otherwise the plugin offers the prompt alone or nothing. A user sees an approved statement in the block
 with the label `User stated:` and its exact words, and a later statement of the user replaces it (below). A proposal of
 a user source may carry `lifetime`, the extractor's class of how long the statement holds: `lasting`, a rule,
