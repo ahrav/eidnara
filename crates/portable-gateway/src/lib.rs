@@ -1016,8 +1016,9 @@ impl<D: Daemon> Gateway<D> {
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
     /// record that capture wrote, a
     /// `correct` that the commit cannot write as the record's next revision, and a `correct` that sends the content
-    /// which the Read of its pair answers with the label `outdated` or `disputed`, or a rationale in capture's form of
-    /// which a Read would answer the same text, are each refused with `record_protected`. The last would be written as a
+    /// which the Read of its pair answers with the label `outdated` or `disputed`, or the record's `category` and
+    /// `summary` with a `rationale` in the form of the product's capture of which Read would answer the same text, are
+    /// each refused with `record_protected`. The last would be written as a
     /// revision that is labeled `inferred`, and the mark would come off though no word that a Read answers changed. The
     /// comparison is with what that Read answers, so a text with a secret that the store masks is another content and
     /// is written. The label is the one of that Read's look-up: a mark that is set behind it still comes off with the
