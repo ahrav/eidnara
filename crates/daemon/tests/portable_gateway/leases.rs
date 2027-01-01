@@ -1061,7 +1061,8 @@ async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
 }
 
 /// Nine outputs that the daemon cannot use each end their lease with `taken`, and behind the ninth the part is given up: its
-/// text is gone from the queue, no `work` gives it out again, and handed in once more it is `accepted` and stays given up.
+/// text is gone from the queue, no `work` gives it out again, and handed in once more it is `accepted`, makes no row and
+/// stays given up.
 /// The clock steps 18 hours behind each: past every wait of the queue, and in all short of the seven days at which a part
 /// can expire. The gateway asks as a caller whose user sees no notice, so the count of what was given up still waits for the
 /// next caller that has one, a plugin's. A second part is handed in ahead of the ninth output and waits beside the first:
@@ -1096,11 +1097,13 @@ async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
         clock.step(18 * HOUR_MS);
     }
     let given_up = gone("extraction_failed");
-    assert_eq!(queued(daemon.data_home())[0], given_up);
+    let rows = queued(daemon.data_home());
+    assert_eq!((&rows[0], rows.len()), (&given_up, 2));
     assert_eq!(host.word(work()).await, "idle");
     assert_eq!(host.offer(&kite).await, "accepted");
     assert_eq!(host.word(work()).await, "idle");
-    assert_eq!(queued(daemon.data_home())[0], given_up);
+    let rows = queued(daemon.data_home());
+    assert_eq!((&rows[0], rows.len()), (&given_up, 2));
     let next =
         json!({"method": "memory.capture.next", "session_id": SESSION, "model": "test/model"});
     let next = daemon.call(next).await;
@@ -1141,11 +1144,11 @@ async fn an_outcome_stores_nothing_and_its_parts_are_leased_again() {
             _ => outcome_of(&first.work_id, outcome),
         };
         assert_eq!(host.word(result.clone()).await, "taken", "{outcome}");
+        assert_eq!(host.word(result).await, "expired", "{outcome}");
+        assert_eq!(host.word(work()).await, "idle", "{outcome}");
         let counted = u32::from(matches!(outcome, "refused" | "unusable"));
         let failures = failures(daemon.data_home());
         assert_eq!(failures[failures.len() - 2..], [counted; 2], "{outcome}");
-        assert_eq!(host.word(result).await, "expired", "{outcome}");
-        assert_eq!(host.word(work()).await, "idle", "{outcome}");
         let waiting = queued(daemon.data_home())
             .into_iter()
             .map(|(_, text, _)| text);
