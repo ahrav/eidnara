@@ -144,7 +144,8 @@ fn faults(root: &Path) -> Vec<String> {
     let manifest = manifest(root);
     let mut faults = Vec::new();
     if manifest["contract_version"] != json!(CONTRACT_VERSION.to_string()) {
-        faults.push("contract_version is another".to_owned());
+        let right = json!(CONTRACT_VERSION.to_string());
+        faults.push(format!("contract_version is not {right}"));
     }
     for name in [
         "contract",
@@ -178,17 +179,46 @@ fn faults(root: &Path) -> Vec<String> {
     if let Ok(fixtures) = part(root, &manifest["fixtures"]) {
         let mut provider = ScriptedProvider::memory_only();
         let report = run_dir(&mut provider, &fixtures, HOST_REVISION).expect("the cases load");
-        if manifest["not_served"] != json!(report.not_served) {
-            faults.push(format!("not_served is not {}", json!(report.not_served)));
-        }
+        faults.extend(not_served_fault(
+            &manifest["not_served"],
+            &json!(report.not_served),
+        ));
     }
     faults
+}
+
+/// What `listed`, the manifest's `not_served`, gets wrong against `unserved`, the list of a run: the right value as the
+/// manifest takes it, then by name the cases that it lists and the run served, and those that the run left unserved and
+/// it does not list. Both are empty where the two differ in a capability or an order alone.
+fn not_served_fault(listed: &Value, unserved: &Value) -> Option<String> {
+    let cases = |list: &Value| -> Vec<Value> {
+        let entries = list.as_array().into_iter().flatten();
+        entries.map(|entry| entry["case"].clone()).collect()
+    };
+    let (named, left) = (cases(listed), cases(unserved));
+    let only = |of: &[Value], other: &[Value]| -> Value {
+        Value::Array(
+            of.iter()
+                .filter(|case| !other.contains(case))
+                .cloned()
+                .collect(),
+        )
+    };
+    (listed != unserved).then(|| {
+        format!(
+            "not_served is not {unserved}; listed and served: {}; not served and not listed: {}",
+            only(&named, &left),
+            only(&left, &named)
+        )
+    })
 }
 
 #[test]
 fn the_release_manifest_names_what_the_checkout_holds() {
     let root = repository();
-    assert_eq!(faults(&root), Vec::<String>::new());
+    // Each fault on a line of its own and as it is, so that a right value can be copied into the manifest.
+    let faults = faults(&root);
+    assert!(faults.is_empty(), "{MANIFEST}:\n{}", faults.join("\n"));
     let own = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = manifest(&root);
     for (name, path) in [
@@ -252,23 +282,52 @@ fn a_manifest_with_one_fault_fails_the_check() {
     let own = own.to_str().expect("a UTF-8 path");
     let mut one_less = sound["not_served"].clone();
     let dropped = one_less.as_array_mut().expect("a list").pop();
+    let dropped = dropped.expect("a case that is not served");
     let mut one_more = sound["not_served"].clone();
-    (one_more.as_array_mut().expect("a list")).push(dropped.expect("a case that is not served"));
+    (one_more.as_array_mut().expect("a list")).push(dropped.clone());
     // Two lists of the report's own length: one names another case, one another capability for the same case.
     let mut another_case = sound["not_served"].clone();
     another_case[0]["case"] = json!("a case the set does not hold");
     let mut another_capability = sound["not_served"].clone();
     another_capability[0]["capability"]["source"] = json!("memory");
+    // A list that lacks a case names it as not listed, and one that holds a case of no file names that one as served.
+    let tails = [
+        (
+            one_less.clone(),
+            format!(
+                "; listed and served: []; not served and not listed: [{}]",
+                dropped["case"]
+            ),
+        ),
+        (
+            another_case.clone(),
+            format!(
+                "; listed and served: [\"a case the set does not hold\"]; not served and not listed: [{}]",
+                sound["not_served"][0]["case"]
+            ),
+        ),
+        (
+            another_capability.clone(),
+            "; listed and served: []; not served and not listed: []".to_owned(),
+        ),
+    ];
+    for (value, tail) in tails {
+        let named = with("/not_served", value);
+        assert!(
+            matches!(named.as_slice(), [named] if named.ends_with(&tail)),
+            "{tail}: {named:?}"
+        );
+    }
     for (pointer, value, fault) in [
         (
             "/contract_version",
             json!(""),
-            "contract_version is another",
+            "contract_version is not \"1\"",
         ),
         (
             "/contract_version",
             json!("2"),
-            "contract_version is another",
+            "contract_version is not \"1\"",
         ),
         ("/contract", json!(""), "contract names no path"),
         ("/contract", json!("../outside"), "contract leaves its root"),
@@ -392,9 +451,15 @@ fn the_pinned_build_passes_the_suite_but_the_cases_the_manifest_lists() {
         "{failed:#?} {:?}",
         report.listed_but_not_served
     );
-    assert_eq!(json!(report.not_served), manifest["not_served"]);
+    if let Some(fault) = not_served_fault(&manifest["not_served"], &json!(report.not_served)) {
+        panic!("{MANIFEST}, against what the pinned build left unserved: {fault}");
+    }
     assert_eq!(report.build, manifest["build"]["sha256"]);
-    assert_eq!(report.program.as_deref(), Some(PROGRAM));
+    assert_eq!(
+        report.program.as_deref(),
+        Some(PROGRAM),
+        "the constant PROGRAM of this file is not the digest of the pinned build's program"
+    );
     assert_eq!(json!(report.program), manifest["build"]["program_sha256"]);
 }
 
@@ -535,7 +600,11 @@ fn the_pinned_build_binds_and_refuses_as_the_contract_says() {
         "build program_sha256 is not \"a digest\"",
     ];
     assert_eq!(build_faults(&json!({}), &[1], "a digest"), both);
-    let refused = refused.expect("no daemon under that parent").to_string();
+    let refused = refused
+        .expect(
+            "a refusal: the pinned build started a daemon under a parent that its group may write",
+        )
+        .to_string();
     let insecure = r#", "unavailable", "data_dir_insecure""#;
     assert!(refused.ends_with(insecure), "{refused}");
 
