@@ -5166,6 +5166,17 @@ fn apply_once(
         timings.tag_mint_tokenized_bytes = pending_overlays.tag_mint_tokenized_bytes;
         timings.tag_overlay += pending_overlays.tag_mint_ms;
         timings.temporal += pending_overlays.temporal_ms;
+        // The store scans each text by itself. Without the tool the rows are new with OpenCode's own sessions, so a message
+        // whose texts tell together of a secret that none of them tells alone keeps its numbers there and stores no text.
+        let of = |row: &Arc<TagRow>| split_block_id(&row.block_id).map(|(mid, _)| mid.to_owned());
+        for rows in (pending_overlays.tag_mints).chunk_by_mut(|a, b| of(a) == of(b)) {
+            let mid = of(&rows[0]).unwrap_or_default();
+            let mut texts = stored_texts(&tag_rows, &mid);
+            texts.extend(stored_texts(rows, &mid));
+            if opencode_mints && tell_a_secret_together(&Vec::from_iter(texts.into_values())) {
+                (rows.iter_mut()).for_each(|row| Arc::make_mut(row).source_bytes.clear());
+            }
+        }
         let tag_overlay_started_at = Instant::now();
         if !pending_overlays.tag_mints.is_empty() {
             tag_rows = baseline_tag_rows
@@ -8725,6 +8736,15 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
             .then_some((index, text))
     });
     texts.collect()
+}
+
+/// Whether the `texts` of one message tell together of a secret that none of them tells alone, with a break between
+/// them or without one, as a carried message is judged. A scan that fails tells of one.
+fn tell_a_secret_together(texts: &[&str]) -> bool {
+    let alone = (texts.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
+    let alone = Vec::from_iter(alone);
+    let told = |joint| served_text::served_parts(texts, joint) != alone;
+    told("\n") || told("")
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on
