@@ -92,11 +92,14 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         });
     const registration = promptSurfaceRuntime.resolveRegistration(opts.promptSurface);
     const asOffered = opts.memoryToolEnabled === false ? withoutMemoryTool : (text: string) => text;
+    // Pi has no to-do tool of its own.
+    const listed = (text: string) =>
+        opts.todowriteEnabled ? text : text.replace(" (use todos)", "");
     const told = opts.editsAlone ? untilAPause : (text: string) => text;
     const surfaceTool = <T extends { name: string; description: string }>(definition: T): T => ({
         ...definition,
         description: told(
-            registration.descriptionFor(definition.name, asOffered(definition.description)),
+            registration.descriptionFor(definition.name, listed(asOffered(definition.description))),
         ),
     });
 

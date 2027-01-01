@@ -101,7 +101,7 @@ describe("registerEidnaraTools", () => {
     });
 
     // Rejects a note tool that sends the agent to a tool which is not offered, and a cut in the user's own words.
-    it("says in eidnara_note to use eidnara_memory where that one is registered alone", () => {
+    it("says in eidnara_note to use eidnara_memory, and a to-do list, where that one is registered alone", () => {
         const described = (options: Partial<Parameters<typeof registerEidnaraTools>[1]>) =>
             captureRegisteredTools({ ...baseOptions, ...options }).get("eidnara_note")
                 ?.description ?? "";
@@ -113,7 +113,11 @@ describe("registerEidnaraTools", () => {
         );
         // A second word on the tool, wherever it comes to stand, is not cut.
         expect(described({ memoryToolEnabled: false })).not.toContain("eidnara_memory");
-        const own = "Ours (use eidnara_memory).";
+        const LIST = "for active multi-step work (use todos) or for durable";
+        const listed = described({ todowriteEnabled: true }).split(LIST);
+        expect(listed).toHaveLength(2);
+        expect(described({})).toBe(listed.join("for active multi-step work or for durable"));
+        const own = "Ours (use eidnara_memory) (use todos).";
         const tool_descriptions = { eidnara_note: own };
         const promptSurface = { default: "full", tool_descriptions } as const;
         expect(described({ memoryToolEnabled: false, promptSurface })).toBe(own);
@@ -532,9 +536,11 @@ function captureRegisteredTools(
 describe("registerEidnaraTools — prompt-surface registration", () => {
     it("matches the A1 golden for no config and explicit full", () => {
         const golden = readA1GoldenTools();
-        const implicit = captureRegisteredTools(baseOptions);
+        // With the to-do list, for which the note tool's words stand whole.
+        const options = { ...baseOptions, todowriteEnabled: true };
+        const implicit = captureRegisteredTools(options);
         const explicit = captureRegisteredTools({
-            ...baseOptions,
+            ...options,
             promptSurface: { default: "full" },
         });
         const implicitIds = [...implicit.keys()].filter((id) => id.startsWith("eidnara_"));
