@@ -14632,10 +14632,11 @@ impl HandlerCore {
         // A root that has a live authority, in either domain, stays with it. Any other claims its own path, and a project of
         // another form that no other root is bound to. Where the project is not the route's to claim, the scope is resolved
         // from the bindings as they stand. A draining project refuses here only a root that could claim it or has it.
-        // The reads above stand ahead of the bind and only turn a root away. For a project in `MODULE` the bind asks for this
-        // root's live owner and for the project's roots again in its own transaction, and that answer decides, so two calls
-        // at one time bind neither two roots to one project nor a root off its live authority. A root that is turned away
-        // here opens no write, whose scan of the binding's texts would refuse a root with a path like a secret.
+        // The reads above stand ahead of the bind and only turn a root away. For a project in `MODULE` the bind asks all of it
+        // again in its own transaction: this root's live owner, the rule on a path and the project's roots. That answer
+        // decides, so two calls at one time bind neither two roots to one project nor a root off its live authority. A root
+        // that is turned away here opens no write, whose scan of the binding's texts would refuse a root with a path like a
+        // secret.
         if let Some((context_store_uuid, project, state)) = authority
             && match owner {
                 Some((uuid, held)) => uuid == context_store_uuid && held == project,
@@ -46371,7 +46372,7 @@ mod tests {
         let binds =
             "INSERT INTO authority_route_bindings(route_project_root, context_store_uuid, project)
                      VALUES ('/clone', 'ctx', 'git:identity')";
-        // The other root's writer takes the lock behind the note write's own reads and lets go once the bind waits for it.
+        // The other root's writer takes the lock behind the note write's own reads, and commits 100 ms later.
         let data = dir.path().to_path_buf();
         question_and_act_tests::leave_at(
             &handler,

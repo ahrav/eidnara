@@ -37801,9 +37801,10 @@ mod shadow_tests {
     /// to either, no binding is written, no note moves and no scan is recorded. A second bind of a bound root moves a note
     /// that stands under it, also where another root has the project too, and says so. Rejects a read ahead of the
     /// transaction, a note moved behind a yield, each of the root's two spellings taken for another root, a spelling that is
-    /// compared as a path, a question of the first root alone or of one context store's roots, a root kept from its own
-    /// path, another's path claimed since no root is bound to it, a project of another context store taken for the same, a
-    /// binding whose authority ended taken for a live one, and an answer that says whether the route is bound.
+    /// compared as a path, a question of the first root alone, of one context store's roots or of those with a live
+    /// authority alone, a root kept from its own path, another's path claimed since no root is bound to it, a project of
+    /// another context store taken for the same, a binding whose authority ended taken for a live one, and an answer that
+    /// says whether the route is bound.
     #[test]
     fn a_bind_that_yields_to_another_root_asks_inside_its_transaction() {
         // The bindings ahead, then the project that the root "/link", whose resolved form is "/repo", names in the context
@@ -37814,6 +37815,7 @@ mod shadow_tests {
             ("/link ended project", "project", true),
             ("/other ctx project", "project", false),
             ("/other ctx-2 project", "project", false),
+            ("/other ended project", "project", false),
             ("/repo/ ctx project", "project", false),
             ("/other ctx project,/repo ctx project", "project", false),
             ("/repo ctx project,/zone ctx project", "project", false),
@@ -37836,13 +37838,15 @@ mod shadow_tests {
                 ("ctx", "/repo"),
                 ("ctx", "/link"),
                 ("ctx", "/free"),
+                ("ended", "project"),
+                ("ended", "another"),
             ] {
                 let preparing = store.authority_begin_prepare(uuid, project, "notes");
-                let generation = preparing.unwrap().generation;
+                let (generation, is_live) = (preparing.unwrap().generation, uuid != "ended");
                 let finished = store.authority_finish_prepare(
-                    uuid, project, "notes", generation, "hash", "hash", true,
+                    uuid, project, "notes", generation, "hash", "hash", is_live,
                 );
-                assert_eq!(finished.unwrap().state, "MODULE");
+                assert_eq!(finished.unwrap().state == "MODULE", is_live);
             }
             let mut expected: Vec<_> = (bound.split_terminator(',')).map(str::to_owned).collect();
             for row in &expected {
