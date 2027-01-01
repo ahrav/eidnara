@@ -1,5 +1,5 @@
 //! Version 2's `write` that a binding does not allow: the test against [`Workspaces`], the double of the seam, holds that
-//! none calls the daemon and that nothing of one reaches the log.
+//! none calls the daemon and that no key, no text and no `write_id` of one reaches the log.
 
 use portable_contract::{BindRequest, Request, decode_request};
 use portable_gateway::Served;
@@ -28,10 +28,11 @@ pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
 
 /// A binding of version 2 whose Bind listed no `write`, for a stored key and one that was never written, one of version 1
 /// whose Bind did, one that lists an alias and no `memory`, one that lists `host_records` alone, and one that lists `write`,
-/// `memory`, an alias and `host_references`, for a mapped alias, for `host_references`, for a `refer` of `memory`, which is
-/// no form of that source, and under
+/// `memory`, an alias and `host_references`, for a mapped alias, for a `put` and a `correct` of `host_references` and a
+/// `refer` of `memory`, which are no forms of those sources, and under
 /// another handle: every `write` is `denied`, with no call. The Read
-/// behind them is the control of the calls. The log holds the outcome and nothing else of a `write`.
+/// behind them is the control of the calls. Of a `write` the log holds the outcome, and the form of a `refer` or
+/// a `retire` of `host_references`.
 #[tokio::test]
 async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log() {
     let double = Workspaces::default();
@@ -69,24 +70,22 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
     for (bound, sources) in [
         (
             &mut unlisted,
-            &[("memory", "own"), ("memory", "unwritten")][..],
-        ),
-        (
-            &mut listed,
             &[
-                ("a", "in-a"),
-                ("a", "unwritten"),
+                ("memory", "own"),
+                ("memory", "unwritten"),
                 ("host_references", "own"),
             ][..],
         ),
+        (&mut listed, &[("a", "in-a"), ("a", "unwritten")][..]),
     ] {
         let handle = bound.handle.clone();
         let named = sources.iter();
         let named = named.flat_map(|(source, key)| writes(&handle, source, key));
         let [.., refer_of_memory] = writes(&handle, "memory", "own");
+        let [put, correct, ..] = writes(&handle, "host_references", "own");
         let requests = [
             &Vec::from_iter(named)[..],
-            &[refer_of_memory],
+            &[refer_of_memory, put, correct],
             &writes("another-handle", "memory", "own"),
         ]
         .concat();
@@ -100,9 +99,17 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
         for line in &mut log[..count] {
             assert!(line["duration_us"].take().is_u64(), "{line}");
         }
-        let noted = json!({"event": "answered", "request_id": "w-1", "outcome": "denied", "duration_us": null, "wait_us": 0});
+        let noted = requests.iter().map(|sent| {
+            let mut noted = json!({"event": "answered", "request_id": "w-1", "outcome": "denied", "duration_us": null, "wait_us": 0});
+            let sent = &json!(sent)["write"];
+            let mut forms = ["refer", "retire"].into_iter();
+            if let Some(form) = forms.find(|form| sent["source"] == "host_references" && !sent[form].is_null()) {
+                noted["form"] = json!(form);
+            }
+            noted
+        });
         let ended = json!({"event": "input_ended"});
-        assert_eq!(log, [vec![noted; count], vec![ended]].concat());
+        assert_eq!(log, Vec::from_iter(noted.chain([ended])));
         let read = Request::Read(read_request(&handle, "own", 1, 1000));
         let (_, answers, _) = bound.serve(&[read]).await;
         assert_eq!(answers[0]["outcome"], "content");

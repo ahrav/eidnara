@@ -6,6 +6,7 @@ import {
     statusTimeoutMs,
 } from "@eidnara/opencode/hooks/context/not-up";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { newNameLine } from "@eidnara/opencode/shared/changed-name";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { editsAloneText } from "@eidnara/opencode/shared/fold-authority-status";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
@@ -211,8 +212,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const name = `\n${personLine(dialogDeps.person?.(root))}`;
-                lines.push(name);
+                const person = dialogDeps.person?.(root);
+                const name = `\n${personLine(person)}`;
+                const changed = newNameLine(person, ctx.mode);
+                lines.push(name + changed);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {
                     const [heading = "", own = "", ...notes] = statusProjectLines(root, root);
@@ -232,7 +235,11 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 const memory = [
                     memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
-                    captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
+                    captureStatusText(
+                        daemonStatus,
+                        dialogDeps.offersCapture === true,
+                        !person && !changed,
+                    ),
                     memoryStatusText(
                         daemonStatus,
                         dialogDeps.memoryNotice,
@@ -251,7 +258,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 if (inactive !== undefined) lines.push("", inactive);
                 if (dialogDeps.unreadFileNotice) lines.push("", dialogDeps.unreadFileNotice);
                 const text = lines.join("\n");
-                const stored = text.replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
+                // Nor does the session keep what the user's file names now.
+                const stored = text
+                    .replace(changed, "")
+                    .replace(inactive ?? "", inactiveToolsLine(pi, isOff) ?? "");
                 // The log keeps neither the file nor the name, whose line was joined behind a line break.
                 const logged = stored.replace(`\n${name}`, "");
                 answer(ctx, text, "info", { sessionId, daemonStatus }, stored, logged);

@@ -44,13 +44,14 @@
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
 //! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
-//! of `memory`, those that need none of the four and no `host_references`; a case of these words holds what Bind's answer
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves a
+//! `write` of `memory` and of `host_references` and `capture` under version 2, those that need none of `select`, `summarize`
+//! and `edit`; a case of these words holds what Bind's answer
 //! names under `unsupported`
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-six of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -63,13 +64,16 @@
 //! where a source of derived state may answer `stale`. `coverage-of-each-source` and
 //! `shared-case-2-in-a-repository-under-a-scan-bound` expect the latest write of a source that the scan bound cuts, where
 //! the contract leaves the order of a scan to the provider. `capture-of-an-alias-binding` expects the label `inferred`,
-//! which a build may leave out. `erased-behind-a-restart` and `deleted-beside-a-workspace` need an operator's erase of one
-//! memory and delete of one workspace's, which are no operations of the contract, so a provider without them fails both.
+//! which a build may leave out. `erased-behind-a-restart` needs an operator's erase of one memory, and
+//! `deleted-beside-a-workspace` and `reference-behind-a-delete` a delete of one workspace's, which are no operations of the
+//! contract, so a provider without them fails each.
 //! A case that expects `work` expects it at the first ask behind an `offer`, where a
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
-//! `capture-by-user`, `capture-result-twice`, `capture-offer-twice` and `capture-work-of-another-binding`. The second to the
-//! fourth expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
-//! nothing of what was stored. Those three, and `capture-by-tool-and-assistant`, which expects none, take the opening
+//! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
+//! `capture-quoting-another-part` and `capture-work-of-another-binding`. The second to the fourth and the sixth
+//! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
+//! nothing of what was stored. Those four, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which
+//! expect none, take the opening
 //! `User stated:` of a summary as the mark of a statement that is stored as the user's own; the contract names the opening
 //! and asks no provider to write it. Those that expect `idle` behind a `taken` expect one piece of one `offer`, and the last one
 //! lease of a workspace at a time; the contract leaves both to the provider. Each case that quotes a part expects its words
@@ -119,7 +123,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[cfg(unix)]
-pub use build_provider::{BuildProvider, Launch};
+pub use build_provider::{BuildProvider, Launch, extraction};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
     Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
@@ -161,7 +165,7 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
 /// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
-/// of the same commit those that need none of `capture`, `select`, `summarize` and `edit` and no `host_references`. A
+/// of the same commit those that need none of `select`, `summarize` and `edit`. A
 /// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.
