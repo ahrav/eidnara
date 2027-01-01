@@ -122,3 +122,6 @@ B29 The six hand lists by stage: capture 138, model_input 24, final_action 13, s
     indeterminate 2; 195 in all. `grep -c 'task-0'` over the tip's page and scores of each run: 0 twelve times.
 B30 Requests filed: bet, report-names-no-task, readme-leads-to-the-older-comparison, tools-of-a-means-by-refusal,
     behind-a-capture-miss, result-table-1, result-table-2, result. Each answer so far: "received".
+B31 Every cell once more, by program: the `lost` counts of each run's scores (the tip's) against the hand list's
+    counts by arm and stage: equal in r1 (12 cells that are not zero, 34 misses, 8 arms), r2 (12, 37, 8), the Pi run
+    (12, 34, 8), r4 (18, 70, 8), r5 (4, 6, 2) and r6 (4, 14, 2): 62 cells, 195 misses, 36 arms.
