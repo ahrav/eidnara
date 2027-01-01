@@ -4,6 +4,7 @@
 //
 //   bun factworld.ts seed <eidnara-host> <root> <world.json> <workspace> <keys.json>
 //   bun factworld.ts seed-correct <eidnara-host> <root> <world.json> <workspace> <keys.json>
+//   bun factworld.ts seed-marker <eidnara-host> <root> <world.json> <workspace> <keys.json>
 //   bun factworld.ts ask  <eidnara-host> <root> <world.json> <workspace> <keys.json> <out-dir> <label>
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Gateway, median, quantile } from "./gateway";
@@ -72,6 +73,26 @@ if (mode === "seed" || mode === "seed-correct") {
     writeFileSync(keysFile, JSON.stringify(keys));
     console.log(`wrote ${keys.length} turns in their order: ${keys.length - corrections} by put, ${corrections} by correct`);
     await gateway.close();
+} else if (mode === "seed-marker") {
+    // For a build whose gateway serves no `write`: each turn by the seeding mode, `gateway --seed`, one process a turn.
+    // The marker file `portable-seeding.marker` has to stand under the data root's `eidnara` directory.
+    const { spawnSync } = await import("node:child_process");
+    const env = { PATH: process.env.PATH ?? "", HOME: `${root}/home`, XDG_CONFIG_HOME: `${root}/cfg`, XDG_DATA_HOME: `${root}/data` };
+    const keys: Key[] = [];
+    for (const [index, turn] of world.turns.entries()) {
+        const memory = { category: "FACT", summary: turn.user, rationale: "", source_kind: "assistant", lineage: "eidnara_memory" };
+        const statement = { workspace, existing_project: false, write: { put: { name: `turn-${index}`, memory } } };
+        const seeded = spawnSync(program, ["gateway", "--seed", JSON.stringify(statement)], { env, encoding: "utf8" });
+        if (seeded.status !== 0) {
+            console.error(`turn ${index}: ${seeded.stdout} ${seeded.stderr}`);
+            process.exit(1);
+        }
+        const written = JSON.parse(seeded.stdout);
+        keys.push({ key: written.object_id, revision: written.revision });
+        if (index === 0) console.log(`turn 0: ${seeded.stdout.trim()}`);
+    }
+    writeFileSync(keysFile, JSON.stringify(keys));
+    console.log(`wrote ${keys.length} records by the seeding mode, one statement a turn, in the order of the turns`);
 } else if (mode === "ask") {
     const keys: Key[] = JSON.parse(readFileSync(keysFile, "utf8"));
     mkdirSync(outDir, { recursive: true });

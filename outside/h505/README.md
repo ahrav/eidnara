@@ -57,6 +57,10 @@ statement, `factworld.ts seed-correct`, workspace `fw-corrected`).
 On a version 1 binding (`H505_VERSIONS=1`): `proto-version-1` (the prototype's build, first data root) and
 `tip-imported-version-1` (the tip's build, the imported copy); the answer lines of the two are byte for byte equal.
 
+Two runs on the product's newest release, the build of the tag `eidnara-2026.12.29` from its GitHub release, on a data
+root of its own: its gateway serves no `write`, so the world went in by the seeding mode (`factworld.ts seed-marker`,
+`keys-release-fw-1.json`), and `release-2026.12.29` is the 2,560 Finds there.
+
 `mutants/result.txt` ends with a fifth trial, of the standing lane of generated sequences and not of the branch's
 tests: given the member to compare, the lane passes a scripted provider whose places are reversed.
 
