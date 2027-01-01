@@ -622,7 +622,8 @@ an `--out` that is not below `/tmp` or the home directory; it launches each arm 
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
 
-The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
+The command ends nonzero, and names the state, where a task got no answer, an arm with Eidnara stored no memory or an arm
+with its memory turned off stored one, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
 where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in

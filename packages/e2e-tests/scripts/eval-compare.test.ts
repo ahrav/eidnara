@@ -490,6 +490,7 @@ describe("eval:compare", () => {
         unanswered: 0,
         failures: [],
         stored: null,
+        storedWhileOff: false,
         searchAdmission: null,
         fusedSearches: [],
         workTurns: [],
@@ -507,6 +508,11 @@ describe("eval:compare", () => {
             "an arm with Eidnara stored nothing",
             report("eidnara", { stored: false }),
             "outside-aged-eidnara: Eidnara stored no memory",
+        ],
+        [
+            "an arm with its memory off stored a memory",
+            report("eidnara_off", { storedWhileOff: true }),
+            "outside-aged-eidnara_off: Eidnara stored a memory with its memory turned off",
         ],
     ])("ends nonzero and says so with the report written where %s", async (_, of, line) => {
         const live = async ({ dir }: { dir: string }) => {

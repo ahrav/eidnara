@@ -5030,7 +5030,9 @@ disagree (`cell_agreement`). It neither measures what an arm did with those inpu
 nor holds a head's fixed inputs against the manifest's. For each harness with a
 record at both ages it names the inputs in which the two are equal and those in
 which they are not. It says of each arm what its head's `run` holds and which limit
-(`censored`) stopped how many of its tasks; says how to read the scores; prints each
+(`censored`) stopped how many of its tasks, and of an arm of `eidnara_off` whose
+head counts stored memories above 0 that the switch did not hold in it; says how to
+read the scores; prints each
 share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and

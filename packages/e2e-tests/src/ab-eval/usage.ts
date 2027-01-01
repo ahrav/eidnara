@@ -164,14 +164,17 @@ export interface ArmEnd {
     failures?: readonly string[];
     /** Whether Eidnara held a statement behind the last session, or null for an arm without its daemon. */
     stored: boolean | null;
+    /** Whether an arm with Eidnara's memory turned off held a statement all the same. */
+    storedWhileOff?: boolean;
 }
 
 /** A line for each thing that keeps one of `ends` from being whole. */
 export function endLines(ends: readonly ArmEnd[]): string[] {
-    return ends.flatMap(({ arm, probes, unanswered, failures = [], stored }) => [
+    return ends.flatMap(({ arm, probes, unanswered, failures = [], stored, storedWhileOff }) => [
         ...(unanswered > 0
             ? [[`${arm}: ${unanswered} of ${probes} probes got no answer`, ...failures].join("; ")]
             : []),
         ...(stored === false ? [`${arm}: Eidnara stored no memory`] : []),
+        ...(storedWhileOff ? [`${arm}: Eidnara stored a memory with its memory turned off`] : []),
     ]);
 }

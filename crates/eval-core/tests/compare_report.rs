@@ -359,7 +359,8 @@ fn the_report_says_in_which_inputs_the_two_ages_of_a_harness_are_equal() {
 }
 
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not
-/// help, a store of one memory read as an empty one, a late answer read as none, a stopped task whose
+/// help, a store of one memory read as an empty one, an arm with its memory off that stored six
+/// memories read as one that stored none, a late answer read as none, a stopped task whose
 /// limit is not named, a task named as stopped that no limit stopped, a price, an estimate printed
 /// as a measurement, and a route named as started where the daemon refused it.
 #[test]
@@ -411,6 +412,16 @@ fn the_report_says_what_each_arm_lived() {
     // the harness alone a search route.
     let off = under(&text, "### invented-third, aged, eidnara_off");
     assert!(!off.iter().any(|line| line.contains("stored")), "{off:?}");
+    // An off arm whose head counts memories stored all the same: its section says so, and a count
+    // of 0 still gets no line.
+    let held = text_of(|run| run_at(run, 6).stored_memories = Some(StoredMemories::Count(6)));
+    let held = under(&held, "### invented-third, aged, eidnara_off");
+    let switch = "- stored memories with its memory turned off: count 6; the switch did not hold \
+                  in this arm";
+    assert_eq!(held[3], switch, "{held:?}");
+    let none = text_of(|run| run_at(run, 6).stored_memories = Some(StoredMemories::Count(0)));
+    let none = under(&none, "### invented-third, aged, eidnara_off");
+    assert!(!none.iter().any(|line| line.contains("stored")), "{none:?}");
     let alone = ["- sandbox: on", "- tasks: 4 answered, 0 not answered"];
     assert_eq!(
         under(&text, "### invented-harness, fresh, none")[..2],

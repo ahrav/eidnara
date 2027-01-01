@@ -700,6 +700,8 @@ export interface ArmReport {
     failures: string[];
     /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
     stored: boolean | null;
+    /** Whether an arm with Eidnara's memory turned off held a statement behind the last task all the same. */
+    storedWhileOff: boolean;
     /** The state of the daemon's fused search route, or null where it reported none. */
     searchAdmission: unknown;
     /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
@@ -963,6 +965,7 @@ async function runArm(
             `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
         ),
         stored: means === "eidnara" ? storedCount > 0 : null,
+        storedWhileOff: means === "eidnara_off" && storedCount > 0,
         ...told,
     };
 }

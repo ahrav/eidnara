@@ -571,6 +571,14 @@ fn what_an_arm_lived(record: &ComparisonRecord, records: &[&ComparisonRecord]) -
             text += "- stored no memory: the figures of this arm are of an empty store\n";
         }
     }
+    if let (MemoryMeans::EidnaraOff, Some(StoredMemories::Count(count))) =
+        (head.means, &run.stored_memories)
+        && *count > 0
+    {
+        text += &format!(
+            "- stored memories with its memory turned off: count {count}; the switch did not hold in this arm\n"
+        );
+    }
     let answers = record.rows.iter().filter_map(|row| row.answer.as_ref());
     let answered = answers.count();
     let unanswered = tasks - answered;
