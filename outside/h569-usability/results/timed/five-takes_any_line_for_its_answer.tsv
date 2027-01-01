@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	FAIL	answer:b@43	unavailable@550	nothing@3850	-	1@3	second: owed `unavailable` at 190 to 1000 ms, got no line at 3850 ms | extra: 1 line(s) that answer no request, the first: {"request_id":"r-1","results":[{"source":"memory","key":"m-r1l","revision":1}],"sources":[{"source":"memory","outcome":"
+find:E.-,G.NOLF	pass	answer:b@43	answer:r1g@402	unavailable@0	unavailable@0	1@5	
+find:line-one-over-the-bound	pass	answer:b@42	unavailable@552	answer:r2@151	answer:r3@1	0@7	
+find:read-late-900	pass	answer:b@43	unavailable@551	answer:r2@492	answer:r3@1	0@6	
+bind:unoffered-version	pass	ended@45	-	-	-	0@0	

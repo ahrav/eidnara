@@ -1,0 +1,6 @@
+schedule	verdict	bind	first	second	third	exit	violations
+find:E.-,G.H,L.AEOF	FAIL	answer:b@44	unavailable@550	answer:r1l@250	unavailable@0	1@5	second: owed `unavailable` at 190 to 1000 ms, got the answer `r1l` at 250 ms | ids: the request id `r` stands on 3 lines to one gateway process
+find:E.-,G.NOLF	FAIL	answer:b@43	answer:r1g@401	unavailable@0	unavailable@0	1@5	ids: the request id `r` stands on 2 lines to one gateway process
+find:line-one-over-the-bound	FAIL	answer:b@43	unavailable@550	answer:r2@151	answer:r3@1	0@5	ids: the request id `r` stands on 4 lines to one gateway process
+find:read-late-900	FAIL	answer:b@43	unavailable@551	answer:r2@492	answer:r3@1	0@6	ids: the request id `r` stands on 4 lines to one gateway process
+bind:unoffered-version	pass	ended@46	-	-	-	0@0	

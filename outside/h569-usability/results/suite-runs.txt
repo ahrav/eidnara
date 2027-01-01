@@ -1,0 +1,330 @@
+g1 place build=pinned cases=1 mistake=- exit=0 seconds=33
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+g2 place build=tip cases=2 mistake=- exit=0 seconds=97
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+m01p build=pinned cases=1 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=20
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m01pb build=pinned cases=1 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m01pc build=pinned cases=1 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m01t build=tip cases=2 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m01tb build=tip cases=2 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m01tc build=tip cases=2 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m02p build=pinned cases=1 through=program mistake=keeps_unknown_capability_words exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m02t build=tip cases=2 through=program mistake=keeps_unknown_capability_words exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m03p build=pinned cases=1 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m03t build=tip cases=2 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m04p build=pinned cases=1 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=20
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m04t build=tip cases=2 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m05p build=pinned cases=1 through=program mistake=reuses_one_request_id exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m05pb build=pinned cases=1 through=program mistake=reuses_one_request_id exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m05pc build=pinned cases=1 through=program mistake=reuses_one_request_id exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m05t build=tip cases=2 through=program mistake=reuses_one_request_id exit=0 seconds=70
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m05tb build=tip cases=2 through=program mistake=reuses_one_request_id exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m05tc build=tip cases=2 through=program mistake=reuses_one_request_id exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m06p build=pinned cases=1 through=program mistake=waits_without_a_deadline exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m06pb build=pinned cases=1 through=program mistake=waits_without_a_deadline exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m06pc build=pinned cases=1 through=program mistake=waits_without_a_deadline exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m06t build=tip cases=2 through=program mistake=waits_without_a_deadline exit=0 seconds=69
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m06tb build=tip cases=2 through=program mistake=waits_without_a_deadline exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m06tc build=tip cases=2 through=program mistake=waits_without_a_deadline exit=0 seconds=69
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m07p build=pinned cases=1 through=program mistake=leaves_the_grace_out exit=0 seconds=16
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m07pb build=pinned cases=1 through=program mistake=leaves_the_grace_out exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m07pc build=pinned cases=1 through=program mistake=leaves_the_grace_out exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m07t build=tip cases=2 through=program mistake=leaves_the_grace_out exit=0 seconds=69
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m07tb build=tip cases=2 through=program mistake=leaves_the_grace_out exit=0 seconds=71
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m07tc build=tip cases=2 through=program mistake=leaves_the_grace_out exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m08p build=pinned cases=1 through=program mistake=gives_up_after_100_ms exit=0 seconds=16
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m08pb build=pinned cases=1 through=program mistake=gives_up_after_100_ms exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m08pc build=pinned cases=1 through=program mistake=gives_up_after_100_ms exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m08t build=tip cases=2 through=program mistake=gives_up_after_100_ms exit=0 seconds=72
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":87,"fail":3,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m08tb build=tip cases=2 through=program mistake=gives_up_after_100_ms exit=0 seconds=71
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m08tc build=tip cases=2 through=program mistake=gives_up_after_100_ms exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m09p build=pinned cases=1 through=program mistake=answers_a_read_from_what_it_holds exit=0 seconds=16
+{"passed":false,"bound_versions":[1],"cases":51,"pass":32,"fail":7,"not_served":12,"listed":0,"answered_in_place":1,"passed_over":0}
+m09t build=tip cases=2 through=program mistake=answers_a_read_from_what_it_holds exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":82,"fail":8,"not_served":5,"listed":0,"answered_in_place":4,"passed_over":0}
+m10p build=pinned cases=1 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m10pb build=pinned cases=1 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m10pc build=pinned cases=1 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m10t build=tip cases=2 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m10tb build=tip cases=2 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=69
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m10tc build=tip cases=2 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m11p build=pinned cases=1 through=program mistake=adds_a_member exit=0 seconds=6
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+m11t build=tip cases=2 through=program mistake=adds_a_member exit=0 seconds=11
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+m12p build=pinned cases=1 through=program mistake=writes_a_line_of_its_own exit=0 seconds=7
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+m12t build=tip cases=2 through=program mistake=writes_a_line_of_its_own exit=0 seconds=10
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+m13p build=pinned cases=1 through=program mistake=drops_the_label exit=0 seconds=17
+{"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m13t build=tip cases=2 through=program mistake=drops_the_label exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":89,"fail":1,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m14p build=pinned cases=1 through=program mistake=orders_results_by_key exit=0 seconds=15
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m14t build=tip cases=2 through=program mistake=orders_results_by_key exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":89,"fail":1,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m15p build=pinned cases=1 through=program mistake=reads_version_2_as_version_1 exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m15t build=tip cases=2 through=program mistake=reads_version_2_as_version_1 exit=0 seconds=53
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":26,"fail":64,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+m16p build=pinned cases=1 through=program mistake=follows_changed exit=0 seconds=19
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m16t build=tip cases=2 through=program mistake=follows_changed exit=0 seconds=70
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":78,"fail":12,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m17p build=pinned cases=1 through=program mistake=follows_changed_without_a_bound exit=0 seconds=15
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m17t build=tip cases=2 through=program mistake=follows_changed_without_a_bound exit=0 seconds=67
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":78,"fail":12,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m18p build=pinned cases=1 through=program mistake=reads_json_with_its_library exit=0 seconds=16
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m18t build=tip cases=2 through=program mistake=reads_json_with_its_library exit=0 seconds=67
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m19p build=pinned cases=1 through=program mistake=answers_denied_itself_for_what_it_may_not_send exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m19t build=tip cases=2 through=program mistake=answers_denied_itself_for_what_it_may_not_send exit=0 seconds=70
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":88,"fail":2,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+m20p build=pinned cases=1 through=program mistake=ends_at_what_it_may_not_send exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+m20t build=tip cases=2 through=program mistake=ends_at_what_it_may_not_send exit=0 seconds=70
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":71,"fail":19,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+p3 build=pinned cases=2 through=none mistake=- exit=0 seconds=9
+{"passed":false,"bound_versions":[1],"cases":95,"pass":0,"fail":2,"not_served":93,"listed":0,"answered_in_place":0,"passed_over":0}
+p4 build=pinned cases=2 through=program mistake=- exit=0 seconds=13
+{"passed":false,"bound_versions":[1],"cases":95,"pass":0,"fail":2,"not_served":93,"listed":0,"answered_in_place":0,"passed_over":0}
+q1 crates=eidnara-2026.12.29 build=rel cases=1 through=none exit=0 seconds=14
+{"passed":true,"cases":42,"pass":35,"fail":0,"not_served":7}
+q2 crates=eidnara-2026.12.29 build=rel cases=1 through=program exit=0 seconds=18
+{"passed":true,"cases":42,"pass":35,"fail":0,"not_served":7}
+q3 crates=eidnara-2026.12.29 build=rel cases=2 through=none exit=0 seconds=12
+{"passed":true,"cases":49,"pass":33,"fail":0,"not_served":16}
+q4 crates=eidnara-2026.12.29 build=rel cases=2 through=program exit=0 seconds=11
+{"passed":false,"cases":49,"pass":0,"fail":48,"not_served":1}
+r1 build=rel cases=1 through=none mistake=- exit=0 seconds=20
+{"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
+r2 build=rel cases=1 through=program mistake=- exit=0 seconds=26
+{"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
+r3 build=rel cases=2 through=none mistake=- exit=0 seconds=40
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":39,"fail":2,"not_served":54,"listed":0,"answered_in_place":7,"passed_over":0}
+r4 build=rel cases=2 through=program mistake=- exit=0 seconds=46
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":39,"fail":2,"not_served":54,"listed":0,"answered_in_place":7,"passed_over":0}
+t3 build=tip cases=1 through=none mistake=- exit=0 seconds=21
+{"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
+t4 build=tip cases=1 through=program mistake=- exit=0 seconds=26
+{"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
+v1 build=pinned cases=1 through=program mistake=- exit=0 seconds=8
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+v2 build=tip cases=2 through=program mistake=- exit=0 seconds=12
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+v3 build=tip cases=1 through=program mistake=- exit=0 seconds=9
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+w1 build=pinned cases=1 through=program mistake=- exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+w2 build=tip cases=2 through=program mistake=- exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+w3 build=tip cases=1 through=program mistake=- exit=0 seconds=24
+{"passed":true,"bound_versions":[1],"cases":51,"pass":42,"fail":0,"not_served":9,"listed":0,"answered_in_place":3,"passed_over":0}
+w4 build=pinned cases=1 through=program mistake=- exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+w5 build=tip cases=2 through=program mistake=- exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+w6 build=tip cases=2 through=program mistake=- exit=0 seconds=71
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x01p build=pinned cases=1 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=20
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x01t build=tip cases=2 through=program mistake=takes_a_version_it_did_not_offer exit=0 seconds=73
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x02p build=pinned cases=1 through=program mistake=keeps_unknown_capability_words exit=0 seconds=10
+{"passed":false,"bound_versions":[],"cases":51,"pass":1,"fail":50,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x02t build=tip cases=2 through=program mistake=keeps_unknown_capability_words exit=0 seconds=15
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x03p build=pinned cases=1 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=10
+{"passed":false,"bound_versions":[1],"cases":51,"pass":0,"fail":39,"not_served":12,"listed":0,"answered_in_place":0,"passed_over":0}
+x03t build=tip cases=2 through=program mistake=holds_no_answer_to_its_request exit=0 seconds=34
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":2,"fail":88,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+x04p build=pinned cases=1 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=10
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x04t build=tip cases=2 through=program mistake=takes_any_line_for_its_answer exit=0 seconds=15
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x05p build=pinned cases=1 through=program mistake=reuses_one_request_id exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x05t build=tip cases=2 through=program mistake=reuses_one_request_id exit=0 seconds=68
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x06p build=pinned cases=1 through=program mistake=waits_without_a_deadline exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x06t build=tip cases=2 through=program mistake=waits_without_a_deadline exit=0 seconds=74
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x07p build=pinned cases=1 through=program mistake=leaves_the_grace_out exit=0 seconds=18
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x07t build=tip cases=2 through=program mistake=leaves_the_grace_out exit=0 seconds=72
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x08p build=pinned cases=1 through=program mistake=gives_up_after_100_ms exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x08t build=tip cases=2 through=program mistake=gives_up_after_100_ms exit=0 seconds=72
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":89,"fail":1,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x09p build=pinned cases=1 through=program mistake=answers_a_read_from_what_it_holds exit=0 seconds=15
+{"passed":false,"bound_versions":[1],"cases":51,"pass":32,"fail":7,"not_served":12,"listed":0,"answered_in_place":1,"passed_over":0}
+x09t build=tip cases=2 through=program mistake=answers_a_read_from_what_it_holds exit=0 seconds=69
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":82,"fail":8,"not_served":5,"listed":0,"answered_in_place":4,"passed_over":0}
+x10p build=pinned cases=1 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x10t build=tip cases=2 through=program mistake=silent_behind_the_end_of_the_output exit=0 seconds=69
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x11p build=pinned cases=1 through=program mistake=adds_a_member exit=0 seconds=6
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x11t build=tip cases=2 through=program mistake=adds_a_member exit=0 seconds=11
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x12p build=pinned cases=1 through=program mistake=writes_a_line_of_its_own exit=0 seconds=5
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x12t build=tip cases=2 through=program mistake=writes_a_line_of_its_own exit=0 seconds=12
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x13p build=pinned cases=1 through=program mistake=drops_the_label exit=0 seconds=21
+{"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x13t build=tip cases=2 through=program mistake=drops_the_label exit=0 seconds=72
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":89,"fail":1,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x14p build=pinned cases=1 through=program mistake=orders_results_by_key exit=0 seconds=16
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x14t build=tip cases=2 through=program mistake=orders_results_by_key exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":89,"fail":1,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x15p build=pinned cases=1 through=program mistake=reads_version_2_as_version_1 exit=0 seconds=17
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x15t build=tip cases=2 through=program mistake=reads_version_2_as_version_1 exit=0 seconds=52
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":26,"fail":64,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+x16p build=pinned cases=1 through=program mistake=follows_changed exit=0 seconds=16
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x16t build=tip cases=2 through=program mistake=follows_changed exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":78,"fail":12,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x17p build=pinned cases=1 through=program mistake=follows_changed_without_a_bound exit=0 seconds=16
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+x17t build=tip cases=2 through=program mistake=follows_changed_without_a_bound exit=0 seconds=68
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":78,"fail":12,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+x18p build=pinned cases=1 through=program mistake=reads_json_with_its_library exit=0 seconds=7
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"passed_over":0}
+x18t build=tip cases=2 through=program mistake=reads_json_with_its_library exit=0 seconds=24
+{"passed":false,"bound_versions":[2],"cases":95,"pass":1,"fail":89,"not_served":5,"listed":0,"answered_in_place":0,"passed_over":0}
+y01p place build=pinned cases=1 mistake=takes_a_version_it_did_not_offer exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y01t place build=tip cases=2 mistake=takes_a_version_it_did_not_offer exit=0 seconds=101
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y02p place build=pinned cases=1 mistake=keeps_unknown_capability_words exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y02t place build=tip cases=2 mistake=keeps_unknown_capability_words exit=0 seconds=101
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y03p place build=pinned cases=1 mistake=holds_no_answer_to_its_request exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y03t place build=tip cases=2 mistake=holds_no_answer_to_its_request exit=0 seconds=101
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y04p place build=pinned cases=1 mistake=takes_any_line_for_its_answer exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y04t place build=tip cases=2 mistake=takes_any_line_for_its_answer exit=0 seconds=104
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y05p place build=pinned cases=1 mistake=reuses_one_request_id exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y05t place build=tip cases=2 mistake=reuses_one_request_id exit=0 seconds=99
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y06p place build=pinned cases=1 mistake=waits_without_a_deadline exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y06t place build=tip cases=2 mistake=waits_without_a_deadline exit=0 seconds=99
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y07p place build=pinned cases=1 mistake=leaves_the_grace_out exit=0 seconds=33
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y07t place build=tip cases=2 mistake=leaves_the_grace_out exit=0 seconds=99
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y08p place build=pinned cases=1 mistake=gives_up_after_100_ms exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y08t place build=tip cases=2 mistake=gives_up_after_100_ms exit=0 seconds=96
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y09p place build=pinned cases=1 mistake=answers_a_read_from_what_it_holds exit=0 seconds=32
+{"passed":false,"bound_versions":[1],"cases":51,"pass":33,"fail":6,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y09t place build=tip cases=2 mistake=answers_a_read_from_what_it_holds exit=0 seconds=82
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":80,"fail":10,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y10p place build=pinned cases=1 mistake=silent_behind_the_end_of_the_output exit=0 seconds=23
+{"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y10t place build=tip cases=2 mistake=silent_behind_the_end_of_the_output exit=0 seconds=156
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y11p place build=pinned cases=1 mistake=adds_a_member exit=0 seconds=5
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y11t place build=tip cases=2 mistake=adds_a_member exit=0 seconds=10
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y12p place build=pinned cases=1 mistake=writes_a_line_of_its_own exit=0 seconds=5
+{"passed":false,"bound_versions":[],"cases":51,"pass":0,"fail":51,"not_served":0,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y12t place build=tip cases=2 mistake=writes_a_line_of_its_own exit=0 seconds=9
+{"passed":false,"bound_versions":[],"cases":95,"pass":0,"fail":95,"not_served":0,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y13p place build=pinned cases=1 mistake=drops_the_label exit=0 seconds=34
+{"passed":false,"bound_versions":[1],"cases":51,"pass":38,"fail":1,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y13t place build=tip cases=2 mistake=drops_the_label exit=0 seconds=97
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":85,"fail":5,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y14p place build=pinned cases=1 mistake=orders_results_by_key exit=0 seconds=33
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y14t place build=tip cases=2 mistake=orders_results_by_key exit=0 seconds=99
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":85,"fail":5,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y15p place build=pinned cases=1 mistake=reads_version_2_as_version_1 exit=0 seconds=36
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y15t place build=tip cases=2 mistake=reads_version_2_as_version_1 exit=0 seconds=54
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":26,"fail":64,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y16p place build=pinned cases=1 mistake=follows_changed exit=0 seconds=33
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y16t place build=tip cases=2 mistake=follows_changed exit=0 seconds=96
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":74,"fail":16,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y17p place build=pinned cases=1 mistake=follows_changed_without_a_bound exit=0 seconds=32
+{"passed":false,"bound_versions":[1],"cases":51,"pass":34,"fail":5,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y17t place build=tip cases=2 mistake=follows_changed_without_a_bound exit=0 seconds=95
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":74,"fail":16,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+y18p place build=pinned cases=1 mistake=reads_json_with_its_library exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+y18t place build=tip cases=2 mistake=reads_json_with_its_library exit=0 seconds=96
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}
+z1 build=pinned cases=1 through=program mistake=- exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+z2 build=tip cases=2 through=program mistake=- exit=0 seconds=71
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+z3 build=pinned cases=1 through=program mistake=- exit=0 seconds=19
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":3,"passed_over":0}
+z4 build=tip cases=2 through=program mistake=- exit=0 seconds=71
+{"passed":true,"bound_versions":[1,2],"cases":95,"pass":90,"fail":0,"not_served":5,"listed":0,"answered_in_place":7,"passed_over":0}
+z5 place build=pinned cases=1 mistake=- exit=0 seconds=34
+{"passed":true,"bound_versions":[1],"cases":51,"pass":39,"fail":0,"not_served":12,"listed":0,"answered_in_place":0,"program":"18d4e5c6d6b0","build":"a0f86ad475c9"}
+z6 place build=tip cases=2 mistake=- exit=0 seconds=100
+{"passed":false,"bound_versions":[1,2],"cases":95,"pass":86,"fail":4,"not_served":5,"listed":0,"answered_in_place":0,"program":"6c04f1640831","build":"a0f86ad475c9"}

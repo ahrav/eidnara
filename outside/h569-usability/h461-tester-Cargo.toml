@@ -1,0 +1,13 @@
+# Seat h461's timed tester, built alone by seat h569: its source unchanged, with a manifest of its own.
+[package]
+name = "h461-timed-tester"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "timed-tester"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1.0.79", features = ["raw_value"] }

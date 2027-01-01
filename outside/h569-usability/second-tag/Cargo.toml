@@ -1,0 +1,10 @@
+[package]
+name = "second-tag"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The README's second repository at the release's tag, word for word.
+[dev-dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", tag = "contract-release-1" }

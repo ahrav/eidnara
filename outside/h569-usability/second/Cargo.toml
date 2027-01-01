@@ -1,0 +1,12 @@
+[package]
+name = "second"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# A second repository, as the README's section "The contract release's pinned build" has one: both crates of the
+# product at one commit of the default branch, and nothing else of it.
+[dependencies]
+portable-contract = { git = "https://github.com/ahrav/eidnara", rev = "6925c2742b7881f851db3ac8619f60f878279849" }
+portable-conformance = { git = "https://github.com/ahrav/eidnara", rev = "6925c2742b7881f851db3ac8619f60f878279849" }
+serde_json = "1"

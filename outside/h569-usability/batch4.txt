@@ -1,0 +1,5 @@
+m19p pinned 1 program answers_denied_itself_for_what_it_may_not_send
+m19t tip 2 program answers_denied_itself_for_what_it_may_not_send
+m20p pinned 1 program ends_at_what_it_may_not_send
+m20t tip 2 program ends_at_what_it_may_not_send
+w6 tip 2 program -
