@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { newNameNoticed } from "./hooks/context/hook";
@@ -8,6 +8,7 @@ import { HostClient } from "./shared/host-client";
 import { closeProcessHostClients } from "./shared/host-client/owner";
 import * as hostLifecycle from "./shared/host-lifecycle";
 import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
+import { escapeRegex } from "./shared/redaction";
 import {
     __resetNotificationStateForTests,
     acknowledgeNotifications,
@@ -85,8 +86,15 @@ describe("the user's file names another person while OpenCode runs", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
-    const save = (config: object) =>
-        writeFileSync(join(root, "config/eidnara/eidnara.jsonc"), JSON.stringify(config));
+    let saves = 0;
+    /** Saves the user's file at a time of its own: two saves of one size within one step of the file system's clock would
+     * be one file to the mark. */
+    const save = (config: object) => {
+        const file = join(root, "config/eidnara/eidnara.jsonc");
+        writeFileSync(file, JSON.stringify(config));
+        saves += 1;
+        utimesSync(file, saves, saves);
+    };
     /** Connects a terminal that shows `sessionId`, says that it has shown each answer, and puts each toast into `seen`. */
     const connectTerminal = (sessionId = "ses_open", seen = toasts) => {
         const scope = { sessionId, protocol: 2 };
@@ -198,20 +206,34 @@ describe("the user's file names another person while OpenCode runs", () => {
     const BOB = { principal: "bob" };
 
     // Rejects a status and a prompt that say nothing, a notice at each message, words that are untrue of the case, a name that
-    // is shown with its line break, and a route that is opened or goes on under the name of now.
+    // is shown with its line break or past the length that the name's line shows, a name that counts as the session's own
+    // where its bytes are others, and a route that is opened or goes on under the name of now. Each row: what the file held
+    // at the start and holds then, how the sentence shows the file's name, and how the name's line shows the session's.
     test.each([
-        ["a name for none", {}, ALICE, goesOn('"alice"', "under no name", "for the project")],
-        ["another name", BOB, ALICE, goesOn('"alice"', 'as "bob"', 'under "bob"')],
+        ["a name for none", {}, ALICE, '"alice"', undefined],
+        ["another name", BOB, ALICE, '"alice"', "bob"],
+        ["a name of two lines", BOB, { principal: "al\nice" }, '"al\\u000aice"', "bob"],
+        ["no name for one", BOB, {}, "nobody", "bob"],
+        ["the session's name in capitals", BOB, { principal: "BOB" }, '"BOB"', "bob"],
+        ["the session's name with a space behind it", BOB, { principal: "bob " }, '"bob "', "bob"],
+        // A line shows 60 places of a name, a line break as six of them, and then says that it goes on.
         [
-            "a name of two lines",
-            BOB,
-            { principal: "al\nice" },
-            goesOn('"al\\u000aice"', 'as "bob"', 'under "bob"'),
+            "a long name of two lines for another such one",
+            { principal: `bo\nb${"y".repeat(60)}` },
+            { principal: `al\nice${"x".repeat(60)}` },
+            `"al\\u000aice${"x".repeat(49)}…"`,
+            `bo\\u000ab${"y".repeat(51)}…`,
         ],
-        ["no name for one", BOB, {}, goesOn("nobody", 'as "bob"', 'under "bob"')],
-    ])("%s is told by the status and by one notice, and changes no route", async (_case, before, after, says) => {
+    ])("%s is told by the status and by one notice, and changes no route", async (_case, before, after, now, own) => {
         const name = "principal" in before ? before.principal : undefined;
-        const line = name === undefined ? /^Name: none$/ : /^Name: bob \(from .*, read at .*\)$/;
+        const says =
+            own === undefined
+                ? goesOn(now, "under no name", "for the project")
+                : goesOn(now, `as "${own}"`, `under "${own}"`);
+        const line =
+            own === undefined
+                ? /^Name: none$/
+                : new RegExp(`^Name: ${escapeRegex(own)} \\(from .*, read at .*\\)$`);
         const log = everyLogCall(spyOn);
         restore.push(() => log.restore());
         save(before);
@@ -268,7 +290,8 @@ describe("the user's file names another person while OpenCode runs", () => {
         await opened.end();
     });
 
-    // Rejects a comparison by the file's mark alone, and a file that tells no name taken for one that names nobody.
+    // Rejects a comparison by the file's mark alone, a file that tells no name taken for one that names nobody, and a status
+    // that stops saying that no name is in force where the file tells none.
     test.each([
         ["a session with a name", BOB],
         ["a session without one", {}],
@@ -311,15 +334,20 @@ describe("the user's file names another person while OpenCode runs", () => {
         ]) {
             change();
             await opened.type("ses_open", `Rule ${daemon.kept.length}.`);
-            const { text, dialog } = await opened.status("ses_open");
+            const { text, dialog, capture } = await opened.status("ses_open");
             expect([dialog, text.includes("Your file now names")]).toEqual([before.dialog, false]);
+            // No name is in force while the file tells none, and the status goes on saying so.
+            expect([capture, text.includes(says)]).toEqual([
+                before.capture,
+                before.text.includes(says),
+            ]);
         }
         expect(toasts).toEqual([]);
         await opened.end();
     });
 
-    // Rejects a comparison with the name that the process read last, a notice for each instance, and a route that a start over
-    // an unchanged file opens anew.
+    // Rejects a comparison with the name that the process read last, a notice for each instance, a route that a start over
+    // an unchanged file opens anew, and a text that is kept for whom another route of the process names.
     test("a session goes by its own route where another folder's start has read the new name", async () => {
         save({});
         connectTerminal();
@@ -349,6 +377,14 @@ describe("the user's file names another person while OpenCode runs", () => {
         save(BOB);
         await later.type("ses_other", "Keep the changelog short.");
         expect(toasts).toEqual([notice]);
+        // Each text went over the route of its own session, beside a route of the process that names another person.
+        expect(daemon.kept.map((kept) => kept.name)).toEqual([
+            undefined,
+            undefined,
+            "alice",
+            undefined,
+            "alice",
+        ]);
         await later.end();
         await first.end();
     });
@@ -372,6 +408,9 @@ describe("the user's file names another person while OpenCode runs", () => {
         writeFileSync(name, "alice");
         const says = goesOn('"alice"', 'as "bob"', 'under "bob"');
         expect((await opened.status("ses_open")).dialog).toBe(`${dialog}\n${says}`);
+        // Without the file that gave it nobody can tell the name, and the one of the look before is not told on.
+        rmSync(name);
+        expect((await opened.status("ses_open")).dialog).toBe(dialog);
         writeFileSync(name, "bob");
         expect((await opened.status("ses_open")).dialog).toBe(dialog);
         rmSync(name);
