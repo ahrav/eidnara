@@ -39,6 +39,10 @@ const END_WAIT: Duration = Duration::from_secs(10);
 /// those is under 16 KiB, and a program may write its text in escapes.
 const MOST_OF_A_LINE_AHEAD: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(1);
+/// How often the wait for a program's gateway command looks whether the program still lives.
+const START_LOOK: Duration = Duration::from_millis(10);
+/// How long the far end has, behind the end of a program, to say that the program's relay had opened.
+const START_SETTLE: Duration = Duration::from_secs(1);
 /// The relay the program starts as its gateway: it copies the answers' pipe to its output and its input to the
 /// requests' pipe, and ends with status 0 when its input ends.
 const RELAY: &str = "cat \"$1\" & exec cat > \"$2\"";
@@ -137,21 +141,45 @@ impl Running {
         }
     }
 
-    /// Waits at most `bound` for the far end to open both pipes.
+    /// Waits at most `bound` for the far end to open both pipes, and no longer than the program lives: one that has ended
+    /// on its own has started no gateway command, and a command that a helper of its group starts later is not the
+    /// program's.
     fn started(&mut self, bound: Duration) -> Result<(), ProviderError> {
-        let Some(opening) = &self.far.opening else {
-            return Ok(());
-        };
-        match opening.recv_timeout(bound) {
-            Ok(()) => {
-                self.far.opening = None;
-                Ok(())
+        let until = Instant::now() + bound;
+        loop {
+            let Some(opening) = &self.far.opening else {
+                return Ok(());
+            };
+            let look = START_LOOK.min(until.saturating_duration_since(Instant::now()));
+            let mut opened = opening.recv_timeout(look);
+            let ended = match opened {
+                Err(RecvTimeoutError::Timeout) => self.child.try_wait().ok().flatten(),
+                _ => None,
+            };
+            // The relay of a program that has ended may have opened as it ended, with the far end's word of it still on
+            // its way: both ends of a pipe open together, so that word is a thread's turn behind, and has this wait.
+            if ended.is_some() {
+                let settle = START_SETTLE.min(until.saturating_duration_since(Instant::now()));
+                if opening.recv_timeout(settle).is_ok() {
+                    opened = Ok(());
+                }
             }
-            Err(RecvTimeoutError::Timeout) => Err(by_program(format!(
-                "the client's program did not start its gateway command within {bound:?}"
-            ))),
-            Err(RecvTimeoutError::Disconnected) => {
-                Err(error("the far end could not open the relay's named pipes"))
+            match (opened, ended) {
+                (Ok(()), _) => self.far.opening = None,
+                (Err(RecvTimeoutError::Disconnected), _) => {
+                    return Err(error("the far end could not open the relay's named pipes"));
+                }
+                (Err(RecvTimeoutError::Timeout), Some(status)) => {
+                    return Err(by_program(format!(
+                        "the client's program ended on its own with {status} before it started its gateway command"
+                    )));
+                }
+                (Err(RecvTimeoutError::Timeout), None) if Instant::now() >= until => {
+                    return Err(by_program(format!(
+                        "the client's program did not start its gateway command within {bound:?}"
+                    )));
+                }
+                (Err(RecvTimeoutError::Timeout), None) => {}
             }
         }
     }
@@ -230,8 +258,9 @@ impl Drop for Running {
 ///   the contract crate's does behind every answer to an `end` it sends but `ended`, fails them with no fault of its own.
 /// - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 ///   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
-///   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
-///   gateway command costs that step the whole wait too. The line's write waits for space in the pipe: a line
+///   bound, and no thread and no named pipe of the far end stays. A program that ends on its own before the relay
+///   has opened fails that step within a second of its end, with an error that gives its status: a command that a
+///   helper of its group starts later is not the program's. The line's write waits for space in the pipe: a line
 ///   longer than the pipe's capacity holds the write until the program reads enough of it.
 /// - The program leads a process group. `ThroughProgram` kills the group on the next `open`, after a step fails, or
 ///   on the provider's drop, through a guard: one more process a program, an `sh` the form starts as a member of

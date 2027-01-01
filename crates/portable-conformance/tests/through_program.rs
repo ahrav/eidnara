@@ -1205,14 +1205,57 @@ fn failed_at_the_bound(result: &CaseResult, took: Duration, left: &[String]) {
     );
 }
 
+/// The reason of a step whose program ended on its own, with `status`, before it started its gateway command.
+fn ended_before_its_gateway(status: i32) -> String {
+    format!(
+        "the program failed: the client's program ended on its own with exit status: {status} before it started its \
+         gateway command"
+    )
+}
+
 /// The background helper keeps the requests' pipe open after the program exits. If the helper survives its 3 s
-/// sleep, it creates the file `SEEN` names; the step fails at the bound, and the helper ends with the group.
+/// sleep, it creates the file `SEEN` names; the step fails at the program's end with its status, since a program
+/// that has ended starts no gateway command, and the helper ends with the group.
 #[test]
 fn a_helper_of_a_program_that_exited_ends_with_its_group_at_the_failed_step() {
     let script = r#"( exec 3> "$5"; sleep 3; : > "$SEEN" ) & IFS= read -r line; exit 0"#;
     let (result, took, left, marked) = at_the_bound("helper", script);
-    failed_at_the_bound(&result, took, &left);
+    let failed = CaseResult::Fail {
+        step: Some(1),
+        reason: ended_before_its_gateway(0),
+    };
+    assert_eq!(result, failed);
+    assert!(took < Duration::from_millis(2500), "the step took {took:?}");
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays behind the failed step"
+    );
     assert!(!marked, "the helper outlived its group's kill");
+}
+
+/// A program that ends before it starts its gateway command, as an interpreter does that does not find its script,
+/// fails its step at its end and with its status: the step does not wait the 8 s that the program has for its
+/// command. Rejects a form that waits the whole start wait for a program that has ended, which cost each case of
+/// a run 10 s.
+#[test]
+fn a_program_that_ends_before_its_gateway_command_fails_its_step_at_its_end() {
+    let scratch = scratch("through-program-ended");
+    let program = ["sh", "-c", "IFS= read -r line; exit 3"].map(Into::into);
+    let provider = ScriptedProvider::new();
+    let mut provider = ThroughProgram::new(provider, program.to_vec(), Vec::new(), scratch.clone())
+        .with_start_wait(Duration::from_secs(8));
+    let began = Instant::now();
+    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    let took = began.elapsed();
+    drop(provider.into_inner().expect("each program ends"));
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let failed = CaseResult::Fail {
+        step: Some(1),
+        reason: ended_before_its_gateway(3),
+    };
+    assert_eq!(report.cases[0].result, failed);
+    assert!(took < Duration::from_secs(4), "the step took {took:?}");
 }
 
 /// The 4096 empty requests exercise the far end's refusals with an unread answers' pipe; the step fails at the bound,
