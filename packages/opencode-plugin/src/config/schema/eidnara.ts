@@ -1386,12 +1386,14 @@ class EidnaraConfigIssues {
 
 /**
  * The message of Zod's own error class is the JSON of every issue, which repeats each unknown key
- * and each record key on an issue path. `z.core._safeParse` is Zod 4's parse entry that takes the
- * failure class.
+ * and each record key on an issue path; Zod 4.6.7 builds it when it is first read. A failure of
+ * this class has no message for a caller to read or log. `z.core._safeParse` is Zod 4's parse
+ * entry that takes the failure class.
  */
 const safeParseToIssues = z.core._safeParse(
-    // SAFETY: `_safeParse` only calls `new Err(issues)` with the finalized issue list and returns
-    // the instance as `error`; `EidnaraConfigParse` exposes that instance as `{ issues }` alone.
+    // SAFETY: Zod uses the class for one call: the first read of the result's `error` runs
+    // `new Err(issues)` with the finalized issue list. `EidnaraConfigParse` exposes that instance
+    // as `{ issues }` alone.
     EidnaraConfigIssues as unknown as z.core.$ZodErrorClass,
 );
 
