@@ -278,7 +278,7 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
     #[rustfmt::skip]
     let rows: [(&str, Change, Shown<'_>, usize); 5] = [
         ("changed", |held| held.change = Some(("records", |held| { held.put(BUOY, 3, "harbor quay buoy"); held.put(TIDE, 2, TURNED); })), (&changed, &crane, "complete"), 5),
-        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 5),
+        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 7),
         ("ended ahead of the fetch", |held| held.change = Some(("access", |held| held.readers.clear())), (&[], &[], "denied"), 2),
         ("ended behind the fetch", |held| held.change = Some(("records", |held| held.readers.clear())), (&[], &[], "denied"), 3),
         ("ended behind a second reading", |held| held.change = Some(("record", |held| held.readers.clear())), (&[], &[], "denied"), 4),
@@ -395,12 +395,12 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let with = |outcome| json!([memory, {"source": "host_records", "outcome": outcome}]);
     let denies: Change = |held| held.readers.clear();
     #[rustfmt::skip]
-    let (searched, partial, content, read) = (
+    let (searched, partial, content, again) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
         json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
         json!({"outcome": "content", "revision": 1, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}}),
-        json!({"source": "memory", "key": "m", "revision": 1, "told": "changed", "text": "harbor"}),
+        json!({"source": "memory", "key": "m", "revision": 1, "told": "content", "text": "harbor"}),
     );
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
@@ -412,7 +412,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], Err("the Find was not served; see the gateway's log"), 2),
         ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 2),
         ("a gap of a later build", denies, true, vec![found(&[], partial)], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
-        ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone()], Ok(found(&[read], with("denied"))), 1),
+        ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone(), found(&[ranked("memory", "m")], json!([memory])), content.clone()], Ok(found(&[again], with("denied"))), 1),
         ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");
