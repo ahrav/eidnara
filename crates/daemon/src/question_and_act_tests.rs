@@ -1089,22 +1089,35 @@ async fn a_pass_whose_last_question_cannot_be_read_ends_with_no_answer_of_the_st
 /// pass is refused, leaves neither a proof in the process nor, on a route that names a person, a root and a mark in the
 /// store, and is not counted as received, and the other project's next status and delete are refused. So is a pass of
 /// `alice` on her route's own root where bob's first mark stands there. The controls: behind the first row of another
-/// session, and behind one that her own call or nobody's makes on her root, the pass is accepted and proves its root. It
-/// rejects a pass that asks no more, one that is refused wherever the count has moved, and a refusal that leaves a receipt.
+/// session, and behind one that her own call or nobody's makes on her root, the pass is accepted and proves its root; and
+/// so is, behind the first row of another session, a pass that only its window let in, which shows the conversation that the
+/// first project's pass made. It rejects a pass that asks no more, one that is refused wherever the count has moved, also
+/// by a last check that asks the plain rule without the window, and a refusal that leaves a receipt.
 #[tokio::test(flavor = "current_thread")]
 async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_its_question() {
+    const MAKING: u16 = 7;
     let (elsewhere, own) = (false, true);
-    for (person, made, (at_root, maker), is_refused) in [
-        (None, "ses", (elsewhere, None), true),
-        (Some("alice"), "ses", (elsewhere, None), true),
-        (None, "another", (elsewhere, None), false),
-        (Some("alice"), "another", (elsewhere, None), false),
-        (Some("alice"), "ses", (own, Some(BOBS_TERM)), true),
-        (Some("alice"), "ses", (own, Some(ALICES_TERM)), false),
-        (Some("alice"), "ses", (own, None), false),
+    for (person, made, (at_root, maker), is_refused, is_let_in_by_its_window) in [
+        (None, "ses", (elsewhere, None), true, false),
+        (Some("alice"), "ses", (elsewhere, None), true, false),
+        (None, "another", (elsewhere, None), false, false),
+        (Some("alice"), "another", (elsewhere, None), false, false),
+        (Some("alice"), "ses", (own, Some(BOBS_TERM)), true, false),
+        (Some("alice"), "ses", (own, Some(ALICES_TERM)), false, false),
+        (Some("alice"), "ses", (own, None), false, false),
+        (None, "another", (elsewhere, None), false, true),
+        (Some("alice"), "another", (elsewhere, None), false, true),
     ] {
-        let case = format!("{person:?}, {made}, own root: {at_root}, by {maker:?}");
+        let case = format!(
+            "{person:?}, {made}, own root: {at_root}, by {maker:?}, by its window: {is_let_in_by_its_window}"
+        );
         let (handler, store, _dir, mut root) = two_projects_of_one_id();
+        if is_let_in_by_its_window {
+            bind_ses(&handler, MAKING, &root);
+            let passed = accepted_pass(&handler, MAKING, stored_window()).await;
+            assert_eq!(passed["committed"], json!(true), "{case}");
+            passes_settled(&handler).await;
+        }
         let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
         binding.principal = person.map(str::to_owned);
         if at_root == own {
@@ -1119,6 +1132,7 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
         let answer = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
         passes_settled(&handler).await;
         assert_ne!(store.first_marks(), 0, "the hook ran");
+        assert!(rows_of(&store, made).0.is_some(), "{case}: the hook ran");
         let reader = handler.facade_binding(test_route(OTHER)).unwrap().reader();
         if !is_refused {
             assert!(answer.contains("\"committed\":false"), "{case}: {answer}");
