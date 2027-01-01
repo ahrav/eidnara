@@ -3361,8 +3361,8 @@ daemon in a window that no longer holds the result can be kept as any message is
 call or a call named `question`, the result is withheld as a transient result even if the harness records it as a later
 message, but it does not itself cause another answer to be withheld unless that result is itself a transient result; a typed answer to OpenCode's `question` tool remains eligible for memory under Section 7.9 unless the
 route treats `question` as transient. When the tool list is nonempty, invalid or unreadable, or a pass of this build has
-withheld something in the session, an assistant fragment sent to `memory.capture` can enter the queue only after a
-committed pass classifies its message as durable. Until then the
+withheld something in the session, or the session has lineage on another root or for another person alone, an assistant
+fragment sent to `memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes. The hold ends when its route ends or is bound
 again, when the memory store's delete of its session commits for its project (Section 7.9), or at a daemon restart. When
 it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
