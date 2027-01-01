@@ -11211,9 +11211,9 @@ impl HandlerCore {
             entry.meter.reserve(),
         );
         // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
-        // What an offer left here while the root held no lineage of the session waits for one too.
+        // What an offer left here, or on another route of this list, while the root held no lineage of the session waits for one too.
         let hold = self.route_hold(channel).unwrap_or_default();
-        let after_commit = if !withholds && memory_capture::lock_hold(&hold).held_ids().is_empty() {
+        let after_commit = if !withholds && !self.holds_a_fragment(&binding) {
             if let Some(checkpoint) = checkpoint {
                 self.spawn_tracked_task(checkpoint.run());
             }

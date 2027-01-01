@@ -2942,6 +2942,11 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
+            // Where another root alone holds the session, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session and one list share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
+            let lineage = |id| store.session_lineage(id, [&root, &root]);
+            let is_anothers = tools.is_empty()
+                && !is_served
+                && !matches!(lineage(&queue.session), Ok((None | Some(true), _)));
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if deleted.contains_in(&queue.session, &queue.queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
@@ -2965,10 +2970,8 @@ impl HandlerCore {
                 })
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
-            // A session of another root can be meant, and the answer tells nothing of that one: each offer waits for a pass here.
-            let lineage = |id| store.session_lineage(id, [&root, &root]);
             let withholds = !tools.is_empty()
-                || !is_served && !matches!(lineage(&queue.session), Ok((None | Some(true), _)))
+                || is_anothers
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),

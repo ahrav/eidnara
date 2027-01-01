@@ -7809,9 +7809,7 @@ fn new_answer_identities(
     for (mid, vector) in own {
         let stored = stored.get(mid);
         if vector.iter().any(tells_of_a_withheld_one) {
-            // The row of a message that has lost a part tells of that part too.
-            let is_all = stored.is_none_or(|stored| stored.len() <= vector.len());
-            if is_all && stored != Some(vector) {
+            if stored != Some(vector) {
                 rows.upserts.insert(mid.clone(), vector.clone());
             }
         } else if stored.is_some_and(|stored| {

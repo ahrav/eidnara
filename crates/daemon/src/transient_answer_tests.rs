@@ -543,9 +543,45 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             "the list was repaired, and the digest of the result had stood",
             ["pi", "m0"],
             "ask | call lathe | result lathe",
-            &stored(&[["m5", "tool_result", "a digest, unread"]]),
+            &stored(&[["m5", "tool_result", "its own, unread"]]),
             Some("m5"),
             "",
+            false,
+        ),
+        (
+            "the list was repaired, and another result stands in the place of the one whose digest had stood",
+            ["pi", "m3"],
+            "ask | call lathe | result lathe | say",
+            &stored(&[
+                ["m5", "tool_result", "a digest, unread"],
+                ["m6", "text", "transient, unread"],
+            ]),
+            None,
+            "m6#0",
+            false,
+        ),
+        (
+            "the list was repaired, and the message has gone on by two steps behind the result that was waited on",
+            ["opencode", "m3"],
+            "step, say, call lathe, end, step, say, end, step, say, end | ask | step, say",
+            &stored(&[
+                ["m3", "opaque", "a digest"],
+                ["m3", "text", "a digest"],
+                ["m3", "tool_call", "a digest"],
+                ["m3", "tool_result", "transient, unread"],
+                ["m3", "opaque", "a digest"],
+            ]),
+            Some("m3"),
+            "",
+            false,
+        ),
+        (
+            "the list was repaired, and no pass has stored the answer behind a step one of whose results is gone",
+            ["pi", "m3"],
+            "call lathe, call crane | result lathe | say | say",
+            &stored(&[["m4", "tool_result", "transient, unread"]]),
+            Some("m4"),
+            "m5#0",
             false,
         ),
         (
@@ -646,23 +682,6 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             false,
         ),
         (
-            "the list was repaired, and the message has one of the two parts of tools that it had",
-            ["opencode", "m3"],
-            "step, call lathe | step, say",
-            &stored(&[
-                ["m3", "opaque", "a digest"],
-                ["m3", "tool_call", "a digest"],
-                ["m3", "tool_result", "transient, unread"],
-                ["m3", "tool_call", "a digest"],
-                ["m3", "tool_result", "transient, unread"],
-                ["m4", "opaque", "transient, unread"],
-                ["m4", "text", "transient, unread"],
-            ]),
-            None,
-            "m4#0 m4#1",
-            false,
-        ),
-        (
             "the list was repaired, and a call came behind the answer since",
             ["pi", "m3"],
             "call lathe | result lathe | say, call lathe",
@@ -730,7 +749,16 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             ..ModuleMeta::default()
         };
         let last = LastWindow::of(&meta);
-        let answers = TransientAnswers::of(&messages, &native, &tools, known, last);
+        let mut known = known.clone();
+        for message in &messages {
+            let stored = known.get_mut(&message.mid).into_iter().flatten();
+            for (stored, block) in stored.zip(message.ck.content()) {
+                if stored.byte_fingerprint == "its own" {
+                    stored.byte_fingerprint = hex(&digest_of(block));
+                }
+            }
+        }
+        let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
         assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
         assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
     }
@@ -751,6 +779,8 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     for (first, waits_behind, expected) in [
         (&*place_of("m3"), "m9", ""),
         ("", "m9", "m4#0 m4#1"),
+        // No build cuts the beginning so short, and it tells of no message that was seen.
+        (&place_of("m3")[..7], "m9", "m4#0 m4#1"),
         ("", "m5", "m6#0 m6#1"),
     ] {
         let (messages, native) =
@@ -804,6 +834,7 @@ fn stored_behind(
 fn an_answer_keeps_its_mark_until_a_pass_shows_its_result() {
     let (every, none) = (transient::TransientTools::every(), listed(&[]));
     let marks = |rows: &BTreeMap<String, Vec<BlockIdentity>>, mid: &str| -> Vec<(bool, bool)> {
+        assert!(!rows[mid].is_empty(), "{rows:?}");
         let blocks = rows[mid].iter();
         let marks = blocks.map(|block| {
             (
@@ -1857,14 +1888,13 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         let elsewhere = dir.path().join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
         bind(&handler, 8, &elsewhere, "pi", &[]);
-        assert_eq!(
-            offer_on(&handler, 8, json!([assistant("m5", "say")])).await,
-            0
-        );
+        let offers = json!([assistant("m5", "say")]);
+        assert_eq!(offer_on(&handler, 8, offers).await, 0);
         assert_eq!(held(&handler, 8), ["m5"], "{tools:?}, {broken}");
         assert_eq!(queued(&dir), [""; 0], "{tools:?}, {broken}");
     }
-    // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool.
+    // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool, and where the
+    // pass comes on another route.
     let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &[]).await;
     let turn = [("u1", "ask")];
     pass(&handler, shown_as("pi", &turn)).await;
@@ -1876,10 +1906,16 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
         offer_on(&handler, 8, json!([assistant("a2", "other words")])).await,
         0
     );
-    source_capture_tests::pass_on(&handler, test_route(8), shown_as("pi", &later)).await;
+    bind(&handler, 9, &elsewhere, "pi", &[]);
+    source_capture_tests::pass_on(&handler, test_route(9), shown_as("pi", &later)).await;
     settled(&handler).await;
     assert_eq!(held(&handler, 8), [""; 0]);
-    assert!(queued(&dir).contains(&"a2".to_owned()));
+    // The pass queues the message by its own words too.
+    let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
+    let offered =
+        "SELECT count(*) FROM memory_capture_jobs WHERE message_id='a2' AND text='other words'";
+    let count: i64 = store.query_row(offered, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 1);
 }
 
 /// One message of OpenCode's can hold a durable step and the answer, so its row holds digests and the word. It is no content
@@ -3574,7 +3610,8 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
     pass(&handler, request("opencode", &rows, 0, 1_000)).await;
     assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
     // Under a list that cannot be read the report is withheld for its subagent's wait too, so the repair does not bring it back.
-    let (handler, _store, dir) = with_a_child(false).await;
+    // Each such pass asks for that wait once, so that its two walks are told the same.
+    let (handler, store, dir) = with_a_child(false).await;
     child_pass(&handler, WAITING).await;
     let root = dir.path().join("project");
     for tools in [
@@ -3584,8 +3621,18 @@ async fn a_subagents_direct_answer_to_a_listed_result_is_withheld_in_its_parent(
     ] {
         let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
         bound.config = keeping(tools);
+        let is_unread = bound.config.transient_tools.is_unread();
         handler.bind_route(test_route(7), bound);
+        store.start_statement_work_ledger();
         pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        let work = store.take_statement_work();
+        // The path of the member is a parameter of the one statement that reads a member of a state.
+        let asked = work
+            .iter()
+            .filter(|work| work.sql.contains("json_type(meta, ?2)"));
+        if is_unread {
+            assert_eq!(asked.count(), 1, "{work:#?}");
+        }
         assert_eq!(found_below(dir.path(), &needles), BTreeSet::new());
     }
 }
@@ -3632,9 +3679,7 @@ async fn a_report_that_comes_behind_an_emptied_list_is_withheld_for_its_subagent
         }
         let words = |mid: &str| {
             let rows = store.all_block_identities_for_test(SESSION);
-            let row = rows.get(mid).cloned().unwrap_or_default();
-            row.last()
-                .is_some_and(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
+            rows[mid].last().unwrap().byte_fingerprint == TRANSIENT_DIGEST
         };
         assert_eq!(
             [words("m1"), words("m2")],

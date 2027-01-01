@@ -1918,7 +1918,7 @@ pub enum HistorySummarizerPublishError {
         incoming_start_message: i64,
         incoming_end_message: i64,
     },
-    #[error("history_summarizer publish state mismatch in the firing, its selected messages or the segments: expected seq {} run {} fingerprint {}, found {:?} seq {} run {:?} fingerprint {}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, .found.state, .found.firing_seq, .found.producer_run_id, .found.chunk_fingerprint)]
+    #[error("history_summarizer publish state mismatch in the firing, its selected messages or the segments: expected seq {} run {} fingerprint {}, found {:?} seq {} run {:?} fingerprint {:?}", .expected.firing_seq, .expected.producer_run_id, .expected.chunk_fingerprint, .found.state, .found.firing_seq, .found.producer_run_id, .found.chunk_fingerprint)]
     StateMismatch {
         expected: Box<HistorySummarizerPublishPredicate>,
         found: Box<HistorySummarizerDurableState>,
@@ -2210,7 +2210,7 @@ pub struct BlockIdentity {
 pub struct BlockIdentityDelta {
     pub upserts: BTreeMap<String, Vec<BlockIdentity>>,
     pub deletes: BTreeSet<String>,
-    /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
+    /// The messages of the pass whose rows hold the fixed word of a transient block, or the mark of an unreadable list. A row of theirs that a reset kept takes
     /// the version of this pass, also where nothing else of it changes. These alone are no write.
     pub shown: BTreeSet<String>,
 }
@@ -3056,7 +3056,8 @@ pub struct TransformOverlayBatch<'a> {
     pub channel1_append: Option<&'a Channel1AppendRow>,
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
-    /// documents they came from. Native adoption sets it: a legacy compaction-off row
+    /// documents they came from. Where the state that is committed says that a pass has withheld something, the rows that tell
+    /// of that stay, without their receipts. Native adoption sets it: a legacy compaction-off row
     /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,

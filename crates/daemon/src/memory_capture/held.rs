@@ -171,6 +171,7 @@ impl Hold {
         });
     }
 
+    #[cfg(test)]
     pub(crate) fn held_ids(&self) -> Vec<String> {
         let held = self.fragments.iter();
         held.map(|held| held.message.id.clone()).collect()
@@ -259,6 +260,15 @@ impl Queue {
 }
 
 impl HandlerCore {
+    /// Whether something waits for a pass on a route of the session of `binding` that has the same list.
+    pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let holds = bindings.holds_of(&binding.session, &binding.config.transient_tools);
+        holds
+            .iter()
+            .any(|hold| !lock_hold(hold).fragments.is_empty())
+    }
+
     /// Queues what is held for the session of a pass and what the pass has `shown`, or an earlier one where it did not commit, to be no transient answer, on each route of the same list. A fragment that the queue has no room for, or that comes while the user's file says nothing, waits for the next pass.
     pub(crate) fn queue_shown_fragments(&self, binding: &SessionBinding, shown: Option<Shown>) {
         let shown = shown.map(Arc::new);
