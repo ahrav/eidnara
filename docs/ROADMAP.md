@@ -422,8 +422,7 @@ What stands:
   that rule once it has changed, also from another session.
 - A test target of six cases sets two people, two overlapping teams, two organizations, a shared project, a membership
   that is revoked, and identical names against each other. The fifth case also revokes while a Find is at work, and the
-  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, where the probes that need a
-  model or source capture do not run.
+  sixth also gives the same bytes two classes. It runs also on the daemon of a real build, and every probe runs there.
 - A program that compares a harness alone, a lookup by key or by word, and Eidnara over the same tasks.
 
 What is in work: the member `outcome` of a `capture`'s `result`, which the document names and no build serves yet, and
