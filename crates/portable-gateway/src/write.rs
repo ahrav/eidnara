@@ -10,8 +10,8 @@
 use std::time::Instant;
 
 use portable_contract::{
-    CorrectForm, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal, Scope,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    CorrectForm, Label, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal,
+    Scope, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Value, json};
 
@@ -155,6 +155,19 @@ fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool 
         || provenance.applies_to.as_deref() != written
 }
 
+/// Whether a `correct` states the words that the record has while a person's mark stands on them: the commit would write
+/// those words again as a revision with a label of its own, `inferred`, and the mark would be off though no word changed.
+/// The product's explicit memory tools write nothing for such a call; a `write` has no answer that says so, and is refused
+/// as for a protected record. A `correct` in other words, and a `retire`, are not held by it.
+fn lifts_a_mark(
+    sent: Option<&MemoryContent>,
+    stands: &MemoryContent,
+    provenance: &Provenance,
+) -> bool {
+    let is_marked = matches!(provenance.label, Some(Label::Outdated | Label::Disputed));
+    is_marked && sent == Some(stands)
+}
+
 /// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
 /// whether the write took effect.
 impl<D: Daemon> Sending<'_, D> {
@@ -222,10 +235,17 @@ impl<D: Daemon> Sending<'_, D> {
         }
         let (mut outcome, head) = read().await?;
         let mut is_protected = false;
-        if let ReadOutcome::Content { provenance, .. } = &outcome {
+        if let ReadOutcome::Content {
+            content,
+            provenance,
+            ..
+        } = &outcome
+        {
             let is_unkept = change.content.is_some()
                 && cannot_keep(change.revision, provenance, self.writer.principal);
-            is_protected = is_unkept || is_of_capture(&provenance.lineage);
+            is_protected = is_unkept
+                || is_of_capture(&provenance.lineage)
+                || lifts_a_mark(change.content, content, provenance);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));
                 is_protected = match said.await? {

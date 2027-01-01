@@ -826,12 +826,13 @@ async fn a_correct_of_a_marked_record_has_the_label_of_a_new_one() {
     }
 }
 
-/// A `correct` that states the words which the record has changes no word of it, so a mark that a person made on those
-/// words stands behind it: the record is still served with the mark's label, under whichever pair the answer names. The
-/// product's explicit memory tools write nothing for such a call and say `unchanged`, for this reason. Rejects a
-/// `correct` of equal words that takes the mark off. Outside seat h507, for the source's statement O5.1: at
-/// `c3e239dc3e` it fails for each of the two marks, where the equal words come back as a revision that is served as
-/// `inferred`.
+/// A `correct` that states the words which the record has, while a person's mark stands on them, is refused with
+/// `record_protected`, also when it is sent again, and writes nothing: the record is still served with the mark's label
+/// under the pair that the caller read. The commit would write those words again as a revision that is served as
+/// `inferred`, and the mark would be off though no word changed; the product's explicit memory tools write nothing for
+/// such a call and say `unchanged`. Rejects a `correct` of equal words that takes the mark off, as the build at
+/// `c3e239dc3e` does for each of the two marks. Outside seat h507, for the source's statement O5.1, with the answer that
+/// the lead ruled at 07:05 UTC on 1 January.
 async fn equal_words_leave_the_mark(event: &str, label: &str) {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
@@ -839,11 +840,14 @@ async fn equal_words_leave_the_mark(event: &str, label: &str) {
     let mark = vec![disposition(&first.0, event)];
     daemon.commit(Path::new(ALPHA_ROOT), event, mark).await;
     assert_eq!(writer.read(&first).await["provenance"]["label"], label);
+    let tip = daemon.tip().await;
     let form = correct(&first, "a velvet harbor");
-    let answer = writer.write(&format!("{event} again"), form).await;
-    assert_eq!(answer["outcome"], "written", "{event}: {answer}");
-    let named = pair_of(&answer);
-    let read = writer.read(&named).await;
+    for _ in 0..2 {
+        let answer = writer.write(&format!("{event} again"), form.clone()).await;
+        assert_eq!(answer, refused("record_protected"), "{event}");
+    }
+    assert_eq!(daemon.tip().await, tip, "{event}");
+    let read = writer.read(&first).await;
     assert_eq!(read["provenance"]["label"], label, "{event}: {read}");
 }
 
