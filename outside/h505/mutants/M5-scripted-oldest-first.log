@@ -1,0 +1,22 @@
+   Compiling portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.44s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 13 tests
+test draws::a_fault_passes_the_tree_s_sequences::and_a_short_deadline_fails_one_that_returns_results_beside_a_cut ... ok
+test draws::a_fault_passes_the_tree_s_sequences::and_a_short_deadline_fails_one_that_answers_complete_for_a_cut ... ok
+test draws::a_fault_passes_the_tree_s_sequences::and_a_query_with_no_term_fails_one_that_scans_for_it ... ok
+test draws::a_fault_passes_the_tree_s_sequences::and_a_find_with_candidates_fails_one_that_takes_them ... ok
+test draws::a_fault_passes_the_tree_s_sequences::and_a_caution_fails_one_that_drops_it ... ok
+test race::a_fault_passes_the_tree_s_sequences_and_a_race_fails_one_that_misses_a_correction ... ok
+test draws::short_deadlines_answer_alike_or_as_the_deadline_rules_allow ... ok
+test draws::finds_with_candidates_answer_alike ... ok
+test draws::queries_with_no_term_answer_alike ... ok
+test draws::deadlines_that_end_at_a_reading_of_the_clock_answer_alike_or_as_the_deadline_rules_allow ... ok
+test draws::cautioned_memories_answer_alike ... ok
+test draws::calls_across_restarts_answer_alike ... ok
+test draws::a_fault_passes_the_tree_s_sequences::and_a_restart_fails_one_that_forgets_a_pair ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 10.92s
+

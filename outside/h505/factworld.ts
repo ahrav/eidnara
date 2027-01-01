@@ -31,7 +31,8 @@ interface Key {
 const [mode, program, root, worldFile, workspace, keysFile, outDir, label] = process.argv.slice(2);
 const world: World = JSON.parse(readFileSync(worldFile, "utf8"));
 const bindMembers = {
-    versions: [1, 2],
+    // `H505_VERSIONS=1` binds version 1 alone, for the run that shows what a version 1 caller is answered.
+    versions: process.env.H505_VERSIONS === "1" ? [1] : [1, 2],
     workspace,
     principal: "p-1",
     host_session: `h505-${mode}`,

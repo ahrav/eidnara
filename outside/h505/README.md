@@ -54,6 +54,12 @@ Two runs more on the prototype's build: `proto-seed-3` (the world of the second 
 `proto-corrected` (the control: the first world with each restatement sent as a `correct` of its subject's first
 statement, `factworld.ts seed-correct`, workspace `fw-corrected`).
 
+On a version 1 binding (`H505_VERSIONS=1`): `proto-version-1` (the prototype's build, first data root) and
+`tip-imported-version-1` (the tip's build, the imported copy); the answer lines of the two are byte for byte equal.
+
+`mutants/result.txt` ends with a fifth trial, of the standing lane of generated sequences and not of the branch's
+tests: given the member to compare, the lane passes a scripted provider whose places are reversed.
+
 ## To run it again
 
 Build as the README's Install block says, with the eight locked inputs taken from the release `eidnara-2026.12.29` on
