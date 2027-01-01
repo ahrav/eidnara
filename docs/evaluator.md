@@ -4680,6 +4680,8 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 (`keyed`), Eidnara (`eidnara`), and Eidnara installed with its memory turned off
 (`eidnara_off`). A cell is a harness, a workflow, and a project age (`fresh` or
 `aged`), and means are compared inside one cell alone.
+`bun run --cwd packages/e2e-tests eval:compare` makes such a run;
+`packages/e2e-tests/README.md` describes it under "A comparison of record".
 
 ### The record of a run
 

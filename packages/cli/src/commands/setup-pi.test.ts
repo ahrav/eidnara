@@ -1511,7 +1511,8 @@ describe("runSetup", () => {
         );
         // What is missing is the last line of all, behind the one that ends each run.
         const again = 'run this again and choose "Choose a summarizer model".';
-        const none = "Eidnara makes no summaries and no memories.";
+        const none =
+            "Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara's store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits.";
         expect(prompts.messages.slice(-2)).toEqual([
             "message:Start a Pi session",
             answer === undefined && "disable" in block
@@ -1940,6 +1941,40 @@ describe("runSetup", () => {
         expect(await runSetup({ prompts, env })).toBe(0);
         expect(prompts.messages.join("\n")).toContain(`ContextResearcher: ${said}`);
         expect(prompts.messages.at(-1)).toBe(`outro:Start a Pi session${pointer}`);
+    });
+
+    // Rejects a condition that leaves out a switch, one that asks the text of the file for a switch, one that asks the load for `enabled`, and one that passes over the loader's no to a key that it does not know.
+    it.each([
+        ["memory.enabled is false", { memory: { enabled: false } }],
+        ["memory.auto_promote is false", { memory: { auto_promote: false } }],
+        ["memory.auto_capture is false", { memory: { auto_capture: false } }],
+        ["memory.auto_capture is written as text", { memory: { auto_capture: "false" } }],
+        ["enabled is written as text", { enabled: "false" }],
+        ["enabled is null", { enabled: null }],
+        ["Pi does not start with the file", { memory: { auto_captur: false } }],
+    ])("promises no wait where %s", async (_what, config) => {
+        const { env } = setupOver(config);
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. To name one, run this again and choose "Choose a summarizer model".',
+        );
+    });
+
+    // Rejects a line that goes by the warning ahead of it, which says nothing of a refused file that Pi starts with, one that loads the file as it stood ahead of the answers or stands on the disk, and one that takes a name for a refusal.
+    it.each([
+        ["is refused for its fold settings alone", { compaction: { enabled: "false" } }, false],
+        ["is put right by the answers", { context_researcher: { enabled: false } }, false],
+        ["names a person", { principal: "ann" }, false],
+        ["is not written yet, in a dry run", undefined, true],
+    ])("says what waits where the file %s", async (_what, config, dryRun) => {
+        const { env, configPath } = setupOver(config ?? {});
+        if (config === undefined) rmSync(configPath);
+        const prompts = new EnterPrompts();
+        expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+        expect(prompts.messages.at(-1)).toBe(
+            'outro:No summarizer model is named: Eidnara makes no summaries, and memory capture makes no memories. What is said until then waits in Eidnara\'s store, except in a project whose own file turns memory capture off. With memory.auto_capture set to false, no new message waits. To name one, run this again and choose "Choose a summarizer model".',
+        );
     });
 
     it("names the keys of the module's chain that it takes out of the user's file", async () => {

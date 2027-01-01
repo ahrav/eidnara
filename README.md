@@ -440,13 +440,24 @@ same line in a file again and reports it in the same words in an answer that mem
 
 | Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
 |---|---|---|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
-| OpenCode 1.19.6 | `@eidnara/opencode` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
-| Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, `todowrite` where no other extension has a tool of that name, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes: `eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session gets such a memory by a search or by its id; it has no line of its own in the block, and the line of a rule that it contests can quote a part of it; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
+| Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; with the registration alone, two models called it in 30 of 30 outside runs that named Eidnara's memory, and in 0 of 12 that said "remember" or "update the project memory", which wrote the harness's own memory instead; with a sentence in the project's `CLAUDE.md` that names the tool, such plain requests called it in 30 of 30; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
 
-Each cell says what this build serves.
+Each cell says what this build serves. A host that speaks the contract's own lines is served what [the contract's
+document](docs/portable-contract.md#what-the-default-branchs-build-serves) lists. In OpenCode the summaries stand in
+Eidnara's store alone, and in Pi in its session file too, once Pi has committed the compaction that holds them: see
+[Turning Eidnara off](#turning-eidnara-off) before you take Eidnara out.
 
-Whether a capability earns its place by a measured benefit is not measured by the repository's standing comparison yet.
+The repository's comparison of memory means, `eval:compare`, ran twice, each time on 42 questions about a fresh project
+and about an aged one: in Pi 1.10.0, then with other questions in Pi 1.10.0 and OpenCode 1.19.6. With a plain keyed
+search over the log of past turns at hand the harness answered all 42 each time; the questions suit a search by whole
+words. With Eidnara and ranked search, which a standard installation does not set up, it answered 39 of 42 in the first
+run and 38 in the second, alone 27 and 24, and with Eidnara's memory off 28 on the fresh project and 27 on the aged one
+in the first run, and 24 in the second. For the questions, with Eidnara's own model calls counted in, Pi took 81 to 173
+percent more input tokens with Eidnara than alone, and OpenCode 29 percent more on the fresh project and 4 percent fewer
+on the aged one. [The report](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02) says what the runs
+leave out.
 
 With tool access alone the agent searches and reads the memory of the one workspace that the server's launch names,
 which is a project's memory only where the launch names the project's directory (`directory` with
@@ -571,14 +582,16 @@ sessions of the two from mixing, and each can still read the other's files.
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
-Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. From
-`eidnara-2026.12.29` on, each release's page holds the five packages built for Linux on x64, with `SHA256SUMS`: load
-them, check them, and go on at "Install the tarballs into a directory of their own". To build them yourself, as for
-`main`, go on here.
+Read the README of the tag of the release that you install from here on, since the one on `main` describes `main`. The
+page of the release that GitHub marks "Latest" holds the five packages built for Linux on x64, with `SHA256SUMS`, as
+that of each release of Eidnara from `eidnara-2026.12.29` on does; a release named `evaluation-...` is a report and
+holds no packages. Load the five, check them, and go on at "Install the tarballs into a directory of their own". To
+build them yourself, as for `main`, go on here.
 
-Build them from the newest [release](https://github.com/ahrav/eidnara/releases): in a clone of this repository, take its
-tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no server for news of itself. To
-hear of the next release, choose Watch, then Custom, then Releases at the head of the repository's page.
+Build them from the [release](https://github.com/ahrav/eidnara/releases/latest) that GitHub marks "Latest": in a clone
+of this repository, take its tag with `git checkout`. `main` holds changes that no release has yet. Eidnara asks no
+server for news of itself. To hear of the next release, choose Watch, then Custom, then Releases at the head of the
+repository's page.
 
 Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, `npm`,
 and a C compiler that answers to the name `cc`, with its linker, as `gcc` with binutils, which Rust needs to link.
@@ -876,7 +889,7 @@ A sensitivity class protects the bytes in the workspace that declared it. The sc
 
 What a fresh install does:
 
-- Memory of what you type is on once a summarizer model is named.
+- Memory of what you type is on once a summarizer model is named; until then what is said waits in Eidnara's store.
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
@@ -2404,8 +2417,15 @@ and it can dispute none of them. Your own `/eidnara-memory-mark` is not held to 
 
 [`docs/DECISIONS.md`](docs/DECISIONS.md) records what was measured: the defaults of memory capture and of the
 `<project-memory>` block, on Pi 0.80.2 (D18, D19). [What the measurements say](#what-the-measurements-say) gives the
-public figures and says that they were not taken again on this release. No entry records a measurement of what the
-history fold, the search hint or Eidnara in OpenCode gains.
+public figures and says that they were not taken again on this release.
+The comparison under [Supported harnesses and platform](#supported-harnesses-and-platform) gives capture, the memory
+block, the memory tool and the search over memories one figure together: 11 to 14 more right answers of 42 than with
+memory off in Pi, and 14 more in OpenCode, each with ranked search, which a standard installation does not set up. With
+a plain keyed search at hand the harness answered 3 or 4 more than with Eidnara. With memory off, Eidnara in OpenCode
+gave no more right answers than OpenCode alone. In a trial in Pi without the history fold the right answers were the
+same with memory on, and with the fold the requests of the history held an estimated 13 to 19 percent fewer input
+tokens, by their bytes, while the 42 questions took 0.2 to 0.9 million input tokens more (D138). No figure stands for
+the fold in OpenCode, or for the search hint, the guidance text, the note tool or the to-do list alone.
 A setting that the file does not name follows the default of each release,
 unless the project's own configuration sets it; a project may set some keys alone, and a few of them in one direction,
 as the three memory switches to `false` alone ([Turning memory off for one project](#turning-memory-off-for-one-project)).
@@ -2760,8 +2780,14 @@ in the first instants of the call, nor while it waits to ask a provider again, a
 
 To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
 `packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
-`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
-are of an earlier evaluator and were not measured by that comparison.
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is.
+The section "A comparison of record" of the same file describes a second comparison, `eval:compare`, which also runs a
+plain keyed search. For each way it states task correctness, missed evidence, stale answers, duplicate actions, latency,
+calls, tokens and index upkeep, and it counts each miss by the stage that lost it, where that can be told. You bring the
+questions and their right answers as files. What its two runs found stands under [Supported harnesses and
+platform](#supported-harnesses-and-platform), and in full in [their
+report](https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02). The figures below are of an earlier
+evaluator and were measured by neither of the two.
 
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:
