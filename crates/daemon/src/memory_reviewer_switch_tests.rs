@@ -27,6 +27,8 @@ use crate::memory_reviewer::worker::{
     MemoryByRoot, MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
 };
 
+#[path = "refused_review_tests.rs"]
+mod refused_review_tests;
 #[path = "who_is_asked_tests.rs"]
 mod who_is_asked_tests;
 
@@ -256,6 +258,21 @@ impl Rig {
         }
     }
 
+    /// Binds the sessions anew with no statement of a key or an address, as a test host takes them.
+    fn bind_without_addresses(&self) {
+        for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+            self.handler.bind_route(
+                test_route(channel),
+                SessionBinding {
+                    config: self.config.clone(),
+                    credential_fingerprints: BTreeMap::new(),
+                    provider_addresses: StatedAddresses::default(),
+                    ..binding_with_harness(self.project.to_str().unwrap(), "pi", session)
+                },
+            );
+        }
+    }
+
     /// Publishes `statements` as the user's messages of session `s1`, as source capture does, and captures each as a lasting statement that cites its message. So a review reads the statement's source, as it does in a deployment, where the switch turns source capture on.
     async fn state_rules(&self, statements: &[&str]) {
         let messages: Vec<(String, &str, &str)> = statements
@@ -462,6 +479,21 @@ impl Rig {
             counts.session_requests,
             counts.sessions_given_up,
         ]
+    }
+
+    /// The stored receipt of the one pass that gave its session up.
+    fn given_up_receipt(&self) -> String {
+        let kernel = self.handler.kernel.kernel_store().unwrap();
+        rusqlite::Connection::open(kernel.db_path_for_test())
+            .unwrap()
+            .query_row(
+                "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+                  WHERE operation_key LIKE '%#pass#%'
+                    AND CAST(result_payload AS TEXT) LIKE '%exhausted: true%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
     }
 
     /// When the block says that a session was last given up.
@@ -893,17 +925,7 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
     )
     .await;
     let rig = Rig::open(ReviewApply::Propose).await;
-    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
-        rig.handler.bind_route(
-            test_route(channel),
-            SessionBinding {
-                config: rig.config.clone(),
-                credential_fingerprints: BTreeMap::new(),
-                provider_addresses: StatedAddresses::default(),
-                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-            },
-        );
-    }
+    rig.bind_without_addresses();
     rig.state_rules(&[THURSDAY]).await;
     rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
         .await;
@@ -8685,8 +8707,8 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     let rig = thursday_stated().await;
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
-    // The first failure is the host's of a provider that refused the connection. The two timeouts of the loop come behind it.
-    let unreached = HistorySummarizerProducerError::RunFailed {
+    // The first failure is the host's of a provider that refused the connection, at each of the request's three sends. The two timeouts of the loop come behind it.
+    let unreached = || HistorySummarizerProducerError::RunFailed {
         run_id: "run".to_string(),
         detail: "pi could not reach the provider".to_string(),
         classification: Some(ErrorClassification {
@@ -8696,8 +8718,8 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
         }),
         class_field_present: true,
     };
-    let failed = Err(unreached);
-    rig.state.await_results.lock().unwrap().push_back(failed);
+    let failed = [Err(unreached()), Err(unreached()), Err(unreached())];
+    rig.state.await_results.lock().unwrap().extend(failed);
     for attempt in 1..=2 {
         rig.times_out();
         assert_eq!(rig.drain().await, 0, "attempt {attempt} covers nothing");
@@ -8717,10 +8739,10 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert_eq!(rig.session_counts(), [4, 3, 1]);
     let at = rig.given_up_at_ms().unwrap();
     assert!((before..=crate::now_ms()).contains(&at), "{at}");
-    assert_eq!(detection_attempts(&rig).len(), 4);
+    assert_eq!(detection_attempts(&rig).len(), 6);
     let waits = rig.state.await_timeouts.lock().unwrap().clone();
     let (limit, spent) = (Duration::from_secs(90), began.elapsed());
-    assert_eq!(waits.len(), 4);
+    assert_eq!(waits.len(), 6);
     assert!(
         waits
             .iter()
@@ -8732,7 +8754,7 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert_eq!(rig.drain().await, 0);
     assert_eq!(
         detection_attempts(&rig).len(),
-        4,
+        6,
         "a covered session is asked no further"
     );
     assert_eq!(
@@ -8748,10 +8770,10 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     assert_eq!(rig.drain().await, 1);
     assert_eq!(
         detection_attempts(&rig).len(),
-        5,
+        7,
         "a newer message has the session read again"
     );
-    assert_eq!(detection_messages(&rig)[3], [later, LINTER]);
+    assert_eq!(detection_messages(&rig)[5], [later, LINTER]);
     let block = rig.block().await;
     assert!(
         block.contains(&stated(THURSDAY)) && !block.contains("; contested "),
@@ -9079,7 +9101,7 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
         .await;
         rig.settle_capture().await;
         rig.start_another_daemon();
-        let failed = HistorySummarizerProducerError::RunFailed {
+        let failed = || HistorySummarizerProducerError::RunFailed {
             run_id: "run".to_string(),
             detail: detail.to_string(),
             classification: found.map(|(class, scope)| ErrorClassification {
@@ -9089,13 +9111,17 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
             }),
             class_field_present: found.is_some(),
         };
-        rig.state
-            .await_results
-            .lock()
-            .unwrap()
-            .push_back(Err(failed));
+        rig.state.await_results.lock().unwrap().extend([
+            Err(failed()),
+            Err(failed()),
+            Err(failed()),
+        ]);
         rig.drain().await;
         assert_eq!(rig.session_counts(), [1, requests, 0], "{detail}");
+        // A lost connection took three, for the request's three sends, and any other failure one.
+        let left = std::mem::take(&mut *rig.state.await_results.lock().unwrap());
+        let lost = detail.contains("reach the provider") || detail.contains("connection");
+        assert_eq!(left.len(), if lost { 0 } else { 2 }, "{detail}");
     }
 
     for (code, requests) in [("queue_full", 0), ("cancelled", 1)] {
@@ -9160,17 +9186,17 @@ async fn runs_that_reach_no_provider_spend_the_attempts_and_count_no_request() {
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
     for attempt in 1..=3u64 {
-        let unreached = HistorySummarizerProducerError::RunFailed {
+        let unreached = || HistorySummarizerProducerError::RunFailed {
             run_id: "run".to_string(),
             detail: "pi could not reach the provider".to_string(),
             classification: None,
             class_field_present: false,
         };
-        rig.state
-            .await_results
-            .lock()
-            .unwrap()
-            .push_back(Err(unreached));
+        rig.state.await_results.lock().unwrap().extend([
+            Err(unreached()),
+            Err(unreached()),
+            Err(unreached()),
+        ]);
         rig.drain().await;
         assert_eq!(
             rig.session_counts(),
@@ -9179,21 +9205,15 @@ async fn runs_that_reach_no_provider_spend_the_attempts_and_count_no_request() {
         rig.worker.end_detection_waits_for_test();
     }
     // The stored receipt states the request that the pass issued, whatever the new count makes of it.
-    let kernel = rig.handler.kernel.kernel_store().unwrap();
-    let receipt: String = rusqlite::Connection::open(kernel.db_path_for_test())
-        .unwrap()
-        .query_row(
-            "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
-              WHERE operation_key LIKE '%#pass#%'
-                AND CAST(result_payload AS TEXT) LIKE '%exhausted: true%'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
+    let receipt = rig.given_up_receipt();
     assert!(receipt.contains(" requests: 1,"), "{receipt}");
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
     rig.drain().await;
-    assert_eq!(detection_attempts(&rig).len(), 4, "and it is asked no more");
+    assert_eq!(
+        detection_attempts(&rig).len(),
+        10,
+        "and it is asked no more"
+    );
 }
 
 /// A route that does not open sends nothing, so it spends no attempt: three of them write no receipt, and the next pass reads the messages and writes their change.

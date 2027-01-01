@@ -109,6 +109,8 @@ export interface RustModeModuleClient {
     /** Where `mayGo` answers `false` in the moment ahead of the send, the call is rejected with nothing sent. */
     deleteSession?(sessionId: string, projectRoot: string, mayGo?: () => boolean): Promise<void>;
     closeSession?(sessionId: string): void;
+    /** Closes the session's route to `projectRoot`, leaves its other ones, and waits a moment for the close. */
+    forgetRoute?(sessionId: string, projectRoot: string): Promise<void>;
     /**
      * Whether a route of the session stands or is being opened, under any root. Neither answer says that a daemon runs. A
      * client without it gives each call its usual time, and no failure of it reads as a daemon that is not up yet.

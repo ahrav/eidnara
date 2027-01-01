@@ -9,7 +9,7 @@
  * the mapped workspace's Find has a row to leave out.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawnSync } from "node:child_process";
 import {
     closeSync,
     constants,
@@ -18,12 +18,13 @@ import {
     mkdirSync,
     openSync,
     readFileSync,
+    realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { disposeAll } from "../src/harness-primitives";
+import { disposeAll, waitFor } from "../src/harness-primitives";
 import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
 import { attachStrictJsonlReader } from "../src/pi-runner/rpc-client";
@@ -407,6 +408,113 @@ describe.skipIf(!PAYLOAD_DIR)(
                 expect(new Set([ocId, piId, ocLater, piLater]).size).toBe(4);
                 expect(await ocFinds(ocId, OC_MEMORY)).toBe(true);
                 expect(await piFinds(piId, PI_MEMORY)).toBe(true);
+            },
+            SUITE_TIMEOUT_MS,
+        );
+
+        it(
+            "reaches and deletes what a folder kept under its own path once the folder is a repository of its own, and not before",
+            async () => {
+                const checkout = join(realpathSync(join(oc.env.workdir, "..")), "shop");
+                const folder = join(checkout, "api");
+                mkdirSync(folder, { recursive: true });
+                // An earlier release kept a folder's memory under the folder's own path. A folder is such a project until
+                // the checkout gets its `.git`. Each call is a session of its own, since a session keeps its first root.
+                const call = async (tool: string, input: Json) => {
+                    const session = await oc.createSession(folder);
+                    return (
+                        await runScriptedToolCall(oc, session, { tool, input, prompt: "Go on." })
+                    ).resultText;
+                };
+                const content = "The harbour crane is serviced on Fridays.";
+                const category = "PROJECT_RULES";
+                const id = createdId(
+                    await call("eidnara_memory", { action: "create", content, category }),
+                );
+                const search = { query: "harbour", sources: ["memory"] };
+                const isFound = async () => {
+                    const found = await call("eidnara_search", search);
+                    expect(rowFor(found, id)?.body).toBe(content);
+                };
+                const isMissedIn = async (root: string) => {
+                    const missed = await call("eidnara_search", search);
+                    expect(missed).toContain(
+                        `No results found for "harbour" in the memories of ${root}.`,
+                    );
+                    expect(missed).not.toContain(id);
+                };
+                const deleteMemory = (directory: string) => {
+                    const launcher = join(PAYLOAD_DIR as string, "payload/bin/eidnara-host");
+                    const named = ["--workspace", "unread", "--directory", directory];
+                    const args = ["workspace", "delete-memory", ...named, "--operator", "e2e"];
+                    const env = { XDG_DATA_HOME: oc.env.dataDir };
+                    return spawnSync(launcher, args, { encoding: "utf8", env, timeout: 30_000 });
+                };
+                // A delete whose copies for search still stand is `pending`, and the same command goes on with it.
+                const waitUntilDeleted = async (directory: string) => {
+                    let last: ReturnType<typeof deleteMemory> | undefined;
+                    await waitFor(
+                        "a delete that is done",
+                        async () => {
+                            last = deleteMemory(directory);
+                            if (last.status !== 0)
+                                expect(last.stdout).toContain('"state":"pending"');
+                            return last.status === 0 || undefined;
+                        },
+                        60_000,
+                        () => JSON.stringify(last),
+                    );
+                };
+                /** What a gateway bound at the folder finds, and its answer to a Read of the folder's own memory. */
+                const throughGateway = async (workspace: string) => {
+                    gateway = new GatewaySession(oc.host.gateway());
+                    const handle = await gateway.bind({
+                        versions: [1],
+                        workspace,
+                        principal: "p-1",
+                        host_session: "s-1",
+                        sources: ["memory"],
+                        operations: ["find", "read"],
+                        directory: folder,
+                        existing_project: true,
+                    });
+                    const asked = { handle, deadline_ms: 5_000 };
+                    const find = { ...asked, query: "harbour", sources: ["memory"], limit: 8 };
+                    const found = await gateway.exchange("find", { ...find, request_id: "f-1" });
+                    const row = { source: "memory", key: id, revision: 1 };
+                    const read = await gateway.exchange("read", {
+                        ...asked,
+                        ...row,
+                        request_id: "r-1",
+                    });
+                    expect(await gateway.finish()).toBe(0);
+                    const keys = (found.results as { key: string }[]).map(({ key }) => key);
+                    return [keys, read.outcome];
+                };
+                await isFound();
+                git(checkout, ["init", "-q"]);
+                await isMissedIn(checkout);
+                const rootsContent = "The harbour pilot boards at dawn.";
+                const rootsId = createdId(
+                    await call("eidnara_memory", {
+                        action: "create",
+                        content: rootsContent,
+                        category,
+                    }),
+                );
+                expect(await throughGateway("ws-below-a-root")).toEqual([[rootsId], "missing"]);
+                expect(deleteMemory(folder)).toMatchObject({
+                    status: 1,
+                    stdout: "",
+                    stderr: expect.stringContaining(`${folder} is inside ${checkout}`),
+                });
+                await waitUntilDeleted(checkout);
+
+                git(folder, ["init", "-q"]);
+                await isFound();
+                expect(await throughGateway("ws-of-its-own")).toEqual([[id], "content"]);
+                await waitUntilDeleted(folder);
+                await isMissedIn(folder);
             },
             SUITE_TIMEOUT_MS,
         );

@@ -12,6 +12,7 @@ import { promptSurfaceConfigIdentity } from "../../shared/prompt-surface";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
 import { deriveWindowGeometry } from "../../shared/window-geometry";
+import { asksOfFolder, checkoutTree, folderCounts } from "../../testing/checkout-tree";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import * as editRecipe from "./edit-recipe";
 import * as eventResolvers from "./event-resolvers";
@@ -32,6 +33,7 @@ import {
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
+import { folderUse } from "./session-directory";
 import type { MessageLike } from "./tag-content-primitives";
 import {
     defaultTransformCaptureAdmission,
@@ -5991,6 +5993,66 @@ describe("the summaries' budget that OpenCode sends", () => {
             history_budget_tokens: 14_625,
         });
     });
+});
+
+describe("a request that is too long, in a folder of a checkout", () => {
+    it("goes out folded once the daemon has come up and has said whose the folder is", async () => {
+        const tree = checkoutTree();
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        let isUp = false;
+        const roots: string[] = [];
+        const client = {
+            hasSessionRoute: () => false,
+            async call({ method, body, projectRoot }: Parameters<RustModeModuleClient["call"]>[0]) {
+                if (!isUp) throw Object.assign(new Error("absent"), { code: "ECONNREFUSED" });
+                if (asksOfFolder(method, body)) return folderCounts(method);
+                if (method === "transform.boundary") return { anchors: [] };
+                if (method !== "transform") return { ok: true };
+                roots.push(projectRoot);
+                const sent = body as { base_revision: string; native_messages: unknown[] };
+                const count = sent.native_messages.length;
+                return {
+                    base_revision: sent.base_revision,
+                    output_revision: "out-1",
+                    operations: [{ op: "keep", source: "input", start: 0, count }],
+                };
+            },
+        } as RustModeModuleClient;
+        const directory = tree.below;
+        const transform = createRustModeTransform(
+            {
+                client: { session: { get: async () => ({ data: { directory } }) } },
+                contextUsageMap: new BoundedSessionMap(8),
+                protectedTags: 4,
+                clearReasoningAge: 50,
+                cacheTtl: "5m",
+                directory,
+                sessionDirectoryBySession: new Map(),
+                projectRootBySession: new Map(),
+                isFolderUsed: folderUse(client),
+                // The user is told of the wait behind the first try, so the daemon comes up for a later one.
+                onSummaryWait: () => {
+                    isUp = true;
+                },
+                isSubagentSession: () => false,
+                systemPromptHashFor: () => "",
+            } as never,
+            { moduleClient: client },
+        );
+        const sessionID = "ses-too-long";
+        const model = { providerID: "anthropic", modelID: "claude-sonnet-4-5" };
+        const messages = Array.from({ length: 4 }, (_, i) => ({
+            info: { id: `m-${i}`, role: "user", sessionID, ...(i === 3 && { model }) },
+            parts: [{ type: "text", text: i === 1 ? "word ".repeat(1_100) : `message ${i}` }],
+        }));
+        try {
+            await transform.run(sessionID, { messages });
+            expect(roots).toEqual([tree.first]);
+        } finally {
+            limitSpy.mockRestore();
+            tree.remove();
+        }
+    }, 20_000);
 });
 
 describe("a session that OpenCode compacted", () => {
