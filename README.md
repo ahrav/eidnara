@@ -2417,7 +2417,8 @@ command that you run yourself with `!` counts as `bash`: where the list names `b
 ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
-memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
+memory or a note that the model writes inside that answer is refused, and in Pi a script can call neither
+`eidnara_memory` nor `eidnara_note`, but Eidnara can take one where it has not seen
 the result yet or where later messages already followed it. It keeps the call with its arguments as it keeps any call,
 unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
 summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
