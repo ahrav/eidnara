@@ -1809,6 +1809,36 @@ impl HandlerCore {
                 Err(outcome) => state_only(outcome),
             };
         }
+        // Prototype of outside seat h568, not for landing: a hand-in equal to the reference that stands is judged at a
+        // read's snapshot and answered there. Its commit would write no row of the reference and one receipt, which no
+        // send reads again, since the gateway gives each write of a reference a key of its own.
+        if let [Operation::ReferReference(refer)] = &*plan.operations {
+            let (store, project) = (Arc::clone(&store), plan.project.clone());
+            let (refer, wait) = (refer.clone(), plan.deadline);
+            let read = blocking(move || {
+                store.preview(Instant::now() + wait, |preview| {
+                    let error = KernelError::AdmissionPolicy;
+                    super::archive::refuse_write(preview, project.digest(), error)?;
+                    let stands = reference::stands_as(preview, &project, &refer)?;
+                    if stands.is_some() {
+                        preview.record_acknowledged_tip()?;
+                    }
+                    Ok(stands)
+                })
+            });
+            if let Ok(Ok((tip, Some(answer)))) = read.await {
+                return kernel_response(
+                    &KernelOutcome::Available,
+                    json!({
+                        "receipt": {"commit_seq": tip, "replayed": false},
+                        "known_as_of": tip,
+                        "tokens": [],
+                        "merged": [],
+                        "reference": answer,
+                    }),
+                );
+            }
+        }
         let Ok(budget) = RequestBudget::derive(
             runner.cancel_signal(),
             Some(u64::try_from(plan.deadline.as_millis()).expect("clamped commit wait")),

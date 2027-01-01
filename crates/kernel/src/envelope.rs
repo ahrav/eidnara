@@ -959,6 +959,25 @@ impl Envelope<'_> {
         sought_under(self.tx, &UNDER_SCOPE_SQL, &scope_id, object_id)
     }
 
+    /// Prototype of outside seat h568, not for landing: the object ids of the live decisions of the scope `scope_id`
+    /// whose registry rows are of the domain `domain_id`, read through the scope's index.
+    pub fn live_decision_ids(
+        &self,
+        scope_id: &str,
+        domain_id: &str,
+    ) -> Result<Vec<String>, KernelError> {
+        const SQL: &str = "SELECT d.object_id FROM decisions d INDEXED BY idx_decisions_scope_fk
+             JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id=?1 AND d.invalidated_commit_seq IS NULL AND o.domain_id=?2";
+        self.tx
+            .prepare_cached(SQL)
+            .and_then(|mut statement| {
+                let rows = statement.query_map([scope_id, domain_id], |row| row.get(0))?;
+                rows.collect()
+            })
+            .map_err(map_sqlite)
+    }
+
     /// The supersession columns and the scope of `object_id`, as
     /// [`Self::object_state`] reads them, without that read's evidence and
     /// change-event lookups; `None` for an id the registry never held.

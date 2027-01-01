@@ -7,7 +7,8 @@
 //! revision and no text. A commit that writes a stored revision overwrites the one ahead of it, so of a key's stored
 //! revisions the newest alone can hold a text.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use kernel::{
     DecisionPayload, DecisionSpec, Envelope, KernelError, RemediationTarget, Sensitivity,
@@ -36,7 +37,7 @@ pub(super) fn is_reserved_id(id: &str) -> bool {
         .any(|prefix| id.starts_with(prefix))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Refer {
     key: String,
@@ -193,6 +194,77 @@ impl Row {
     }
 }
 
+/// Prototype of outside seat h568, not for landing: a pass of the host over its records, as a tracing collector works.
+/// The host opens a pass, hands every record in that the principal may read, and ends the pass; the end retires each
+/// reference of the principal that no hand-in of the pass named. The prototype carries the two ends of a pass through
+/// the gateway as it stands, as a `retire` of one of these two keys whose `order` is the host's number of the pass; a
+/// change for landing would name a form of its own.
+const PASS_BEGINS: &str = "eidnara.pass/begin";
+const PASS_ENDS: &str = "eidnara.pass/end";
+
+/// The marks of one reader's open pass: the host's number of it and the digests of the rows that a hand-in named since
+/// it began. They are kept in memory alone, so a daemon that started again holds none: the end of the pass then answers
+/// as for a key with no row, and the host makes the pass again.
+struct Pass {
+    number: i64,
+    named: HashSet<String>,
+}
+
+fn passes() -> MutexGuard<'static, HashMap<String, Pass>> {
+    static PASSES: LazyLock<Mutex<HashMap<String, Pass>>> = LazyLock::new(Mutex::default);
+    PASSES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Marks the row of `key` as named in the reader's pass, where one is open.
+fn name_in_pass(project: &ProjectBinding, row: &Row) {
+    if let Some(pass) = passes().get_mut(&project.reader_key()) {
+        pass.named.insert(row.0.clone());
+    }
+}
+
+/// Retires every reference of the route's principal whose row is not among `named`, in the commit of the pass's end.
+fn sweep(
+    envelope: &mut Envelope<'_>,
+    project: &ProjectBinding,
+    named: &HashSet<String>,
+    overwrote: &mut bool,
+) -> Result<(), KernelError> {
+    for id in envelope.live_decision_ids(&project.reader_id(), DOMAIN_ID)? {
+        let digest = (id.strip_prefix(OBJECT_PREFIX)).and_then(|rest| rest.rsplit_once('_'));
+        let Some((digest, _)) = digest.filter(|(digest, _)| !named.contains(*digest)) else {
+            continue;
+        };
+        let row = Row(digest.to_owned());
+        let newest = row.newest(envelope)?;
+        if let Some(newest) = newest.filter(|newest| newest.standing.is_some()) {
+            row.end(envelope, &newest, overwrote)?;
+        }
+    }
+    Ok(())
+}
+
+/// Prototype of outside seat h568, not for landing: the answer of a `refer` that is equal to the reference that stands
+/// under its key, judged at a read's snapshot, and `None` for every other `refer`. The commit writes no row for such a
+/// hand-in and answers the same words, so the read stands for it and leaves nothing in the store.
+pub(super) fn stands_as(
+    envelope: &Envelope<'_>,
+    project: &ProjectBinding,
+    refer: &Refer,
+) -> Result<Option<Answer>, KernelError> {
+    let row = Row::of(project, &refer.key);
+    name_in_pass(project, &row);
+    let newest = row.newest(envelope)?;
+    let is_equal = newest.is_some_and(|newest| {
+        newest.standing.is_some_and(|(revision, fields)| {
+            (refer.order, refer.revision, &refer.fields) == (newest.order, revision, &fields)
+        })
+    });
+    Ok(is_equal.then_some(Answer::Done {
+        revision: Some(refer.revision),
+        order: refer.order,
+    }))
+}
+
 /// Hands a reference in: above the row's order, or for a key with no row, it writes the next stored revision and
 /// overwrites the one ahead of it. The row is read in the transaction that writes, so of two at once the later is judged
 /// behind the earlier.
@@ -205,6 +277,7 @@ pub(super) fn refer(
     overwrote: &mut bool,
 ) -> Result<Answer, KernelError> {
     let row = Row::of(project, &refer.key);
+    name_in_pass(project, &row);
     let newest = row.newest(envelope)?;
     let handed_in = Answer::Done {
         revision: Some(refer.revision),
@@ -270,6 +343,23 @@ pub(super) fn retire(
     retire: &Retire,
     overwrote: &mut bool,
 ) -> Result<Answer, KernelError> {
+    let pass = Answer::Done {
+        revision: None,
+        order: retire.order,
+    };
+    if retire.key == PASS_BEGINS {
+        let (number, named) = (retire.order, HashSet::new());
+        passes().insert(project.reader_key(), Pass { number, named });
+        return Ok(pass);
+    }
+    if retire.key == PASS_ENDS {
+        let open = passes().remove(&project.reader_key());
+        let Some(open) = open.filter(|open| open.number == retire.order) else {
+            return Ok(Answer::Missing);
+        };
+        sweep(envelope, project, &open.named, overwrote)?;
+        return Ok(pass);
+    }
     let row = Row::of(project, &retire.key);
     let Some(newest) = row.newest(envelope)? else {
         return Ok(Answer::Missing);
