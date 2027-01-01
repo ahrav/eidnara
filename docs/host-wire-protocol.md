@@ -5105,9 +5105,9 @@ window that later messages followed (`suffix_follows`) does not by itself refuse
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
 write in a later turn and without what the result said. On a route with a transient tool, or in a session in
-which a pass of this build has withheld something, `todo_state.set` stores nothing and answers `ok` where it would have
+which a pass of this build has withheld something, or, in a project in which a pass has withheld a tool result, where no window of the session has yet reached the end of the array, `todo_state.set` stores nothing and answers `ok` where it would have
 stored the list, since the list can be an argument of a transient answer that no pass has shown. When the route's tool
-list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, `state_sync` uses
+list is nonempty, invalid or unreadable, or a pass of this build has withheld something in the session, or, in a project in which a pass has withheld a tool result, where no window of the session has yet reached the end of the array, `state_sync` uses
 the stored `last_todo_state` it read for the sync instead of the list sent with the request and neither sets nor clears
 the anchor from its `todo_synthetic_anchor`. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT`
 pass that carries `todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the
