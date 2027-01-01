@@ -2018,7 +2018,7 @@ repository.
 
 ### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
 
-- State: in force from 2026-12-26.
+- State: in force from 2026-12-26, with the choice for the user's own session added on 2027-01-01 (ticket #2501).
 - Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
   first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
   wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
@@ -2029,10 +2029,16 @@ repository.
 - Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
   a session of the user's own is not for a subagent.
 - The user's own session stays as it was: the tools map of its first prompt decides, for good. Where OpenCode's own
-  configuration takes the tool away, that decides for every session but where an agent's own entry allows the tool
-  again, or a first prompt's own `tools` allow it, from its first prompt on (ticket #2501).
+  configuration takes the tool from every agent, the tool counts as absent in every session of the user's own from its
+  first prompt on, unless that prompt's own `tools` allow it. One agent whose own entry allows the tool again keeps
+  every session of the user's own as it was (ticket #2501). The daemon stores the rows of such a session's texts all
+  the same and renders no tag of them, so that the message typed last is carried behind a summary, a large image stays
+  and old reasoning is cleared by the age of its tag, as with the tool.
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
-  map shows it. The guidance told such a subagent to call a tool that it did not have.
+  map shows it. The guidance told such a subagent to call a tool that it did not have. OpenCode's configuration is the
+  switch that its user has for a tool, and the plugin's `config` hook is handed it; one agent that allows the tool
+  keeps every session as it was, since a session can go on under another agent and a tool that is offered with no tags
+  is worse than tags with no tool.
 - Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
   answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
   seldom change under an open session.
@@ -2043,11 +2049,21 @@ repository.
   subagent also where it has none of them. Where OpenCode's configuration takes the tool away, a session that an SDK
   caller creates with a permission of its own that allows the tool, and a session whose later prompt names the tool in
   its own `tools`, are offered the tool with no tags. A subagent keeps the answer that was first read for it under its
-  agent, also where OpenCode starts another instance of the plugin in the same process.
+  agent, also where OpenCode starts another instance of the plugin in the same process. Where one agent's own entry
+  allows the tool again, the user's sessions under the other agents keep their tags with no tool. Where the plugin
+  finds no database file of OpenCode, as with `OPENCODE_DB=:memory:`, it cannot read a first prompt and takes the tool
+  as present, also where the configuration takes it away.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
-  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`. For the user's own session: "each
+  instance goes by the configuration that OpenCode builds its agents from, as it stands at the first request" in
+  `index-two-directories.test.ts`, the tests under "eidnara_reduce under the configuration that OpenCode hands the
+  plugin" in `eidnara-reduce-availability.test.ts`, and "is summarized with neither the reduce tool nor a tag where
+  OpenCode's configuration turns the tool off" in `packages/e2e-tests/tests/standing-rules-opencode.test.ts`. For the
+  rows: `opencode_carries_the_words_where_its_configuration_took_the_tool` in
+  `crates/daemon/src/transform/latest_words.rs` and `an_answered_image_stays_in_opencode_without_the_tool_as_with_it`
+  in `crates/daemon/src/transform.rs`.
 
 ### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
 
