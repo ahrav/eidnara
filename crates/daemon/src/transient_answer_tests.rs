@@ -2205,6 +2205,13 @@ async fn what_is_held_on_another_owners_route_is_not_stored_at_its_release() {
 /// its pass was accepted and the store holds nothing of it. Fails for a release that asks the store's rows alone.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_held_beside_a_proof_of_this_process_alone_is_not_stored_at_its_release() {
+    // The control: with that proof gone too, the fragment is queued.
+    for is_held in [true, false] {
+        release_beside_a_proof(is_held).await;
+    }
+}
+
+async fn release_beside_a_proof(is_held: bool) {
     let (mut handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
     let other = dir.path().join("other-project");
@@ -2224,10 +2231,49 @@ async fn what_is_held_beside_a_proof_of_this_process_alone_is_not_stored_at_its_
     let gone = "DELETE FROM transform_session_roots; DELETE FROM cache_state";
     store.execute_tag_sql_for_test(gone).unwrap();
     is_silent.store(false, Ordering::SeqCst);
+    if !is_held {
+        handler.transform_session_roots.lock().unwrap().clear();
+    }
     let passing = handler.facade_binding(test_route(7)).unwrap();
     handler.queue_shown_fragments(&passing, None);
     settled(&handler).await;
-    assert_eq!((queued(&dir), held(&handler, 8)), (vec![], vec![]));
+    let waits = if is_held { vec![] } else { vec!["m1"] };
+    assert_eq!(queued(&dir), waits);
+    assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// Where the session's lineage cannot be read as a held answer is released, a no still ends it, and behind a yes it waits for
+/// a pass that can. Fails for a release that waits whatever the user has said.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_no_ends_what_is_held_where_the_lineage_cannot_be_read() {
+    for is_yes in [true, false] {
+        let (mut handler, store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
+        let offered = offer(&handler, json!([assistant("m1", "say")]));
+        assert_eq!(offered.await, 0);
+        is_silent.store(true, Ordering::SeqCst);
+        let shown = shown_as("opencode", &[("m1", "step, say"), ("u0", "ask")]);
+        pass(&handler, shown).await;
+        settled(&handler).await;
+        assert_eq!(held(&handler, 7), ["m1"]);
+        is_silent.store(false, Ordering::SeqCst);
+        if !is_yes {
+            handler.capture_yeses.store(0, Ordering::SeqCst);
+        }
+        let passing = handler.facade_binding(test_route(7)).unwrap();
+        let rename = |from: &str, to: &str| {
+            let rename = format!("ALTER TABLE {from} RENAME TO {to}");
+            store.execute_tag_sql_for_test(&rename).unwrap();
+        };
+        rename("transform_session_roots", "unread");
+        handler.queue_shown_fragments(&passing, None);
+        settled(&handler).await;
+        rename("unread", "transform_session_roots");
+        assert_eq!(held(&handler, 7).len(), usize::from(is_yes));
+        handler.queue_shown_fragments(&passing, None);
+        settled(&handler).await;
+        assert_eq!(queued(&dir).len(), usize::from(is_yes));
+    }
 }
 
 /// A deletion that one project's route sent for a session with no lineage is for that project alone. A fragment that a

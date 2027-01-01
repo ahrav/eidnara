@@ -326,10 +326,6 @@ impl HandlerCore {
                 .collect();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             for (word, route, hold, shown) in ready {
-                // A hold whose session's lineage could not be read waits for the next pass.
-                let Ok(route) = route else {
-                    continue;
-                };
                 let read_from = match word {
                     CaptureWord::Yes { read_from, .. } => Some(read_from),
                     CaptureWord::No { .. } => None,
@@ -343,6 +339,11 @@ impl HandlerCore {
                     digest: digest.to_owned(),
                 };
                 let read_from = read_from.and_then(|from| last_restore.floor(from));
+                // A hold whose session's lineage could not be read waits for the next pass, but for one that a no ends.
+                if read_from.is_some() && route.is_err() {
+                    continue;
+                }
+                let route = route.ok().flatten();
                 // Behind the user's word and the floor: a mark that cannot be read keeps nothing that a no ends.
                 let queues = &shown[0].queue.queues;
                 let keeps_out = read_from.map(|_| deleted.keeps_out(&store, &session, queues));

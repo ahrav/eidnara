@@ -13570,6 +13570,11 @@ impl MemoryStore {
                 &history_segments
             };
 
+            if let Some(route) = made_by
+                && route.is_refused(tx, &self.first_marks, request.session_id)?
+            {
+                return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::LineageRefused));
+            }
             if !history_segments.is_empty()
                 && meta.history_summarizer.state != HistorySummarizerPhase::Idle
             {
@@ -13581,11 +13586,6 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::GenerationMismatch {
                     found: meta.shadow_generation,
                 }));
-            }
-            if let Some(route) = made_by
-                && route.is_refused(tx, &self.first_marks, request.session_id)?
-            {
-                return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::LineageRefused));
             }
             if meta.shadow_seq != request.expected_shadow_seq {
                 return Ok(WriteDisposition::Replay(ModuleStateSyncTxnOutcome::AuthoritySeqMismatch {
@@ -25675,6 +25675,15 @@ mod tests {
                 let stored = store.load("ses").unwrap().row_version;
                 assert_eq!(stored.is_some(), is_made, "{case}");
                 assert_eq!(roots(), ["/root-a", MARKED], "{case}");
+                if method == "state_sync" && !is_made {
+                    // Ahead of what the session's own state answers.
+                    let late = ModuleStateSyncRequest {
+                        shadow_generation: 9,
+                        ..history_segment_sync(0, &[])
+                    };
+                    let late = store.apply_state_sync_by_route(late, Some(route));
+                    assert_eq!(late.unwrap_err().to_string(), lost, "{case}");
+                }
                 if method == "transform" || is_made {
                     continue;
                 }

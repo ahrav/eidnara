@@ -8977,7 +8977,10 @@ impl HandlerCore {
         let rows = self.durable_lineage(&session_id, &reader, LINEAGE_WAIT);
         let is_stored = match rows.await {
             Ok(_) if reader.root().to_str().is_none() => {
-                matches!(store.has_cache_state(&session_id), Ok(true))
+                let Ok(is_stored) = store.has_cache_state(&session_id) else {
+                    return store_unavailable_error();
+                };
+                is_stored
             }
             Ok((own, marks)) => {
                 own == Some(true) && !refuses_person(&marks, reader.principal_term())
@@ -45877,6 +45880,18 @@ mod tests {
         assert_eq!(rows_of(&store, "ses"), rows);
         let queue = kernel_routes::ProjectBinding::new(&other).reader_key();
         assert_eq!(store.memory_capture_status(&queue).unwrap().pending, 1);
+
+        // Where the look for stored state fails, the delete does not go on as with none.
+        let stored = Arc::clone(&store);
+        question_and_act_tests::leave_at(&handler, "asked_again:ses", move || {
+            let away = "ALTER TABLE cache_state RENAME TO unread";
+            stored.execute_tag_sql_for_test(away).unwrap();
+        });
+        let failed = answer_on(&handler, 7, delete_ses()).await;
+        let back = "ALTER TABLE unread RENAME TO cache_state";
+        store.execute_tag_sql_for_test(back).unwrap();
+        assert!(failed.starts_with("store_unavailable: "), "{failed}");
+        assert_eq!(rows_of(&store, "ses"), rows);
     }
 
     /// A person's call that makes the session's stored row marks the session as her pass does: another person's pass on the

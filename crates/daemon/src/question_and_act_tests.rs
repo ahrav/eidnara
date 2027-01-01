@@ -1143,6 +1143,9 @@ async fn a_message_gives_an_earlier_builds_session_no_owner_and_the_pass_does() 
     let passed = answer_on(&handler, 22, window).await;
     assert!(passed.contains("\"committed\":true"), "{passed}");
     assert_eq!(rows_of(&store, OLD).2, root_values(&other, &[]));
+    let queue = kernel_routes::ProjectBinding::new(&root).reader_key();
+    let waits = store.memory_capture_status(&queue).unwrap().pending;
+    assert_eq!(waits, 1, "the message landed beside the pass");
     let status = json!({"method": "session.status", "session_id": OLD});
     let served = answer_on(&handler, 22, status.clone()).await;
     assert!(served.contains("\"ok\":true"), "{served}");
@@ -1153,7 +1156,7 @@ async fn a_message_gives_an_earlier_builds_session_no_owner_and_the_pass_does() 
 /// version of stored state. The pass is refused and leaves that state as it is. Fails for a commit that goes by the version
 /// alone: it writes onto the other project's session and gives it a second owner.
 #[tokio::test(flavor = "current_thread")]
-async fn a_pass_writes_nothing_onto_a_session_that_was_made_anew_at_the_same_version() {
+async fn a_pass_commits_nothing_onto_a_session_that_was_made_anew_at_the_same_version() {
     const AGAIN: &str = "deleted-and-made-anew-beside-a-pass";
     let (handler, store, _dir, root) = two_projects_of_one_id();
     let other = handler.facade_binding(test_route(OTHER)).unwrap();
@@ -1296,7 +1299,11 @@ async fn a_refused_pass_that_commits_nothing_leaves_nothing_of_its_window_in_cap
         leave_behind_the_last_question(&handler, move || first_row(&stored, made, &root));
         let answer = answer_on(&handler, OTHER, window).await;
         passes_settled(&handler).await;
-        assert_eq!(answer == ANOTHER_ROOTS_SESSION, pending == 0, "{answer}");
+        if pending == 0 {
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        } else {
+            assert!(answer.contains("\"committed\":false"), "{answer}");
+        }
         let waits = store.memory_capture_status(&queue).unwrap().pending;
         assert_eq!(waits, pending, "{made}");
         let is_registered = || {
@@ -1674,7 +1681,12 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
 /// store then holds two owners.
 #[tokio::test(flavor = "current_thread")]
 async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_since() {
-    for (made, is_hers) in [("ses", false), ("ses", true), ("another", false)] {
+    for (made, is_hers, maker) in [
+        ("ses", false, None),
+        ("ses", true, None),
+        ("ses", true, Some(BOBS_TERM)),
+        ("another", false, None),
+    ] {
         let (handler, store, _dir, mut root) = two_projects_of_one_id();
         let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
         binding.principal = Some("alice".to_owned());
@@ -1685,7 +1697,7 @@ async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_s
         }
         let (stored, at) = (Arc::clone(&store), root.clone());
         leave_at(&handler, "marks:ses", move || {
-            first_row(&stored, "ses", &at);
+            first_row_by(&stored, "ses", &at, maker);
         });
         if made == "another" {
             let stored = Arc::clone(&store);
@@ -1698,8 +1710,8 @@ async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_s
         let passed = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
         assert!(passed.contains("\"committed\":false"), "{passed}");
         passes_settled(&handler).await;
-        let owned = if made == "ses" && !is_hers {
-            root_values(&root, &[])
+        let owned = if made == "ses" && (!is_hers || maker.is_some()) {
+            root_values(&root, maker.as_slice())
         } else {
             root_values(&her_root, &[ALICES_TERM])
         };

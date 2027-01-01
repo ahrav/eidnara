@@ -1576,7 +1576,8 @@ impl MemoryStore {
             let refusal = match route {
                 Some(route) => {
                     let rows = lineage_rows(tx, source.session_id)?;
-                    let is_elsewhere = rows.is_empty() && route.is_elsewhere;
+                    let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
+                    let is_elsewhere = has_no_root && route.is_elsewhere;
                     refusal(&rows, &route.own, route.lineage.person).or(is_elsewhere.then(Vec::new))
                 }
                 None => None,
@@ -1587,7 +1588,7 @@ impl MemoryStore {
                 return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch)));
             }
             // A record of this message in another folder's queue of the same person makes it a replay here too.
-            let mut refused = tx.prepare_cached("SELECT project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND message_id=?2 AND last_error=?3
+            let mut refused = tx.prepare_cached("SELECT project,job_id FROM memory_capture_jobs WHERE session_id=?1 AND message_id=?2 AND last_error=?3 AND abandoned_at_ms IS NOT NULL
                 AND substr(project,instr(project||':',':'))=substr(?4,instr(?4||':',':'))")?;
             let mut refused = refused.query([source.session_id, source.message_id, CAPTURE_REFUSED, source.project])?;
             while let Some(row) = refused.next()? {
@@ -8534,6 +8535,42 @@ mod tests {
             .unwrap();
         let his_own = hand_in(&store, route_of("/globex", BOB), "his");
         assert!(!is_replay(his_own));
+
+        // A job that waits in the earlier folder with the refusal's word is no record, so the message is hers to send.
+        let (_dir, store) = session_of(&["/acme"], &[]);
+        accepted(hand_in(&store, route_of("/acme", ALICE), "typed"));
+        let waits = format!(
+            "UPDATE memory_capture_jobs SET last_error='{CAPTURE_REFUSED}';
+             DELETE FROM transform_session_roots;
+             INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('session','/globex',1);"
+        );
+        store.execute_tag_sql_for_test(&waits).unwrap();
+        let hers = hand_in(&store, route_of("/globex", ALICE), "typed");
+        assert!(!is_replay(hers));
+    }
+
+    /// Where a person's mark stands without a root's row, what the daemon's process holds says whose the session is: on
+    /// another root alone it refuses the marked person too. Fails for a mark that is taken for a root's row.
+    #[test]
+    fn a_mark_alone_leaves_the_root_to_what_the_process_holds() {
+        for is_elsewhere in [true, false] {
+            let (_dir, store) = session_of(&[], &[]);
+            let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                        VALUES ('session','/acme'||char(0)||'principal:alice',0);";
+            store.execute_tag_sql_for_test(mark).unwrap();
+            let route = store.capture_route("session", route_of("/acme", ALICE), is_elsewhere);
+            let offer = CaptureSource {
+                project: &format!("{ACME}:principal:alice"),
+                ..source("Run the linter before each commit.")
+            };
+            let beside = BesideFragment::default();
+            let answer = store
+                .enqueue_memory_capture_fragment(offer, beside, None, Some(&route.unwrap()), 5)
+                .unwrap();
+            let is_refused = answer == CaptureEnqueue::ProjectMismatch;
+            assert_eq!(is_refused, is_elsewhere);
+            assert_eq!(queues_of(&store).len(), usize::from(!is_elsewhere));
+        }
     }
 
     /// What lands between the look at the roots and the enqueue counts: the question is asked in the enqueue's own

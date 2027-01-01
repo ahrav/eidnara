@@ -2969,9 +2969,6 @@ impl HandlerCore {
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
             let route = capture_route(&store, &queue.session, &queue.reader, is_elsewhere);
-            let Ok(route) = route else {
-                return respond(json!({"state":"store_failed","accepted":[]}));
-            };
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));
@@ -3009,6 +3006,9 @@ impl HandlerCore {
             if !tools.is_empty() {
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
+            let Ok(route) = route else {
+                return respond(json!({"state":"store_failed","accepted":[]}));
+            };
             let mut accepted = Vec::new();
             let mut rest = offered.iter();
             while let Some(offered) = rest.next() {
