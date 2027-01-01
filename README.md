@@ -1323,6 +1323,10 @@ build the client from a checkout, run `cargo build -p portable-conformance --exa
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
 platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects.
+The run starts a daemon of the pinned build under a data root of its own in the temporary directory,
+`release-data-<process id>-…`, and stops it at its end. A data root holds at most 84 bytes, so the temporary directory's
+path may have at most 45. A run that a signal ends leaves its daemon running: end it as the paragraph below on such a
+run says, with that name.
 
 A second repository, with Rust 1.98 or newer, takes both crates at the release's tag and runs the suite against the
 pinned build:
@@ -1368,7 +1372,9 @@ contract has a client read it, so its case may pass or fail: read the list befor
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
-`portable-conformance-<process id>-…`. Another user of that directory can make such names, and a run that still lives
+`portable-conformance-<process id>-…`. With the crates of the default branch it stands inside the data root, and the
+launcher is `<the data root>/portable-conformance/build/build/payload/bin/eidnara-host`.
+Another user of the temporary directory can make such names, and a run that still lives
 has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and names
 you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name and
 remove nothing of it. Where the run was in another container or on another host than your shell, `ps` cannot show its
@@ -1378,13 +1384,15 @@ root of that process id, since each is the same pinned build. For each data root
 `XDG_DATA_HOME="<the data root>" "<the unpacked build>/build/build/payload/bin/eidnara-host" stop`, both paths as
 `realpath` prints them. A line that holds `"ok":true` says that the daemon is stopped or that none ran: see the same
 command with `status` read `stopped`. A line that holds `lifecycle_busy`, beside whatever state, says that nothing was
-stopped: send the command again for up to 30 seconds, as **Stopping** above says. Behind any other line remove nothing,
+stopped: send the command again for up to 30 seconds, as **Stopping** above says. A line that holds
+`data_dir_too_long` says that no daemon could start under that root: its directories can go. Behind any other line remove
+nothing,
 and go on as **Stopping** and **A daemon that makes no progress** say, with the data root in the place of
 `$contract/data` and this launcher in the place of `host`. Remove the directories of a process id, by the names you
 checked, only once each of its data roots reads `stopped`. Where a provider's drop says on standard error that a daemon
 may still run, its line names the data root and the directory of the unpacked build: the same steps end that daemon.
 
-The run passes 31 cases, and `report.not_served` holds the 6 that the manifest's `not_served` lists. They need a source
+The run passes 31 cases, and `report.not_served` holds the 6 that the tag's manifest lists. They need a source
 that no build of release 1 lists: `find-stale.json`, `find-stale-corrected.json`, `find-stale-retired.json` and
 `find-stale-scan-bound.json` the source `derived`, `hide.json` and `label-cautioned.json` the source `cautioned`. A provider
 of your own implements `Provider`. The contract leaves
