@@ -2226,9 +2226,9 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     let (holds, held_it) = std::sync::mpsc::channel();
     let (let_go, waits) = std::sync::mpsc::channel::<()>();
     let holder = std::thread::spawn({
-        let recomps = Arc::clone(&handler.recomp_sessions);
+        let reattached = Arc::clone(&handler.reattaching_sessions);
         move || {
-            let _recomps = recomps.lock().unwrap();
+            let _reattached = reattached.lock().unwrap();
             holds.send(()).unwrap();
             // Ends where the test lets go, and where it fails and drops its end.
             let _ = waits.recv();
