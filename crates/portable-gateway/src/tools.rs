@@ -414,16 +414,16 @@ impl<'a> Call<'a> {
 
 /// The result of a call of `tool` received at `unix_ms`, text blocks alone, since a client can hand on one form of a
 /// result and drop the other: the contract's answer as it is, what its word, its results, its content's expiry or its
-/// fault ask of the caller and, in a last block where the answer carries a label, a line for each of its labels, in the
-/// order of [`label_step`], with what the label asks.
+/// fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block where the answer
+/// carries a label, a line for each of its labels, in the order of [`label_step`], with what the label asks.
 fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
-    let of_memory = answer["sources"].as_array().map(|reports| {
-        let memory = reports.iter().find(|it| it["source"] == MEMORY_SOURCE);
-        memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default())
-    });
+    let reports = answer["sources"].as_array();
+    let memory = reports.and_then(|it| it.iter().find(|it| it["source"] == MEMORY_SOURCE));
+    let of_memory =
+        reports.map(|_| memory.map_or("denied", |it| it["outcome"].as_str().unwrap_or_default()));
     let of_read = &answer["provenance"]["label"];
     let of_results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
     let is_malformed = answered.outcome == word(&Refusal::MalformedRequest);
@@ -436,7 +436,11 @@ fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
-        next_step(word, !of_results.is_empty()).to_owned()
+        let step = next_step(word, !of_results.is_empty());
+        match memory.and_then(|it| it["gap"].as_str()) {
+            Some(gap) => format!("{step}\n{gap}: {}", gap_step(gap)),
+            None => step.to_owned(),
+        }
     };
     let mut blocks = vec![
         json!({"type": "text", "text": text}),
@@ -497,8 +501,32 @@ fn label_step(label: &str) -> (u8, &'static str) {
     }
 }
 
+/// What a gap asks of the caller, the act of its row of "The caller's action for each word" in
+/// `docs/portable-contract.md`: at `deadline` a bounded resend in the place of a longer deadline, which no call can name,
+/// and at `read_interrupted` without the row's causes. What the rows of `scan_bound` and `deadline` say of a `partial`
+/// report with no results is [`next_step`]'s. At `scan_bound` a query of fewer or rarer words can help, since this
+/// build's scan counts the records that hold a word of the query. A gap without a row reads as partial coverage, as the
+/// table has it.
+fn gap_step(gap: &str) -> &'static str {
+    match gap {
+        "scan_bound" => {
+            "Accept the partial results; the same call over the same records meets the same bound, and a query of fewer \
+             or rarer words can reach further. A record that lies past the bound is returned by no such resend; \
+             `memory_read` of its key is under no scan bound. Where a deadline or an interrupted read ended the work as \
+             well, resending a bounded number of times can return what the scan found."
+        }
+        "deadline" => {
+            "Resend a bounded number of times, or accept the partial results; the launch sets the deadline, and no \
+             argument of the call changes it."
+        }
+        "read_interrupted" => "Resend a bounded number of times, or accept the partial results.",
+        _ => "Read the coverage as partial.",
+    }
+}
+
 /// What the caller does at an answer word: for `complete`, the word of a Find alone, the mode's own sentence, which goes
-/// by whether the answer has results and is one for every cause of an empty one; for every other the word's row of "The
+/// by whether the answer has results and is one for every cause of an empty one; for `partial` with no result what the
+/// rows of `scan_bound` and `deadline` say of one, which holds at every gap; for every other the word's row of "The
 /// caller's action for each word" in `docs/portable-contract.md` as one sentence, for `changed` with the client rule's
 /// bound on follows in the place of the rule's name, for `denied` and `unavailable` less the acts of a host, and for
 /// each less what it says of a `reach`, an `end`, a `write` or a `capture`, which no tool sends. A word without a row
@@ -513,6 +541,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
             "Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` \
              or `rationale` of an unexpired record that this server can read, or the query holds no word that is \
              searched. This server reads the one workspace that its launch named."
+        }
+        "partial" if !has_results => {
+            "A `partial` report with no results does not say that nothing matched; see the gap."
         }
         "partial" => {
             "Use the results, knowing that the provider does not vouch that they are a full read's and more may match; \
@@ -678,6 +709,41 @@ mod tests {
     #[test]
     fn a_label_without_a_row_reads_as_disputed() {
         assert_eq!(label_step("unlisted"), label_step("disputed"));
+    }
+
+    /// No process of the tests shows the gaps but `scan_bound`: `deadline` needs a scan that outlasts its budget,
+    /// `read_interrupted` a store that fails behind its first page, and a gap without a row a later build. Each gap's
+    /// line stands behind the sentence, which goes by the results alone, in the second block. A mode that stops at "see
+    /// the gap" fails, as do one that asks for a longer deadline and one that says "Use the results" beside none.
+    #[test]
+    fn a_partial_find_holds_a_line_for_its_gap() {
+        let resend = "Resend a bounded number of times, or accept the partial results";
+        let of_launch = "the launch sets the deadline, and no argument of the call changes it.";
+        let used = "Use the results, knowing that the provider does not vouch that they are a full read's and more \
+            may match; see the gap.";
+        let none =
+            "A `partial` report with no results does not say that nothing matched; see the gap.";
+        for (gap, act) in [
+            ("deadline", format!("{resend}; {of_launch}")),
+            ("read_interrupted", format!("{resend}.")),
+            ("unlisted", "Read the coverage as partial.".to_owned()),
+        ] {
+            let held = json!([{"source": "memory", "key": "k", "revision": 1}]);
+            for (results, sentence) in [(held, used), (json!([]), none)] {
+                let report = json!({"source": "memory", "outcome": "partial", "gap": gap});
+                let mut answered = refused(None, Fault::UNREAD).expect("an answer");
+                answered.line = json!({"results": results, "sources": [report]})
+                    .to_string()
+                    .into();
+                (answered.outcome, answered.fault) = ("partial".to_owned(), None);
+                let found = result(&answered, &FIND, 0).expect("a result");
+                assert_eq!(
+                    found["content"][1]["text"],
+                    format!("{sentence}\n{gap}: {act}")
+                );
+                assert_eq!(found["content"].as_array().map(Vec::len), Some(2));
+            }
+        }
     }
 
     /// No process shows these either: the mode writes a call's operation itself, so no call breaks the rule of it, and
