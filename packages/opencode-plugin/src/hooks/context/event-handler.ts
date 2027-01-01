@@ -224,11 +224,11 @@ export function createEventHandler(deps: EventHandlerDeps) {
 
         if (input.event.type === "session.created") {
             const session = getEventSession(input.event.properties);
-            // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart.
+            // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart. The log names no title: an agent writes that of a subagent that it starts.
             if (session && recordSession(deps, session.id, session).internalChild) {
                 sessionLog.debug(
                     session.id,
-                    `marked internal eidnara child (title="${session.title}"): exempt from transform + injection`,
+                    "marked internal eidnara child: exempt from transform + injection",
                 );
             }
             return;
