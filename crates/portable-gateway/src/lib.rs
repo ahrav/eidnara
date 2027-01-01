@@ -1057,15 +1057,16 @@ impl<D: Daemon> Gateway<D> {
             let body = WriteBody::Refused { refusal };
             return WriteAnswer { request_id, body };
         }
-        self.write_decoded(request, received).await
+        self.write_decoded(request, received).await.0
     }
 
-    /// [`Gateway::write`] of a request that decoded, for a caller that decoded it.
+    /// [`Gateway::write`] of a request that decoded, for a caller that decoded it, with what the daemon said of the
+    /// write for the log.
     pub(crate) async fn write_decoded(
         &self,
         request: &WriteRequest,
         received: std::time::Instant,
-    ) -> WriteAnswer {
+    ) -> (WriteAnswer, write::Said) {
         let binding = self.binding(&request.handle).ok();
         // Step 4 denies a form that is none of the source's as it denies a source.
         let is_of_source = match request.form {
@@ -1075,8 +1076,11 @@ impl<D: Daemon> Gateway<D> {
         };
         let binding = binding.filter(|_| is_of_source);
         let allowed = binding.and_then(|it| Some((it, it.write_source(&request.source)?)));
-        let body = match allowed {
-            None => WriteBody::Answered(WriteOutcome::Denied),
+        let (body, said) = match allowed {
+            None => (
+                WriteBody::Answered(WriteOutcome::Denied),
+                write::Said::default(),
+            ),
             Some((binding, source)) => {
                 let writer = write::Writer {
                     source,
@@ -1088,7 +1092,7 @@ impl<D: Daemon> Gateway<D> {
             }
         };
         let request_id = Some(request.request_id.clone());
-        WriteAnswer { request_id, body }
+        (WriteAnswer { request_id, body }, said)
     }
 
     /// Answers a `capture` received at `received`. An unknown handle, a `capture` before Bind and a binding that does not

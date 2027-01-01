@@ -177,7 +177,10 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     for note in &notes[1..notes.len() - 1] {
         let mut members: Vec<&String> = note.as_object().unwrap().keys().collect();
         members.sort();
-        assert_eq!(members, of_a_call, "{note}");
+        // A `written` also says whether its call made the effect.
+        let says_again = (note["outcome"] == "written").then_some("again");
+        let held: Vec<&str> = says_again.into_iter().chain(of_a_call).collect();
+        assert_eq!(members, held, "{note}");
     }
     // The launch's line names the data root, whose path is the test's own and can hold a short name of the list.
     let root = std::fs::canonicalize(daemon.fixture.root()).expect("the root's real path");

@@ -67,7 +67,9 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
 /// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
-/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
+/// the line of a `refer` or a `retire` of `host_references`, which is that word, `again` on the line of a `write` of
+/// `memory` answered `written`, which is whether the daemon replayed an earlier send's receipt, `rejected` on the line
+/// of one answered `unavailable` whose commit the daemon refused, which is the daemon's reason word, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -418,6 +420,10 @@ pub(crate) struct Answered {
     cause: Option<Cause>,
     /// The form of a `write` of `host_references`, where it is one of that source.
     form: Option<&'static str>,
+    /// Of a `write` of `memory` answered `written`: whether the daemon replayed the receipt of an earlier send.
+    again: Option<bool>,
+    /// Of a `write` of `memory` answered `unavailable`: the daemon's reason where it refused the commit.
+    rejected: Option<String>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -435,6 +441,8 @@ impl Answered {
             fault: None,
             cause: None,
             form: None,
+            again: None,
+            rejected: None,
             mapped: None,
         })
     }
@@ -529,7 +537,7 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Write(request)) => {
-            let answer = gateway
+            let (answer, said) = gateway
                 .write_decoded(&request, start(request.deadline_ms).at)
                 .await;
             let outcome = match &answer.body {
@@ -543,7 +551,13 @@ pub(crate) async fn answer<D: Daemon>(
                 _ => None,
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { form, ..answered })
+            let (again, rejected) = (said.again, said.rejected);
+            Ok(Answered {
+                form,
+                again,
+                rejected,
+                ..answered
+            })
         }
         Ok(Request::Capture(request)) => {
             let mut received = start(request.deadline_ms);
@@ -614,6 +628,10 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     form: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    again: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rejected: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
@@ -634,6 +652,8 @@ impl<'a> Note<'a> {
             request_id: answered.request_id.as_deref(),
             outcome: Some(&answered.outcome),
             form: answered.form,
+            again: answered.again,
+            rejected: answered.rejected.as_deref(),
             fault: answered.fault,
             cause: answered.cause,
             duration_us: Some(micros(took)),
@@ -649,6 +669,8 @@ impl<'a> Note<'a> {
             request_id: None,
             outcome: None,
             form: None,
+            again: None,
+            rejected: None,
             fault: None,
             cause: None,
             duration_us: None,

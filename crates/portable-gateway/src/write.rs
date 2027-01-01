@@ -9,7 +9,12 @@
 //!
 //! A `write` of `host_references` is one operation of the daemon's, judged by the host's order and the row's in the
 //! transaction that writes. It goes under an operation key that no other send has, so no receipt answers for it.
+//!
+//! Beside its answer a `write` of `memory` gives the gateway's log two things that the answer does not carry, as [`Said`]
+//! holds them: whether a `written` came from a receipt that the daemon replayed, and the daemon's word where it refused
+//! the commit of a write that is answered `unavailable`.
 
+use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
 use portable_contract::{
@@ -50,7 +55,20 @@ pub(crate) struct Writer<'a, R> {
     pub(crate) principal: &'a str,
 }
 
-/// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`.
+/// What the daemon said of a write of `memory` that the contract's answer does not carry. It is for the gateway's log
+/// alone, and holds no key, no text and no `write_id`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Said {
+    /// Of a `written`: `true` where the receipt that answered was a replay, so this send took no new effect, and
+    /// `false` where this send's commit made the effect. `None` for every other answer and for `host_references`.
+    pub(crate) again: Option<bool>,
+    /// Of an `unavailable`: the daemon's reason where it refused the commit ahead of any write, and the answer is
+    /// `unavailable` for that refusal alone. It is one of the daemon's own words, lower-case letters and `_`.
+    pub(crate) rejected: Option<String>,
+}
+
+/// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`,
+/// and says beside the answer what [`Said`] holds.
 pub(crate) async fn write<D: Daemon>(
     daemon: &D,
     writer: &Writer<'_, D::Route>,
@@ -58,10 +76,10 @@ pub(crate) async fn write<D: Daemon>(
     met: &Met,
     request: &WriteRequest,
     received: Instant,
-) -> WriteBody {
+) -> (WriteBody, Said) {
     let unavailable = WriteBody::Answered(WriteOutcome::Unavailable);
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
-        return unavailable;
+        return (unavailable, Said::default());
     };
     let (key, digest) = if writer.source.name == HOST_REFERENCES_SOURCE {
         // The store keeps both, so neither is made from the reference: a digest of a key or of a field would outlive it.
@@ -78,8 +96,22 @@ pub(crate) async fn write<D: Daemon>(
         budget: &budget,
         key,
         digest,
+        again: Cell::new(None),
+        rejected: RefCell::new(None),
     };
-    sending.answer(&request.form).await.unwrap_or(unavailable)
+    let body = sending.answer(&request.form).await.unwrap_or(unavailable);
+    let said = match &body {
+        WriteBody::Answered(WriteOutcome::Written { .. }) => Said {
+            again: sending.again.get(),
+            rejected: None,
+        },
+        WriteBody::Answered(WriteOutcome::Unavailable) => Said {
+            again: None,
+            rejected: sending.rejected.take(),
+        },
+        _ => Said::default(),
+    };
+    (body, said)
 }
 
 /// The operation key of the write `write_id` by `principal` in the workspace at `root`.
@@ -119,6 +151,10 @@ struct Sending<'a, D: Daemon> {
     budget: &'a Budget<'a>,
     key: String,
     digest: String,
+    /// Whether the receipt of the last commit that confirmed the write was a replay.
+    again: Cell<Option<bool>>,
+    /// The daemon's reason for the refusal that the answer reads as `unavailable`.
+    rejected: RefCell<Option<String>>,
 }
 
 /// What a `correct`, with its content, or a `retire` changes: the record of the pair that the caller read.
@@ -277,7 +313,21 @@ impl<D: Daemon> Sending<'_, D> {
         let written = written(&new.object_id, new.revision);
         let object_id = Some(&*new.object_id);
         let said = self.commit(operation, SOURCE_KIND, object_id, false, written);
-        said.await?.ok()
+        said.await?
+            .map_err(|reason| self.refused_by_daemon(&reason))
+            .ok()
+    }
+
+    /// Keeps the reason of a refusal `kind:reason` of the daemon's that leaves the write `unavailable`, for the log.
+    fn refused_by_daemon(&self, refusal: &str) {
+        let reason = refusal
+            .split_once(':')
+            .map_or(refusal, |(_, reason)| reason);
+        let is_word = reason.len() <= 64
+            && reason
+                .bytes()
+                .all(|it| it.is_ascii_lowercase() || it == b'_');
+        *self.rejected.borrow_mut() = is_word.then(|| reason.to_owned());
     }
 
     async fn change(&self, change: Change<'_>) -> Option<WriteBody> {
@@ -299,7 +349,10 @@ impl<D: Daemon> Sending<'_, D> {
                     Err(reason) => match &*reason {
                         "invalid:admission_policy" => true,
                         "invalid:not_found" | "invalid:revision_not_advanced" => false,
-                        _ => return None,
+                        _ => {
+                            self.refused_by_daemon(&reason);
+                            return None;
+                        }
                     },
                 };
                 // Between the Read and the commit another write can take the head, and a person's mark can hide it, which
@@ -328,7 +381,11 @@ impl<D: Daemon> Sending<'_, D> {
         match self.commit_change(change, None).await? {
             Ok(WriteBody::Answered(Written { revision, .. })) if revision > MAX_REVISION => None,
             Ok(answer) => Some(Some(answer)),
-            Err(reason) => (reason == "invalid:not_found").then_some(None),
+            Err(reason) if reason == "invalid:not_found" => Some(None),
+            Err(reason) => {
+                self.refused_by_daemon(&reason);
+                None
+            }
         }
     }
 
@@ -403,7 +460,10 @@ impl<D: Daemon> Sending<'_, D> {
             // The key is spent under another digest, or the text that its write stored was erased.
             Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
             Some((kind, reason)) => Some(Err(format!("{kind}:{reason}"))),
-            None => (is_told && confirms(&answer, object_id)).then_some(Ok(written)),
+            None => (is_told && confirms(&answer, object_id)).then(|| {
+                self.again.set(answer["receipt"]["replayed"].as_bool());
+                Ok(written)
+            }),
         }
     }
 }

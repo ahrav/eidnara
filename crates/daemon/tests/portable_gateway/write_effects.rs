@@ -1032,8 +1032,9 @@ async fn a_write_whose_answer_was_lost_with_its_gateway_is_written_once() {
     assert_eq!(again.finish().0, 0);
 }
 
-/// KTD13: the gateway's log names each write by its request id and the word it answered, and holds no text, key,
-/// `write_id`, handle or name of one.
+/// KTD13: the gateway's log names each write by its request id and the word it answered, and of a `written` whether this
+/// send made the effect or a receipt answered for an earlier one. It holds no text, key, `write_id`, handle or name of one.
+/// The second send of `a-lamp` alone is a write sent again; a log that said `again` of a first write, or of none, fails.
 #[tokio::test]
 async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told() {
     let daemon = Daemon::start().await;
@@ -1075,9 +1076,17 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
         .map(|line| line["outcome"].as_str().unwrap())
         .collect();
     assert_eq!(logged, words);
+    let again: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["outcome"] == "written")
+        .map(|line| &line["again"])
+        .collect();
+    let (made, replayed) = (json!(false), json!(true));
+    assert_eq!(again, [&made, &replayed, &made, &made]);
     for (at, line) in lines.iter().enumerate().skip(1) {
         let members: Vec<&String> = line.as_object().unwrap().keys().collect();
-        assert_eq!(members.len(), 5, "{line}");
+        let held = if line["outcome"] == "written" { 6 } else { 5 };
+        assert_eq!(members.len(), held, "{line}");
         assert_eq!(line["request_id"], format!("w-{}", at - 1), "{line}");
     }
     let sent = [
@@ -1118,6 +1127,44 @@ async fn a_write_that_finds_the_daemon_gone_ends_the_gateway() {
     let (status, _, log) = gateway.finish();
     assert_eq!(status, 1, "{log}");
     assert!(log.contains("daemon_lost"), "{log}");
+}
+
+/// A `put` whose key a record of the project holds while the store holds no receipt of the write, as behind an import of
+/// the workspace's file under the id it was written from: the daemon refuses the commit with `already_exists`, each send
+/// is answered `unavailable` and moves no tip, and the log's line alone names the daemon's word. A log with no such
+/// member leaves the refusal that no later send can pass unread behind the word that asks for a later send.
+#[tokio::test]
+async fn the_log_names_the_daemons_word_for_a_put_whose_key_is_held() {
+    let daemon = Daemon::start().await;
+    let held = format!("mem_{}", &operation_key("p-1", "lamp")[..32]);
+    let insert = insert_decision(&held, "a velvet harbor", json!({}));
+    daemon
+        .commit(Path::new(ALPHA_ROOT), "an import", vec![insert])
+        .await;
+    let mut gateway = started(&daemon, &[]).await;
+    let bind = json!(Request::Bind(writing(WORKSPACE, "p-1", "s-1")));
+    let handle = gateway_process::handle_of(&gateway.exchange(&bind), "b-1");
+    let tip = daemon.tip().await;
+    for request_id in ["w-1", "w-2"] {
+        let answer = gateway.exchange(&line(request_id, &handle, "lamp", put("a velvet harbor")));
+        assert_eq!(
+            answer,
+            json!({"request_id": request_id, "outcome": "unavailable"})
+        );
+    }
+    assert_eq!(daemon.tip().await, tip);
+    let (status, _, log) = gateway.finish();
+    assert_eq!(status, 0, "{log}");
+    let lines: Vec<Value> = log.lines().map(|line| decoded(line.as_bytes())).collect();
+    for (line, request_id) in lines[1..3].iter().zip(["w-1", "w-2"]) {
+        let said = ["request_id", "outcome", "rejected"].map(|member| &line[member]);
+        assert_eq!(
+            said,
+            [request_id, "unavailable", "already_exists"],
+            "{line}"
+        );
+        assert!(line.get("again").is_none(), "{line}");
+    }
 }
 
 /// The operation key of the write `write_id` by `principal` in `ws-alpha`, worked apart from the gateway: the SHA-256 of
