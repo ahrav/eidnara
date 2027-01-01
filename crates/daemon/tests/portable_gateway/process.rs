@@ -2403,3 +2403,63 @@ fn only_the_gateway_crate_and_the_daemon_depend_on_the_internal_client() {
     reaching.sort();
     assert_eq!(reaching, ["daemon", "portable-gateway"]);
 }
+
+/// The log's line of a found Find that carried `candidates` holds three counts and no text: `candidates`, the entries
+/// that the request carried; `terms`, the terms that the build took from the query; and `results`, the results of the
+/// answer. A Find that carried no such member has none of the three. Six Finds of a host's records that answer nothing
+/// or something are told apart by them: a set that is empty, a query with no term, a query of one character, which is
+/// no term of this build, a query that no record holds, a Find with no set, and one that finds two of its three
+/// records. A log that counted nothing, that counted a set where none was sent, or that took the results from the set
+/// fails here. (Prototype of the outside seat h521.)
+#[tokio::test]
+async fn the_log_of_a_found_find_counts_its_set_its_terms_and_its_results() {
+    let daemon = Daemon::start().await;
+    let mut process = started(&daemon, &[]).await;
+    let mut both = bind("b-1", "ws-counts");
+    both["bind"]["sources"] = json!(["memory", "host_records"]);
+    let handle = handle_of(&process.exchange(&both), "b-1");
+    let record = |key: &str, text: &str| json!({"source": "host_records", "key": key, "revision": 1, "fields": [text]});
+    let three = json!([
+        record("a", "lantern oil"),
+        record("b", "a lantern"),
+        record("c", "c")
+    ]);
+    let rows = [
+        ("n-1", "lantern oil", Some(json!([])), 2, 0),
+        ("n-2", "?!", Some(three.clone()), 0, 0),
+        ("n-3", "c", Some(three.clone()), 0, 0),
+        ("n-4", "harbour", Some(three.clone()), 1, 0),
+        ("n-5", "lantern oil", None, 2, 0),
+        ("n-6", "lantern oil", Some(three.clone()), 2, 2),
+    ];
+    for (id, query, set, _, results) in &rows {
+        let mut line = find(id, &handle, query);
+        line["find"]["sources"] = json!(["host_records"]);
+        if let Some(set) = set {
+            line["find"]["candidates"] = set.clone();
+        }
+        let answer = process.exchange(&line);
+        let found = answer["results"].as_array().expect("a found answer");
+        assert_eq!(found.len(), *results, "{answer}");
+    }
+    let (status, _, log) = process.finish();
+    assert_eq!(status, 0, "{log}");
+    let notes = answered(&log);
+    assert_eq!(notes.len(), rows.len() + 1, "{log}");
+    for ((id, _, set, terms, results), note) in rows.iter().zip(&notes[1..]) {
+        assert_eq!(note["request_id"], *id, "{note}");
+        assert_eq!(note["outcome"], "complete", "{note}");
+        let counted = ["candidates", "terms", "results"].map(|member| note.get(member).cloned());
+        let expected = match set {
+            Some(set) => {
+                let sent = set.as_array().expect("a list").len();
+                [json!(sent), json!(terms), json!(results)].map(Some)
+            }
+            None => [None, None, None],
+        };
+        assert_eq!(counted, expected, "{note}");
+    }
+    for text in ["lantern", "harbour", "?!"] {
+        assert!(!log.contains(text), "the log holds {text}: {log}");
+    }
+}

@@ -1174,7 +1174,13 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   checkout's source adds one `another_build` line, behind the first answer that shows it a daemon of another build. The
   line of an answer holds at least `event`, which reads `answered`, `request_id` where the request's line yielded one,
   `outcome`, `duration_us` and `wait_us`, and a gateway built from this checkout's source writes, on the line of a bound
-  Bind, `data_root`, the directory whose memory the gateway serves.
+  Bind, `data_root`, the directory whose memory the gateway serves. On the line of a Find that carried `candidates` and
+  that it did not refuse, such a gateway also writes three counts, which tell apart the Finds of a host's records that
+  answer nothing: `candidates`, the entries of that member, where 0 is a host whose own check left no record; `terms`,
+  the terms that this build took from the query, where 0 is a query in which it found none, as a query of marks alone
+  or of words of one character, which this build does not search; and `results`, the results of the answer. The counts
+  are numbers of the request and of the answer, and the line holds no text of either. A Find that carried no
+  `candidates` has no counts on its line.
   `outcome` is `bound` or the refusal word for a Bind, the refusal word or the
   least coverage word among the sources that a Find asks for and the binding serves (`unavailable`, `partial` or
   `complete`; `denied` where the binding serves none of those it asks for), and the refusal word or the outcome word for

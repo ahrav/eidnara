@@ -674,14 +674,29 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
             serde_json::to_value(Request::Find(request)).unwrap()
         );
         let mut log = Vec::new();
-        let served = serve(&mut fixture.gateway, line.as_bytes(), Vec::new(), &mut log);
+        let mut answers = Vec::new();
+        let served = serve(
+            &mut fixture.gateway,
+            line.as_bytes(),
+            &mut answers,
+            &mut log,
+        );
         let ended = if lost { Served::Lost } else { Served::Ended };
         assert_eq!(served.await.unwrap(), ended);
         let left = fixture.double.script.lock().unwrap().steps.len();
         assert_eq!(left, 0, "every scripted call was made");
+        let mut line = json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0});
+        // The line of a Find that carried a set counts its one entry, the one term of `alpha` and the results that
+        // the answer holds.
+        if carried {
+            let results = json_lines(answers)[0]["results"].as_array().map(Vec::len);
+            line["candidates"] = json!(1);
+            line["terms"] = json!(1);
+            line["results"] = json!(results.expect("a found answer"));
+        }
         assert_eq!(
             json_lines(log)[0],
-            json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0}),
+            line,
             "version {version}, {sources:?}, with a candidate: {carried}"
         );
     }

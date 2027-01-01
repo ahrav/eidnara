@@ -67,7 +67,9 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, `data_root` on the line of a Bind answered `bound`, which is
 /// the path of [`GatewayConfig::with_data_root`](crate::GatewayConfig::with_data_root) where the caller gave one, `form` on
-/// the line of a `refer` or a `retire` of `host_references`, which is that word, and the
+/// the line of a `refer` or a `retire` of `host_references`, which is that word, three counts on the line of a Find
+/// that carried `candidates` and was answered found, which are `candidates`, the entries of that member, `terms`, the
+/// terms that this build took from the query, and `results`, the results of the answer, and the
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
@@ -418,6 +420,8 @@ pub(crate) struct Answered {
     cause: Option<Cause>,
     /// The form of a `write` of `host_references`, where it is one of that source.
     form: Option<&'static str>,
+    /// The counts of a Find that carried `candidates` and was answered found; `None` for every other line.
+    counts: Option<Counts>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -435,9 +439,23 @@ impl Answered {
             fault: None,
             cause: None,
             form: None,
+            counts: None,
             mapped: None,
         })
     }
+}
+
+/// What the log's line of a found Find that carried `candidates` counts: numbers of the request and of the answer,
+/// and no value of either. They tell apart the Finds of a host's records that answer nothing: a set that is empty, a
+/// query with no term, and a set that no term is found in; a Find that carried no set has no counts.
+#[derive(Debug, Clone, Copy, Serialize)]
+struct Counts {
+    /// The entries of `candidates` that the request carried.
+    candidates: usize,
+    /// The terms that this build took from the query, by [`crate::find::term_count`]; 0 is a query with no term.
+    terms: usize,
+    /// The results that the answer holds, of every source that the Find asked.
+    results: usize,
 }
 
 /// The refusal of a line that version 1 does not define.
@@ -579,15 +597,26 @@ pub(crate) async fn answer<D: Daemon>(
         }
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
-            let (outcome, fault) = match &answer.body {
+            let (outcome, fault, counts) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
-                    (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED))
+                    (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED), None)
                 }
-                FindBody::Found { sources, .. } => (word(&least(sources)), None),
+                FindBody::Found { sources, results } => {
+                    let counts = request.candidates.as_ref().map(|sent| Counts {
+                        candidates: sent.len(),
+                        terms: crate::find::term_count(&request.query),
+                        results: results.len(),
+                    });
+                    (word(&least(sources)), None, counts)
+                }
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            Ok(Answered {
+                fault,
+                counts,
+                ..answered
+            })
         }
         Ok(Request::Read(request)) => {
             let answer = gateway.read(&request, start(request.deadline_ms).at).await;
@@ -617,6 +646,9 @@ pub(crate) struct Note<'a> {
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Cause>,
+    /// `candidates`, `terms` and `results` on the line of a found Find that carried `candidates`.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    counts: Option<Counts>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -636,6 +668,7 @@ impl<'a> Note<'a> {
             form: answered.form,
             fault: answered.fault,
             cause: answered.cause,
+            counts: answered.counts,
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
@@ -651,6 +684,7 @@ impl<'a> Note<'a> {
             form: None,
             fault: None,
             cause: None,
+            counts: None,
             duration_us: None,
             wait_us: None,
             data_root: None,

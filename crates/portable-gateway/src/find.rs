@@ -96,6 +96,13 @@ fn scan_query(query: &str) -> String {
     }
 }
 
+/// How many terms a Find's scan counts for `query`: the terms of [`scan_query`], and 0 for a query in which the
+/// build finds none, which reads no record. The gateway's log holds it on the line of a found Find that carried
+/// `candidates`.
+pub(crate) fn term_count(query: &str) -> usize {
+    query_terms(&scan_query(query)).len()
+}
+
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired and dates the parts of an `offer`: the daemon queues none that is dated not later than the last
 /// change of the user's file, whatever it changed, than the time that capture came on again, or than the bound project's
