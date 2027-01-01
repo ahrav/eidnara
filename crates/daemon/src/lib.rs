@@ -31627,7 +31627,8 @@ mod tests {
     /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
     /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
     /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
-    /// `store_failed` for a truncation that did not run, and one that forgets it then.
+    /// `store_failed` for a truncation that did not run, one that forgets it then, and one that keeps the capture gate while
+    /// its truncation waits.
     #[tokio::test]
     async fn a_drop_whose_truncation_a_reader_holds_off_is_dropped_and_truncated_by_the_next_pass()
     {
@@ -31697,7 +31698,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
-        assert_eq!(drop_waiting().await, dropped);
+        // The truncation holds the store's own connection, so another one looks at the row.
+        let looks = rusqlite::Connection::open(&database).unwrap();
+        let is_cleared = || -> bool {
+            let none = "SELECT NOT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE text<>'')";
+            looks.query_row(none, [], |row| row.get(0)).unwrap()
+        };
+        let lets_go = async {
+            while !is_cleared() || gate_is_held(&handler) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let mut answer = std::pin::pin!(drop_waiting());
+        tokio::select! {
+            biased;
+            () = lets_go => {}
+            early = &mut answer => panic!("the gate is held up to the answer: {early}"),
+        }
+        let at_once = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
+        assert!(at_once.is_err(), "the truncation waits: {at_once:?}");
+        assert_eq!(answer.await, dropped);
         assert!(marks()[1] > 0, "the reader keeps the text in the log");
         assert_eq!(waiting(), 0, "the row is cleared all the same");
         capture("later", "Use port 4322 for the rest.").await;

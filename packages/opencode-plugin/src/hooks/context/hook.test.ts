@@ -14261,7 +14261,12 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ body }) => {
                 const { preview } = body as { preview?: boolean };
                 const state = preview ? "waiting" : "dropped";
-                return { state, count: 2, elsewhere: 0, ...(preview ? { through: "1-0000" } : {}) };
+                return {
+                    state,
+                    count: 2,
+                    elsewhere: 0,
+                    ...(preview ? { through: "1-0000" } : { since: 0 }),
+                };
             });
             const client = createClientMock();
             client.session.get = mock(first) as never;
