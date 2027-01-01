@@ -2068,6 +2068,14 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory and for
   `host_references`, for each by itself, so a Find over several of them can count up to the bound in each.
+- A bound on the wait of an `end` behind lines with a deadline, where the section on [End](#end) promises none. A
+  Find, a Read, a `write` or a `capture` that waited from its arrival longer than its deadline and the client's grace
+  of 250 milliseconds is answered `unavailable` without work. So behind such lines alone the gateway takes an `end` up
+  no later than the longest deadline among them and that grace behind the `end`'s own arrival, and then once the one
+  line in work is answered, which takes no longer than that line's deadline. Each line ahead that is worked is
+  answered as that section gives, so its answer may hold records of the source. A Bind, a `reach` or an earlier `end`
+  ahead of it adds its own time, which the contract does not bound, and so does the release of what an earlier `end`
+  ended.
 - A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
   `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
   version 1 alone in its `versions` is bound as before.
