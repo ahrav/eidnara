@@ -45,7 +45,7 @@ warning. `unsupported_filesystem` had none either; since issue #2345
 is refused with `EACCES` or `EPERM`.
 
 Eleven appear in `crates/` only as their arm of `remediation_for` and nowhere
-else: `unsupported_install_layout` (`crates/daemon/src/bin/eidnara-host.rs:207`),
+else: `unsupported_install_layout` (`crates/daemon/src/bin/eidnara-host.rs#remediation_for`),
 `native_probe_unavailable` (`crates/daemon/src/bin/eidnara-host.rs:167`), `publication_invalid` (`:169`),
 `publication_stale` (`eidnara-host.rs:170`), `publication_missing` (`:171`),
 `unsupported_proof_version` (`crates/daemon/src/bin/eidnara-host.rs:175`), `incompatible_control` (`:176`),
