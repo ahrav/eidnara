@@ -18,7 +18,7 @@ import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetim
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
-import { noteFile, noteGoneTold, noteOpened, type Place } from "../opened-sessions";
+import { noteFile, noteGoneTold, noteOpened, type Place, toldFile } from "../opened-sessions";
 import { FORGET_COMMAND, registerEidnaraForgetCommand } from "./eidnara-forget";
 import type { CtxStatusEntryData } from "./pi-command-utils";
 
@@ -184,15 +184,19 @@ describe("/eidnara-forget", () => {
         gone("open-now");
         const other = folder("other");
         gone("elsewhere", { projectRoot: other });
+        // Each has its mark, as behind a message that followed an opening's notice. A yes takes its session's alone.
+        noteGoneTold(project, "open-now", ids);
+        const marked = () => ids.filter((id) => existsSync(toldFile(id)));
 
         const { run, sent } = forgetting();
         const { listed, asked, told } = await run();
         const numbered = (all: string[]) => all.map((file, at) => `${at + 1}. ${file}`);
         expect(listed).toEqual(numbered(files));
-        expect([asked, told]).toEqual([undefined, NOTHING]);
+        expect([asked, told, marked()]).toEqual([undefined, NOTHING, ids]);
 
         const one = await run({ at: 17 });
         expect(sent).toEqual([["gone-07", project]]);
+        expect(marked()).toEqual(ids.filter((id) => id !== "gone-07"));
         expect(named(one.asked)).toBe(files[17]);
         expect((await run()).listed).toEqual(numbered(files.filter((_, at) => at !== 17)));
         expect(named((await run({}, other)).asked)).toBe(fileIn(sessions, "elsewhere"));
@@ -399,6 +403,7 @@ describe("/eidnara-forget", () => {
 
     it("says of what the daemon did not confirm that it is open, sends it no more, and shows it again", async () => {
         const { sessionFile } = gone("one");
+        noteGoneTold(project, "open-now", ["one"]);
         for (const failure of [
             new HostCallError("terminal", "another root", "session_unresolved"),
             new HostCallError("outcome_unknown", "the connection was lost"),
@@ -412,6 +417,7 @@ describe("/eidnara-forget", () => {
             expect([sent, closeSession.mock.calls]).toEqual([[["one", project]], [["one"]]]);
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
         }
+        expect(existsSync(toldFile("one"))).toBe(true);
         expect(readdirSync(getEidnaraStorageDir())).toEqual(["opened-pi"]);
     });
 
@@ -470,5 +476,19 @@ describe("the note of where Pi keeps a session", () => {
         expect(new Set(files).size).toBe(4);
         for (const file of files) expect(existsSync(file)).toBe(true);
         expect(notes()).toHaveLength(count + 4);
+    });
+
+    // Rejects a mark for a session that no opening told of, one for a session whose file is back, and one that stays
+    // where Pi has a file of its session again: the next deletion of that session would be read with no word.
+    it("marks those alone that were told of and are still gone, until Pi has a file of one again", () => {
+        const ids = ["back", "told", "untold"];
+        const marked = () => ids.filter((id) => existsSync(toldFile(id)));
+        for (const id of ids) gone(id);
+        writeFileSync(fileIn(sessions, "back"), "{}\n");
+        noteGoneTold(project, "open-now", ["back", "told"]);
+        expect(marked()).toEqual(["told"]);
+        // Pi has the file of the marked one again and ends a turn in it.
+        opened("told");
+        expect(marked()).toEqual([]);
     });
 });

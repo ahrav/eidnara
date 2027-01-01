@@ -1561,7 +1561,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
         contextInUse = ctx;
-        scheduleMemoryDrainFor(ctx);
+        scheduleMemoryDrainFor(ctx, event.messageType !== "custom");
         runPromptModes.set(ctx.sessionManager, new WeakRef(event.systemPromptOptions));
         if (memoryLeftOut) markMemoryToolLeftOut(pi, ctx);
         // Last, so that an interface that fails costs the prompt nothing.
@@ -2296,10 +2296,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         capture.latest.ctx = ctx;
         capture.drain.schedule(scope);
     }
-    function scheduleMemoryDrainFor(ctx: ExtensionContext): void {
+    function scheduleMemoryDrainFor(ctx: ExtensionContext, isPrompt: boolean): void {
         try {
             const scope = captureScope(ctx);
-            if (scope) {
+            // A run that an extension started with a message of its own is no prompt: it leaves a held queue as it is.
+            if (scope && (isPrompt || !toldAtOpening.has(scope.sessionId))) {
                 scheduleMemoryDrain(ctx, scope);
                 endHoldForGone(scope);
             }

@@ -1680,10 +1680,12 @@ this: its session file holds the newest summaries and keeps every message.
    plugins stored, but what an operator imported.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
-   A session that you deleted in Pi while Eidnara was off is deleted in Pi alone. The first Pi that you open with
-   Eidnara on says that Pi has no file of it any more, and reads nothing that waits until you send a message there. Run
-   `/eidnara-forget` ahead of that message, once for each such session, and what still waited of it goes too:
-   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how.
+   A session that you deleted in Pi while Eidnara was off is deleted in Pi alone. The first Pi that you open at a
+   terminal in its project with Eidnara on says that Pi has no file of it any more, and reads nothing that waits until
+   you send a message there. Run `/eidnara-forget` ahead of that message, once for each such session, and what still
+   waited of it goes too. That holds for a session that the command can show, and with no daemon named in your
+   configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is `false` by then:
+   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
@@ -1823,7 +1825,8 @@ session goes on.
    Eidnara stored and uses it again, if its build can open that store and your user
    file does not have Eidnara off. What you typed in the last 48 hours while the plugin was out is read for memory once
    you go on with that session, unless you changed your user file in between. A session that you deleted in Pi
-   meanwhile is told of at the first opening behind that install, as behind an off time.
+   meanwhile is told of at the first opening behind that install, as behind an off time and where step 4 of
+   [Turning Eidnara off](#turning-eidnara-off) says that it is.
 
 If that directory is gone already, do steps 2 and 3 all the same, and close every OpenCode and Pi. Then restart the
 machine, or stop the daemon with its own copy, by `payload/bin/eidnara-host stop`. Behind either,
@@ -1881,10 +1884,10 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
-messages that still wait read for memory before you type. A Pi that opens with an interface behind a deletion does
-not, until you have sent a message in one: it says that Pi has no file of a session any more, reads nothing that waits,
-and reads it with your next message, so `/eidnara-forget` typed first takes the session's waiting messages too. If
-nothing of them is to be kept at any opening, set `memory.auto_capture`
+messages that still wait read for memory before you type. A Pi that opens with an interface in the project of a
+deleted session that `/eidnara-forget` can show does not, until you have sent a message in one: it says that Pi has no
+file of a session any more, reads nothing that waits, and reads it with your next message, so the command typed first
+takes the session's waiting messages too. If nothing of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and
@@ -1917,6 +1920,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
   missing; one whose id begins with `ses` or `gw-`, as those of OpenCode and of the gateway do; one that you deleted
   before Eidnara noted where its file is, which it does at the end of each turn since the release that brought the
   command; and one that ran with `--no-session`. An empty list does not say that nothing is stored of such a session.
+  An opening tells of none of these, and reads what waits.
 - Where your configuration names a daemon with `host.connection_file`, the command deletes nothing: sessions of other
   data folders can be stored there too, and it cannot see their files. An opening tells of no deleted session there,
   and reads what waits.

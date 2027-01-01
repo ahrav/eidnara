@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import {
+    existsSync,
+    lstatSync,
+    mkdirSync,
+    readdirSync,
+    realpathSync,
+    rmSync,
+    statSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
@@ -48,6 +56,8 @@ function read(file: string): Place | undefined {
 /** Pi makes the file with the first message, and nothing is noted until then. */
 export function noteOpened(opened: Omit<Place, "resolvedFile">): void {
     if (canBeAnothers(opened.sessionId) || !existsSync(opened.sessionFile)) return;
+    // Pi has a file of it again, so a later deletion of it is told of anew.
+    rmSync(toldFile(opened.sessionId), { force: true });
     const place = { ...opened, resolvedFile: realpathSync(opened.sessionFile) };
     const file = noteFile(place);
     if (read(file)) return;
