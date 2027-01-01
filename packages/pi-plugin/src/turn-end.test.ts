@@ -1,6 +1,15 @@
 /** A turn's end beside a daemon that does not serve the session yet, and beside one that does. */
 import { afterEach, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    realpathSync,
+    renameSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
@@ -58,6 +67,13 @@ function untilAborted(signal: AbortSignal | undefined, reason: () => unknown): P
     });
 }
 
+/** Ends what the test opened, as the end of a test does, ahead of its next row. */
+async function closeAll() {
+    for (const close of closing.splice(0).reverse()) await close();
+    for (const step of undo.splice(0).reverse()) step();
+}
+
+let customs = 0;
 let instances = 0;
 /**
  * An instance of the extension of its own, since each announces a refusal once. Its transport is the real one, and the
@@ -103,8 +119,10 @@ async function openPi(settings: object = {}) {
     const open = async (sessionId: string) => {
         const { pi, allHandlers, commandHandlers } = createCountingPi();
         const sendUserMessage = mock((_text: string) => undefined);
-        await module.default(Object.assign(pi, { sendUserMessage }));
         const branch: Entry[] = [entry("first", "user", "Production uses port 4567.")];
+        const appendEntry = (customType: string, data: unknown) =>
+            branch.push({ type: "custom", id: `custom-${customs++}`, customType, data } as never);
+        await module.default(Object.assign(pi, { sendUserMessage, appendEntry }));
         const notify = mock((_text: string, _level: string) => undefined);
         const setStatus = mock((_key: string, _text: string | undefined) => undefined);
         const ctx = {
@@ -451,55 +469,488 @@ it.each<[string, unknown[]]>([
     expect(order).toEqual(["released", "returned"]);
 });
 
-// Rejects an early offer and a later turn that take what a silent turn left to the project of now, and a call for each prompt.
-it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds_a_switch_for_one_call", async () => {
-    for (const end of ["ahead of", "behind"]) {
-        const pi = await openPi();
-        const checkpoints = heldCheckpoints(true);
-        const outer = pi.ctx.cwd;
-        pi.ctx.cwd = join(outer, "nested");
-        mkdirSync(join(outer, ".git"));
-        mkdirSync(pi.ctx.cwd);
-        pi.branch.splice(0);
-        await type(pi, "one", false);
+// Rejects an early offer and a checkpoint for each prompt that a silent daemon leaves without an answer.
+it("silent_turns_hold_a_switch_for_one_call", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    for (const id of ["one", "two", "three"]) {
+        await type(pi, id, false);
         await passes(pi, [noAnswer()]);
         await pi.emit("agent_end");
-        expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([[outer, ["one"]]]);
-        // The folder becomes a repository of its own, and capture follows it.
-        mkdirSync(join(pi.ctx.cwd, ".git"));
-        await type(pi, "two", false);
-        await passes(pi, [noAnswer()]);
-        if (end === "ahead of") await pi.emit("agent_end");
-        checkpoints[0]?.end.reject(noAnswer());
-        await eventually(() => checkpoints.length === 2);
-        if (end === "behind") await pi.emit("agent_end");
-        checkpoints[1]?.end.resolve({ state: "accepted" });
-        await eventually(() => checkpoints.length === 3);
-        expect([end, checkpoints.slice(1).map(({ root, ids }) => [root, ids])]).toEqual([
-            end,
+    }
+    await type(pi, "four", false);
+    await passes(pi, [new HostCallError("terminal", "no", "internal_error")]);
+    await pi.emit("agent_end");
+    await type(pi, "five", false);
+    await passes(pi, [noAnswer()]);
+    expect(checkpoints).toHaveLength(1);
+    const switched = pi.emit("session_before_switch", { reason: "new" });
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await switched;
+    expect(checkpoints).toHaveLength(1);
+});
+
+/** A daemon that is away, or up, as it is told. It holds a session to the project that it takes the first message from, and
+ * keeps each call's root and message ids. */
+function projectDaemon() {
+    const daemon = {
+        isAway: false,
+        upFrom: Infinity,
+        sent: [] as [string, string[]][],
+        taken: [] as [string, string][],
+    };
+    const transport = moduleTransport.HostModuleTransport.prototype;
+    const homes = new Map<string, string>();
+    const route = spyOn(transport, "hasSessionRoute").mockReturnValue(false);
+    const call = spyOn(transport, "call").mockImplementation(async ({ method, body }) => {
+        if (method !== "memory.capture") return { state: "ready" };
+        const { session_id, project_root, messages } = body as {
+            session_id: string;
+            project_root: string;
+            messages: { id: string }[];
+        };
+        const ids = messages.map(({ id }) => id);
+        daemon.sent.push([project_root, ids]);
+        if (daemon.isAway && daemon.sent.length < daemon.upFrom) throw noAnswer();
+        const home = homes.get(session_id) ?? project_root;
+        homes.set(session_id, home);
+        if (home !== project_root) return { state: "project_mismatch", accepted: [] };
+        for (const id of ids) daemon.taken.push([project_root, id]);
+        return { state: "accepted" };
+    });
+    undo.push(() => {
+        call.mockRestore();
+        route.mockRestore();
+    });
+    const roots = () => {
+        const byId = new Map<string, Set<string>>();
+        for (const [root, ids] of daemon.sent)
+            for (const id of ids) byId.set(id, (byId.get(id) ?? new Set()).add(root));
+        return Object.fromEntries([...byId].map(([id, at]) => [id, [...at]]));
+    };
+    return Object.assign(daemon, { roots, homes });
+}
+
+/** A session in a folder of a checkout. */
+async function openPiBelow() {
+    const pi = await openPi();
+    const outer = pi.ctx.cwd;
+    const nested = join(outer, "nested");
+    mkdirSync(join(outer, ".git"));
+    mkdirSync(nested);
+    pi.ctx.cwd = nested;
+    pi.branch.splice(0);
+    const turn = async (id: string) => {
+        await type(pi, id);
+        await pi.emit("agent_end");
+        await Bun.sleep(5);
+    };
+    return { pi, outer, nested, turn };
+}
+
+// Rejects a sender that works out the project as it sends: with a route or none, behind a hand-in that fails or is taken, and
+// where the next turn ends ahead of that or behind it.
+it("what_was_typed_ahead_of_a_git_init_goes_to_the_checkout_and_what_was_typed_behind_it_to_the_new_project", async () => {
+    for (const isServing of [false, true])
+        for (const end of ["ahead of", "behind"])
+            for (const isTaken of [true, false]) {
+                const row = [isServing, end, isTaken];
+                const { pi, outer, nested } = await openPiBelow();
+                const checkpoints = heldCheckpoints(isServing);
+                await type(pi, "one", false);
+                await passes(pi, [noAnswer()]);
+                await pi.emit("agent_end");
+                expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([[outer, ["one"]]]);
+                mkdirSync(join(nested, ".git"));
+                await type(pi, "two", false);
+                await passes(pi, [noAnswer()]);
+                if (end === "ahead of") await pi.emit("agent_end");
+                checkpoints[0]?.end.reject(noAnswer());
+                await eventually(() => checkpoints.length === 2);
+                if (end === "behind") await pi.emit("agent_end");
+                if (isTaken) checkpoints[1]?.end.resolve({ state: "accepted" });
+                else checkpoints[1]?.end.reject(noAnswer());
+                let isDone = false;
+                const answers = (async () => {
+                    while (!isDone) {
+                        for (const { end } of checkpoints) end.resolve({ state: "accepted" });
+                        await Bun.sleep(1);
+                    }
+                })();
+                if (isTaken)
+                    await eventually(() => checkpoints.some(({ ids }) => ids.includes("two")));
+                await type(pi, "three", false);
+                await passes(pi, [noAnswer()]);
+                await pi.emit("agent_end");
+                const sent = () =>
+                    checkpoints.flatMap(({ root, ids }) => ids.map((id) => [id, root]));
+                const ids = () => sent().map(([id]) => id);
+                await eventually(
+                    () =>
+                        ids().includes("three") &&
+                        ids().filter((id) => id === "one").length === (isTaken ? 2 : 3),
+                );
+                isDone = true;
+                await answers;
+                expect([row, new Set(sent().map(String))]).toEqual([
+                    row,
+                    new Set([`one,${outer}`, `two,${nested}`, `three,${nested}`]),
+                ]);
+                await closeAll();
+            }
+});
+
+// Rejects a root that the process alone knows, one that a start puts on what stands in the session's file, and a place in the
+// branch that one project's hand-in moves for another.
+it("a_session_that_goes_on_in_another_folder_or_behind_a_restart_hands_each_message_in_where_it_was_typed", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    await pi.emit("session_shutdown", { reason: "quit" });
+    const stored = pi.branch.splice(0);
+    mkdirSync(join(nested, ".git"));
+    const next = await pi.open(SESSION);
+    next.ctx.cwd = nested;
+    next.branch.splice(0, 1, ...stored);
+    const goOn = async (id: string) => {
+        await type(next as never, id);
+        await next.emit("agent_end");
+        await Bun.sleep(5);
+    };
+    await goOn("two");
+    next.ctx.cwd = outer;
+    await goOn("three");
+    daemon.isAway = false;
+    next.ctx.cwd = nested;
+    await goOn("four");
+    expect(daemon.roots()).toEqual({
+        one: [outer],
+        two: [nested],
+        three: [outer],
+        four: [nested],
+    });
+    expect(daemon.taken.map(([, id]) => id)).toEqual(["one", "three"]);
+    expect(next.notify.mock.calls.flat().join()).toContain("earlier for another folder");
+});
+
+// Rejects a message that goes to the checkout that a link has put in its folder's place, or to the one around a project that is
+// gone, and one that is given up while its project is away.
+it.each([
+    "a link to another checkout",
+    "a folder without its repository",
+])("a_message_whose_project_has_given_way_to_%s_goes_nowhere_until_it_is_back", async (what) => {
+    const { outer, nested, turn } = await openPiBelow();
+    mkdirSync(join(nested, ".git"));
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    const other = join(outer, "other");
+    mkdirSync(join(other, ".git"), { recursive: true });
+    if (what.startsWith("a link")) {
+        renameSync(nested, join(outer, "moved"));
+        symlinkSync(other, nested);
+    } else renameSync(join(nested, ".git"), join(nested, "git"));
+    await turn("two");
+    daemon.isAway = false;
+    await turn("three");
+    const now = what.startsWith("a link") ? other : outer;
+    expect(daemon.roots()).toEqual({ one: [nested], two: [now], three: [now] });
+    daemon.sent.length = 0;
+    if (what.startsWith("a link")) {
+        rmSync(nested);
+        renameSync(join(outer, "moved"), nested);
+    } else renameSync(join(nested, "git"), join(nested, ".git"));
+    await turn("four");
+    expect(daemon.roots()).toEqual({ one: [nested], four: [nested] });
+});
+
+// Rejects the checkout around a folder that cannot be read as the project of what was typed there.
+it("what_was_typed_in_a_folder_that_cannot_be_read_waits_until_it_can_be_and_the_footer_says_so", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    mkdirSync(join(nested, ".git"));
+    const daemon = projectDaemon();
+    await turn("one");
+    chmodSync(nested, 0);
+    try {
+        await turn("two");
+        expect(pi.footer()).toEqual(["eidnara-capture", UNCONFIRMED]);
+        expect(daemon.roots()).toEqual({ one: [nested] });
+    } finally {
+        chmodSync(nested, 0o700);
+    }
+    // Another folder's project is a guess as well.
+    const other = join(outer, "other");
+    mkdirSync(join(other, ".git"), { recursive: true });
+    pi.ctx.cwd = other;
+    await turn("three");
+    expect(daemon.roots()).toEqual({ one: [nested], three: [other] });
+    pi.ctx.cwd = nested;
+    await turn("four");
+    expect(daemon.roots()).toEqual({
+        one: [nested],
+        two: [nested],
+        three: [other],
+        four: [nested],
+    });
+    expect(JSON.stringify(daemon.sent)).not.toContain(`"${outer}"`);
+});
+
+// Rejects a compaction and a close that hand in under the project of now alone, or that one first.
+it.each([
+    "session_before_compact",
+    "session_shutdown",
+])("%s_hands_each_message_in_where_it_was_typed", async (event) => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    await turn("two");
+    daemon.sent.length = 0;
+    daemon.isAway = false;
+    await pi.emit(event, { reason: event === "session_shutdown" ? "quit" : "manual" });
+    expect(daemon.sent).toEqual([
+        [outer, ["one"]],
+        [nested, ["two"]],
+    ]);
+});
+
+// Rejects a waiting checkpoint that gives way to a turn on a branch that has not its messages.
+it("a_checkpoint_that_waits_keeps_its_place_behind_a_turn_on_a_branch_without_its_messages", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(false);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    await type(pi, "left", false);
+    await pi.emit("agent_end");
+    pi.branch.splice(
+        pi.branch.findIndex(({ id }) => id === "left"),
+        1,
+    );
+    await type(pi, "right", false);
+    await pi.emit("agent_end");
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]?.ids).toEqual(["left"]);
+    checkpoints[1]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.length === 3);
+    expect(checkpoints[2]?.ids).toEqual(["right"]);
+});
+
+// Rejects a word to the user that the project of now takes nothing, where it is an earlier one that refuses.
+it("a_refusal_of_what_waits_for_an_earlier_project_is_not_told_as_one_of_the_project_of_now", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    daemon.homes.set(SESSION, nested);
+    daemon.isAway = false;
+    await turn("two");
+    await turn("three");
+    expect(daemon.roots()).toEqual({ one: [outer], two: [nested], three: [nested] });
+    expect(daemon.taken).toEqual([
+        [nested, "two"],
+        [nested, "three"],
+    ]);
+    expect(pi.notify.mock.calls.flat().join()).not.toContain("earlier for another folder");
+});
+
+// Rejects a later project's call behind one with no answer, where the daemon comes up between the two.
+it("a_daemon_that_comes_up_within_a_hand_in_takes_the_earlier_project_first", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    daemon.upFrom = daemon.sent.length + 2;
+    await turn("two");
+    await turn("three");
+    expect(daemon.taken).toEqual([[outer, "one"]]);
+    expect(pi.notify.mock.calls.flat().join()).toContain("earlier for another folder");
+});
+
+// Rejects the project of now as the last one wherever the session first came to it.
+it("a_session_that_comes_back_to_its_first_project_hands_that_one_in_first", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    await turn("two");
+    pi.ctx.cwd = outer;
+    await turn("three");
+    daemon.isAway = false;
+    await turn("four");
+    await turn("five");
+    expect(daemon.taken.map(([, id]) => id)).toEqual(["one", "three", "four", "five"]);
+    expect(daemon.roots()).toEqual({
+        one: [outer],
+        two: [nested],
+        three: [outer],
+        four: [outer],
+        five: [outer],
+    });
+});
+
+// Rejects a root that is read off the place at which Pi writes a queued line.
+it("two_lines_queued_during_a_run_keep_the_project_of_each_where_the_run_makes_a_repository_between_them", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    await turn("zero");
+    await pi.emit("agent_start");
+    const queue = async (id: string) => {
+        await pi.emit("input", { text: `Statement ${id}.`, source: "interactive" });
+        await Bun.sleep(3);
+    };
+    await queue("one");
+    mkdirSync(join(nested, ".git"));
+    await queue("two");
+    for (const id of ["one", "two"]) {
+        pi.branch.push(entry(id, "user", `Statement ${id}.`));
+        await pi.emit("context", { type: "context", messages: [] });
+    }
+    await pi.emit("agent_end");
+    await Bun.sleep(5);
+    expect(daemon.roots()).toEqual({ zero: [outer], one: [outer], two: [nested] });
+});
+
+// Rejects a hand-in that looks up the projects of its messages behind its waits, on a branch that has lost them.
+it.each([
+    ["the session's start", 0],
+    ["the first message", 1],
+])("a_step_back_to_%s_while_hand_ins_wait_leaves_each_message_its_project", async (_to, kept) => {
+    const { pi, outer, nested } = await openPiBelow();
+    const checkpoints = heldCheckpoints(false);
+    await type(pi, "one", false);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    mkdirSync(join(nested, ".git"));
+    await type(pi, "two", false);
+    await pi.emit("agent_end");
+    pi.branch.splice(kept === 0 ? 0 : pi.branch.findIndex(({ id }) => id === "one") + 1);
+    await type(pi, "three", false);
+    await pi.emit("agent_end");
+    for (let n = 0; n < 3; n += 1) {
+        await eventually(() => checkpoints.length > n);
+        checkpoints[n]?.end.resolve({ state: "accepted" });
+    }
+    await Bun.sleep(5);
+    expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([
+        [outer, ["one"]],
+        [nested, ["two"]],
+        [nested, ["three"]],
+    ]);
+});
+
+// Rejects a record of the branch's projects that a step back leaves as it was.
+it("a_message_behind_a_step_back_in_the_tree_goes_by_no_project_that_the_branch_has_left", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    await turn("two");
+    pi.branch.splice(pi.branch.findIndex(({ id }) => id === "one") + 1);
+    pi.ctx.cwd = outer;
+    for (const id of ["three", "four", "five"]) await turn(id);
+    expect(pi.branch.filter(({ type }) => type === "custom")).toHaveLength(1);
+    const at = { one: [outer], two: [nested], three: [outer], four: [outer], five: [outer] };
+    expect(daemon.roots()).toEqual(at);
+});
+
+// Rejects a hand-in that knows the project of now alone, where the session was let go of or has just been opened.
+it("a_switch_and_a_resumed_session_hand_in_what_waits_for_every_project", async () => {
+    for (const isResumed of [false, true]) {
+        const { pi, outer, nested, turn } = await openPiBelow();
+        const daemon = projectDaemon();
+        daemon.isAway = true;
+        await turn("one");
+        mkdirSync(join(nested, ".git"));
+        await turn("two");
+        let last = pi;
+        if (isResumed) {
+            await pi.emit("session_shutdown", { reason: "quit" });
+            last = { ...pi, ...(await pi.open(SESSION)) };
+            last.ctx.cwd = nested;
+            last.branch.splice(0, 1, ...pi.branch);
+        } else await pi.emit("session_before_switch", { reason: "new" });
+        daemon.sent.length = 0;
+        daemon.isAway = false;
+        await last.emit("session_shutdown", { reason: isResumed ? "quit" : "new" });
+        expect([isResumed, daemon.sent]).toEqual([
+            isResumed,
             [
                 [outer, ["one"]],
-                [pi.ctx.cwd, ["two"]],
+                [nested, ["two"]],
             ],
         ]);
-        for (const id of ["three", "four"]) {
-            await type(pi, id, false);
-            await passes(pi, [noAnswer()]);
-            await pi.emit("agent_end");
-        }
-        expect(checkpoints).toHaveLength(3);
-        const switched = pi.emit("session_before_switch", { reason: "new" });
-        checkpoints[2]?.end.resolve({ state: "accepted" });
-        await switched;
-        expect(checkpoints).toHaveLength(3);
-        await Promise.all(
-            closing
-                .splice(0)
-                .reverse()
-                .map((close) => close()),
-        );
-        for (const step of undo.splice(0).reverse()) step();
+        await closeAll();
     }
+});
+
+// Rejects a root of one session that stands for another one.
+it("two_sessions_of_two_folders_in_one_process_each_have_their_own_project", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    daemon.isAway = true;
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    const goOn = async (sessionId: string, cwd: string, stored: Entry[], id: string) => {
+        const next = await pi.open(sessionId);
+        next.ctx.cwd = cwd;
+        next.branch.splice(0, 1, ...stored);
+        await type(next as never, id);
+        await next.emit("agent_end");
+        await next.emit("session_shutdown", { reason: "resume" });
+        return next.branch.splice(0);
+    };
+    await pi.emit("session_shutdown", { reason: "new" });
+    const beside = await goOn("beside", nested, [], "two");
+    daemon.isAway = false;
+    await goOn(SESSION, outer, pi.branch.splice(0), "three");
+    await goOn("beside", nested, beside, "four");
+    const at = { one: [outer], two: [nested], three: [outer], four: [nested] };
+    expect(daemon.roots()).toEqual(at);
+    expect(daemon.taken.map(([, id]) => id)).toEqual(["one", "three", "two", "four"]);
+});
+
+// Rejects an entry with no project of its own that goes again to each project that the session comes to.
+it("what_an_earlier_version_stored_goes_by_the_folder_that_the_session_goes_on_in_and_by_no_later_one", async () => {
+    const { pi, outer, nested, turn } = await openPiBelow();
+    const daemon = projectDaemon();
+    pi.branch.push(entry("stored", "user", "Production uses port 4567."));
+    await turn("one");
+    mkdirSync(join(nested, ".git"));
+    await turn("two");
+    expect(daemon.roots()).toEqual({ stored: [outer], one: [outer], two: [nested] });
+});
+
+// Rejects a reading of the branch that an entry of another version's ends or changes.
+it("a_version_that_does_not_know_an_entry_of_the_session_sends_what_it_sends_without_it", async () => {
+    const all: unknown[] = [];
+    for (const isThere of [false, true]) {
+        const { pi, outer, turn } = await openPiBelow();
+        const daemon = projectDaemon();
+        await turn("one");
+        if (isThere)
+            pi.branch.push({
+                type: "custom",
+                id: "unknown",
+                customType: "eidnara-of-a-later-version",
+                data: { root: "/elsewhere" },
+            } as never);
+        pi.branch.push(entry("two", "user", "Statement two."));
+        await pi.emit("agent_end");
+        await Bun.sleep(5);
+        all.push(daemon.sent.map(([root, ids]) => [root === outer, ids]));
+        await closeAll();
+    }
+    expect(all[1]).toEqual(all[0]);
+    expect(all[0]).toEqual([
+        [true, ["one"]],
+        [true, ["two"]],
+    ]);
 });
 
 // Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.

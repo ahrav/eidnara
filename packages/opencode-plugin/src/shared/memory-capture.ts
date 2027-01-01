@@ -137,6 +137,9 @@ export const TYPED_RECORD = "eidnara-typed";
  */
 export const TYPED_AT = "eidnara-typed-at";
 
+/** The key, there too, of the root of the project that the session was in as the message was typed. */
+export const TYPED_IN = "eidnara-typed-in";
+
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
     let first: number | undefined;
@@ -1229,6 +1232,37 @@ export function editorPromptMark(prompt: string): Record<string, unknown> | unde
  */
 export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
+}
+
+/** Notes `root` as the project in which the message of `parts` was typed. */
+export function markOpenCodeRoot(root: string, parts: Iterable<unknown>): void {
+    for (const part of [...parts].map(sourceTextPart))
+        if (part) part.metadata = { ...record(part.metadata), [TYPED_IN]: root };
+}
+
+/**
+ * The messages by the root that each is handed in under, which `rootFor` gives for the one noted on a user message, or for
+ * none. A reply goes with the message that it follows. Those that `rootFor` gives no root are left out.
+ */
+export function openCodeMessagesByRoot(
+    messages: Iterable<unknown>,
+    rootFor: (typedIn?: string) => string | undefined,
+): Map<string, unknown[]> {
+    const byRoot = new Map<string, unknown[]>();
+    let root = rootFor();
+    for (const value of messages) {
+        const message = record(value);
+        if (record(message?.info)?.role === "user") {
+            const marks = [message?.parts]
+                .flat()
+                .map((part) => record(record(part)?.metadata)?.[TYPED_IN]);
+            root = rootFor(marks.find((mark) => typeof mark === "string"));
+        }
+        if (root === undefined) continue;
+        if (!byRoot.has(root)) byRoot.set(root, []);
+        byRoot.get(root)?.push(value);
+    }
+    return byRoot;
 }
 
 /** Whether a part took the mark. */

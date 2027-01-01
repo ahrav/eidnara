@@ -32,6 +32,7 @@ import {
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
+    openCodeMessagesByRoot,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
     piCaptureMessages,
@@ -40,6 +41,7 @@ import {
     refusesForeignSession,
     SETTINGS_REFUSED_NOTICE,
     SETTINGS_REFUSED_STATUS,
+    TYPED_IN,
     tellingOfTheSwitch,
 } from "./memory-capture";
 import { FAILURE_CAUSES } from "./summarizer-failure";
@@ -50,6 +52,33 @@ const message: CaptureMessage = {
     text: "Use port 4321. Fix the test.",
 };
 const scope = { sessionId: "session", projectRoot: "/project", model: "provider/model" };
+
+// Rejects a reply that goes by a message of its own, and one that is left out for want of a message ahead of it.
+it("gives each reply the project of the message that it follows, and the first ones that of a message with no note", () => {
+    const message = (id: string, role: string, root?: string) => ({
+        info: { id, role },
+        parts: [{ type: "text", text: id, ...(root ? { metadata: { [TYPED_IN]: root } } : {}) }],
+    });
+    const messages = [
+        message("reply-0", "assistant"),
+        message("one", "user", "/old"),
+        message("reply-1", "assistant"),
+        message("gone", "user", "/gone"),
+        message("reply-2", "assistant"),
+        message("two", "user"),
+        message("reply-3", "assistant"),
+    ];
+    const rootFor = (typedIn?: string) => (typedIn === "/gone" ? undefined : (typedIn ?? "/now"));
+    const byRoot = openCodeMessagesByRoot(messages, rootFor);
+    const ids = [...byRoot].map(([root, held]) => [
+        root,
+        (held as typeof messages).map(({ info }) => info.id),
+    ]);
+    expect(ids).toEqual([
+        ["/now", ["reply-0", "two", "reply-3"]],
+        ["/old", ["one", "reply-1"]],
+    ]);
+});
 
 describe("memory auto-capture gate", () => {
     it("is on unless memory, auto_promote, or auto_capture is explicitly false", () => {

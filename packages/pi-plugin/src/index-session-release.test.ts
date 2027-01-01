@@ -745,7 +745,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = { ...captureContext({ setStatus }), cwd, hasUI: false, modelRegistry };
             const texts: string[] = [];
             Object.assign(registrations.pi, {
-                appendEntry: (_type: string, data: { text: string }) => texts.push(data.text),
+                appendEntry: (_type: string, data: { text: string }) =>
+                    data.text && texts.push(data.text),
             });
             const run = (event: string, reason: string) =>
                 (registrations.handlers.get(event) as SessionHandler)({ reason }, ctx);
@@ -2810,7 +2811,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     async function typingExtension(branch: unknown[], userConfig?: unknown) {
         const { registrations } = await registeredHandlers(userConfig);
         const pi = registrations.pi as unknown as Record<string, unknown>;
-        let written = 0;
+        let written = branch.length;
         pi.appendEntry = (customType: string, data: unknown) =>
             branch.push({
                 type: "custom",
@@ -2852,7 +2853,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 customType?: unknown;
                 data?: { entry: string; text?: string; at?: number };
             };
-            if (type !== "custom" || !data) return [];
+            if (type !== "custom" || customType !== "eidnara-typed" || !data) return [];
             const { at: _at, ...record } = data;
             return [{ customType, data: record }];
         });
@@ -6224,7 +6225,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await turn("first");
             daemon.away = true;
             await turn("second");
-            for (const entry of branch) {
+            for (const entry of branch.filter(({ type }) => type === "message")) {
                 entry.message.timestamp -= 2 * DAY_MS + 60_000;
                 entry.timestamp = new Date(entry.message.timestamp).toISOString();
             }
@@ -6440,9 +6441,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             await turn("first");
             branch.splice(0, branch.length, userEntry("elsewhere", "An entry of another branch."));
             const input = { type: "input", text: "Typed.", source: "interactive" };
+            const reads = spyOn(ctx.sessionManager, "getEntry");
             await handlerOf(registrations, "input")(input, ctx);
             branch.push(userEntry("typed", "Typed."));
-            const reads = spyOn(ctx.sessionManager, "getEntry");
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             // The one read is the branch index's, which the switch made read the branch again.
             expect(reads.mock.calls.filter(([id]) => id === "elsewhere")).toHaveLength(1);
@@ -7231,7 +7232,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             let failing = true;
             let attempts = 0;
             pi.appendEntry = (customType: string, data: unknown) => {
-                attempts += 1;
+                if (customType === "eidnara-typed") attempts += 1;
                 if (failing) throw new Error("EIO");
                 append(customType, data);
             };
@@ -7311,7 +7312,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await __test.settleMemoryCapture();
             expect(offered.filter(({ role }) => role === "user")).toEqual([]);
             // The adapter's record of no text is the latest, so a later runtime offers nothing too.
-            expect((branch.at(-1) as { data: unknown }).data).toEqual({ entry: "sent" });
+            expect(textRecords(branch).at(-1)?.data).toEqual({ entry: "sent" });
         } finally {
             call.mockRestore();
         }
@@ -7332,7 +7333,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
             expect(offered).toEqual([{ id: "plain", role: "user", text: typed }]);
-            expect(branch).toHaveLength(1);
+            expect(textRecords(branch)).toEqual([]);
         } finally {
             call.mockRestore();
         }
@@ -7551,7 +7552,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         };
         const records = () =>
             branch.flatMap((entry) =>
-                (entry as { type: string }).type === "custom"
+                (entry as { customType?: string }).customType === "eidnara-typed"
                     ? [(entry as { data: unknown }).data]
                     : [],
             );

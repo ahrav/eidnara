@@ -15,7 +15,9 @@ import {
 } from "../../features/context/fail-closed-block";
 import {
     goesByHome,
+    readGitEntry,
     resolveProjectIdentityForSession,
+    settledRoot,
 } from "../../features/context/project-identity";
 import {
     type RustToolBackends,
@@ -53,6 +55,7 @@ import {
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
+    markOpenCodeRoot,
     markOpenCodeUntypedParts,
     NativeCaptureError,
     noteLossTold,
@@ -60,6 +63,7 @@ import {
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
+    openCodeMessagesByRoot,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
     projectCaptureOffText,
@@ -150,6 +154,7 @@ import {
     knownSessionDirectory,
     knownSessionRoot,
     resolveSessionDirectory,
+    rootOf,
     type SessionDirectoryResolver,
 } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
@@ -926,6 +931,23 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (folderFileSaysNo(directory)) return undefined;
         return knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
     };
+    /** The root of the project that the session is in now, `undefined` where OpenCode has not named its folder yet or the
+     * folder cannot be read. What is typed then goes by the folder as it is handed in. */
+    const rootTypedIn = (sessionId: string): string | undefined => {
+        const directory = namedDirectoryBySession.get(sessionId);
+        if (directory === undefined) return undefined;
+        const root = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
+        return settledRoot(directory, physical(root));
+    };
+    /** The root under which a message typed in `typedIn` is handed in, in a session that now goes by `projectRoot`: that one
+     * for its own messages, for one with no note, and for one noted under the checkout around a folder that has turned out
+     * to be in use by itself. Else its own, and none where that is a project no longer. */
+    const rootFor = (directory: string, projectRoot: string, typedIn?: string) => {
+        const own = physical(projectRoot);
+        const around = own === physical(directory) ? rootOf(sessionDirectoryDeps, directory) : own;
+        if (typedIn === undefined || typedIn === own || typedIn === around) return own;
+        return rootOf(sessionDirectoryDeps, typedIn) === typedIn ? typedIn : undefined;
+    };
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
@@ -942,6 +964,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     > => {
         const until = Date.now() + nameWait.forMs;
         const entry = { sessionId, messages };
+        const typedIn = rootTypedIn(sessionId);
         inHand.add(entry);
         // The guard stands before the wait, so a deletion during it stops the offer.
         const guard = guardCheckpoint(sessionId);
@@ -961,8 +984,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (isUnsureAtClose(sessionId, directory)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
-                const projectRoot = await rootForOffer(sessionId, directory);
+                const root = await rootForOffer(sessionId, directory);
+                const projectRoot = root && rootFor(directory, root, typedIn);
                 if (projectRoot === undefined) return "held";
+                // The daemon holds a session to the project that it takes the first message from. Where the project is younger
+                // than the session, what was typed ahead of it can still wait for the one before, and goes first.
+                const { createdAtMs = 0 } = readGitEntry(projectRoot) ?? {};
+                const born = ownSessionCreatedAt(sessionId) ?? Infinity;
+                if (createdAtMs > born && !captureWatermark.has(sessionId))
+                    await checkpointMemory(sessionId, true, true);
                 const isGuess = isCaptureClosing && !hasRoot(sessionId);
                 // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
                 if (isGuess) moduleClient.endBackoff?.();
@@ -1182,8 +1212,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         }
     };
-    /** Answers `"no_daemon"` where its offer failed so that the session waits, and nothing else. */
-    const checkpointMemory = async (sessionId: string, isFurther = false) => {
+    /** Hands in what the session's transcript holds, each message under the project in which it was typed, and the
+     * session's own last. One that `isAhead` of an offer hands in the others' alone. Answers `"no_daemon"` where its offer
+     * failed so that the session waits, and nothing else. */
+    const checkpointMemory = async (sessionId: string, isFurther = false, isAhead = false) => {
         // A close makes attempts of its own, which are further checkpoints.
         if (captureClosed || (isCaptureClosing && !isFurther)) return;
         // A session with no name yet gets it below, and each batch asks again.
@@ -1227,7 +1259,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The name can be that of a session whose capture stays off, and its transcript is not read.
             if (captureDisabled(sessionId)) return;
             // What was typed by now is acknowledged first, so the transcript read does not resend it.
-            await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
+            if (!isAhead) await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             if (guard.stop()) return;
             const readTranscript = async (limit?: number): Promise<unknown[]> =>
                 normalizeSDKResponse(
@@ -1279,20 +1311,40 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The messages whose command no listing has named, in order, each with that name.
             const unknownCommands = new Map<string, string | undefined>();
             isOffering = true;
+            const stop = () => guard.stop() || captureDisabled(sessionId);
+            const notBefore = Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt);
+            const own = physical(projectRoot);
+            const byRoot = openCodeMessagesByRoot(sourceMessages, (typedIn) =>
+                rootFor(directory, projectRoot, typedIn),
+            );
+            for (const [root, typed] of byRoot) {
+                if (root === own) continue;
+                const options = { sessionId, notBefore, ...captureSources() };
+                const messages = openCodeCaptureMessages(typed, options);
+                const { signal } = captureStop;
+                const elsewhere = { ...scope, projectRoot: root, messages, stop, signal };
+                // A session that the daemon holds to another project by now is told of the one it is in alone, and a refusal
+                // of these messages holds back no others.
+                await captureCheckpoint(elsewhere).catch((e) => {
+                    if (Object(e).kind !== "terminal" && !refusesForeignSession(e)) throw e;
+                });
+            }
+            if (isAhead) return;
             const accepted = await captureCheckpoint({
                 ...scope,
-                messages: openCodeCaptureMessages(sourceMessages, {
+                projectRoot: own,
+                messages: openCodeCaptureMessages(byRoot.get(own) ?? [], {
                     sessionId,
                     // A fork holds copies of the messages of the session that it came from, dated as
                     // they were and with no parent to tell an agent's prompt by, so nothing older than
                     // the session itself is offered.
-                    notBefore: Math.max(Date.now() - CAPTURE_MAX_AGE_MS, createdAt),
+                    notBefore,
                     ...captureSources(),
                     unknown: (id, name) => {
                         unknownCommands.set(id, name);
                     },
                 }),
-                stop: () => guard.stop() || captureDisabled(sessionId),
+                stop,
                 signal: captureStop.signal,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
@@ -1332,6 +1384,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // A listing that failed tells nothing of a command, so what passes behind one is not counted.
             if (listed && !guard.stop()) noteUnlistedCommands(sessionId, unknownCommands);
         } catch (error) {
+            // The offer that waits for this one would have the daemon take the session for its own project, so it waits too.
+            if (isAhead && isOffering && !isCaptureClosing) throw error;
             // A held checkpoint whose read or batch failed is charged a wait as well, so the hold
             // ends behind two checkpoints of either kind. A further one charges none, as it leaves the
             // watermark where it is accepted.
@@ -2332,6 +2386,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // session offers the same nothing.
             const parts = readOwnDataProperty(output, "parts");
             if (Array.isArray(parts)) {
+                const root = input.sessionID && rootTypedIn(input.sessionID);
+                if (root) markOpenCodeRoot(root, parts);
                 if (untypedRun) markOpenCodeUntypedParts(parts);
                 if (servesEditor()) markEditorAttachments(parts);
             }

@@ -575,6 +575,18 @@ export function resolveProjectRootDirectory(directory: string): string {
     return nearestGitAncestor(canonical) ?? canonical;
 }
 
+/** `root`, as `directory` gives it, or `undefined` where a folder on the way to it cannot be read, which can be a repository of its own. A folder that is gone keeps the root that it gives. */
+export function settledRoot(directory: string, root: string): string | undefined {
+    try {
+        let at = realpathSync.native(directory);
+        for (; at !== root && at !== path.dirname(at); at = path.dirname(at))
+            statSync(path.join(at, ".git"), { throwIfNoEntry: false });
+        return root;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "ENOENT" ? root : undefined;
+    }
+}
+
 /** What `root` holds as `.git`. A linked worktree has a file, and so has a submodule that git cloned into its place. A first checkout and a clone have a directory, unless git was told to keep it elsewhere. `git worktree add` and `git clone` write the entry anew, so `createdAtMs`, its creation time in whole epoch milliseconds as `Date.now()` counts them, is normally that of the checkout. It is the target's where `.git` is a symbolic link, and a change time where the file system or the runtime gives that in its place. It is absent where the time given is not above zero. `undefined` where there is no entry, or none that can be read. */
 export function readGitEntry(root: string): { isFile: boolean; createdAtMs?: number } | undefined {
     try {

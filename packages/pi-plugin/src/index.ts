@@ -42,6 +42,7 @@ import {
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
+    settledRoot,
 } from "@eidnara/opencode/features/context/project-identity";
 import { withoutMemoryBlock } from "@eidnara/opencode/hooks/context/history-blocks";
 import {
@@ -205,7 +206,7 @@ import {
     rememberTodowriteToolCallTodos,
     setTodoSnapshot,
 } from "./tools/todo-view-pi";
-import { PiBranchIndex, type PiBranchReader } from "./transform/pi-branch";
+import { PiBranchIndex, type PiBranchReader, ROOT_RECORD } from "./transform/pi-branch";
 import { cacheWarmedAt, piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
 import {
     createPiTransform,
@@ -1047,6 +1048,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         given?: { prompt: string; at: number };
         typed: boolean;
+        /** The project that the session was in as the line was typed. Pi can write a queued line to the session later. */
+        root: string;
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
@@ -1441,10 +1444,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
-        unansweredSessions.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
         // it what it has not sent.
+        // A call to a daemon that gave an earlier pass no answer can still be out, and a switch waits for it.
+        const isOut = typedOffers.has(sessionId);
         offerTyped(sessionId, ctx);
+        if (!isOut) unansweredSessions.delete(sessionId);
         try {
             const deps = resolveCurrentProjectDeps(ctx);
             const eidnaraFolds = isCompactionEnabled(deps.config);
@@ -1684,11 +1689,30 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const sendCapture = createMemoryCaptureCheckpoint(captureClient);
     const captureCheckpoint: typeof sendCapture = (input) =>
         sendCapture({ signal: endOverdue.signal, ...input });
-    function captureScope(ctx: ExtensionContext): MemoryCaptureScope | undefined {
+    /** Whether a call of the session can wait out its whole time: it has no route, or its latest pass got no answer. */
+    const isUnserved = (sessionId: string): boolean =>
+        unansweredSessions.has(sessionId) || moduleClient.hasSessionRoute?.(sessionId) === false;
+    /** Ahead of a folder's path, what was typed there while it could not be read. It waits until that folder can be. */
+    const UNREAD = "unread:";
+    /** The root of the project that `ctx` is in now, or the mark of a folder that cannot be read. */
+    function rootNow(ctx: ExtensionContext): string {
+        let cwd = "";
+        try {
+            cwd = ctx.cwd;
+            const root = settledRoot(cwd, resolveProjectRootDirectory(cwd));
+            if (root) return root;
+        } catch {
+            // Pi throws on a context it has replaced.
+        }
+        sessionLog.warn(readableSessionId(ctx) ?? "", "the session's project cannot be told now");
+        setCaptureStatus(ctx, "Memory capture: unconfirmed");
+        return UNREAD + cwd;
+    }
+    function captureScope(ctx: ExtensionContext, root = rootNow(ctx)) {
         captureContext = ctx;
         const sessionId = ctx.sessionManager.getSessionId();
-        if (!sessionId) return undefined;
-        const deps = resolveCurrentProjectDeps(ctx);
+        if (!sessionId || root.startsWith(UNREAD)) return undefined;
+        const deps = resolveProjectDepsForDir(root);
         // An empty `projectIdentity` marks a home-directory session for which Pi skips its turn checkpoint and memory extraction.
         if (!deps.projectIdentity || !memoryAutoCaptureEnabled(deps.config)) return undefined;
         const isUnattended = !ctx.hasUI;
@@ -1699,22 +1723,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             isUnattended: () => isUnattended,
         };
     }
-    // Session entries are immutable and append-only, so a branch that still ends in the last
-    // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
-    const checkpointedLeafBySession = new Map<string, string>();
     // The entries that a fork inherited, noted at its first start. They stay for the runtime, which Pi
     // ends at each change of session: the last checkpoint reads the branch behind
     // `session_before_switch`, which has released the session by then.
     const inheritedBySession = new Map<string, ReadonlySet<string>>();
     /**
-     * The entry behind which capture reads the branch: the last one on it that is the stored leaf or
-     * that a fork inherited. A step in the tree can leave the stored leaf off the branch, or lead to
+     * The entry behind which capture reads the branch for a project: the last one on it that is that project's stored
+     * leaf or that a fork inherited. A step in the tree can leave the stored leaf off the branch, or lead to
      * inherited entries that the branch did not hold at the start.
      */
-    function captureStart(sessionId: string, reader: PiBranchReader): string | undefined {
+    function captureStart({ sessionId, projectRoot }: MemoryCaptureScope, reader: PiBranchReader) {
         const branch = branchOf(sessionId);
         branch.sync(reader);
-        const stored = checkpointedLeafBySession.get(sessionId);
+        const stored = branch.stored.get(projectRoot);
         const inherited = inheritedBySession.get(sessionId);
         const isRead = (id: string) => id === stored || inherited?.has(id) === true;
         let index = branch.length - 1;
@@ -1870,6 +1891,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
+            const root = rootNow(ctx);
             // With no event waiting, and none kept that may be the event of an entry still to
             // come, the entries already on the branch predate this event.
             if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
@@ -1894,6 +1916,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 words,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
+                root,
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -1910,6 +1933,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     seq: dropped.seq,
                 };
             }
+            // Ahead of the line's own entry, so that the line goes to this project whenever it is handed in, also by a later
+            // start of Pi in another folder.
+            const branch = branchOf(sessionId);
+            branch.sync(ctx.sessionManager);
+            if (branch.rootOf() !== root) pi.appendEntry(ROOT_RECORD, { root });
         } catch (error) {
             warnFailed(readableSessionId(ctx), "typed input not remembered:", error);
         }
@@ -1975,6 +2003,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * entry that takes no event has no such time. Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
+        // Also where there is nothing to pair: the hand-ins read the branch's projects off this index.
+        branchOf(sessionId).sync(reader);
         const typing = typingBySession.get(sessionId);
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0))
@@ -2020,7 +2050,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const offers = new Map<SessionMessageEntry, PiTyped>();
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
-            const { typed, given } = input;
+            const { typed, given, root } = input;
+            if ((branch.rootOf(entry.id) ?? root) !== root)
+                pi.appendEntry(ROOT_RECORD, { root, entry: entry.id });
             const text = typed ? (given ? given.prompt : input.words) : null;
             const at = given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
@@ -2142,13 +2174,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Ahead of a model call, pairs the new user entries and starts their offer, so that a run that
      * never ends still has its typed text captured, unless an earlier offer still waits for a daemon
-     * that does not serve the session. The offer first holds what the daemon may not have taken of
+     * that does not serve the session, or gave its latest pass no answer. The offer first holds what the daemon may not have taken of
      * the last 48 hours, so that its queue takes the messages in the branch's order: the entries
      * behind `captureStart`, or from the branch's start where there is none, up to the one the pairing last read. The daemon can still extract out of that order: a source
      * that waits for a retry lets later ones pass, and its clock, which dates each source, can step
      * back between two. Where the branch no longer holds the stored leaf or that last entry, the offer is
      * the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
-     * put past 48 hours. Where the daemon refuses an offer for what it holds, the new entries go
+     * put past 48 hours. While what was typed in another project can still wait, nothing is offered early, since the
+     * daemon holds a session to the project that it takes the first message from: the run's end hands that in first.
+     * Where the daemon refuses an offer for what it holds, the new entries go
      * alone, so that an entry it never takes holds back no newly typed statement; a full queue, a
      * failed store or a lost call keeps the order for a later offer. The offer does not wait for
      * the daemon; a run's end that Pi waits for, a switch and the shutdown await it before they read
@@ -2164,14 +2198,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const scope = captureScope(ctx);
             if (!scope) return;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
-            const stored = checkpointedLeafBySession.get(sessionId);
+            const stored = branchOf(sessionId).stored.get(scope.projectRoot);
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
-            const start = captureStart(sessionId, ctx.sessionManager);
+            const start = captureStart(scope, ctx.sessionManager);
             const entries = switched
                 ? []
                 : entriesAfter(sessionId, ctx.sessionManager, start, notBefore).entries;
+            if (![...entries, ...paired].every(isTypedIn(scope, true))) return;
             const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
@@ -2181,11 +2216,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
-            // Ahead of the checkpoint of a silent turn it would take what that one is to hand in, also to another project.
-            if (turnCheckpoints.get(sessionId)?.isOut) return;
-            // While no daemon serves the session each offer waits out its time, and a switch and the close
+            // While no daemon serves the session, or answers it, each offer waits out its time, and a switch and the close
             // wait for them all. The turn's checkpoint reads the entries still on the branch.
-            if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
+            if (previous && isUnserved(sessionId)) return;
             const offer = (async () => {
                 await previous;
                 try {
@@ -2211,6 +2244,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(sessionId, "memory capture of typed input not offered:", error);
             logFact("capture", { event: "lost", ...errorFields(error) }, sessionId);
         }
+    }
+    /** Takes the entries of the scope's project, and the records beside them. What was typed in the folder of now while it
+     * could not be read is the present project's, and so is an entry of a branch that names no project. */
+    function isTypedIn({ sessionId, projectRoot }: MemoryCaptureScope, isCurrent: boolean) {
+        const unread = UNREAD + captureContext?.cwd;
+        const own = isCurrent ? [projectRoot, unread, undefined] : [projectRoot];
+        const branch = branchOf(sessionId);
+        return ({ id, type }: SessionEntry) => type === "custom" || own.includes(branch.rootOf(id));
     }
     function setCaptureStatus(ctx: ExtensionContext, status: string | undefined): void {
         try {
@@ -2485,36 +2526,61 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /** A turn's checkpoint sends nothing more once `stop` says so. One that Pi goes on behind reads its
      * scope and messages as the turn ends, and sends them if `isNext` still says so behind its waits. */
     type Turn = { stop?: () => boolean; isNext?: () => Promise<boolean>; isLast?: true };
-    /** Resolves after bounded daemon calls. Returns the scope whenever capture applies, even when
-     * the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
+    /** Hands in what waits for each project of the branch under that project, in the order in which the session first came
+     * to them, since the daemon holds a session to the project of the first message that it takes. Resolves after bounded
+     * daemon calls. Returns the scope of now whenever capture
+     * applies, even when the daemon refused the checkpoint: draining is what frees a full queue. The one that `isLast`
      * asks for the daemon also right behind a start that failed: nobody hands in what it holds
      * later, unless the session is opened again. */
     async function checkpointMemory(
         ctx: ExtensionContext,
         turn?: Turn,
     ): Promise<MemoryCaptureScope | undefined> {
+        const sessionId = readableSessionId(ctx);
+        if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
+        // Every read of the branch offers what was typed: new user entries pair first.
+        pairTypedSafely(sessionId, ctx.sessionManager);
+        const current = rootNow(ctx);
+        const line = { ahead: Promise.resolve<unknown>(undefined), isHeld: false };
+        let own: Promise<MemoryCaptureScope | undefined> | undefined;
+        for (const root of new Set([...branchOf(sessionId ?? "").roots(), current])) {
+            const handedIn = checkpointRoot(ctx, turn, root, root === current, line);
+            if (root === current) own = handedIn;
+            line.ahead = Promise.all([line.ahead, handedIn]);
+        }
+        await line.ahead;
+        return await own;
+    }
+    /** One project's part of {@link checkpointMemory}. It reads the branch at once, before the user can leave it, and sends
+     * behind what is ahead. */
+    async function checkpointRoot(
+        ctx: ExtensionContext,
+        turn: Turn | undefined,
+        root: string,
+        isCurrent: boolean,
+        line: { ahead: Promise<unknown>; isHeld: boolean },
+    ): Promise<MemoryCaptureScope | undefined> {
         let scope: MemoryCaptureScope | undefined;
+        const { ahead } = line;
         const sessionId = readableSessionId(ctx);
         try {
-            // Every read of the branch offers what was typed: new user entries pair first.
-            pairTypedSafely(sessionId, ctx.sessionManager);
-            if (sessionId && !turn?.isNext) await typedOffers.get(sessionId);
-            // A host can append a user entry while this checkpoint awaits the early offer.
-            pairTypedSafely(sessionId, ctx.sessionManager);
-            scope = captureScope(ctx);
-            if (!scope) return undefined;
+            scope = captureScope(ctx, root);
+            // Where a folder is the project no longer, what waits for it stays in the session's file.
+            if (!scope || scope.projectRoot !== root) return undefined;
             const notBefore = Date.now() - CAPTURE_MAX_AGE_MS;
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
-                captureStart(scope.sessionId, ctx.sessionManager),
+                captureStart(scope, ctx.sessionManager),
                 notBefore,
             );
-            // By then the user can have gone to another branch, or the folder to another project.
+            const left = entries.filter(isTypedIn(scope, isCurrent));
+            await ahead;
+            // By then a later turn can have taken this one's place.
             if (turn?.isNext && !(await turn.isNext())) return undefined;
-            // The checkpoint ahead of this one can have stored its leaf, and in another project's root.
-            const stored = checkpointedLeafBySession.get(scope.sessionId);
-            const left = entries.slice(entries.findIndex(({ id }) => id === stored) + 1);
+            // A daemon that comes up between two calls would take the session for the later project, and refuse for good what
+            // had no answer. At the session's end nobody hands in the rest later, unless it is opened again.
+            if (line.isHeld && !turn?.isLast) return scope;
             const offer = { handed: false, maybeStored: false };
             const typed = typedFor(scope.sessionId);
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
@@ -2541,7 +2607,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // A disabled daemon wrote nothing; those entries stay ahead of the stored leaf and a
             // refused earlier checkpoint stays unconfirmed.
             if (accepted === "accepted") {
-                if (leaf) checkpointedLeafBySession.set(scope.sessionId, leaf);
+                // What was typed in a folder that could not be read can turn out to be an earlier project's, so that one's
+                // place stays. The receipts spare it a second sending.
+                const branch = branchOf(scope.sessionId);
+                const isUnread = branch.roots().some((each) => each.startsWith(UNREAD));
+                if (leaf && (isCurrent || !isUnread)) branch.stored.set(root, leaf);
                 unconfirmedCheckpoints.delete(scope.projectRoot);
                 // A checkpoint that had nothing to send asked no daemon whose session it is.
                 const refused = foreignSessions.get(scope.sessionId);
@@ -2551,6 +2621,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warnFailed(sessionId, "memory capture checkpoint pending:", error);
             logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
+            // The notice says that the folder of now takes nothing of the session, which this refusal does not say.
+            if (!isCurrent && refusesForeignSession(error)) return scope;
+            line.isHeld ||=
+                Object(error).kind !== "terminal" && Object(error).code !== "root_moved";
             if (scope && refusesForeignSession(error)) {
                 tellForeignSession(ctx, scope);
                 setCaptureStatus(ctx, restingCaptureStatus(scope.sessionId, scope.projectRoot));
@@ -2573,14 +2647,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
-     * later turn of the same project takes the place of one that waits; `isKept` says that the turn behind it was of
-     * another one. `isOut` holds while the checkpoint goes on behind a turn whose pass got no answer. A compaction can run
-     * its own checkpoint beside them.
+     * later turn takes the place of one that waits, whatever their projects, unless the branch has lost its entries. A
+     * compaction can run its own checkpoint beside them.
      */
-    const turnCheckpoints = new Map<
-        string,
-        { root: string; isKept: boolean; isOut: boolean; settled: Promise<void> }
-    >();
+    const turnCheckpoints = new Map<string, Promise<void>>();
     /** Each session switch increments `switches` to signal earlier turn checkpoints to stop. */
     let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
@@ -2588,23 +2658,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
         // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
         // behind the turn.
-        const isSilent = unansweredSessions.delete(sessionId);
-        const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
+        const isAwaited = !isUnserved(sessionId);
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
-        const before = turnCheckpoints.get(sessionId);
-        const root = resolveProjectRootDirectory(ctx.cwd);
-        if (before && before.root !== root) before.isKept = true;
-        const own = { root, isKept: false, isOut: isSilent, settled: Promise.resolve() };
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            const previous = before?.settled;
+            const branch = branchOf(sessionId);
+            const leaf = branch.idAt(branch.length - 1) ?? "";
+            const previous = turnCheckpoints.get(sessionId);
             const isNext = async () => {
                 await previous;
                 await typedOffers.get(sessionId);
                 // A later turn's checkpoint reads the entries still on the branch.
-                return own.isKept || turnCheckpoints.get(sessionId) === own;
+                const isLatest = turnCheckpoints.get(sessionId) === settled;
+                return isLatest || branch.indexOf(leaf) === undefined;
             };
             try {
                 // Both waits come ahead of the call, so that one which has yet to call can give way.
@@ -2614,17 +2682,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Also a turn with nothing to send settles behind the one before it, which the next turn
                 // waits for through this one.
                 await previous;
-                own.isOut = false;
                 // A refusal of the start that this checkpoint asked for is queued by now. If the session
                 // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
             }
         };
         const checkpoint = run();
-        own.settled = checkpoint.catch((error) =>
+        const settled = checkpoint.catch((error) =>
             warnFailed(sessionId, "memory checkpoint of a turn failed:", error),
         );
-        turnCheckpoints.set(sessionId, own);
+        turnCheckpoints.set(sessionId, settled);
         if (isAwaited) await checkpoint;
     }
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */
@@ -2977,7 +3044,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
     function releaseSessionResources(sessionId: string): void {
         commandLifetimes.end(sessionId);
-        checkpointedLeafBySession.delete(sessionId);
         foreignSessions.delete(sessionId);
         branchIndexes.delete(sessionId);
         piTransform.clearSession(sessionId);

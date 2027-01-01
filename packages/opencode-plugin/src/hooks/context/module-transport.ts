@@ -573,6 +573,7 @@ const LOCAL_NOT_SENT_CODES = new Set([
     "control_body_too_large",
     "frame_body_too_large",
     "invalid_max_stream_items",
+    "root_moved",
 ]);
 
 /** The code of a {@link refusedRoute}. */
@@ -1296,6 +1297,10 @@ export class HostModuleTransport {
                     }
                     // A close that landed during connection setup or route opening must stop the body before it is written.
                     assertSessionOpen();
+                    // What was typed goes to no checkout that a link has put in the folder's place since. By now the daemon has bound the route, so a link that came ahead of that is seen here too. A plain folder put there is the project at that path.
+                    const { method, projectRoot: root } = args;
+                    if (method === "memory.capture" && this.canonicalRoot(root) !== root)
+                        throw new HostCallError("not_sent", "the folder was moved", "root_moved");
                     // The facade admits synchronously, so an already-expired budget is refused here rather than after the body is on the wire.
                     if (deadline.isExpired()) {
                         throw new HostCallError(
