@@ -69,7 +69,7 @@
 //! lifted line.
 //!
 //! For each claim that lifts its key, one `Lifted` line of the key keeps its form in each tier
-//! of the segment the fold stores: the first that is the claim's anchor, the bullet apart, or,
+//! of the segment the fold stores: the line that is the anchor, one with its bullet first, or,
 //! in a tier that words the lift otherwise, its one `Lifted` line of the key where `p1` holds
 //! one alone. Validation stores every other `Lifted` line, the line of a refused lift, as
 //! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]). Equal lines cannot be told apart, so of a
@@ -80,7 +80,11 @@
 //! segment it keeps the one that cites the later message, and of two that cite one message the
 //! one on the earlier line. A single claim that cites the words of one lift and anchors on
 //! another `Lifted` line of the key is still that line's evidence: a claim shows who wrote the
-//! words it cites, and not which line they mean. A claim that is no lift loses its anchor where
+//! words it cites, and not which line they mean. Beside the claim on the user's own line, a
+//! claim on a line that a tool's output made is the one kept where it cites any later words of
+//! hers, or the same message from an earlier line. Her own line is then the one worded as
+//! unconfirmed, and a constraint set again between the two lines stands or leaves as the other
+//! line has it, whichever she said last. A claim that is no lift loses its anchor where
 //! the rewording moves the anchor's first occurrence in a tier. The rule reads one segment as
 //! validation hands it to the store. A line that repeats a lift an earlier segment proved is
 //! worded as unconfirmed too, and a claim or an anchor that the store's scan then drops leaves
@@ -177,12 +181,14 @@ pub(crate) fn is_lifted_line(text: &str) -> bool {
     matches!(status_line(text), Some((Status::Lifted, _)))
 }
 
-/// The place among the lines of `p1` of its first `Lifted` line that `anchor` is the whole of,
-/// with or without the line's bullet.
-pub(crate) fn lifted_line_of(p1: &str, anchor: &str) -> Option<usize> {
-    p1.lines().position(|line| {
-        is_lifted_line(line) && (line.trim() == anchor || unbulleted(line).trim_end() == anchor)
-    })
+/// The place among the lines of `text` of the `Lifted` line that `anchor` names: the first line
+/// that is the anchor as it stands, its bullet with it, and else the first that holds the anchor
+/// behind a bullet of the line's own.
+pub(crate) fn lifted_line_of(text: &str, anchor: &str) -> Option<usize> {
+    let place = |words: fn(&str) -> &str| {
+        (text.lines()).position(|line| is_lifted_line(line) && words(line).trim_end() == anchor)
+    };
+    place(str::trim_start).or_else(|| place(unbulleted))
 }
 
 /// Whether `claim` is the evidence of a lift: its anchor is one line that reads as the `Lifted`
@@ -206,7 +212,8 @@ fn lifted_lines<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = (usize,
 
 /// `text`, a tier of a segment whose first tier is `p1`, with each `Lifted` line of a refused
 /// lift worded `Unconfirmed lift (key): …`. For each claim of `claims` that lifts its key, one
-/// line of the key keeps its form: the first that is the claim's anchor, the bullet apart. Equal
+/// line of the key keeps its form: the line that the claim's anchor names ([`lifted_line_of`]), and
+/// else the first that is the anchor with the bullets of both apart. Equal
 /// lines cannot be told apart, so the first of them keeps it. Where the tier holds no such line,
 /// as a sparser tier that words the lift otherwise, its one `Lifted` line of the key keeps the
 /// form if `p1` holds one alone as well. Every other `Lifted` line lifts nothing, and as an
@@ -214,16 +221,15 @@ fn lifted_lines<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = (usize,
 fn reword_refused_lifts(text: &str, p1: &str, claims: &[Claim]) -> String {
     let kept: Vec<usize> = (claims.iter().filter(|claim| lifts(claim)))
         .filter_map(|claim| {
-            let (key, anchor) = (&*claim.key, unbulleted(claim.anchor.as_deref()?).trim_end());
-            let is_anchor = |(_, line): &(usize, &str)| unbulleted(line).trim_end() == anchor;
+            let (key, anchor) = (&*claim.key, claim.anchor.as_deref()?);
+            let bare = unbulleted(anchor).trim_end();
+            let is_anchor = |(_, line): &(usize, &str)| unbulleted(line).trim_end() == bare;
             let alone = |text| lifted_lines(text, key).count() == 1;
             let only = lifted_lines(text, key)
                 .next()
                 .filter(|_| alone(p1) && alone(text));
-            lifted_lines(text, key)
-                .find(is_anchor)
-                .or(only)
-                .map(|(at, _)| at)
+            let apart = || lifted_lines(text, key).find(is_anchor).or(only);
+            lifted_line_of(text, anchor).or_else(|| apart().map(|(at, _)| at))
         })
         .collect();
     let mut out = String::with_capacity(text.len());

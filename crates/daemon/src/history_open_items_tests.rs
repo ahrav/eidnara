@@ -710,12 +710,13 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
     let messages = session_with_a_tools_lift();
     let mut stored = constraint_then_other_work(&messages);
     let p1 = format!("{LIFTED_LINE}\nI opened two pull requests.");
-    // A sparser tier states the lift in other words.
+    // A sparser tier states the lift in other words, and a third in two lines of them.
     let short = "Lifted (policy.baseline-fixes): Fixes are allowed again.";
+    let twice = format!("{short}\n{short} I opened two pull requests.");
     for (first, last, cited) in [(5, 6, 5), (7, 9, 8)] {
         let chunk = chunk_of(&messages, first, last + 1);
         let lift = lift_claim(&chunk, cited, LIFTED_LINE);
-        let segment = segment_xml(first, last, [&p1, short, &p1, ""]);
+        let segment = segment_xml(first, last, [&p1, short, &twice, ""]);
         fold(&mut stored, &output(&[segment], &[lift], last + 1), &chunk);
     }
     let history = rendered_tiers(&stored);
@@ -724,6 +725,8 @@ fn a_lift_the_user_typed_holds_behind_a_later_refused_lift_of_its_key() {
     assert!(history[2][1].contains(short));
     assert!(history[3][0].contains(UNCONFIRMED_LINE));
     assert!(history[3][1].contains(&short.replacen("Lifted (", "Unconfirmed lift (", 1)));
+    // Two such lines do not tell which of them restates her lift, so neither keeps the form.
+    assert_eq!(history[2][2].matches("Unconfirmed lift (").count(), 2);
 }
 
 /// One segment holds a lift the user typed, the constraint set again, and a second `Lifted` line
@@ -1514,7 +1517,9 @@ async fn a_fold_that_settles_open_items_reaches_the_next_request_and_the_next_ba
 /// summarizer writes the `Lifted` line with a claim that cites the words. Behind her own words the
 /// request tells the lift and its value, and the baseline of the next rebuild tells the lift.
 /// Behind the tool's both hold her constraint and the lift as an unconfirmed one, and no value of
-/// the key.
+/// the key. Her lift holds through the store also where `p1` holds the line plain and then with a
+/// bullet and her claim anchors on the bulleted one: that line keeps its form and the claim its
+/// anchor.
 #[tokio::test(flavor = "current_thread")]
 async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
     let fixes = format!("{}I opened two pull requests.", work_log("the fixes"));
@@ -1533,7 +1538,18 @@ async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
         vec![LIFTED_LINE],
     ];
     let told_tools = [(); 2].map(|()| vec![CONSTRAINT_LINE, UNCONFIRMED_LINE]);
-    for (rest, at, told) in [(typed, 5, told_typed), (tools, 6, told_tools)] {
+    // Her line stands plain and then with a bullet, and her claim anchors on the bulleted one.
+    let bulleted = format!("- {LIFTED_LINE}");
+    let twice = format!("{LIFTED_LINE}\n{bulleted}");
+    let told_bulleted = [
+        vec![CONSTRAINT_LINE, &value, UNCONFIRMED_LINE, &bulleted],
+        vec![UNCONFIRMED_LINE, &bulleted],
+    ];
+    for (rest, at, told, lifted) in [
+        (typed.clone(), 5, told_typed, LIFTED_LINE),
+        (tools, 6, told_tools, LIFTED_LINE),
+        (typed, 5, told_bulleted, &*twice),
+    ] {
         let mut session = constraint_session();
         session.truncate(4);
         session.extend(rest);
@@ -1543,8 +1559,9 @@ async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
         let first = output(&[segment_xml(1, 2, [&p1, &p1, &p1, ""])], &[], 3);
         let second_messages = with_tail(session);
         let chunk = chunk_of(&second_messages, 3, last + 1);
-        let p1 = format!("I wrote up the method.\n{LIFTED_LINE}\nI opened two pull requests.");
-        let lift = lift_claim(&chunk, at, LIFTED_LINE);
+        let p1 = format!("I wrote up the method.\n{lifted}\nI opened two pull requests.");
+        let anchor = lifted.lines().last().unwrap();
+        let lift = lift_claim(&chunk, at, anchor);
         let second = output(
             &[segment_xml(3, last, [&p1, &p1, &p1, ""])],
             &[lift],
@@ -1579,7 +1596,7 @@ async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
             // Every line that names the key.
             let names_the_key = |line: &&str| line.contains("policy.baseline-fixes");
             let lines: Vec<&str> = text.lines().filter(names_the_key).collect();
-            assert_eq!(lines, told, "the lift cites message {at}");
+            assert_eq!(lines, told, "the lift cites message {at} from {anchor:?}");
         }
     }
 }
