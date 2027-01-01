@@ -2538,10 +2538,15 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
     queues
 }
 
-/// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
-/// together. The plugins give the whole call 15 seconds.
+/// How long a user's drop waits at most for the truncation behind it, for the connection and for a reader of another process
+/// together.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
-/// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
+/// The truncation gets what the drop's wait for the capture gate and its write leave of this. The write has no deadline: it
+/// waits for the store's connection, and then for another process's writer as each statement of the store does. The look at
+/// the user's file ahead of them can take two seconds more, and the plugins give the whole call 15.
+const DROP_WAITS: Duration = Duration::from_secs(10);
+/// How long the daemon's pass waits at most for such a truncation. Every other call of the store waits behind it, so it is
+/// half a second.
 pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
 
 /// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
@@ -3040,7 +3045,7 @@ impl HandlerCore {
         }
     }
 
-    /// Drops what waits for a model, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
+    /// Drops what waits to become a memory, or counts it, as the user asked with `/eidnara-memory-mark drop-waiting`. A count
     /// says through which row it goes, and the drop of a user who was asked takes none above it. No tool of a model
     /// reaches this.
     pub(crate) async fn handle_memory_capture_drop(
@@ -3086,6 +3091,7 @@ impl HandlerCore {
             return store_unavailable_error();
         };
         let review_reads = self.review_reads.clone();
+        let commit_gate = Arc::clone(&self.capture_commit_gate);
         kernel_routes::blocking(move || {
             // It takes what the user said from the store of sources, which a drop leaves as it is.
             let reads = review_reads.word();
@@ -3102,12 +3108,28 @@ impl HandlerCore {
                 })
             } else {
                 let through = through.map(|bound| bound.row);
+                // A publication reads a plan under this gate and then saves its memory. A drop beside it would tell the user
+                // that the message is gone and leave the memory.
+                let began = Instant::now();
+                let gate =
+                    kernel_routes::wait_write_gate(&|| began.elapsed() >= COMMIT_WAIT, || {
+                        match commit_gate.try_lock() {
+                            Err(std::sync::TryLockError::WouldBlock) => None,
+                            Err(std::sync::TryLockError::Poisoned(held)) => Some(held.into_inner()),
+                            Ok(gate) => Some(gate),
+                        }
+                    });
+                let Some(gate) = gate else {
+                    return respond(json!({"state":"store_failed"}));
+                };
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
+                drop(gate);
                 dropped.map(|dropped| {
                     // The rows are cleared whatever comes of this, so the answer is the same.
                     if dropped.count > 0 {
-                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
+                        let left = DROP_WAITS.saturating_sub(began.elapsed());
+                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT.min(left));
                     }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})

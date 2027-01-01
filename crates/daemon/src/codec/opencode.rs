@@ -115,6 +115,11 @@ fn window_position(index: usize) -> u64 {
     (index as u64).saturating_add(1)
 }
 
+/// Whether `message` is a summary that OpenCode made itself, however its step ended.
+pub(super) fn is_own_summary(message: &Value) -> bool {
+    message_info(message).get("summary") == Some(&Value::Bool(true))
+}
+
 fn is_compaction_summary(message: &Value) -> bool {
     message
         .get("info")
@@ -138,8 +143,8 @@ fn is_left_out(message: &Value) -> bool {
 
 /// The id of a line that OpenCode wrote for the model in the user's place, such as the one that says
 /// the user ran a command: a user message whose parts are all synthetic text. A message with no
-/// `info.id` is none, whatever id stands beside its parts, since Eidnara's own synthetic messages
-/// reach OpenCode without one.
+/// `info.id` is none, whatever id stands beside its parts, and neither is one with the reserved
+/// prefix, under which Eidnara's own synthetic messages reach OpenCode.
 pub(crate) fn host_line_id(message: &Value) -> Option<&str> {
     let info = message.get("info")?;
     let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
@@ -154,14 +159,20 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools` and
-/// the given files that are one.
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`,
+/// for the given files that are one and, where there are any tools, for the parts of OpenCode's own summary. So the key of
+/// such a row is another one once the user's list takes up its first tool or lets go of its last, and what stands under the
+/// old key stays there.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
             || {
-                let kept = tools.without_results(message);
+                let mut kept = tools.without_results(message);
+                if !tools.is_empty() && is_own_summary(message) {
+                    let kept = kept.get_or_insert_with(|| message.clone());
+                    kept["parts"] = Value::Null;
+                }
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
                 Cow::Owned(format!("opencode-hash-{hash}"))
             },
@@ -172,7 +183,7 @@ pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow
 /// The role of `message`. A host's own summary is no word of the user's, whatever role its row names.
 fn role_of(message: &Value) -> String {
     let info = message_info(message);
-    if info.get("summary") == Some(&Value::Bool(true)) {
+    if is_own_summary(message) {
         return "assistant".to_string();
     }
     string_field(info, "role")
@@ -190,13 +201,14 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
     }
     let (mut is_line, mut is_read) = (false, false);
     let given = parts.iter().map(|part| {
-        let is_own = part["type"] == "text" && part["synthetic"] == true;
+        let is_text = part["type"] == "text";
+        let is_own = is_text && part.get("synthetic").is_some_and(|it| *it != false);
         let text = part["text"].as_str().filter(|_| is_own);
         let holds_it = matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
         let is_behind = is_line || is_read || part["mime"] == "text/plain";
         is_read = is_line && is_own;
         is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
-        is_read || (is_behind && holds_it)
+        is_read || (is_behind && holds_it && !is_text)
     });
     given.collect()
 }
@@ -208,7 +220,7 @@ pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
     let mut cut = given.contains(&true).then(|| message.clone())?;
     let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
     for (part, _) in parts.filter(|(_, is_given)| *is_given) {
-        if let Some(text) = part["text"].as_str() {
+        if let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") {
             part["text"] = crate::wire::with_its_size(text, &(0..text.len()))?.into();
         } else {
             part["url"] = "data:".into();
@@ -334,7 +346,7 @@ fn decode_rows<'a, E>(
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let summary = is_own_summary(raw_message);
         let role = role_of(raw_message);
         let parts = raw_message
             .get("parts")
@@ -361,6 +373,7 @@ fn decode_rows<'a, E>(
                     let whole = 0..text.len();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    block.is_added = crate::harness_sources::is_added_text(part);
                     block.given_file = is_given.then(|| Box::new(whole));
                     blocks.push(block, part_index, part, "text");
                 }
@@ -542,9 +555,9 @@ pub(crate) fn encode_opencode_shared<M: Borrow<WireMessage>>(
     encode_opencode_impl(messages, sidecar, session_id, true, mutation_exempt_mids)
 }
 
-/// One encoded output message: a pair rendered as one tool part, a fresh message with no
-/// retained envelope, or one message to encode against its retained metadata, which depends on
-/// that message alone.
+/// One encoded output message: one rendered in order, which is a pair as one tool part or a message
+/// of the daemon's own, whose id counts its repeats; a fresh message with no retained envelope; or one
+/// message to encode against its retained metadata. The last two depend on that message alone.
 enum EncodeUnit<'a> {
     Rendered(MessageV2Json),
     Fresh(&'a WireMessage),
@@ -560,6 +573,7 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
     mutation_exempt_mids: &[&str],
 ) -> Vec<Arc<MessageV2Json>> {
     let mut units = Vec::with_capacity(messages.len());
+    let mut own_ids = HashMap::new();
     let mut index = 0;
     // `looked_up` caches metadata for the message at `index` from the preceding iteration.
     let mut looked_up = None;
@@ -575,10 +589,9 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
         if let Some(next) = next {
             if let Some(part) = render_synthetic_todo_pair(msg, next) {
                 let info = synthetic_message_info(msg, session_id);
-                units.push(EncodeUnit::Rendered(json!({
-                    "info": info,
-                    "parts": [part],
-                })));
+                let mut message = json!({ "info": info, "parts": [part] });
+                stamp_own_message(&mut message, &mut own_ids);
+                units.push(EncodeUnit::Rendered(message));
                 index += 2;
                 continue;
             }
@@ -597,6 +610,11 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
         }
         units.push(match meta {
             Some(meta) => EncodeUnit::Retained(msg, meta),
+            None if msg.meta.synthetic && msg.role == "user" => {
+                let mut message = encode_new_message(msg, session_id);
+                stamp_own_message(&mut message, &mut own_ids);
+                EncodeUnit::Rendered(message)
+            }
             None => EncodeUnit::Fresh(msg),
         });
         index += 1;
@@ -1053,7 +1071,11 @@ fn render_with_meta(
                 .collect::<Map<_, _>>();
             obj.insert("parts".to_string(), Value::Array(parts));
             if !obj.contains_key("info") {
-                obj.insert("info".to_string(), json!({}));
+                let info = match is_own_summary(&meta.raw) {
+                    true => json!({ "summary": true }),
+                    false => json!({}),
+                };
+                obj.insert("info".to_string(), info);
             }
             if let Some(info_obj) = obj.get_mut("info").and_then(Value::as_object_mut) {
                 if !info_obj.contains_key("id") {
@@ -1303,14 +1325,24 @@ fn synthetic_message_info(msg: &WireMessage, session_id: Option<&str>) -> Value 
             "sessionID",
             Value::String(session_id.to_string()),
         );
-    } else {
-        let id =
-            msg.meta.harness_id.clone().unwrap_or_else(|| {
-                format!("opencode-{}", stable_hash_prefix(&json!(msg.role), 12))
-            });
-        set_value(&mut info, "id", Value::String(id));
     }
     info
+}
+
+/// Gives a message of the daemon's own an id and a creation time, since a plugin behind Eidnara can
+/// take out one that lacks either. The id is of the role and the parts alone, so it is equal in each
+/// pass while they are, and a repeat within one answer takes a number behind it.
+fn stamp_own_message(message: &mut Value, own_ids: &mut HashMap<String, usize>) {
+    let shown = json!([message["info"]["role"], message["parts"]]);
+    let mut id = format!("{RESERVED_ID_PREFIX}{}", stable_hash_prefix(&shown, 24));
+    let occurrence = own_ids.entry(id.clone()).or_default();
+    *occurrence += 1;
+    if *occurrence > 1 {
+        id = format!("{id}:{occurrence}");
+    }
+    let info = &mut message["info"];
+    set_value(info, "id", Value::String(id));
+    set_value(info, "time", json!({ "created": SYNTHETIC_TIMESTAMP }));
 }
 
 fn encode_new_message(msg: &WireMessage, session_id: Option<&str>) -> Value {
@@ -1347,8 +1379,6 @@ fn encode_new_message(msg: &WireMessage, session_id: Option<&str>) -> Value {
                 "sessionID",
                 Value::String(session_id.to_string()),
             );
-        } else {
-            set_value(&mut info, "id", Value::String(id));
         }
         info
     } else {
@@ -1692,6 +1722,8 @@ pub(crate) mod tests {
             "x+ x+ t L o+ L o+",
             "L t",
             "L t d",
+            "u L o+ u",
+            "m s+ d+",
             "t L o+ f",
             "L d+",
             "L o+ d+",
@@ -1703,7 +1735,12 @@ pub(crate) mod tests {
             "o o d",
         ] {
             let part = |letter: &str| match &letter[..1] {
-                "f" => json!({ "type": "file", "mime": "image/png", "url": "file:///w/a" }),
+                "f" => json!({ "type": "file", "mime": "text/plain", "url": "file:///w/a" }),
+                "u" => {
+                    json!({ "type": "text", "text": "a", "mime": "text/plain", "url": "data:text/plain;base64,AAAA" })
+                }
+                "m" => json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": "true" }),
+                "s" => json!({ "type": "text", "text": "1: ten", "synthetic": 1 }),
                 "d" => {
                     json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
                 }
@@ -2071,10 +2108,10 @@ pub(crate) mod tests {
     }
 
     /// A line stands directly before the message that follows it, and leaves with that message.
-    /// Eidnara's own first messages, which have no id, stay in front.
+    /// Eidnara's own first messages, whose ids the window does not hold, stay in front.
     #[test]
     fn a_line_goes_back_before_the_message_that_follows_it() {
-        let own = Arc::new(json!({"info": {"role": "user"},
+        let own = Arc::new(json!({"info": {"id": "eidnara_m0", "role": "user"},
             "parts": [{"type": "text", "text": "m0", "synthetic": true}]}));
         let (u1, a1, u2) = (
             text("u1", "user"),
@@ -2109,7 +2146,8 @@ pub(crate) mod tests {
     #[test]
     fn a_line_at_the_end_keeps_its_place_once_a_message_follows_it() {
         let part = json!({"type": "tool", "text": "todo", "syntheticTodoMarker": true});
-        let todo = Arc::new(json!({"info": {"role": "assistant"}, "parts": [part]}));
+        let info = json!({"id": "eidnara_todo", "role": "assistant"});
+        let todo = Arc::new(json!({"info": info, "parts": [part]}));
         let (u1, a1, u2) = (
             text("u1", "user"),
             text("a1", "assistant"),
@@ -2159,7 +2197,7 @@ pub(crate) mod tests {
                 changed(&|row| row["parts"].as_array_mut().unwrap().push(tool.clone())),
             ),
             (
-                "a message of Eidnara's own",
+                "a message without an id",
                 changed(&|row| {
                     row["info"].as_object_mut().unwrap().remove("id");
                 }),
@@ -2172,7 +2210,7 @@ pub(crate) mod tests {
                     row["role"] = info["role"].clone();
                 }),
             ),
-            ("a reserved id", line("eidnara_m0")),
+            ("a message of Eidnara's own", line("eidnara_m0")),
             (
                 "an assistant's synthetic text",
                 changed(&|row| row["info"]["role"] = json!("assistant")),
@@ -2293,6 +2331,26 @@ pub(crate) mod tests {
                 },
             ),
         ]
+    }
+
+    /// A row without an `info` says beside its parts that it is a summary. The `info` that the encoder makes says so too, since
+    /// it is the one that is read where there is one. That a step ended is left where it stands.
+    #[test]
+    fn an_info_that_the_encoder_makes_says_that_the_row_is_a_summary() {
+        for is_summary in [true, false] {
+            let row = json!({ "id": "s1", "role": "assistant", "summary": is_summary, "finish": "stop",
+                "parts": [{ "type": "text", "text": "So it stands." }] });
+            let decoded = decode_opencode(std::slice::from_ref(&row));
+            let messages: Vec<_> = decoded.messages.iter().map(|one| one.ck.clone()).collect();
+            let encoded = encode_opencode(&messages, &decoded.sidecar, None);
+            assert!(encoded[0]["info"].is_object());
+            assert_eq!(encoded[0]["info"].get("finish"), None);
+            assert_eq!(is_own_summary(&encoded[0]), is_summary);
+            assert_eq!(
+                decode_opencode(&encoded).messages[0].ck.meta.summary,
+                is_summary
+            );
+        }
     }
 
     #[test]

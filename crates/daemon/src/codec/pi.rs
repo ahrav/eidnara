@@ -173,6 +173,15 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// Whether `row` is a summary that Pi made itself, of a compaction or of a branch.
+pub(super) fn is_own_summary(row: &Value) -> bool {
+    let role = row.pointer("/message/role").and_then(Value::as_str);
+    matches!(
+        role.and_then(PiRole::parse),
+        Some(PiRole::BranchSummary | PiRole::CompactionSummary)
+    )
+}
+
 /// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
 /// where it names none, as behind a timeout or an abort, each that a notice in its text names.
 pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
@@ -233,6 +242,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        for block in &mut content {
+            block.is_added = role.is_synthetic_entry();
+        }
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =
             mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))
@@ -1096,19 +1108,22 @@ fn decode_user_message(
     }
 }
 
-/// How the block begins that Pi writes for a file by its absolute path, and the most bytes that Linux takes for one.
+/// How the block begins that Pi writes for a file by its absolute path, and the most bytes that Linux takes for one, with
+/// the zero byte that ends it.
 const OPENS_A_FILE: &str = "<file name=\"/";
 const LONGEST_PATH: usize = 4_096;
 
 /// Where in `text`, a user's message, what was read of the files stands that the user gave with it. Pi 1.10.0 writes one
-/// block for each ahead of what was typed (`pi @notes.md "question"`, `file-processor.js`): `<file name="PATH">`, its text
+/// block for each that is not empty ahead of what was typed (`pi @notes.md "question"`, `file-processor.js`): `<file name="PATH">`, its text
 /// and a line `</file>`, or on the opening line a picture's hints, or none, and `</file>`. Nothing is escaped, so a path can
 /// hold a break, a block ends at the first line that can end it, and what a file holds behind such a line counts as typed.
 /// The place runs from behind the first opening to the closing of the last block that directly follows another, without the
-/// breaks that Pi writes around a text. Of a text that `goes_on` behind its end, a block without a closing takes the rest,
+/// breaks that Pi writes around a text. Where a picture's closing ends it, the break behind the first opening is part of it,
+/// so that the text with its size in the place is read as such files again. Of a text that `goes_on` behind its end, a block
+/// without a closing takes the rest,
 /// where its opening ends or can still end.
 pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize>> {
-    let (mut at, mut place) = (0, None::<Range<usize>>);
+    let (mut at, mut first, mut place) = (0, None, None);
     while text[at..].starts_with(OPENS_A_FILE) {
         let block = &text[at..];
         let line = block
@@ -1137,9 +1152,14 @@ pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize
             None if goes_on => (inner, inner.len()),
             None => break,
         };
-        let begins = opened + usize::from(inner.starts_with('\n'));
         let end = at + opened + held.len();
-        let start = place.map_or(at + begins, |place| place.start);
+        let first = *first.get_or_insert(at + opened);
+        let start = first
+            + usize::from(
+                [inner, &text[first..]]
+                    .iter()
+                    .all(|it| it.starts_with('\n')),
+            );
         place = Some(start.min(end)..end);
         at = (at + opened + next).min(text.len());
     }
@@ -2475,7 +2495,7 @@ mod tests {
             "<file name=\"/p\">[]</file>\ncount\n</file>",
             "<file name=\"/p\">[hint\nhint]</file>\ncount\n</file>",
             "<file name=\"/p\">[</file>\n<file name=\"/a\">\none]\n</file>\ncount",
-            "<file name=\"/a\">\n[one\n</file>\n<file name=\"/p\">]</file>\ncount",
+            "<file name=\"/a\">[\none\n</file>\n<file name=\"/p\">]</file>\ncount",
             "<file name=\"/a\">\none </file> two",
             "<file name=\"/a\">",
             " <file name=\"/a\">\none\n</file>",
@@ -2488,7 +2508,7 @@ mod tests {
             "<file name=\"/a\nb\">\n[one </file>\ntwo]\n</file>\ncount",
             "<file name=\"/a\">b\">\n[one </file>\ntwo]\n</file>\ncount",
             "~<file name=\"/a\">\n[one\n<a href=\"x\">k</file>\ntwo]",
-            "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b]",
+            "~<file name=\"/a\">[\none\n</file>\n<file name=\"/b]",
             "~<file name=\"/a\">\n[one\n</file>\n<file name=\"/b\nc\">\ntwo]",
             // No path is as long as what stands behind this beginning of an opening.
             &*format!(
@@ -2501,6 +2521,11 @@ mod tests {
             let ends = marked.find('[').zip(marked.find(']'));
             let place = ends.map(|(from, to)| from..to - 1);
             assert_eq!(given_files_place(&text, goes_on), place, "{marked}");
+            if let Some(place) = place.filter(|_| !goes_on) {
+                let cut = crate::wire::with_its_size(&text, &place).unwrap();
+                let again = given_files_place(&cut, false).map(|place| &cut[place.end..]);
+                assert_eq!(again, Some(&text[place.end..]), "{cut}");
+            }
         }
     }
 

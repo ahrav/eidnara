@@ -75,8 +75,8 @@ impl Offered {
             return true;
         }
         let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);
-        let begins_at = (self.message.id.split_once(':')).and_then(|(_, at)| at.parse().ok());
-        if begins_at.is_some_and(|at: usize| at != lead.len()) {
+        let (id, begins) = (&self.message.id, format!(":{}", lead.len()));
+        if cite::is_hashed_source_id(id) && !id.ends_with(&begins) {
             return true;
         }
         // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.

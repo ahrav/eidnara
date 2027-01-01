@@ -28,7 +28,10 @@ export interface BedrockProduct {
     startHost(
         dataDir: string,
         fixtureBin: string,
-        options?: Pick<HermeticHostOptions, "daemonConfig" | "productionSearchManifest">,
+        options?: Pick<
+            HermeticHostOptions,
+            "daemonConfig" | "daemonEnv" | "productionSearchManifest"
+        >,
     ): Promise<HermeticHostStack>;
     stop(): Promise<void>;
 }
@@ -85,6 +88,7 @@ export async function startBedrockProduct(
                         history_summarizer: { module_model: MODEL_REF },
                         ...options.daemonConfig,
                     },
+                    daemonEnv: options.daemonEnv,
                     productionSearchManifest: options.productionSearchManifest,
                 }),
         };

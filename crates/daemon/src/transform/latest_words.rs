@@ -494,7 +494,10 @@ fn the_words_go_out_as_a_message_of_the_daemons_own() {
             let content = json!([{ "type": "text", "text": WORDS }]);
             assert_eq!(carried["message"]["content"], content);
         } else {
-            let info = json!({ "role": "user", "sessionID": SESSION });
+            let id = carried["info"]["id"].as_str().unwrap();
+            assert!(id.starts_with("eidnara_"), "{id}");
+            let time = json!({ "created": 0 });
+            let info = json!({ "id": id, "role": "user", "sessionID": SESSION, "time": time });
             assert_eq!(carried["info"], info);
             let parts = json!([{ "type": "text", "text": WORDS, "synthetic": true }]);
             assert_eq!(carried["parts"], parts);
@@ -1024,8 +1027,8 @@ fn words_beside_a_withheld_file_are_carried_with_its_size() {
             };
             serve(&session, lists[0]);
             session.summarize(&messages[end]);
-            // Then the person goes over to a model whose window the large file is over.
-            for limit in [20_000, 20_000, 5_000] {
+            // The person goes over to a model whose window the large file is over, back, and over again.
+            for limit in [5_000, 20_000, 5_000] {
                 session.limit = limit;
                 let answer = serve(&session, lists[1]);
                 let case = format!("{profile:?} {lists:?} {} {end} {limit}", file.len());

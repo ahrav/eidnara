@@ -191,6 +191,8 @@ answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call or of a `question` call in it is shown as a transient tool's is.
+While a tool is listed, or the list cannot be read, a summary that the harness
+made itself is shown as `[harness summary withheld; bytes=N]`.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
@@ -310,6 +312,10 @@ line reaches them in a media file's name or type alone, and they leave it. They
 hold for every part, a message's text as well as a digest. The two bytes of a
 marker bracket become one, and for a control character and a tag's `<` one byte
 takes the place of one.
+
+A text under the user's role that a record of the harness shows as added, such as the kept output of a Pi `!` line,
+stands in a mark, `[not typed: "…"]`, in the chunk alone, where its double quotes and marker brackets are single quotes. The boundary
+shows and counts that text without the mark. An output that is withheld has no mark at either site.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the

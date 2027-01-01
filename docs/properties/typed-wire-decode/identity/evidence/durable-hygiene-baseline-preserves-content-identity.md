@@ -98,5 +98,6 @@ and refresh path without enabling the memo differential or a test hook.
 - Conclusion: resolved with answer: identity is preserved for every part but a
   transient one, since #2073 also a block of a transient answer, and since #2362 a shell line that the user
   ran in Pi while the list takes `bash`, and since #2667 a user's text that holds a file given with the message, and the
-  image or `data:` file part of one, while the list takes `read`. The baseline sees no edit of that but one that takes its
+  image or `data:` file part of one, while the list takes `read`,
+  and since #2361 one of a harness's own summary while a tool is listed. The baseline sees no edit of that but one that takes its
   text away.

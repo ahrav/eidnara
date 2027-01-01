@@ -247,8 +247,8 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line, or
-    /// holds a transient given file, whose mark an edit of the text takes away.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a
+    /// harness's own summary that is withheld, or holds a transient given file, whose mark an edit of the text takes away.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
     withheld_results: Box<[String]>,
@@ -3769,7 +3769,8 @@ fn continuation_summary_anchor(
     let flat = projection
         .blocks
         .iter()
-        .find(|block| block.mid == first.mid && block.block_index == matching_index)?;
+        .find(|block| block.mid == first.mid && block.block_index == matching_index)
+        .filter(|block| !block.transient)?;
     let mut content_hash = String::with_capacity(flat.content_hash.len() * 2);
     for byte in flat.content_hash {
         write!(&mut content_hash, "{byte:02x}").expect("writing to String cannot fail");
@@ -5749,7 +5750,9 @@ fn apply_once(
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
     // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    // A harness's own summary is known by its native row.
     if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
+        && !req.transient_answers.is_a_summary(mid)
         && let Some(vector) = projection.identity_by_mid.get(mid)
         && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
@@ -5763,9 +5766,10 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            // A shell line of the user's needs no row to be known again, as an answer does.
+            // A shell line of the user's and a harness's own summary need no row to be known again, as an answer does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || req.transient_answers.is_a_summary(&message.mid)
                     || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
@@ -7759,7 +7763,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
 /// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
-/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
+/// transient shell lines and of the harness's own summaries, by which none is told. A pass of a session that the harness
+/// folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7770,7 +7775,10 @@ fn new_answer_identities(
     if req.transient_answers.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let mids = req.transient_answers.mids();
+    let mids: Vec<&str> = mids
+        .filter(|mid| projection.identity_by_mid.contains_key(*mid))
+        .collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
@@ -11674,13 +11682,15 @@ fn user_hint_query(message: &IngressMessage) -> String {
 }
 
 /// The text of `blocks`, those of one message, that chooses its hint. A hint is stored, so what was read of a transient given
-/// file chooses none.
+/// file chooses none, and neither does another block that is withheld.
 fn user_hint_text(blocks: &[wire::FlatBlock]) -> String {
     let texts = blocks.iter().flat_map(|block| {
-        let place = (block.wire.given_file.as_deref()).filter(|_| block.transient);
-        place.map_or(["", block.text()], |place| {
-            wire::around(block.text(), place)
-        })
+        let text = block.text();
+        match block.wire.given_file.as_deref() {
+            _ if !block.transient => ["", text],
+            Some(place) => wire::around(text, place),
+            None => [""; 2],
+        }
     });
     texts.collect::<Vec<_>>().join("\n")
 }
@@ -30906,7 +30916,7 @@ pub(crate) mod tests {
                 let shown = projection.blocks[0].shown_text(&projection.blocks);
                 assert_eq!(shown, "[answer withheld; bytes=24]");
                 let asks = user_hint_text(&projection.blocks);
-                assert!(name == "bash" || asks.trim().is_empty(), "{asks}");
+                assert!(asks.trim().is_empty(), "{asks}");
             }
         }
     }
@@ -32793,13 +32803,15 @@ pub(crate) mod tests {
     /// What a person types into the answer box of OpenCode's `question` tool reaches the conversation as that tool's
     /// result. A daemon that drops it at the agent's request fails here, and so does one that refuses the result of
     /// another tool, that goes by OpenCode's sentence or by the result's own name alone, or that drops the call and its
-    /// result with it.
+    /// result with it. The rule goes by the tool's name and by no harness, so one that holds it for OpenCode and Pi alone
+    /// fails under the third profile.
     #[test]
     fn an_agent_drop_of_an_answer_to_the_question_tool_is_refused_and_leaves_the_queue() {
         for (profile, answered_as) in [
             (SerializerProfile::OpencodeAiSdk, "question"),
             (SerializerProfile::Pi, "question"),
             (SerializerProfile::Pi, "tool"),
+            (SerializerProfile::ClaudeCodeAnthropic, "question"),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -32951,7 +32963,10 @@ pub(crate) mod tests {
     }
 
     /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
-    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`.
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`. One message
+    /// of the assistant's can ask the person and read a file, and a daemon that refuses each tool block of such a message
+    /// refuses the call of that `read` too. Text is refused in a message of any role but the assistant's, and a daemon that
+    /// refuses it in the user's alone leaves out `told`.
     #[test]
     fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
         let mut messages = Vec::new();
@@ -32962,6 +32977,15 @@ pub(crate) mod tests {
             ("list", ["tool", "read"]),
         ] {
             messages.extend(under_one_id(mid, names, "text"));
+        }
+        let [mut both, answer] = answered_call("both", "both-answer", ["question"; 2], "text");
+        let [mut beside, output] = answered_call("beside", "beside-output", ["read"; 2], "text");
+        both.ck.content_mut().append(beside.ck.content_mut());
+        messages.extend([both, answer, output]);
+        for (mid, role) in [("told", "system"), ("said", "assistant")] {
+            let mut text = item(mid, 0, "text");
+            text.ck.role = role.to_string();
+            messages.push(text);
         }
         for (ordinal, message) in (1..).zip(&mut messages) {
             message.ordinal = ordinal;
@@ -32980,7 +33004,41 @@ pub(crate) mod tests {
             });
         let (refused, _) = split_user_text_drops(queued.collect(), &projection);
         let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
-        assert_eq!(refused, ["ask#0", "ask-result#0", "odd#0", "odd-result#0"]);
+        assert_eq!(
+            refused,
+            [
+                "ask#0",
+                "ask-result#0",
+                "odd#0",
+                "odd-result#0",
+                "both#0",
+                "both-answer#0",
+                "told#0"
+            ]
+        );
+    }
+
+    /// A dropped result leaves its call where that call stands as a skeleton or as an edit marker, and takes it along
+    /// otherwise. Two exchanges can have one call id. A daemon that reads the call's kind under that id spares the later
+    /// exchange for the skeleton of the earlier one, and one that finds no call's kind takes the skeleton out.
+    #[test]
+    fn an_agent_drop_of_a_result_goes_by_the_kind_of_its_own_call() {
+        let mut messages = Vec::new();
+        for mid in ["early", "late"] {
+            messages.extend(under_one_id(mid, ["read"; 2], "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("kinds", "cfg0", messages).messages).unwrap();
+        let frozen = [
+            red_unit("early#0", "skeleton", "[skeleton]"),
+            red_unit("early-result#0", "drop", "[dropped]"),
+            red_unit("late-result#0", "drop", "[dropped]"),
+        ];
+        let frozen = FrozenUnitLookup::Scan(&frozen);
+        let taken = full_drop_tool_ids(&frozen, &projection, &HashSet::new());
+        assert_eq!(taken, HashSet::from(["late#0".to_string()]));
     }
 
     /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
@@ -38716,6 +38774,25 @@ pub(crate) mod tests {
         let deferred = run(&store, &request, &spine());
         assert_eq!(deferred.action, "SOFT+");
         assert_eq!(m1_bytes(&deferred), m1_bytes(&rendered));
+    }
+
+    /// A file that the list withholds proves no continuation, whatever it begins with: the anchor that a descent stores is a
+    /// digest of its text.
+    #[test]
+    fn a_withheld_file_that_begins_as_a_continuation_is_no_anchor() {
+        for (name, is_one) in [("vault", true), ("read", false)] {
+            let (dir, summary) = (tempfile::tempdir().unwrap(), continuation_summary("alpha"));
+            let store = store(dir.path());
+            seed_fake_compaction_prior(&store, "A");
+            let mut messages = fake_compaction_messages("2026-08-06", &summary);
+            messages[0].ck.content_mut()[1].given_file = Some(Box::new(0..summary.len()));
+            let request = fake_compaction_request("B", "A", 2, 101, true, messages);
+            let (tools, mut ctx) = (listed(name), pctx("git:proj", "/nonexistent-docs", 1));
+            ctx.transient_tools = &tools;
+            transform(&store, &request, &ctx).unwrap();
+            let stored = store.load("B").unwrap().meta;
+            assert_eq!(stored.anchor_content_hash.is_some(), is_one, "{name}");
+        }
     }
 
     #[test]

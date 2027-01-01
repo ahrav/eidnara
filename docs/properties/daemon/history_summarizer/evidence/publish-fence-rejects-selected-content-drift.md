@@ -40,7 +40,8 @@ else.
 `HistorySummarizerSelectedMessageIdentity` per non-synthetic message in the chunk range,
 each carrying that message's `block_identities` from
 `projection.identity_by_mid`. A message with no known identity aborts the fire
-(`:704-710`), so the vector is either complete over the range or absent entirely.
+(`MissingBlockIdentity` in `crates/daemon/src/history_summarizer_chunk.rs#assemble_history_summarizer_firing`), so the
+vector is either complete over the range or absent entirely.
 
 `crates/memory-store/src/lib.rs`, inside the publish transaction:
 
@@ -91,10 +92,9 @@ since changed:
 4. The publish commits. The history_segment covering 17 now summarizes the old text,
    and the fold hides the new text behind coverage.
 
-The stored raw payload makes this recoverable in principle, but the raw payload
-was captured at assembly time (`crates/daemon/src/history_summarizer_chunk.rs#assemble_history_summarizer_firing`), so it also holds the
-old text. Both the summary and the durable original would describe content the
-session no longer contains.
+When this was written a publication stored the raw messages too, as they stood at assembly time. Since D98
+(`docs/DECISIONS.md`) it stores its summaries alone, so nothing recovers the replaced text. The summary would describe
+content the session no longer contains.
 
 The empty-vector rejection covers a different case: a durable row written by an
 older build that did not persist identities. Admitting it would publish with no
@@ -203,6 +203,9 @@ Dependencies:
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
+  Since #2361 it holds of a summary that the harness made itself, while a tool is
+  listed (`crates/daemon/src/transient.rs#is_a_summary`): the summarizer is shown
+  the size of its text. A block more, or one of another kind, is seen.
   Since #2362 it holds of a shell line that the user ran in Pi while the list takes `bash`
   (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
   stale command or end of the line, which the summarizer is shown beside the output's size
