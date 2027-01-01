@@ -1496,6 +1496,29 @@ fn a_wrong_answer_to_an_end_fails_its_case_at_that_step() {
     );
 }
 
+/// Behind an `end` that ended nothing, and behind one whose binding still answers a Read it answered ahead of it, the
+/// failure says what was answered, beside the rule: which source was not reported `denied`, and the word of the Read.
+///
+/// Rejects a suite whose two failures state the rule alone, which holds both ways: a reader then cannot tell a `denied`
+/// that should not be from a source or a record that is served where it should not be.
+#[test]
+fn a_failure_behind_an_end_says_what_was_answered() {
+    for (fault, step, words) in [
+        (Fault::EndsNothing, 13, "\"memory\" is not reported denied"),
+        (
+            Fault::ReadsWhatItReadAheadOfTheEnd,
+            15,
+            "this Read answers content",
+        ),
+    ] {
+        let result = one_result(&mut Faulty::new(Some(fault)), "end-of-a-binding");
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.ends_with(words)),
+            "{fault:?}: {result:?}"
+        );
+    }
+}
+
 const BOTH: &str = "version 2 both served and not served";
 
 /// The call's `denied` stands behind a refusal that lists version 1 alone, and the case fails there with the words.
