@@ -1,0 +1,4 @@
+$ bun scripts/validate-mode-manifest.ts --mode rust
+mode manifest validation failed: Error: tests/cassette-replay.test.ts has no live tests and no quarantined reason; every case is skipped
+error: script "validate-mode-manifest" exited with code 1
+exit=1
