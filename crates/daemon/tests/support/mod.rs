@@ -10,6 +10,7 @@ pub mod dense_projection;
 pub mod direct_host;
 #[cfg(unix)]
 pub use direct_host::cargo_build;
+pub mod egress_crossings;
 pub mod egress_tap;
 pub mod embedding_fixtures;
 #[cfg(feature = "test-support")]

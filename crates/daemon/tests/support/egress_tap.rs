@@ -242,3 +242,24 @@ pub fn received_log(log: String) -> String {
     }
     log
 }
+
+/// The classes of the crossings that the events kept so far show, by [`super::egress_crossings::crossings`].
+pub fn crossings() -> std::collections::BTreeSet<String> {
+    let events = EVENTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    super::egress_crossings::crossings(&events)
+}
+
+/// Writes `lines` as the new file `name` of the tap's directory, one a line.
+pub fn list(name: &str, lines: &std::collections::BTreeSet<String>) {
+    let Some(directory) = directory() else {
+        return;
+    };
+    let file = std::fs::File::create_new(directory.join(name));
+    let mut file = std::io::BufWriter::new(file.expect("the tap's list is new"));
+    for line in lines {
+        writeln!(file, "{line}").expect("a line of the tap's list is written");
+    }
+    file.flush().expect("the tap's list is whole");
+}

@@ -1462,6 +1462,22 @@ pub struct Table {
     reasons: BTreeMap<&'static str, String>,
     lines: Vec<String>,
     finished: bool,
+    /// The crossings that the tap saw in the case and that [`pinned_crossings`] does not hold.
+    unpinned: Vec<String>,
+}
+
+/// The crossings that the cases pin, one row each: the case, a tab, and the crossing's class as
+/// `support/egress_crossings.rs` words it. A row is there because a probe of the case holds that answer, by its
+/// assertions or by a ruling; a crossing of another class fails the case's last step where the tap is on.
+const CROSSINGS: &str = include_str!("crossings.tsv");
+
+/// The classes that [`CROSSINGS`] pins for `case`.
+fn pinned_crossings(case: &str) -> BTreeSet<&'static str> {
+    let rows = CROSSINGS.lines().filter(|row| !row.starts_with('#'));
+    let rows = rows.filter_map(|row| row.split_once('\t'));
+    rows.filter(|(of, _)| *of == case)
+        .map(|(_, class)| class)
+        .collect()
 }
 
 impl Table {
@@ -1473,6 +1489,7 @@ impl Table {
             reasons: BTreeMap::new(),
             lines: Vec::new(),
             finished: false,
+            unpinned: Vec::new(),
         }
     }
 
@@ -1568,23 +1585,28 @@ impl Table {
     /// Prints the table, and fails where the case's probes, its `pinned` names, its rows and its rulings disagree, or
     /// where a probe did not run that this daemon does not leave out. Behind that check it writes the case's record
     /// where [`RECORD_VARIABLE`] names a directory. This is the case's last step.
-    pub fn finish(self, pinned: &[&str]) {
+    pub fn finish(mut self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
         let directory = std::env::var_os(RECORD_VARIABLE);
         let directory = directory.filter(|named| self.case != "0" && !named.is_empty());
         let case = self.case;
+        // The tap's files and the check of its crossings are a case's own: a test of the harness's own that finishes a
+        // table has neither.
+        let thread = std::thread::current();
+        let test = thread.name().unwrap_or_default();
+        if tap::on() && test.starts_with(&format!("case{case}::case{case}_")) {
+            let kind = if real_build() { "build" } else { "fixture" };
+            let seen = tap::crossings();
+            tap::flush(&format!("case-{case}-{kind}.tap.jsonl"));
+            tap::list(&format!("case-{case}-{kind}.crossings.txt"), &seen);
+            let held = pinned_crossings(case);
+            self.unpinned = (seen.into_iter())
+                .filter(|class| !held.contains(class.as_str()))
+                .collect();
+        }
         self.finish_into(pinned, directory.as_deref().map(Path::new));
         if let Some(planted) = tap::plants() {
             println!("isolation-plant case={case} planted={planted}");
-        }
-        if tap::on() {
-            // The tap's file is a case's own: a test of the harness's own that finishes a table writes none.
-            let thread = std::thread::current();
-            let test = thread.name().unwrap_or_default();
-            if test.starts_with(&format!("case{case}::case{case}_")) {
-                let kind = if real_build() { "build" } else { "fixture" };
-                tap::flush(&format!("case-{case}-{kind}.tap.jsonl"));
-            }
         }
     }
 
@@ -1600,6 +1622,15 @@ impl Table {
             self.lines.join("\n")
         );
         assert_eq!(self.faults(pinned), Vec::<String>::new());
+        // Ahead of the record: a case in which a party was given what no entry pins leaves none, so the report of a
+        // run has a short case and writes no gate object.
+        assert!(
+            self.unpinned.is_empty(),
+            "case {}: a party was given another party's text, key or name in a member for which `crossings.tsv` pins \
+             no crossing: {:#?}",
+            self.case,
+            self.unpinned
+        );
         if let Some(directory) = directory {
             self.write_record(directory, &findings());
         }
