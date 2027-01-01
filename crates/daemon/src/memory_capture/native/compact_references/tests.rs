@@ -437,3 +437,13 @@ fn disabled_empty_colliding_and_long_reference_sets_keep_the_original_request_by
     rows[2].id = "long-key".repeat(128);
     same(true, &rows);
 }
+
+/// The portable contract states the bound of a prompt as the most that a piece of this build holds of `prompt`.
+#[test]
+fn the_portable_contract_states_the_bound_of_a_prompt() {
+    let document = include_str!("../../../../../../docs/portable-contract.md");
+    let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    let bound = MAX_NATIVE_PROMPT_BYTES;
+    let stated = format!("{},{:03} bytes of `prompt`", bound / 1_000, bound % 1_000);
+    assert!(document.contains(&stated), "{stated}");
+}

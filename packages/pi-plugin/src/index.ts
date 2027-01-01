@@ -1350,10 +1350,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
         return identity ? root : undefined;
     };
+    const nameIn = (session: { sessionId: string; projectRoot: string }): string | undefined =>
+        moduleClient.personOf?.(session.sessionId, session.projectRoot)?.name;
     registerEidnaraForgetCommand(pi, {
         client: moduleClient,
         drawsEntries: statusEntryRendererAvailable,
         isNamedDaemon: daemonSessionDeps.isNamedDaemon === true,
+        isNameUnread: loaded.unreadUserFile !== undefined,
         lifetimes: commandLifetimes,
         projectRoot: rootOfProject,
     });
@@ -1724,7 +1727,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
         const file = ctx.sessionManager.getSessionFile?.();
         try {
-            if (file && existsSync(file)) rmSync(toldFile(sessionId), { force: true });
+            if (!file || !existsSync(file)) return;
+            const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+            rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
         } catch (error) {
             warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
         }
@@ -2388,9 +2393,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
         const looked = toldAtOpening.get(scope.sessionId);
         if (looked) return looked.length > 0;
-        // The command deletes nothing in a named daemon, and without a screen nobody could be told.
-        const isTellable = ctx.hasUI && daemonSessionDeps.isNamedDaemon !== true;
-        const untold = isTellable ? untoldGoneSessions(scope.projectRoot, scope.sessionId) : [];
+        // The command deletes nothing in a named daemon or in a run that could not read whose it is, and without a
+        // screen nobody could be told.
+        const deletesNone =
+            daemonSessionDeps.isNamedDaemon === true || loaded.unreadUserFile !== undefined;
+        const isTellable = ctx.hasUI && !deletesNone;
+        const untold = isTellable
+            ? untoldGoneSessions(scope.projectRoot, scope.sessionId, nameIn(scope))
+            : [];
         if (untold.length > 0) ctx.ui.notify(goneNotice(untold.length), "warning");
         toldAtOpening.set(scope.sessionId, untold);
         return untold.length > 0;
@@ -2406,7 +2416,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const { config, admission } = resolveCurrentProjectDeps(ctx);
             if (told?.length && !memoryExtractionNotice(config, admission))
-                noteGoneTold(projectRoot, sessionId, told);
+                noteGoneTold(projectRoot, sessionId, nameIn({ sessionId, projectRoot }), told);
         } catch (error) {
             warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
         }
@@ -2631,7 +2641,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 ctx.sessionManager.getSessionFile?.(),
             ];
             if (ended && projectRoot && sessionFile)
-                noteOpened({ sessionId: ended, projectRoot, sessionFile });
+                noteOpened({
+                    sessionId: ended,
+                    projectRoot,
+                    sessionFile,
+                    name: nameIn({ sessionId: ended, projectRoot }),
+                });
         } catch (error) {
             warnFailed(ended, "session file not noted:", error);
         }

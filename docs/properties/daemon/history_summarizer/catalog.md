@@ -491,6 +491,11 @@ Open questions:
   results of its calls has the fixed word, and so has the result of a to-do or
   `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
   text and the name of each tool that it calls, so an edit can make these stale.
+- Update, 2026-12-29 (#2361): nor, while a tool is listed, an edit of what a block
+  of a summary says that the harness made itself
+  (`crates/daemon/src/transient.rs#is_a_summary`): each has the fixed word, and
+  the summarizer is shown the size of its text. A block more, or one of another
+  kind, is seen.
 - Update, 2026-12-29 (#2362): nor does it see an edit of a shell line that the
   user ran in Pi where the list takes `bash`: its one block has the fixed word
   (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,

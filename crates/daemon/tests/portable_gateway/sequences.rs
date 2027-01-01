@@ -883,7 +883,8 @@ impl Side<'_> {
                     .collect();
                 (key, ahead_revision(revision, &held))
             }
-            KeyRef::Host(_) => panic!("no sequence sends a key of the host's"),
+            // The host's own pair goes out as the case writes it, to both providers alike.
+            KeyRef::Host(pair) => (pair.key.clone(), pair.revision),
         };
         let request_id = self.request_id();
         let request = ReadRequest {
