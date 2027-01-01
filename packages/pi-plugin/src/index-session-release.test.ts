@@ -785,6 +785,23 @@ describe("Pi daemon transport across runtime teardown", () => {
             await registrations.commandHandlers.get("eidnara-forget")?.("", ctx);
             return texts.map((text) => text.includes("could not be read when Pi started"));
         };
+        /** Whether the first prompt at a new root tells of the session that is gone there. */
+        const isToldOfGone = async (registrations: ReturnType<typeof createCountingPi>) => {
+            write(undefined);
+            const cwd = projectDirectory();
+            const sessionFile = join(cwd, "2027-01-01_gone.jsonl");
+            writeFileSync(sessionFile, "{}\n");
+            noteOpened({ sessionId: cwd, projectRoot: cwd, sessionFile, name: undefined });
+            rmSync(sessionFile);
+            const own = captureContext({});
+            // What a session was told of is kept by its id, and the visits are of another one.
+            const sessionManager = { ...own.sessionManager, getSessionId: () => "opened-behind" };
+            const ctx = { ...own, cwd, modelRegistry, sessionManager };
+            const prompt = registrations.handlers.get("before_agent_start") as SessionHandler;
+            await prompt({ systemPromptOptions: {} } as never, ctx);
+            await __test.settleMemoryCapture();
+            return `${ctx.ui.notify.mock.calls}`.includes("Pi has no file any more");
+        };
         const end = async (registrations: ReturnType<typeof createCountingPi>) => {
             const shutdown = registrations.handlers.get("session_shutdown") as SessionHandler;
             await shutdown({ reason: "reload" }, captureContext({}));
@@ -819,10 +836,13 @@ describe("Pi daemon transport across runtime teardown", () => {
             const atStart = resolveProjectRootDirectory(process.cwd());
             expect(await visit(unread, atStart, undefined)).toEqual(held);
             expect(await isForgettingHeld(unread)).toEqual([true]);
+            // Nor does an opening send the user to the command that deletes nothing there.
+            expect(await isToldOfGone(unread)).toBe(false);
             expect(await end(unread)).toEqual([undefined]);
             const reading = await start();
             expect(await visit(reading, cwd, "bob")).toEqual(on);
             expect(await isForgettingHeld(reading)).toEqual([false]);
+            expect(await isToldOfGone(reading)).toBe(true);
             const off = projectDirectory();
             // The daemon says for itself whether memory is on where a file that was read says no.
             writeFileSync(

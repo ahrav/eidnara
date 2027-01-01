@@ -442,10 +442,9 @@ describe("/eidnara-forget", () => {
             expect(await asked("mira")).toBeUndefined();
             rmSync(sessionFile);
             expect(await asked("mira")).toBeUndefined();
-            const files = named(await asked("otto"))
-                ?.split(" and ")
-                .sort();
-            expect(files).toEqual([before.sessionFile, sessionFile].sort());
+            const files = [before.sessionFile, sessionFile];
+            const shown = [files.join(" and "), files.toReversed().join(" and ")];
+            expect(shown).toContain(named(await asked("otto")) as string);
             // Nor is it counted where he used it in another project too.
             gone("his", { name: "otto", projectRoot: folder("other") });
             expect((await as("otto").run()).told).toContain("in another project too: 1.");

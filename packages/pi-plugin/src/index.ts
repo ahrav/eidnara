@@ -2393,8 +2393,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
         const looked = toldAtOpening.get(scope.sessionId);
         if (looked) return looked.length > 0;
-        // The command deletes nothing in a named daemon, and without a screen nobody could be told.
-        const isTellable = ctx.hasUI && daemonSessionDeps.isNamedDaemon !== true;
+        // The command deletes nothing in a named daemon or in a run that could not read whose it is, and without a
+        // screen nobody could be told.
+        const deletesNone =
+            daemonSessionDeps.isNamedDaemon === true || loaded.unreadUserFile !== undefined;
+        const isTellable = ctx.hasUI && !deletesNone;
         const untold = isTellable
             ? untoldGoneSessions(scope.projectRoot, scope.sessionId, nameIn(scope))
             : [];
