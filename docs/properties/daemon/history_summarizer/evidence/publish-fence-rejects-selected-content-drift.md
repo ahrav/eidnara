@@ -36,7 +36,7 @@ else.
 
 ### The content guard
 
-`crates/daemon/src/history_summarizer_chunk.rs:698-715` pins one
+`crates/daemon/src/history_summarizer_chunk.rs#measured` pins one
 `HistorySummarizerSelectedMessageIdentity` per non-synthetic message in the chunk range,
 each carrying that message's `block_identities` from
 `projection.identity_by_mid`. A message with no known identity aborts the fire
@@ -92,7 +92,7 @@ since changed:
    and the fold hides the new text behind coverage.
 
 The stored raw payload makes this recoverable in principle, but the raw payload
-was captured at assembly time (`history_summarizer_chunk.rs:717-727`), so it also holds the
+was captured at assembly time (`crates/daemon/src/history_summarizer_chunk.rs#assemble_history_summarizer_firing`), so it also holds the
 old text. Both the summary and the durable original would describe content the
 session no longer contains.
 
@@ -138,7 +138,7 @@ Dependencies:
 ### Q: The fence covers only mids inside the pinned chunk range. Is permitting a tail extension safe?
 
 - Sources examined: `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`;
-  `crates/daemon/src/history_summarizer_chunk.rs:698-715`;
+  `crates/daemon/src/history_summarizer_chunk.rs#measured`;
   `crates/daemon/src/history_summarizer.rs:2417-2457` (the permitting test) and
   `:2990-3058` (the rejecting test);
   `crates/daemon/src/history_summarizer_validate.rs:525-556` (terminal boundary and
@@ -187,7 +187,7 @@ Dependencies:
   between the fire and the commit changes the entry between a digest and the word, as under a list that newly takes a
   result that was kept, or under an empty one, the entries differ and the commit is rejected. A result that already has the
   word keeps it when its tool is named, and since #2396 while the list names any tool; a shell line that the user ran in
-  Pi goes by the list alone. A pass
+  Pi, and what was read of a file that they gave with a message, go by the list alone. A pass
   that meets the message with a late blank stores the entries of the new list
   too, without the blank
   (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
@@ -207,3 +207,6 @@ Dependencies:
   (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
   stale command or end of the line, which the summarizer is shown beside the output's size
   (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).
+  Since #2667 it holds of a user's text that holds a file given with the message, and of the image or `data:` file part
+  of one, while the list takes `read` (`crates/daemon/src/transient.rs#marks`). In Pi that text holds the typed words too,
+  so the summary can also hold words that an edit has replaced since.

@@ -2034,7 +2034,7 @@ below, Eidnara writes no text and no digest of such a tool's result, or of the m
 carried it: not into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. A
 memory or a note that the model writes inside that answer is refused, but Eidnara can take one where it has not seen
 the result yet or where later messages already followed it. The model's answer to a
-message with such a file is such an answer too, so ask for a memory of it in your next message. Eidnara keeps the call with its arguments as it keeps any call,
+message with such a file is such an answer too. If you want the model to remember something that you said there, ask for it in your next message, and leave out what the file says. Eidnara keeps the call with its arguments as it keeps any call,
 unless the call is part of such an answer, whether the call failed, and how long the result and the answer were, and a
 summary can say that much. The summarizer is told to say that the output was withheld; a search cannot recover it from
 that result, but where the tool only reads, the agent can run it again for a fresh result. Eidnara does not keep out
@@ -2063,9 +2063,9 @@ But it keeps out what the agent reads from the file to which your harness saved 
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
-Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands in the file itself behind a line that is `</file>` alone, and the whole file where you start Pi with piped input beside it, as with `pi -p`; and a memory can come from the lines of a file behind the first 80 KiB of your message.
-Of several files that you give to Pi at once Eidnara keeps the first name alone. A message that you type in Pi and that itself begins with `<file name="/`, and has a line that ends with `</file>`, is read as a given file.
-In OpenCode it keeps a digest of a picture or a PDF that you paste into the prompt or send with `opencode run --attach`, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints.
+Of a file that you give with a message, while the list names `read`, some is still kept too. In Pi that is what stands behind the first line within a file that is `</file>` alone: the rest of that file and, as a rule, each file that you gave behind it, whole and with its name. It is the whole file where you start Pi with piped input beside it, as with `pi -p`, and a memory can come from the lines of a file behind about the first 80 KiB of your message.
+Of several files that you give to Pi at once Eidnara otherwise keeps the first name alone. A message that you type in Pi in the form that Pi gives a file is read as a given file: `<file name="/…">` as its first line and a later line that is `</file>` alone, or text behind that opening on the first line and a line that ends with `</file>`.
+In OpenCode it keeps a digest of a picture or a PDF that you paste into the prompt or send with `opencode run --attach`, and the model's answer to it. Whatever the list names, it keeps what a shell command between backquotes behind `!` in the text of a slash command prints, and what a resource of an MCP server holds that you name with `@` in OpenCode's prompt.
 
 While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
