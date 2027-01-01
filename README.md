@@ -581,7 +581,8 @@ done
 daemon's embedding lane reports ready. CI runs it on every change to the native packages.
 
 Install the tarballs into a directory of their own. Save this as `package.json` there, with `T` replaced by the
-absolute path of `dist-tarballs`. The two `overrides` entries make the plugins resolve the shared-memory addon and
+absolute path of `dist-tarballs`, or of the directory into which you loaded the packages. The two `overrides` entries
+make the plugins resolve the shared-memory addon and
 the native payload from the tarballs, so both have to stay:
 
 ```json
@@ -1372,8 +1373,9 @@ contract has a client read it, so its case may pass or fail: read the list befor
 
 A run that a signal ends, as a cancelled job is, cleans up nothing: a daemon it had started runs on under the data root
 `contract-<process id>-<number>` in the temporary directory, and the build it unpacked stays beside it in
-`portable-conformance-<process id>-…`. With the crates of the default branch it stands inside the data root, and the
-launcher is `<the data root>/portable-conformance/build/build/payload/bin/eidnara-host`.
+`portable-conformance-<process id>-…`. With the crates of the tag `eidnara-2026.12.27.2` or a later one, or of the
+default branch, it stands inside the data root, and the launcher is
+`<the data root>/portable-conformance/build/build/payload/bin/eidnara-host`.
 Another user of the temporary directory can make such names, and a run that still lives
 has them too. Take a name only where `ls -ld` of it, with no slash behind the name, begins with `drwx------` and names
 you as the owner, and where `ps -p <process id>` shows no process of that run; run nothing from any other name and
@@ -1607,7 +1609,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
   ]
   ```
 
-- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed, or you rejected, contradicted or quarantined that newest version: the mark is then refused with `not_found` and names no command, and that version's id is shown in the answer of the mark that you gave it; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask.
+- A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id, unless the correction came while the mark was being confirmed, or you rejected, contradicted or quarantined that newest version or the agent archived it: the mark is then refused with `not_found` and names no command, and the id of one that you marked is shown in the answer of that mark; and a revision, an archive and a merge refuse an earlier id and name the newest version while it stands; a revision and a merge say so where that version already reads as they ask.
 - **What a call of `memory_write` leaves.** A call records one memory, corrects one or retires one in the workspace that the launch bound; `correct` and `retire` take the `key` and the `revision` that Find and Read gave. What a `put` records is for every user of the workspace; a `correct` leaves the record for whom it was. Each lands in the one workspace that the launch names, whatever directory the harness was started in: where a harness registers a server for your whole home and not for one project, what you have it record while you work on a second project is stored under the first. Register the server for each project, with that project's launch. A `put` is an assistant's statement, and a `correct` keeps the source kind of the record. What either writes is found by search, and it gets no line of its own in a session's memory block; where it contradicts a statement of the user, the line of that statement can quote up to 240 characters of its summary; what is to hold as a rule in Pi and OpenCode is typed in a session there. A caller that drops an `unavailable` answer of a write may have lost a write that stands, and sends it again under the same `write_id` a bounded number of times, through a server of the same store, workspace and principal alone: through any other it is a first write and can take effect a second time. A category is free text. The plugins' `revise` of a record whose category is none of theirs wants one of six names: the seven of their list without `REJECTED_APPROACH`.
 - **A headless run and `memory_write`.** The tool carries no `readOnlyHint`, and harnesses treat such a tool in different ways where nobody is there to approve a call. In one run of each with a stand-in tool of that kind, not with `memory_write` itself, Claude Code 2.1.358 and Qwen Code 0.35.1 refused the call and named the tool, each of the two with a command line that did not name the tool, Codex CLI 0.180.0 cancelled it with `MCP tool call cancelled: interactive approval is unavailable in exec mode`, and Gemini CLI 0.74.1 and OpenCode 1.19.6 ran it with the settings that let Find and Read run. So under a harness of the last kind a server whose launch lists `write` writes unasked.
 - **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read, and explicit memory, through `memory_write`, which sends the contract's `write`, in a build from this checkout's source. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1 no Find reaches a rule that was captured under a `principal` of your configuration. Where your configuration names a `principal`, take the launch that maps the project in which the rules were captured, and write that name as its `principal`, escaped as `<project root>` is, and `"versions":[1,2]`. In a build from this checkout's source it then reads the rules kept under your name in that project and the project's own. The launch is your statement of who you are, as the name in your configuration is: whoever maps that project and writes the same name is served the same rules.
@@ -1768,10 +1770,11 @@ directory of [your user file](#configuration) and in the `.eidnara` directory of
 transcripts (which on Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again.
-A session from before the delete that goes on within 48 hours offers its messages for memory again, so a rule that you
-deleted with the store can come back. To keep them out, change a value in your user file behind the delete and before
-you open the harness, or begin new sessions. OpenCode's database keeps what was deleted in its free pages. To clear
-them, close OpenCode, keep a copy of `opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
+A session from before the delete that goes on offers what you typed in it in the last 48 hours for memory again, and in
+Pi each answer of the agent that is still in its context window, however old, so a rule that you deleted with the store
+can come back. To keep them out, change a value in your user file behind the delete and before you open the harness, or
+begin new sessions. OpenCode's database keeps what was deleted in its free pages. To clear them, close OpenCode, keep a
+copy of `opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
 `opencode db "VACUUM"` and
 `opencode db "PRAGMA wal_checkpoint(TRUNCATE)"`: they rewrite the file, which can need twice its size in free disk, and
 keep the sessions (one run with OpenCode 1.19.6). Delete the copy once your sessions open: it holds what you cleared.
