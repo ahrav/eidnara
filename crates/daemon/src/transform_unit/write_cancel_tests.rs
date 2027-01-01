@@ -228,6 +228,54 @@ async fn a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait() 
     }
 }
 
+/// A request with a message of ahead of a deletion and one of behind it waits for the gate that the deletion holds, and is
+/// cancelled there. Its work goes on once the deletion has let go, and stores the later message alone. Fails for a
+/// deletion that ends the whole request, and for one that lets the earlier message in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_capture_cancelled_behind_a_deletion_stores_what_was_said_since() {
+    let mut host = capture_host().await;
+    let key = capture_key(&host._dir.path().join("project"));
+    // Behind its store's delete and inside the gate, the deletion waits for this memo.
+    let (mut held, hold) = BlockingGate::new();
+    let holder = std::thread::spawn({
+        let memo = Arc::clone(&host.core.capture_memo);
+        move || {
+            let _memo = memo.lock().unwrap();
+            hold();
+        }
+    });
+    held.wait_entered().await;
+    let delete = json!({"method": "session.delete", "session_id": "ses"});
+    let _deletion = send(&host, &delete).await;
+    let marked = || {
+        host.store
+            .session_deleted_at("ses", std::slice::from_ref(&key))
+    };
+    wait_until(|| marked().unwrap().is_some()).await;
+    let marked = marked().unwrap().unwrap();
+
+    let idle = Arc::strong_count(&host.core.capture_commit_gate);
+    let messages = [("ahead", marked), ("later", marked + 1)].map(|(id, at_ms)| {
+        json!({"id": id, "role": "user", "text": format!("Deploy {id} on Mondays."), "created_at_ms": at_ms})
+    });
+    let body = json!({"method": "memory.capture", "session_id": "ses", "messages": messages});
+    let response = send(&host, &body).await;
+    wait_until(|| Arc::strong_count(&host.core.capture_commit_gate) > idle).await;
+    cancel_on_wire(&mut host, response).await;
+    assert_eq!(pending(&host), 0, "the request still waits");
+    drop(held);
+    holder.join().unwrap();
+    wait_until(|| pending(&host) > 0).await;
+    wait_until(|| Arc::strong_count(&host.core.capture_commit_gate) <= idle).await;
+    let waiting = host
+        .store
+        .pending_memory_captures(&key, "pi", now_ms())
+        .unwrap();
+    let waiting: Vec<_> = waiting.iter().map(|job| &*job.message_id).collect();
+    assert_eq!(waiting, ["later"]);
+    host.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits() {
     // One arm measures the held-lock wait alone; the other deliberately keeps the stopped worker live.

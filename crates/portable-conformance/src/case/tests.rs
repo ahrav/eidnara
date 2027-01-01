@@ -11,13 +11,13 @@ use std::collections::{HashMap, HashSet};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, FindResult,
-    Freshness, Gap, MemoryContent, ReadAnswer, ReadRequest,
+    Freshness, Gap, MemoryContent, Operation, ReadAnswer, ReadRequest,
 };
 use serde_json::{Value, json};
 
 use super::{
-    ACROSS, BOUNDED, CLASH, Case, EMPTY, LATER, LOSS, MEMORY_SOURCE, POOL, POOLED, RANKED, STALE,
-    UNNAMED,
+    ACROSS, BOUNDED, CAUTIONED_SOURCE, CLASH, Case, Declared, EMPTY, HostPair, LATER, LOSS,
+    MEMORY_SOURCE, Needed, POOL, POOLED, RANKED, STALE, Step, UNNAMED, load_cases,
 };
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
@@ -2565,4 +2565,42 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
     );
     // A loader that leaves every join open, or refuses every case, holds no case of the run to the reference.
     assert!(loaded * 100 >= CASES * 40 && refused * 100 >= CASES * 20 && open * 10 <= CASES);
+}
+
+#[test]
+fn a_snapshot_holds_no_pair_of_a_reference_and_leaves_them_to_the_case() {
+    let (key, revision) = ("doc-1".to_owned(), 7);
+    let names = ["a", "p", "s"].map(str::to_owned);
+    let mut live = Declared::default();
+    live.referred.push((names, HostPair { key, revision }));
+    assert!(live.snapshot().referred.is_empty());
+    assert_eq!(live.referred.len(), 1);
+}
+
+/// What [`run_with_marks`](crate::run_with_marks) asks of a Bind differs from what [`run`](crate::run) asks by Find on the
+/// cautioned source alone: over every case file of both versions the other needs are the same, in their order. Each file is
+/// held a second time with the capability that it names taken out, so that no need stands behind the named one; a file that
+/// puts a store behind is refused so, by both alike, and no other is. Rejects a function that drops the need of a Read, of a
+/// `write`, of a word that a Bind expects under `unsupported` or of a Find that states `user_stated`, each of which a file
+/// of version 2 holds.
+#[test]
+fn a_run_with_marks_asks_what_a_run_asks_of_every_source_but_the_cautioned_one() {
+    let others = |needs: Vec<Needed>| -> Vec<Needed> {
+        let marked = |needed: &Needed| {
+            needed.source == CAUTIONED_SOURCE && needed.operation == Operation::Find
+        };
+        needs.into_iter().filter(|needed| !marked(needed)).collect()
+    };
+    for dir in [crate::fixtures_dir(), crate::fixtures_version_2_dir()] {
+        for mut case in load_cases(&dir).expect("the case files load") {
+            let (asked, with_marks) = (case.needs(), case.needs_without_marks());
+            assert_eq!(with_marks.map(others), asked.map(others), "{}", case.name);
+            case.capability = None;
+            let (asked, with_marks) = (case.needs(), case.needs_without_marks());
+            let behind = |step: &Step| matches!(step, Step::Store(StoreState::Behind { .. }));
+            let name = &case.name;
+            assert_eq!(asked.is_err(), case.steps.iter().any(behind), "{name}");
+            assert_eq!(with_marks.map(others), asked.map(others), "{name}");
+        }
+    }
 }

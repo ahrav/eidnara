@@ -1017,7 +1017,6 @@ fn composed_baseline(store: &MemoryStore) -> String {
             history_budget_tokens: 60_000.0,
             covered_system_messages: &[],
             inject_memory: false,
-            user_profile_budget_tokens: 0.0,
             inject_docs: false,
             project_doc_files: &[],
             document_reads: None,

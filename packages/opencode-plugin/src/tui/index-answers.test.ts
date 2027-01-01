@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,19 +6,26 @@ import { EidnaraConfigSchema } from "../config/schema/eidnara";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createLiveSessionState } from "../hooks/context/live-session-state";
 import { registerRpcHandlers } from "../plugin/rpc-handlers";
+import * as augmentationWait from "../shared/augmentation-wait";
 import { getEidnaraStorageDir } from "../shared/data-path";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
 import { memoryOffNotice } from "../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
     __waitingAnswersForTests,
     answerSession,
+    broadcastLiveNotification,
     isTuiConnected,
     notifySession,
+    type RpcNotification,
+    registerNotificationSink,
 } from "../shared/rpc-notifications";
 import { EidnaraRpcServer } from "../shared/rpc-server";
-import { answerOf } from "../testing/command-answer";
+import { answerOf, expectSentinel } from "../testing/command-answer";
+import { everyLogCall } from "../testing/every-log-call";
 import { _resetNotificationSocketStateForTesting } from "./data/notification-socket";
+import * as sessionRpc from "./data/session-rpc";
 import plugin from "./index.tsx";
 import * as resultDialog from "./result-dialog";
 
@@ -27,12 +34,15 @@ const SESSION = "ses_answers";
 const ONE_LOOK_MS = 1_200;
 
 type Read = (params: Record<string, unknown>) => Promise<Record<string, unknown>>;
-type PaletteEntry = { name: string; run: () => void };
+type Command = { name: string; run: () => unknown };
+type KeyLayer = { commands: Command[]; bindings: Array<{ key: string; cmd: string }> };
 
 const started: Array<() => void> = [];
 /** The texts that were put into a dialog of ours. The status draws no text of this kind. */
 const texts: Array<{ title: string; message: string }> = [];
-let drawText: ReturnType<typeof spyOn>;
+let drawText: ReturnType<typeof spyOn>[] = [];
+let sends: ReturnType<typeof spyOn<typeof sessionRpc, "cancelAugmentation">>;
+let heard: ReturnType<typeof spyOn<typeof augmentationWait, "cancelAugmentation">>;
 
 function recordText({ title, message }: { title: string; message: string }): null {
     texts.push({ title, message });
@@ -46,14 +56,20 @@ function stopAll(): void {
 beforeEach(() => {
     __resetNotificationStateForTests();
     texts.length = 0;
-    drawText = spyOn(resultDialog, "ResultDialog").mockImplementation(recordText as never);
+    sends = spyOn(sessionRpc, "cancelAugmentation");
+    heard = spyOn(augmentationWait, "cancelAugmentation");
+    drawText = (["ResultDialog", "WaitDialog"] as const).map((dialog) =>
+        spyOn(resultDialog, dialog).mockImplementation(recordText as never),
+    );
 });
 
 afterEach(() => {
     stopAll();
     _resetNotificationSocketStateForTesting();
     __resetNotificationStateForTests();
-    drawText.mockRestore();
+    for (const drawn of drawText) drawn.mockRestore();
+    sends.mockRestore();
+    heard.mockRestore();
 });
 
 async function waitFor(condition: () => boolean, label: string): Promise<void> {
@@ -65,26 +81,50 @@ async function waitFor(condition: () => boolean, label: string): Promise<void> {
 /**
  * The entry of the terminal plugin in a host that shows the session, over the real socket to a server
  * whose status details `read` gives. `screen.dialog` is whether the host has a dialog open. No dialog is
- * closed unless a test closes it.
+ * closed unless a test or the plugin closes it. As OpenCode 1.19.6 does, the host calls what a dialog was given for its
+ * close ahead of the change, on Escape and where another dialog takes the place alike.
  */
 async function terminal(read: Read, toastDurationMs = 5_000) {
     const directory = mkdtempSync(join(tmpdir(), "eidnara-tui-answers-"));
     started.push(() => rmSync(directory, { recursive: true, force: true }));
     const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
+    const ends = new AbortController();
+    started.push(() => ends.abort());
+    registerRpcHandlers(server, {
+        directory,
+        config: EidnaraConfigSchema.parse({}),
+        admission: { status: "admitted" },
+        client: null,
+        liveSessionState: createLiveSessionState(),
+        lifetime: ends.signal,
+    });
     server.handle("status-detail", read);
     server.handle("toast-duration", async () => ({ toastDurationMs }));
     await server.start();
     started.push(() => server.stop());
 
     const screen = { dialog: false, opened: 0 };
+    const selected = { text: "" };
     const toasts: unknown[] = [];
-    const palette: PaletteEntry[] = [];
+    const layers = new Set<KeyLayer>();
     const disposers: Array<() => void> = [];
+    let onClose: (() => void) | undefined;
+    const closing = () => {
+        const callback = onClose;
+        onClose = undefined;
+        callback?.();
+    };
     const dialog = {
         get open() {
             return screen.dialog;
         },
-        replace(render: () => unknown) {
+        clear() {
+            closing();
+            screen.dialog = false;
+        },
+        replace(render: () => unknown, onItsClose?: () => void) {
+            closing();
+            onClose = onItsClose;
             screen.dialog = true;
             screen.opened += 1;
             try {
@@ -96,6 +136,7 @@ async function terminal(read: Read, toastDurationMs = 5_000) {
     };
     const api = {
         route: { current: { name: "session", params: { sessionID: SESSION } } },
+        renderer: { getSelection: () => ({ getSelectedText: () => selected.text }) },
         state: { path: { directory }, session: { messages: () => [] } },
         client: {
             config: { get: async () => ({ data: { compaction: { auto: true, prune: false } } }) },
@@ -103,7 +144,10 @@ async function terminal(read: Read, toastDurationMs = 5_000) {
         ui: { dialog, toast: (toast: unknown) => toasts.push(toast) },
         slots: { register: () => undefined },
         keymap: {
-            registerLayer: (layer: { commands: PaletteEntry[] }) => palette.push(...layer.commands),
+            registerLayer: (layer: KeyLayer) => {
+                layers.add(layer);
+                return () => layers.delete(layer);
+            },
         },
         lifecycle: {
             signal: new AbortController().signal,
@@ -115,8 +159,107 @@ async function terminal(read: Read, toastDurationMs = 5_000) {
         for (const dispose of disposers) dispose();
     });
     await waitFor(() => isTuiConnected(SESSION), "the terminal's hello");
-    const openStatus = () => palette.find(({ name }) => name === "eidnara.status")?.run();
-    return { screen, toasts, openStatus };
+    const commands = () => [...layers].flatMap((layer) => layer.commands);
+    const openStatus = () =>
+        commands()
+            .find(({ name }) => name === "eidnara.status")
+            ?.run();
+    /** OpenCode's own key closes the dialog on both, behind each layer that hands the key on, where no text is selected. */
+    const press = (key: "escape" | "ctrl+c") => {
+        const bound = [...layers]
+            .flatMap((layer) => layer.bindings)
+            .filter((own) => own.key === key);
+        const runs = bound.map(({ cmd }) =>
+            commands()
+                .find(({ name }) => name === cmd)
+                ?.run(),
+        );
+        if (selected.text === "" && runs.every((result) => result === false)) dialog.clear();
+    };
+    const pressEscape = () => press("escape");
+    const { keymap, route } = api;
+    return {
+        directory,
+        dialog,
+        keymap,
+        press,
+        pressEscape,
+        route,
+        screen,
+        selected,
+        server,
+        toasts,
+        openStatus,
+    };
+}
+
+const TYPED = "Paint the teapot blue.";
+const AUG = "/eidnara-aug";
+const WAIT = {
+    title: AUG,
+    message: "Preparing augmentation… Press Escape to cancel. Your prompt is then not sent.",
+};
+const TAKEN_BACK = {
+    title: `${AUG}: Cancelled`,
+    message: `Your prompt was not sent. This is what you typed:\n\n${TYPED}`,
+};
+
+/** How many cancels this terminal sent. */
+const cancels = () => sends.mock.calls.length;
+
+/**
+ * Types `/eidnara-aug` at the real command, whose researcher is held until `answer` and by its child session's removal until
+ * `removeChild`. `calls` has the signal of each call of the model, and `onSend` runs as the prompt goes out.
+ */
+function typeAug(
+    onSend: () => unknown = () => undefined,
+    { sessionID = SESSION, fails = false, fallback_models = [] as string[] } = {},
+) {
+    const model = Promise.withResolvers<void>();
+    const removal = Promise.withResolvers<void>();
+    const calls: AbortSignal[] = [];
+    const parts = [{ type: "text", text: "The teapot is in src/teapot.ts." }];
+    const answered = { info: { role: "assistant", time: { created: Date.now() } }, parts };
+    const session = {
+        create: async () => ({ data: { id: "child" } }),
+        prompt: async ({ signal }: { signal: AbortSignal }) => {
+            calls.push(signal);
+            if (fails && calls.length === 1) throw new Error(`refused: ${TYPED}`);
+            await model.promise;
+        },
+        messages: async (_input: { signal: AbortSignal }) => ({ data: [answered] }),
+        abort: mock(async (_input: unknown) => ({ data: true })),
+        delete: mock(() => removal.promise),
+        promptAsync: mock(async (_input: unknown) => onSend()),
+    };
+    const showToast = mock((_toast: unknown) => undefined);
+    const daemon = mock(async (_call: unknown) => ({ ok: true }));
+    const handler = createEidnaraCommandHandler({
+        moduleClient: { call: daemon },
+        showToast,
+        isSubagentSession: () => false,
+        researcherOffText: "",
+        context_researcher: {
+            config: { timeout_ms: 30_000, fallback_models },
+            projectPath: "/repo",
+            client: { session } as never,
+        },
+    });
+    const run = handler["command.execute.before"](
+        { command: "eidnara-aug", sessionID, arguments: TYPED },
+        { parts: [{ type: "text", text: "" }] },
+        {},
+    );
+    void run.catch(() => undefined);
+    return {
+        run,
+        session,
+        calls,
+        daemon,
+        showToast,
+        answer: () => model.resolve(),
+        removeChild: () => removal.resolve(),
+    };
 }
 
 function answer(type: string, payload: Record<string, unknown>): void {
@@ -302,5 +445,399 @@ describe("answers in OpenCode's terminal", () => {
         await acknowledged();
         expect(toasts).toEqual([{ message, variant: "info", duration: 5_000 }]);
         expect(screen.opened).toBe(0);
+    });
+});
+
+describe("the wait of /eidnara-aug in OpenCode's terminal", () => {
+    // Longer than a test runs, so that no slow machine brings the notice of a wait that nobody showed in time.
+    beforeEach(() => __setAnswerWaitForTests(60_000));
+
+    test("Escape ends the researcher's call, sends nothing and gives the prompt back", async () => {
+        const { pressEscape, screen, toasts } = await terminal(NOTHING_YET);
+        const logged = everyLogCall(spyOn);
+        try {
+            const aug = typeAug();
+            aug.removeChild();
+            await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+            pressEscape();
+            expect(screen.dialog).toBe(false);
+            const text = await answerOf(aug.run);
+
+            expect(text).toBe(`${TAKEN_BACK.title}\n\n${TAKEN_BACK.message}`);
+            expect(aug.calls.map(({ aborted }) => aborted)).toEqual([true]);
+            const child = { path: { id: "child" }, query: { directory: "/repo" } };
+            expect(aug.session.abort.mock.calls).toEqual([[child]]);
+            await acknowledged();
+            expect(texts).toEqual([WAIT, TAKEN_BACK]);
+            pressEscape();
+            expect(cancels()).toBe(1);
+            expect(aug.daemon).not.toHaveBeenCalled();
+            expect(aug.session.promptAsync).not.toHaveBeenCalled();
+            // OpenCode's toast would reach the terminals of other sessions, and a word of our terminal's own could be untrue.
+            expect([toasts, aug.showToast.mock.calls]).toEqual([[], []]);
+            expect(logged.text()).toContain("/eidnara-aug: cancelled, prompt not sent");
+            expect(logged.text()).not.toContain(TYPED);
+            expect(logged.text()).not.toContain("failed");
+        } finally {
+            logged.restore();
+        }
+    });
+
+    test("Escape keeps the prompt back also where the researcher has just answered", async () => {
+        const { pressEscape, screen } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        await waitFor(() => screen.dialog, "the wait");
+        aug.answer();
+        await waitFor(() => aug.session.delete.mock.calls.length > 0, "the researcher's answer");
+        pressEscape();
+        await waitFor(() => heard.mock.calls.length > 0, "the cancel");
+        aug.removeChild();
+
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("Escape ends the read of the researcher's answer too", async () => {
+        const { pressEscape, screen } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        const read = Promise.withResolvers<AbortSignal>();
+        aug.session.messages = ({ signal }: { signal: AbortSignal }) => {
+            read.resolve(signal);
+            return new Promise<never>(() => undefined);
+        };
+        await waitFor(() => screen.dialog, "the wait");
+        aug.answer();
+        const signal = await read.promise;
+        pressEscape();
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(signal.aborted).toBe(true);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("an error that quotes the prompt stands in the log only once nobody can take the prompt back", async () => {
+        const { pressEscape, screen } = await terminal(NOTHING_YET);
+        const logged = everyLogCall(spyOn);
+        try {
+            // The answer has failed, and its child session is being removed.
+            const removing = typeAug(undefined, { fails: true });
+            await waitFor(() => removing.session.delete.mock.calls.length > 0, "the removal");
+            await waitFor(() => screen.dialog, "the wait");
+            pressEscape();
+            await waitFor(() => heard.mock.calls.length === 1, "the cancel");
+            removing.removeChild();
+            expect(await answerOf(removing.run)).toStartWith(TAKEN_BACK.title);
+            await acknowledged();
+            pressEscape();
+
+            // The first model has failed, and the next one is asked.
+            const next = typeAug(undefined, { fails: true, fallback_models: ["other/model"] });
+            next.removeChild();
+            await waitFor(() => next.calls.length === 2 && screen.dialog, "the second model");
+            pressEscape();
+            expect(await answerOf(next.run)).toStartWith(TAKEN_BACK.title);
+            expect(logged.text()).not.toContain(TYPED);
+            await acknowledged();
+            pressEscape();
+
+            const failed = typeAug(undefined, { fails: true });
+            failed.removeChild();
+            await expectSentinel(failed.run, "eidnara-aug");
+            expect(failed.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(logged.text()).toContain(`refused: ${TYPED}`);
+        } finally {
+            logged.restore();
+        }
+    });
+
+    test("the cancel goes to the server that the wait came from, and to no other of the directory", async () => {
+        const { directory, pressEscape, screen } = await terminal(NOTHING_YET);
+        const later = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
+        const wrong = mock(async () => ({}));
+        later.handle("cancel-augmentation", wrong);
+        await later.start();
+        started.push(() => later.stop());
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        pressEscape();
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(wrong).not.toHaveBeenCalled();
+    });
+
+    test("a cancel that fails is tried once more, and one toast says that the prompt can still go out", async () => {
+        // Where toasts are muted this one is shown all the same.
+        const { pressEscape, screen, server, toasts } = await terminal(NOTHING_YET, 0);
+        const refused = mock(async () => {
+            throw new Error("the server refuses");
+        });
+        server.handle("cancel-augmentation", refused);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        pressEscape();
+        await waitFor(() => toasts.length > 0, "the toast");
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+
+        const message = "Eidnara could not take the prompt back; it may still be sent.";
+        expect(toasts).toEqual([{ message, variant: "warning", duration: 5_000 }]);
+        expect(refused).toHaveBeenCalledTimes(2);
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+    });
+
+    test("a host without key layers opens no dialog, and the notice names no key", async () => {
+        const { keymap, screen, toasts } = await terminal(NOTHING_YET);
+        Object.assign(keymap, { registerLayer: undefined });
+        __setAnswerWaitForTests(5);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => toasts.length > 0, "the notice");
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+        expect(toasts).toMatchObject([{ message: "Preparing augmentation…" }]);
+        expect(screen).toEqual({ dialog: false, opened: 0 });
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+    });
+
+    test("a key that is meant for selected text takes nothing back", async () => {
+        const { press, screen, selected } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        selected.text = "Preparing";
+        for (const key of ["ctrl+c", "escape"] as const) press(key);
+        expect([cancels(), screen.dialog]).toEqual([0, true]);
+        selected.text = "";
+        press("escape");
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+    });
+
+    test("a cancel whose answer is lost is asked once more, which takes nothing else back and shows no toast", async () => {
+        const { pressEscape, screen, server, toasts } = await terminal(NOTHING_YET);
+        const asked: boolean[] = [];
+        server.handle("cancel-augmentation", async ({ id }) => {
+            asked.push(augmentationWait.cancelAugmentation(id));
+            if (asked.length === 1) throw new Error("the answer is lost");
+            return {};
+        });
+        const aug = typeAug();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        pressEscape();
+        await waitFor(() => asked.length === 2, "the second try");
+        aug.removeChild();
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        await acknowledged();
+        expect(toasts).toEqual([]);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("Ctrl+C takes the prompt back as Escape does", async () => {
+        const { press, screen } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        press("ctrl+c");
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("a close without either key, as by a page key or a click, sends the prompt", async () => {
+        const { dialog, pressEscape, screen } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        dialog.clear();
+        // The key is OpenCode's again.
+        pressEscape();
+        expect(cancels()).toBe(0);
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+        expect(aug.calls.map(({ aborted }) => aborted)).toEqual([false]);
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+    });
+
+    test("the end of another wait, or one that names none, leaves the dialog that is open", async () => {
+        const { dialog, pressEscape, screen, toasts } = await terminal(NOTHING_YET);
+        const behind = async (count: number) => {
+            notifySession("toast", { message: "behind" }, SESSION);
+            await waitFor(() => toasts.length === count, "the toast behind the end");
+        };
+        const [own, other] = [typeAug(), typeAug(undefined, { sessionID: "ses_other" })];
+        for (const { removeChild } of [own, other]) removeChild();
+        await waitFor(() => screen.dialog && own.calls.length > 0, "the wait");
+        other.answer();
+        await expectSentinel(other.run, "eidnara-aug");
+        await behind(1);
+        expect(screen.dialog).toBe(true);
+        expect(cancels()).toBe(0);
+        pressEscape();
+        expect(await answerOf(own.run)).toStartWith(TAKEN_BACK.title);
+        await acknowledged();
+
+        dialog.replace(() => null);
+        broadcastLiveNotification("action", { action: "close-wait-dialog" });
+        await behind(2);
+        expect(screen.dialog).toBe(true);
+    });
+
+    test("Escape ends the wait of its own session and no other", async () => {
+        const { pressEscape, screen } = await terminal(NOTHING_YET);
+        const [own, other] = [typeAug(), typeAug(undefined, { sessionID: "ses_other" })];
+        for (const { removeChild } of [own, other]) removeChild();
+        await waitFor(() => screen.dialog && other.calls.length > 0, "the wait");
+        pressEscape();
+        await answerOf(own.run);
+        expect(other.calls.map(({ aborted }) => aborted)).toEqual([false]);
+        other.answer();
+        await expectSentinel(other.run, "eidnara-aug");
+
+        expect(other.session.promptAsync).toHaveBeenCalledTimes(1);
+        expect(own.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("with no key pressed the prompt goes out and the dialog closes", async () => {
+        const { screen, toasts } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog, "the wait");
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+
+        await waitFor(() => !screen.dialog, "the closed dialog");
+        expect(cancels()).toBe(0);
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+        expect(aug.session.abort).not.toHaveBeenCalled();
+        expect([texts, toasts]).toEqual([[WAIT], []]);
+    });
+
+    test("another dialog that takes the place of the wait takes no prompt back, and stays open", async () => {
+        const { dialog, screen, toasts } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && aug.calls.length > 0, "the wait");
+        dialog.replace(() => null);
+        expect(cancels()).toBe(0);
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+
+        notifySession("toast", { message: "behind the wait" }, SESSION);
+        await waitFor(() => toasts.length === 1, "the toast behind the wait");
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+        expect(screen).toEqual({ dialog: true, opened: 2 });
+    });
+
+    test("a dialog that is open already stays, the notice names no key, and the wait opens behind that dialog", async () => {
+        const { screen, toasts } = await terminal(NOTHING_YET);
+        __setAnswerWaitForTests(5);
+        screen.dialog = true;
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => toasts.length > 0, "the notice");
+        const notice = { message: "Preparing augmentation…", variant: "info", duration: 5_000 };
+        expect(toasts).toEqual([notice]);
+        expect(screen).toEqual({ dialog: true, opened: 0 });
+
+        screen.dialog = false;
+        await waitFor(() => screen.dialog, "the wait behind the other dialog");
+        expect(texts).toEqual([WAIT]);
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+    });
+
+    test("a wait that is over is offered to no terminal", async () => {
+        const { screen } = await terminal(NOTHING_YET);
+        screen.dialog = true;
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => aug.calls.length > 0 && waiting() === 1, "the wait");
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+        expect(waiting()).toBe(0);
+    });
+
+    test("Escape takes back the first prompt of a session, which the terminal comes to behind the command", async () => {
+        const { pressEscape, route, screen } = await terminal(NOTHING_YET);
+        const { current } = route;
+        route.current = { name: "home" } as never;
+        await waitFor(() => !isTuiConnected(SESSION), "the home screen");
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => aug.calls.length > 0, "the researcher's call");
+        route.current = current;
+        await waitFor(() => screen.dialog, "the wait");
+        pressEscape();
+
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("a wait that ended while the terminal had no server leaves no dialog, and its close takes nothing back", async () => {
+        const { screen, server } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && waiting() === 0, "the wait");
+        server.stop();
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+        expect(screen.dialog).toBe(true);
+
+        await server.start();
+        await waitFor(() => !screen.dialog, "the closed dialog");
+        expect(cancels()).toBe(0);
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+
+        // A dialog that is not of a wait stays where the socket opens anew.
+        screen.dialog = true;
+        server.stop();
+        await waitFor(() => !isTuiConnected(SESSION), "the end of the server");
+        await server.start();
+        await waitFor(() => isTuiConnected(SESSION), "the terminal's next hello");
+        expect(screen.dialog).toBe(true);
+    });
+
+    test("a wait that still runs keeps its dialog and its keys where the socket opens anew", async () => {
+        const { pressEscape, screen, server, toasts } = await terminal(NOTHING_YET);
+        const aug = typeAug();
+        aug.removeChild();
+        await waitFor(() => screen.dialog && waiting() === 0 && aug.calls.length > 0, "the wait");
+        server.stop();
+        await waitFor(() => !isTuiConnected(SESSION), "the end of the server");
+        await server.start();
+        await waitFor(() => isTuiConnected(SESSION), "the terminal's next hello");
+        notifySession("toast", { message: "behind the hello" }, SESSION);
+        await waitFor(() => toasts.length === 1, "the toast behind the hello");
+        expect(screen).toEqual({ dialog: true, opened: 1 });
+        pressEscape();
+
+        expect(await answerOf(aug.run)).toStartWith(TAKEN_BACK.title);
+        expect(aug.session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    test("a cancel that comes behind the send ends nothing and no answer says that it did", async () => {
+        await terminal(NOTHING_YET);
+        const frames: RpcNotification[] = [];
+        const own = { sessionId: SESSION, protocol: 2 };
+        registerNotificationSink({ ...own, send: (frame) => frames.push(frame) });
+        const others: RpcNotification[] = [];
+        const other = { sessionId: "ses_other", protocol: 2 };
+        registerNotificationSink({ ...other, send: (frame) => others.push(frame) });
+        const answers: boolean[] = [];
+        const cancel = () =>
+            answers.push(augmentationWait.cancelAugmentation(frames[0]?.payload.id));
+        const aug = typeAug(cancel);
+        aug.removeChild();
+        aug.answer();
+        await expectSentinel(aug.run, "eidnara-aug");
+        cancel();
+
+        expect(answers).toEqual([false, false]);
+        expect(aug.showToast).not.toHaveBeenCalled();
+        expect(frames[0]?.payload).toMatchObject({ action: "show-wait-dialog", ...WAIT });
+        expect(aug.session.promptAsync).toHaveBeenCalledTimes(1);
+        expect(waiting()).toBe(0);
+        // A terminal of another session gets an id and no word of the wait.
+        const { id } = frames[0]?.payload ?? {};
+        expect(others.map(({ payload }) => payload)).toEqual([{ action: "close-wait-dialog", id }]);
     });
 });
