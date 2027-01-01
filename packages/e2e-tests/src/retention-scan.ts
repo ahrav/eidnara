@@ -40,6 +40,8 @@ export const UNSEEN: readonly string[] = [
     "of a deleted or replaced row, a deflated text or a text split across pages",
     "a value that two names spell together",
     "a digest that a separator splits in a cell or in a file's bytes",
+    "a part of the value, and the value in another letter case or reversed",
+    "what a program writes outside the session's directory",
 ];
 
 const SQLITE_HEADER = Buffer.from("SQLite format 3\0");

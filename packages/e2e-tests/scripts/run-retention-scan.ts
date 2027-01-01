@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Shows that a value which a tool returned and the model's first answer repeated, and no later text, stands in no byte
- * that Eidnara wrote where the user's own file lists the tool in `retention.transient_tools`. It runs one session with
+ * that Eidnara wrote below a session's directory, in the forms that the run lists, where the user's own file lists the
+ * tool in `retention.transient_tools`. It runs one session with
  * the tool listed and a control session with it unlisted in Pi and in OpenCode, over the fixture daemon and a scripted
  * model, and searches each session's directory behind one turn, a fold, a stop and a start of the daemon, and at its end.
  * Where a payload is built, it runs the four once more with search admission installed.
@@ -12,7 +13,8 @@
  *
  *     bun packages/e2e-tests/scripts/run-retention-scan.ts
  *
- * It builds the fixture daemon, unless `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` names one, and takes the rest as it was
+ * It builds the fixture daemon, unless `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` names one, and ends where that file changes
+ * under it, so build nothing in the tree while it runs. It takes the rest as it was
  * built last:
  *
  *     bun run --cwd packages/shm-native build
