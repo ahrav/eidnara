@@ -1,0 +1,4 @@
+workspaces: twin-a-proto (the world, 128 notes of a second principal's own and, on the same store, 384 records of twin-other-proto written between its turns), twin-b-proto (the world alone)
+control: the second principal's Find of "billing service port" at limit 32 holds 32 results, 8 of scope principal; the reader's holds 32, 0 of scope principal
+finds compared: 2560; equal in every result (turn, revision, label, provenance, recency) and every report: 2560; different: 0
+results in twin-a's answers: 27520; with a recency: 27520

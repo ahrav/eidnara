@@ -1,0 +1,34 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.77s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 2 tests
+test reach::the_places_by_writing_run_across_the_sources_of_one_find ... FAILED
+test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... FAILED
+
+failures:
+
+---- reach::the_places_by_writing_run_across_the_sources_of_one_find stdout ----
+
+thread 'reach::the_places_by_writing_run_across_the_sources_of_one_find' (766552) panicked at crates/daemon/tests/portable_gateway/reach.rs:957:5:
+assertion `left == right` failed
+  left: [("a", "a-new", Number(3)), ("b", "b-mid", Number(2)), ("a", "a-old", Number(1))]
+ right: [("a", "a-new", Number(1)), ("b", "b-mid", Number(2)), ("a", "a-old", Number(3))]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- own::a_version_2_result_carries_its_place_by_the_order_of_writing stdout ----
+
+thread 'own::a_version_2_result_carries_its_place_by_the_order_of_writing' (766551) panicked at crates/daemon/tests/portable_gateway/own.rs:415:5:
+assertion `left == right` failed
+  left: [("mem_ad9b8609c96ef2b1ec1dc47030e955e6", Number(1)), ("mem_a6d1ef9c6a06c5c6f16ddcc87eb52eba", Number(3)), ("mem_9abbb533755297d18ad80d0026280fe8", Number(2))]
+ right: [("mem_ad9b8609c96ef2b1ec1dc47030e955e6", Number(3)), ("mem_a6d1ef9c6a06c5c6f16ddcc87eb52eba", Number(1)), ("mem_9abbb533755297d18ad80d0026280fe8", Number(2))]
+
+
+failures:
+    own::a_version_2_result_carries_its_place_by_the_order_of_writing
+    reach::the_places_by_writing_run_across_the_sources_of_one_find
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 456 filtered out; finished in 11.74s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`

@@ -1,0 +1,24 @@
+diff --git a/crates/portable-gateway/src/find.rs b/crates/portable-gateway/src/find.rs
+index 0a1d71e979..487b7a144c 100644
+--- a/crates/portable-gateway/src/find.rs
++++ b/crates/portable-gateway/src/find.rs
+@@ -953,12 +953,16 @@ pub(crate) async fn search<D: Daemon>(
+ /// that `written` holds no commit for, a candidate's and every one of a version 1 binding, gets none.
+ fn place_by_writing(places: &mut [Option<FindResult>], written: &[Option<u64>]) {
+     let commits = places.iter().zip(written);
+-    let commits = commits.filter_map(|(place, commit)| place.as_ref().and(*commit));
+-    let commits: std::collections::BTreeSet<u64> = commits.collect();
++    let commits = commits
++        .filter_map(|(place, commit)| Some((place.as_ref()?.source.clone(), (*commit)?)));
++    let commits: std::collections::BTreeSet<(String, u64)> = commits.collect();
+     for (place, commit) in places.iter_mut().zip(written) {
+         if let (Some(result), Some(commit)) = (place, commit) {
+             // At most as many commits as a Find's largest limit stand among the results.
+-            result.recency = u32::try_from(commits.range(*commit..).count()).ok();
++            let apart = commits
++                .iter()
++                .filter(|(source, other)| *source == result.source && other >= commit);
++            result.recency = u32::try_from(apart.count()).ok();
+         }
+     }
+ }

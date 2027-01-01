@@ -1,0 +1,6 @@
+twin-a turn 0: 3415
+twin-a turn 202: 3887
+twin-a turn 383: 4323
+twin-b turn 0: 4325
+twin-b turn 202: 4527
+twin-b turn 383: 4708

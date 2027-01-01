@@ -1,0 +1,11 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.76s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 2 tests
+test reach::the_places_by_writing_run_across_the_sources_of_one_find ... ok
+test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 456 filtered out; finished in 22.36s
+

@@ -1,0 +1,26 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.95s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-18960049c16a347f)
+
+running 2 tests
+test reach::the_places_by_writing_run_across_the_sources_of_one_find ... FAILED
+test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... ok
+
+failures:
+
+---- reach::the_places_by_writing_run_across_the_sources_of_one_find stdout ----
+
+thread 'reach::the_places_by_writing_run_across_the_sources_of_one_find' (774059) panicked at crates/daemon/tests/portable_gateway/reach.rs:957:5:
+assertion `left == right` failed
+  left: [("a", "a-new", Number(1)), ("b", "b-mid", Number(1)), ("a", "a-old", Number(2))]
+ right: [("a", "a-new", Number(1)), ("b", "b-mid", Number(2)), ("a", "a-old", Number(3))]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    reach::the_places_by_writing_run_across_the_sources_of_one_find
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 456 filtered out; finished in 33.49s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
