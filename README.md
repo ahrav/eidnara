@@ -2229,8 +2229,10 @@ under the old one brings each memory as a new record: a memory that still stands
 a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
-keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
-and a later import does not give it back, so name each person in the first import. A live memory that
+keeps its author only where the import that stores it names that person. The command's line counts as `authors_dropped`
+each line of such a memory that stands with no author though the file gives one, and a line on standard error says so;
+a later import counts it again and does not give the author back, so name each person in the first import. Under the
+same data root the old name is the new one, as `--principal ana=ana`. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

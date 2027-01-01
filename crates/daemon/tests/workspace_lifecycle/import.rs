@@ -32,6 +32,7 @@ const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
+const AUTHORS_DROPPED: &str = "eidnara-host workspace: stored with no author are lines that the file gives one: no --principal named that person at the import that first stored them, and a later import does not give the author back\n";
 
 /// The term of `ada` as `sha256sum` gives it: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3ada'`.
 const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb46a04678fea6d";
@@ -87,13 +88,28 @@ pub fn import_in(root: &Path, from: &Path, persons: &[&str]) -> Ended {
     import_of(root, &NAMED, from, persons)
 }
 
-/// The end of an import that carried `[records, revisions, kept for one person]`, and left `left_behind` behind.
-fn done([records, revisions, kept]: [usize; 3], left_behind: usize) -> Ended {
+/// The end of an import that carried `[records, revisions, kept for one person]`, and left `left_behind` behind, with the
+/// author of every line that the file gives one.
+fn done(carried: [usize; 3], left_behind: usize) -> Ended {
+    done_less(carried, left_behind, 0)
+}
+
+/// [`done`] where `authors_dropped` lines that the file gives an author stand with none.
+fn done_less(
+    [records, revisions, kept]: [usize; 3],
+    left_behind: usize,
+    authors_dropped: usize,
+) -> Ended {
     let line = format!(
-        "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{kept},\"left_behind\":{left_behind},\"state\":\"done\"}}\n"
+        "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{kept},\"left_behind\":{left_behind},\"authors_dropped\":{authors_dropped},\"state\":\"done\"}}\n"
     );
     let said = if left_behind > 0 { LEFT_BEHIND } else { "" };
-    (0, line, format!("{STANDS}{said}"))
+    let less = if authors_dropped > 0 {
+        AUTHORS_DROPPED
+    } else {
+        ""
+    };
+    (0, line, format!("{STANDS}{said}{less}"))
 }
 
 pub fn because(reason: &str) -> Ended {
@@ -1063,7 +1079,9 @@ fn authored(row: &str, author: &str) -> String {
 /// it stands.
 ///
 /// Rejects a term that is stored as a name, an import that ends at such a correction, one that compares the classes, and
-/// one that takes a retired line for stored where the memory is live.
+/// one that takes a retired line for stored where the memory is live. Of the authors the line counts one, bob's of
+/// `theirs`, whom no `--principal` names, at the run that stores it and at the one that finds it: it rejects a count of
+/// 0, which takes a file's author for a stored one, and of 2, which adds `typed2`, whose author no naming keeps.
 #[tokio::test]
 async fn an_import_keeps_what_the_store_takes_of_each_line() {
     let roots = roots();
@@ -1099,9 +1117,9 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
     )
     .await;
     let import = || import_in(&roots.to, &roots.file, &["alice=ada"]);
-    assert_eq!(import(), done([7, 11, 1], 1));
+    assert_eq!(import(), done_less([7, 11, 1], 1, 1));
     let before = stored(&roots.to);
-    assert_eq!(import(), done([7, 11, 1], 1));
+    assert_eq!(import(), done_less([7, 11, 1], 1, 1));
     assert_eq!(stored(&roots.to), before);
     let again = roots.state.path().join("again");
     let rows = revisions(&exported(&roots.to, &NAMED, &again));
@@ -1158,7 +1176,9 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
 /// run that names nobody retires it, and one that names her finds that done.
 ///
 /// Rejects an import that sends a line that stands on her route alone, where its receipt is not, and stops there for good,
-/// and one that takes a retirement's key from the run.
+/// and one that takes a retirement's key from the run. Each run counts her three lines of the workspace as stored with
+/// no author, the ones that name her too, since they find the lines in nobody's name behind the mark: it rejects a
+/// count of the persons that a run leaves unnamed, which reads 0 there.
 #[tokio::test]
 async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     let roots = roots();
@@ -1175,7 +1195,7 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     };
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     file_with("live");
-    assert_eq!(import(&[]), done([2, 3, 0], 1));
+    assert_eq!(import(&[]), done_less([2, 3, 0], 1, 3));
     let marks = ["said", "newer"].map(|id| mark(id, "mark_stale"));
     put(&daemon, &project, "stale", marks.to_vec()).await;
     assert_unshown(&daemon, 2, &["said", "older", "newer"]).await;
@@ -1186,11 +1206,11 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
         named.collect::<Vec<_>>()
     };
     let before = shared();
-    let named = done([3, 4, 1], 0);
+    let named = done_less([3, 4, 1], 0, 3);
     assert_eq!(import(&["alice=ada"]), named);
     assert_eq!(shared(), before);
     file_with("retired");
-    assert_eq!(import(&[]), done([2, 3, 0], 1));
+    assert_eq!(import(&[]), done_less([2, 3, 0], 1, 3));
     let ended = |id: &str| {
         let ended = format!(
             "SELECT count(invalidated_commit_seq) FROM object_registry WHERE object_id='{id}'"
@@ -1202,6 +1222,30 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     let behind = stored(&roots.to);
     assert_eq!(import(&["alice=ada"]), named);
     assert_eq!(stored(&roots.to), behind);
+    daemon.shutdown();
+}
+
+/// A memory of the workspace that a person wrote is stored with no author by a run that does not name the person. A later
+/// run that names the person finds it so, stores nothing, and counts it again, with the line on standard error at both
+/// runs. Under another workspace the first run names her, and no run counts one.
+///
+/// Rejects a count of the persons that this run leaves unnamed, which reads 0 at the second run though the author is
+/// gone, and a count of every line that the file gives an author, which reads 1 where the author stands.
+#[tokio::test]
+async fn an_import_counts_the_authors_that_no_later_run_gives_back() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let lines = [authored(&line("said", 1, "", "live", ""), ALICE)];
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    let import =
+        |named: &[&str], persons: &[&str]| import_of(&roots.to, named, &roots.file, persons);
+    assert_eq!(import(&NAMED, &[]), done_less([1, 1, 0], 0, 1));
+    let before = stored(&roots.to);
+    assert_eq!(import(&NAMED, &["alice=ada"]), done_less([1, 1, 0], 0, 1));
+    assert_eq!(stored(&roots.to), before);
+    for _ in 0..2 {
+        assert_eq!(import(&INTO, &["alice=ada"]), done([1, 1, 0], 0));
+    }
     daemon.shutdown();
 }
 

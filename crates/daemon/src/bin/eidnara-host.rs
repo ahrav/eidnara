@@ -1298,9 +1298,10 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
 
 const EXPORTED: &str = "the file holds this workspace's memories and nothing of another; keep it as you keep the data root";
 
-/// Stores the memories of the file that `import` names and prints how many stand and how many were left behind as one JSON
-/// line, with one or two lines on standard error; the status is 0 where that line is printed. Every other end has one line
-/// on standard error, which says what is stored, and the status 1.
+/// Stores the memories of the file that `import` names and prints how many stand, how many were left behind and how many
+/// stand with no author though the file gives one as one JSON line, with one to three lines on standard error; the status
+/// is 0 where that line is printed. Every other end has one line on standard error, which says what is stored, and the
+/// status 1.
 fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| -> Result<_, String> {
@@ -1314,13 +1315,16 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
             let kind = error.kind();
             format!("the import is done, and its line was not printed: {kind}")
         })?;
-        Ok(imported.left_behind)
+        Ok((imported.left_behind, imported.authors_dropped))
     })();
     match done {
-        Ok(left_behind) => {
+        Ok((left_behind, authors_dropped)) => {
             workspace_line(IMPORTED);
             if left_behind > 0 {
                 workspace_line(LEFT_BEHIND);
+            }
+            if authors_dropped > 0 {
+                workspace_line(AUTHORS_DROPPED);
             }
             0
         }
@@ -1333,6 +1337,7 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
 
 const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred";
 const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
+const AUTHORS_DROPPED: &str = "stored with no author are lines that the file gives one: no --principal named that person at the import that first stored them, and a later import does not give the author back";
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
 /// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
