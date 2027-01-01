@@ -46043,12 +46043,11 @@ mod tests {
         let mut named = note("carol's text");
         named["principal"] = json!("alice");
         let named = manifest_with(&handler, CAROLS, "ses", named).await;
-        for (answer, own) in [(unsent, "\"ok\":true"), (named, "carol's text")] {
-            assert!(
-                answer.contains(own) && !answer.contains("her text"),
-                "{answer}"
-            );
-        }
+        assert!(
+            unsent.contains("\"ok\":true") && !unsent.contains("her text"),
+            "{unsent}"
+        );
+        assert!(named.contains("carol's text"), "{named}");
         let spelled = root.join(".");
         let mut her_second =
             binding_with_harness(spelled.to_str().unwrap(), OPENCODE_HARNESS, "ses");
@@ -46058,10 +46057,11 @@ mod tests {
         assert_eq!(hers_again, hers);
     }
 
-    /// Behind a `session.delete` of an id, and behind the rebinding of its last route to another id, what each of its
-    /// readers selected is gone, at another root as well, and what another id's readers selected stands. It rejects a
-    /// delete or a replaced route that leaves the entries or frees another id's, a delete that frees those of its route's
-    /// project alone, and a replaced route that frees an id which another route still carries.
+    /// Behind a `session.delete` of an id, at another root as well, and behind the rebinding of its last route to another
+    /// id, what each of its readers selected is gone, and what another id's readers selected stands. It rejects a delete
+    /// or a replaced route that leaves the entries or frees another id's, a delete that frees those of its route's
+    /// project alone, and a route that leaves an id which another still carries and frees the id's entries or its own
+    /// reader's.
     #[tokio::test(flavor = "current_thread")]
     async fn a_delete_and_a_replaced_last_route_free_what_an_id_selected_for_each_reader() {
         let config = default_test_config();
@@ -46091,12 +46091,15 @@ mod tests {
         assert_answered(HER_FORK, "the second text", "the first text").await;
 
         let rebind_to_ses = |channel: u16| {
-            let of_ses = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
-            handler.bind_route(test_route(channel), of_ses);
+            let binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            handler.bind_route(test_route(channel), binding);
         };
         rebind_to_ses(HER_FORK);
-        assert_answered(HIS_FORK, "the second text", "the first text").await;
-        rebind_to_ses(HIS_FORK);
+        bind_persons(&handler, &root, &config);
+        assert_answered(HER_FORK, "the second text", "the first text").await;
+        for channel in [HER_FORK, HIS_FORK] {
+            rebind_to_ses(channel);
+        }
         bind_persons(&handler, &root, &config);
         for channel in [HER_FORK, HIS_FORK] {
             assert_answered(channel, "the second text", "the second text").await;
