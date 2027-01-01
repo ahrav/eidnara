@@ -2093,7 +2093,8 @@ describe("eidnara hook", () => {
     describe("a project's capture switch while the server runs", () => {
         const SESSION = "capture-switch";
         const LINE = { memory: { auto_capture: false } };
-        const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const ON =
+            "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
         const configHome = process.env.XDG_CONFIG_HOME;
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         afterEach(() => {
@@ -12240,6 +12241,41 @@ describe("eidnara hook", () => {
         expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
         for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
         expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
+    });
+
+    // Rejects a refusal that ends at the discovery without a word, and a pass that is sent behind it.
+    it("shows the one toast in a session whose discovery the daemon refuses, and sends no transform", async () => {
+        useTempDataHome("hook-discovery-unresolved-");
+        const fake = createFakeModuleClient();
+        const { call } = fake.client;
+        fake.client.call = async (request) => {
+            if (request.method !== "transform.boundary") return call(request);
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        };
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        for (const id of ["m-1", "m-2"]) {
+            const messages = installOneRawMessage("ses-a", id);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+        }
+        const message = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+        expect(client.tui.showToast.mock.calls).toEqual([
+            [
+                {
+                    body: {
+                        title: "Eidnara memory",
+                        message,
+                        variant: "warning",
+                        duration: 20_000,
+                    },
+                },
+            ],
+        ] as never);
+        expect(fake.calls.filter(({ method }) => method === "transform")).toEqual([]);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {

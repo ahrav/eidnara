@@ -21,6 +21,7 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../../testing/capture-queue-block";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import {
@@ -940,6 +941,43 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
                 "Model calls of",
             );
+        });
+
+        it("says how many messages of all projects rest behind failed tries, and until when", async () => {
+            const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+            const queue = { ...CAPTURE_QUEUE, paused: 1 };
+            const textWith = async (
+                answer: () => unknown,
+                captureQueue?: RustModeModuleClient["captureQueue"],
+            ) => {
+                const { run } = setup(answer, {}, { captureQueue });
+                return answerOf(run("eidnara-status", "ses-status-rest"));
+            };
+            for (const [status, lead] of [
+                [{ ...STATUS_RESPONSE, waiting_messages }, " "],
+                [STATUS_RESPONSE, "\n\n**Memory:** "],
+            ] as const) {
+                const today = await textWith(() => status);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => queue,
+                    ),
+                ).toBe(`${today}${lead}${ONE_RESTS}`);
+                expect(
+                    await textWith(
+                        () => status,
+                        async () => undefined,
+                    ),
+                ).toBe(today);
+            }
+            const captureQueue = mock(async () => queue);
+            const refused = await textWith(() => {
+                throw new Error("daemon unavailable");
+            }, captureQueue);
+            expect(refused).toContain("Session status is unavailable: daemon unavailable");
+            expect(refused).not.toContain("after failed tries");
+            expect(captureQueue).not.toHaveBeenCalled();
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

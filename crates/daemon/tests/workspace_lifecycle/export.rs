@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 
 use super::delete::{bind_as, put};
 use super::files::{commit, send_as, start};
+use super::import::{because, import_in};
 use super::route::write;
 use super::scene::*;
 use super::show::{put_for, stored};
@@ -36,7 +37,7 @@ use super::support::memory_reviewer_publish::{
     publish_proposal,
 };
 
-const SUBJECT: &str = "workspace-a";
+pub const SUBJECT: &str = "workspace-a";
 const METHOD: &str = "kernel.project.export";
 /// The most revisions that one export carries.
 const BOUND: usize = 8192;
@@ -44,25 +45,26 @@ const WRITTEN: &str = "eidnara-host workspace: the file holds this workspace's m
 
 /// The terms of two persons as `sha256sum` gives them: `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\5alice'` and
 /// `printf 'eidnara.principal.v1\0\0\0\0\0\0\0\3bob'`.
-const ALICE: &str = "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
-const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
+pub const ALICE: &str =
+    "principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+pub const BOB: &str = "principal:7ad01cc4f26b8562fec5952d4870a35c1480dc092762e5cfad59019fa360d78b";
 
 /// A status, a standard output and a standard error.
-type Ended = (i32, String, String);
+pub type Ended = (i32, String, String);
 
 /// Runs the command for the memory that `named` names, with `to` as the file's place.
-fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
+pub fn export_of(root: &Path, named: &[&str], to: &Path) -> Ended {
     let to = to.to_str().unwrap();
     let args = [named, &["--operator", OPERATOR, "--to", to]].concat();
     ended_under(root, workspace_command(root, "export", &args))
 }
 
-fn export_in(root: &Path, to: &Path) -> Ended {
+pub fn export_in(root: &Path, to: &Path) -> Ended {
     export_of(root, &["--workspace", SUBJECT], to)
 }
 
 /// Runs `workspace archive` or `workspace restore`.
-fn set(root: &Path, act: &str, named: &[&str]) {
+pub fn set(root: &Path, act: &str, named: &[&str]) {
     let args = [named, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
     assert_eq!(status, 0, "{act}: {stdout}{stderr}");
@@ -72,7 +74,7 @@ fn archive(root: &Path) {
     set(root, "archive", &["--workspace", SUBJECT]);
 }
 
-fn refused(line: &str) -> Ended {
+pub fn refused(line: &str) -> Ended {
     let line = format!("eidnara-host workspace: {line}; nothing was written\n");
     (1, String::new(), line)
 }
@@ -160,13 +162,13 @@ fn archived(root: &Path) -> Value {
     json!({"state": "archived", "operator_id": operator, "at_ms": at})
 }
 
-fn root_of(state: &tempfile::TempDir) -> PathBuf {
+pub fn root_of(state: &tempfile::TempDir) -> PathBuf {
     std::fs::canonicalize(state.path()).expect("the root resolves")
 }
 
 /// The file's line for a revision whose words [`insert`] or [`supersede`] made of its own id: the members in the order of
 /// the file's form, `replaces` and the two terms only where they are given.
-fn line(id: &str, revision: u64, replaces: &str, state: &str, person: &str) -> String {
+pub fn line(id: &str, revision: u64, replaces: &str, state: &str, person: &str) -> String {
     let member = |name: &str, value: &str| match value {
         "" => String::new(),
         value => format!(r#""{name}":"{value}","#),
@@ -188,11 +190,41 @@ fn line(id: &str, revision: u64, replaces: &str, state: &str, person: &str) -> S
 }
 
 /// The lines of `file` between its first and its last.
-fn revisions(file: &str) -> Vec<Value> {
+pub fn revisions(file: &str) -> Vec<Value> {
     let lines: Vec<Value> = (file.lines())
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     lines[1..lines.len() - 1].to_vec()
+}
+
+/// The ids of `count` memories.
+fn ids(of: &str, count: usize) -> Vec<String> {
+    (0..count).map(|at| format!("{of}{at}")).collect()
+}
+
+/// Lays 15 memories of the subject in 17 revisions: seven of the workspace, one of them corrected and one corrected and
+/// then retired, and four that each of two persons keeps.
+pub async fn lay_fifteen(daemon: &FixtureProcess) {
+    let project = unmapped_root(SUBJECT);
+    // Rows of one commit stand in the order of their ids, whatever the order in which it wrote them.
+    let shared = ids("shared", 7);
+    let written = shared.iter().rev().map(|id| insert(id, id)).collect();
+    put(daemon, &project, "shared", written).await;
+    put_for(daemon, &project, "alice", &ids("hers", 4)).await;
+    put_for(daemon, &project, "bob", &ids("his", 4)).await;
+    for (key, operation) in [
+        (
+            "correct",
+            supersede("shared0", "corrected", 2, &prose("corrected", 12)),
+        ),
+        (
+            "again",
+            supersede("shared1", "retired", 2, &prose("retired", 12)),
+        ),
+        ("retire", retire_decision("retired")),
+    ] {
+        put(daemon, &project, key, vec![operation]).await;
+    }
 }
 
 /// Seven memories of the workspace, one of them corrected and one corrected and then retired, and four that each of two
@@ -207,14 +239,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let to = scratch.path().join("memories.jsonl");
     let daemon = start(&root);
-    let project = unmapped_root(SUBJECT);
-    let ids = |of: &str, count: usize| (0..count).map(|at| format!("{of}{at}")).collect::<Vec<_>>();
-    let shared = ids("shared", 7);
-    // Rows of one commit stand in the order of their ids, whatever the order in which it wrote them.
-    let written = shared.iter().rev().map(|id| insert(id, id)).collect();
-    put(&daemon, &project, "shared", written).await;
-    put_for(&daemon, &project, "alice", &ids("hers", 4)).await;
-    put_for(&daemon, &project, "bob", &ids("his", 4)).await;
+    lay_fifteen(&daemon).await;
     let elsewhere = unmapped_root("workspace-b");
     put(
         &daemon,
@@ -231,19 +256,6 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     for (key, operation) in ["gone", "reject"].into_iter().zip(gone) {
         put(&daemon, &elsewhere, key, vec![operation]).await;
     }
-    for (key, operation) in [
-        (
-            "correct",
-            supersede("shared0", "corrected", 2, &prose("corrected", 12)),
-        ),
-        (
-            "again",
-            supersede("shared1", "retired", 2, &prose("retired", 12)),
-        ),
-        ("retire", retire_decision("retired")),
-    ] {
-        put(&daemon, &project, key, vec![operation]).await;
-    }
     archive(&root);
 
     let (status, stdout, stderr) = export_in(&root, &to);
@@ -252,7 +264,7 @@ async fn an_export_holds_every_record_with_its_keys_and_revisions() {
     assert_eq!(stdout, format!("{told}\n"));
 
     let mut lines = vec![r#"{"form":"eidnara-workspace-memory","version":1}"#.to_owned()];
-    for (at, id) in shared.iter().enumerate() {
+    for (at, id) in ids("shared", 7).iter().enumerate() {
         let state = if at < 2 { "corrected" } else { "live" };
         lines.push(line(id, 1, "", state, ""));
     }
@@ -470,6 +482,9 @@ async fn an_export_that_fails_leaves_no_file() {
     let past = |over: &str| json!({"state": {"kind": "available"}, "over": over, "archive": {"state": "open"}});
     let answer = send_as(&daemon, &project, None, ask(&project)).await;
     assert_eq!(answer, past("rows"));
+    // The import reads its target through the same page.
+    let unread = because("the workspace holds more than one import can read");
+    assert_eq!(import_in(&root, &place("fits"), &[]), unread);
     archive(&root);
     let stood = names(scratch.path());
     let more = "the workspace holds more than one export can carry (8192 revisions at most)";
@@ -613,7 +628,7 @@ fn lay_as_an_older_build(root: &Path) {
 }
 
 /// The operation that gives the memory `id` the word of `event`.
-fn mark(id: &str, event: &str) -> Value {
+pub fn mark(id: &str, event: &str) -> Value {
     let mut mark = json!({"op": "disposition", "object_id": id, "event": event});
     if ["mark_disputed", "contradict"].contains(&event) {
         mark["evidence_ref"] = json!({"path": "src/lib.rs", "git_object_id": "a".repeat(40)});
@@ -880,7 +895,7 @@ async fn an_export_leaves_out_and_counts_what_it_cannot_carry() {
 }
 
 /// Has `person` type [`CAPTURED`], which becomes a memory of theirs, and [`WAITING`], which stays in the queue.
-async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
+pub async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, person: &str) {
     let client = daemon.client().await;
     let target = RouteTarget {
         module_id: "context".to_owned(),
@@ -918,8 +933,8 @@ async fn capture_one_and_leave_one(daemon: &FixtureProcess, project: &Path, pers
     client.close().await.expect("the client closes");
 }
 
-const CAPTURED: &str = "The staging deploy port is 4321zq.";
-const WAITING: &str = "The waiting message names harbor 8765zq.";
+pub const CAPTURED: &str = "The staging deploy port is 4321zq.";
+pub const WAITING: &str = "The waiting message names harbor 8765zq.";
 
 /// The file holds the captured memory and two others and no further line, no word of a hidden memory, of a message that
 /// waits or of another workspace. Less the texts of its lines, it is searched for the daemon's key, the ids of another

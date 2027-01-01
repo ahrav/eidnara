@@ -5,10 +5,13 @@ import {
     constants,
     copyFileSync,
     existsSync,
+    mkdtempSync,
     readFileSync,
     realpathSync,
     renameSync,
+    rmSync,
     statSync,
+    writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
@@ -218,14 +221,19 @@ function runOlderStore(asked: Asked, start: Starter): string[] {
     return status === 0 ? [] : [`the older-store test ended with ${status}`];
 }
 
-/** Runs the command for `argv` and returns its exit status. What ends it ahead of its last step is one line. */
+/** What the command prints of `error`, on one line. */
+function lineOf(error: unknown): string {
+    const cause = String((error as Error)?.message || error).trim();
+    return `eval:compare: ${cause.replace(/\s+/g, " ")}`;
+}
+
+/** Runs the command for `argv` and returns its exit status. What ends it ahead of the manifest is one line. */
 export async function main(argv: readonly string[], given: Given = {}): Promise<number> {
     if (usage.answersHelp(argv, usage.COMPARE_USAGE)) return 0;
     try {
         return await run(parseCompareArgs(argv), given);
     } catch (error) {
-        const cause = String((error as Error).message || error).trim();
-        console.error(`eval:compare: ${cause.replace(/\s+/g, " ")}`);
+        console.error(lineOf(error));
         return 1;
     }
 }
@@ -247,7 +255,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
     for (const path of [asked.labels, asked.thresholds, built])
         if (path && !existsSync(path)) fail(`${path} is absent`);
     // The scorer reads the files that are checked here, also where a link to one changes during the run. It opens them
-    // behind the last arm and this command never does, so each has to be a file that can be read.
+    // ahead of the arms and behind them, and this command never does, so each has to be a file that can be read.
     const [labels = "", thresholds] = [asked.labels, asked.thresholds].map((path) => {
         if (path && !statSync(path).isFile()) fail(`${path} is no file`);
         if (path) accessSync(path, constants.R_OK);
@@ -310,8 +318,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // `--out` at or below a link that leads nowhere, or in a place that takes no directory after all; a host without
     // `cargo-nextest`, which the isolation target starts; what the older-store test needs beyond the toolchains of the
     // harnesses that run, which is npm, both pinned toolchains and the shared-memory addon (`detectRustModePrereqs`),
-    // which `checkHost` asks for only where an arm runs Eidnara; and labels or thresholds that the scorer refuses for
-    // what they hold. A trial on the run's host shows each of them ahead of a run of record.
+    // which `checkHost` asks for only where an arm runs Eidnara; and labels with a task more or less than the
+    // workflow's. A trial on the run's host shows each of them ahead of a run of record.
     if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(
@@ -327,6 +335,19 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const digests = () =>
         [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
     const stated = digests();
+    const bounds = thresholds ? ["--thresholds", thresholds] : [];
+    const scored = ["compare-score", "--run", join(out, "records"), "--labels", labels, ...bounds];
+    const score = (to: string) => start({ argv: [runner, ...scored, "--out", to] });
+    // The status of the scoring beside the manifest alone, known once its file is gone and ahead of the first arm.
+    let first: number | undefined;
+    let broken = "";
+    const onManifest = () => {
+        const scratch = mkdtempSync(join(out, "first-scoring-"));
+        const status = score(join(scratch, "scores.json"));
+        rmSync(scratch, { recursive: true });
+        first = status;
+        if (first) fail("the scoring step refused");
+    };
     const reports = await live({
         ...comparison,
         stated: {
@@ -336,9 +357,30 @@ async function run(asked: Asked, given: Given): Promise<number> {
             ...asked.bound,
             checkout,
         },
+        onManifest,
+    }).catch((error: unknown) => {
+        if (first === undefined) throw error;
+        if (first === 0) broken = lineOf(error);
+        return [];
     });
+    if (first) {
+        // The step has said why on its own line. The directory was empty at the claim, and serves again.
+        const records = join(out, "records");
+        rmSync(join(records, "manifest.json"));
+        if (!isUsedRunDir(records)) rmSync(records, { recursive: true });
+        rmSync(join(out, ".claimed"));
+        return first;
+    }
     const registry = join(repo, "crates/eval-core/fault-cases.tsv");
-    copyFileSync(registry, join(out, "fault-cases.tsv"), constants.COPYFILE_EXCL);
+    try {
+        if (broken) writeFileSync(join(out, "broken-arm.txt"), `${broken}\n`, { flag: "wx" });
+        copyFileSync(registry, join(out, "fault-cases.tsv"), constants.COPYFILE_EXCL);
+    } catch (error) {
+        // A full disk can end the arm and then these. No step starts beside a registry that is not this run's copy.
+        if (!broken) throw error;
+        for (const line of [lineOf(error), broken]) console.error(line);
+        return 1;
+    }
     const lacks = usage.endLines(
         reports.map((report) => ({
             ...report,
@@ -346,22 +388,22 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
+    if (!broken) lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
     let changed = "";
     const isThere = [...binaries.values()].every((path) => existsSync(path));
-    if (kind && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
-    if (kind && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
+    // Behind a broken arm no `isolation/` stands to be renamed.
+    const isHeld = kind && !broken;
+    if (isHeld && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
+    if (isHeld && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
     if (changed) {
         lacks.push(`${changed} changed while the run was made`);
         // Without the isolation target's records neither this report nor a later one gives the directory a gate object.
         renameSync(join(out, "isolation"), join(out, "isolation-of-a-changed-checkout"));
     }
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
-    const bounds = thresholds ? ["--thresholds", thresholds] : [];
-    const scored = ["--run", join(out, "records"), "--labels", labels, ...bounds];
     const status =
-        start({ argv: [runner, "compare-score", ...scored, "--out", scores] }) ||
+        score(scores) ||
         start({
             argv: [runner, "compare-report", "--run", out, "--scores", scores, "--out", report],
         });
@@ -369,7 +411,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
     for (const line of lacks) console.log(line);
-    return status || Number(lacks.length > 0);
+    if (broken) console.error(broken);
+    return status || Number(lacks.length > 0 || broken !== "");
 }
 
 // A client that the deadline left behind would hold the process open.
