@@ -621,7 +621,8 @@ and seed and starts nothing. Run reports stay outside the repository.
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
-are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` defines
+each score and says how a miss is counted by its stage under "Comparison of memory means".
 
 Among files, the isolation set looks for a deleted or erased text under the daemon's data root alone. It reads no file of a
 harness or a plugin and does not see a text in base64, in a compressed log or among the terms of a search index.

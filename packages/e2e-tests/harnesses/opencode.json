@@ -15,7 +15,7 @@
         },
         "memory_writes": {
             "state": "yes",
-            "reason": "through the plugin's own tool; a later session is given such a memory only by a search or by its id, never in the block; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
+            "reason": "through the plugin's own tool; a later session is given such a memory only by a search or by its id, never on a line of its own in the block; the tool changes no rule of yours that memory capture had approved for the block, and a memory that capture recorded and keeps for search alone it does not rewrite either; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered"
         },
         "automatic_capture": {
             "state": "yes",
