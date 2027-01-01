@@ -90,3 +90,5 @@ Added at the seat's end:
 - `outside/h539/records/real-pi/late-answer/`: the lines of 10 runs with a late answer in the place of the client's
   instrument: three arms with two seconds between the turns, two runs each (`pi-late-think2000-*`), and at the
   script's own pace `advances` twice and the holds once each (`pi-late-*`).
+  `lines-advances-lose-none-turns-1-to-30.txt` beside them shows the first folds of the conversation (turns 16, 23
+  and 29).

@@ -8,7 +8,7 @@ Nothing. This is an outside seat's finding for the lead, the third part of `OUTS
 
 Seat h539 (explore, fields; O5.3, first half). Host x86_64 Linux. Branch `eid-outside/eid-1/outside-h539-fields`, head `0eb22c3762` for these runs. The rig is the repository's own `RustTestHarness` (`packages/e2e-tests/src/rust-harness.ts`): a real `opencode serve` of OpenCode 1.19.6 (`opencode --version`: `1.19.6`) with the built plugin, the fixture daemon `direct_host_fixture` with its arm from `H539_UNDECLARED_ADVANCE`, the repository's scripted summarizer, and a scripted provider that answers "ok" and counts what each request holds. The script is `packages/e2e-tests/outside-h539/oc-real.ts`, after seat h332's `outside-h332/oc-serve.ts`. No model was called.
 
-**The conversation.** One prompt a turn with about 2,000 tokens of ballast; the model's window is 60,000 tokens (51,808 beside the answer) and `execute_threshold_percentage` 65. A summary takes twelve messages; the requests fold at turns 18, 24 and 30, that is at each sixth turn.
+**The conversation.** One prompt a turn with about 2,000 tokens of ballast; the model's window is 60,000 tokens (51,808 beside the answer) and `execute_threshold_percentage` 65. A summary takes twelve messages; the first comes at turn 17 (`decision=HARD`, `row_version=1`), and the requests fold again at turns 18, 24 and 30, that is at each sixth turn from there; so three answers that named a newer boundary stand ahead of the fold of turn 30.
 
 **How an answer is lost.** Two ways were tried.
 
