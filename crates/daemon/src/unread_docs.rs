@@ -341,6 +341,14 @@ mod tests {
             let [hers, his, nobodys] = [Some("alice"), Some("bob"), None].map(begins);
             assert_eq!((hers, his, nobodys), (true, false, false));
         }
+        // Her read filled both lists, and is answered from them.
+        assert_eq!(kept.replays(), 0);
+        assert!(
+            oldest_row(&store, &hers, at, Some(&kept))
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(kept.replays(), 2);
     }
 
     #[test]

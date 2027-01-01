@@ -103,6 +103,10 @@ describe("standing rules", () => {
             const dated = block("[draft]: keep it").replace("1: ", `${handle}: `);
             expect(standingRules(request(dated, "")), handle).toEqual(["[draft]: keep it"]);
         }
+        const marked = "1 [not for this project]: keep it";
+        expect(standingRules(request(block("keep it").replace("1: keep it", marked), ""))).toEqual([
+            marked,
+        ]);
     });
 
     it("tells a fold by the history that the scripted summary wrote, with its messages gone", () => {
