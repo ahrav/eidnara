@@ -1620,6 +1620,9 @@ To turn memory off and keep the rest, set `memory.enabled` and not `enabled`. Wr
 { "memory": { "enabled": false } }
 ```
 
+Write the `false`, end each open session, start the harness anew, in OpenCode the server too, and only then type what
+is to stay out.
+
 Where the file holds a `memory` block already, put the key inside it: of two blocks the last one counts alone. Where an
 `eidnara.json` stands alone, edit that file, since a new `eidnara.jsonc` beside it counts in its place.
 
@@ -1646,22 +1649,24 @@ root of the innermost checkout that holds it, memory is also off if the file at 
 `false` there for `memory.auto_capture` or `memory_reviewer.enabled` holds for such a session as well. OpenCode's
 memory tools and its status go by the file at that root, and name no file below it.
 
-Start the harness anew after the change, in OpenCode the server too, and then a new session. A session that is open
-when you turn memory off can still have the project's memory until it ends. With the `false` in your own file, and in
-the daemon's where that is another one, what you type in it from then on is not learned. With the `false` in a
-project's file it still can be. Two readers can go on in such an open session behind either `false`, until the harness
-starts anew: one keeps its exact text as a source, and one hands facts from a fold of it to a memory review. The next
-paragraph says where each is on. `eidnara doctor` names each file that says `false` for `memory.enabled`.
+A session that is open when you turn memory off can still have the project's memory until it ends. With the `false` in
+your own file, and in the daemon's where that is another one, capture takes nothing from what you type in it from then
+on. With the `false` in a project's file it still can. Three things can go on in such an open session behind either
+`false`, until the harness starts anew. The agent can still store a memory of the project with `eidnara_memory`. Two
+readers go on too: one keeps the session's exact text as a source, and one hands facts from a fold of it to a memory
+review. The next paragraph says where each is on. `eidnara doctor` names each file of its own environment that says
+`false` for `memory.enabled`; where the daemon reads another file, it does not look at that one.
 
 What you type while your own file, and the daemon's where that is another one, says `false` for `enabled`,
 `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` is not learned later either, once the switch is on
 again. Turn it on by changing the file, not by removing it: [Configuration](#configuration) names the cases in which it
-can still be read. A `false` in a project's file keeps out what you type in a session that starts under it, and only
-while it stands. Once it is taken out and the session goes on, what you typed in the last 48 hours can still be
-learned. Those two readers ask for `memory.enabled` alone, as it stood when the session was opened. So they can also
-read what you typed under either file's `false` once it is on again. With `source_capture.enabled` or
-`memory_reviewer.enabled` on, its exact text can be kept as a source. A fold can hand facts from it to a memory review,
-where the owner of a deployment [has opened one](docs/memory-reviewer-operations.md).
+can still be read. What you typed just ahead of the `false` can wait in the queue, and can be read once memory is on
+again. A `false` in a project's file keeps out what you type in a session that starts under it, and only while it
+stands. Once it is taken out and the session goes on, what you typed in the last 48 hours can still be learned. Those
+two readers ask for `memory.enabled` alone, as it stood when the session was opened. So they can also read what you
+typed under either file's `false` once it is on again. With `source_capture.enabled` or `memory_reviewer.enabled` on,
+its exact text can be kept as a source. A fold can hand facts from it to a memory review, where the owner of a
+deployment [has opened one](docs/memory-reviewer-operations.md).
 
 `memory.enabled` stops what later sessions are given and what is learned for them. It does not stop the folding, which
 keeps each message of a session under the data root. To keep a project's text out of that store, turn Eidnara off as a
@@ -1673,7 +1678,7 @@ what was typed meanwhile: start a new one instead.
 Memory is also off where a configuration file is there and gives no JSON object, unless an earlier version stands in
 for it ([Configuration](#configuration)). The list of memories, the search and the status in each harness say which of
 the two holds, the `false` or the unread file, and name the file, as the plugin read it when it loaded. Take the
-`false` out or repair the file, and start a new session. Where an earlier version stands in, its switches hold. What
+`false` out or repair the file, and start the harness anew. Where an earlier version stands in, its switches hold. What
 you type while the daemon finds your own file broken is not learned later either, apart from the cases that
 [Configuration](#configuration) names. In a session that starts under a broken file of a project, with no earlier
 version standing in, what you type is not learned while the file is broken. It can be once the file is repaired and the
