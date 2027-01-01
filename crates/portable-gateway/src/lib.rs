@@ -732,7 +732,7 @@ impl<D: Daemon> Gateway<D> {
     /// hold every such term, in the summary and the answered rationale together, and that next row is of an
     /// older commit than each of them. Rows of other kinds and rows whose revision, source kind, lineage or served text
     /// is past its bound do not count; a row counts whatever its key. The references of a Find are counted by themselves, each
-    /// that a page serves, and the next one behind `rows` of them always sets the gap. The bound is no promise about time.
+    /// that holds a term of the query, and the next one behind `rows` of them sets the gap. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,

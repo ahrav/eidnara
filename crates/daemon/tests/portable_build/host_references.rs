@@ -444,8 +444,7 @@ fn a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_agai
 }
 
 /// An export of a workspace that holds a memory, a reference and a retired one carries the memory alone, and its line counts
-/// nothing left out. Under the other data root a Find names no reference until the host hands one in there. Rejects a file
-/// that holds a key or a field.
+/// nothing left out. Under the other root a Find names none until the host hands one in. Rejects a file that holds a key.
 #[test]
 fn an_export_carries_no_reference_and_counts_none() {
     let builds = [Build::new(), Build::new()];
@@ -524,8 +523,8 @@ fn an_erase_of_a_memory_leaves_the_reference_under_the_same_key() {
 
 /// KTD12: a `refer` whose key or whose field the store's scan reads as a secret is `denied`, and nothing of it stands under
 /// the data root. A reference that stands under the key stays as it was, and its order is not spent. The secret is made
-/// up and put together here. Rejects an answer `written` for
-/// what the store would mask, and an `unavailable`, which would have the host send it again.
+/// up here. Rejects an answer `written` for what the store would mask, and an `unavailable`, which would have the host send
+/// it again.
 #[test]
 fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
     let build = Build::new();

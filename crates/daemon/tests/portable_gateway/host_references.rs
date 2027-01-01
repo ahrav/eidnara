@@ -134,11 +134,10 @@ impl<D: Seam> Host<D> {
 }
 
 /// KTD4, KTD14, I4: the order alone decides what a hand-in is told, and its `write_id` decides nothing: each send here has
-/// one name, and a `put` of `memory` under it is written too. The key and the fields are compared byte for byte, and the
-/// fields one by one in their order. The store
-/// keeps an operation key of its own for each send and a digest made of that key alone, worked here by hand, so a digest
-/// of a key or of a field stands nowhere. Rejects the key of a `write` of `memory`, under which the second send replays
-/// the first or is refused as another write, and a digest of the form.
+/// one name, and a `put` of `memory` under it is written too. The key and the fields are compared byte for byte, the fields
+/// in their order. The store keeps an operation key of its own for each send and a digest made of that key alone, worked
+/// here by hand, so a digest of a key or of a field stands nowhere. Rejects the key of a `write` of `memory`, under which
+/// the second send replays the first or is refused as another write, and a digest of the form.
 #[tokio::test]
 async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone() {
     let daemon = Daemon::start().await;
@@ -297,8 +296,7 @@ async fn a_principal_whose_name_the_store_would_mask_hands_nothing_in() {
 }
 
 /// A Find of the candidates that it carries and of the references makes one list of them, cut once: more terms first, of
-/// equal ones the source that stands earlier in the request, and then the lesser key. Rejects two lists laid end to end, and
-/// a cut of each by itself.
+/// equal ones the source that stands earlier in the request, and then the lesser key. Rejects two lists laid end to end.
 #[tokio::test]
 async fn candidates_and_references_make_one_list() {
     let daemon = Daemon::start().await;
@@ -397,12 +395,13 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     for (key, stored) in [("doc-1", flagged("doc")), ("doc-2", token)] {
         assert_eq!(store.execute(rekey, [&stored, &of_key(key)]).unwrap(), 1);
     }
-    let past = json!([MAX_REVISION + 1, ["delta"]]);
-    for (key, stored) in [("doc-4", past), ("doc-6", json!((1, ["delta"; 17])))] {
-        let repair = rekey.replace("summary", "rationale");
-        let repaired = store.execute(&repair, [&stored.to_string(), &of_key(key)]);
-        assert_eq!(repaired.unwrap(), 1);
-    }
+    let repair = rekey.replace("summary", "rationale");
+    let put = |key: &str, rationale: Value| {
+        let put = store.execute(&repair, [&rationale.to_string(), &of_key(key)]);
+        assert_eq!(put.unwrap(), 1);
+    };
+    put("doc-4", json!([MAX_REVISION + 1, ["delta"]]));
+    put("doc-6", json!((1, ["delta"; 17])));
     // The kernel serves a row whose admission is of its own source kind alone.
     let id = of_key("doc-3");
     for (table, of) in [
@@ -414,6 +413,11 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
     }
     let left = ["doc-5", parts[0], parts[1]].map(str::to_owned).to_vec();
     assert_eq!(host.found("delta", 8).await, (left, complete()));
+    // A page withholds the fields of a reference in which its scan finds a secret, so nothing tells what they hold.
+    put("doc-5", json!([1, [flagged("harbor")]]));
+    let left = parts.map(str::to_owned).to_vec();
+    let torn = partial("read_interrupted");
+    assert_eq!(host.found("delta", 8).await, (left, torn));
     // The daemon serves each of the rows that the Find leaves out.
     let route = named_route(&daemon, "opencode", "list", Some("p-1")).await;
     let served = daemon.served(route, Path::new(ALPHA_ROOT), "list").await;
@@ -661,8 +665,7 @@ impl Seam for Paged {
     }
 }
 
-/// What stands ahead of a read of a Find over five references in pages of two: the second page, or the last read, which
-/// asks whether the results still stand.
+/// The second page of a Find over five references in pages of two, and its last read, which asks what still stands.
 const PAGE_2: usize = 1;
 const LAST: usize = 3;
 
@@ -682,9 +685,9 @@ enum Lands {
 /// R5: a Find reads its references in pages, newest first, and the store can change between two of them and ahead of its
 /// answer. One that is retired by then is no result. One that is retired or handed in again behind the first page shows
 /// its text on no later page of that snapshot, so the Find does not say `complete`, whether or not its new fields hold the
-/// word; nor does it where a page fails or the deadline passes
-/// between two, where no result stands. A change of a reference that holds no word of the query changes nothing. Rejects a
-/// Find that answers what its pages held without a look at the store, and one that reports each of these as `complete`.
+/// word; nor does it where a page fails or the deadline passes between two, where no result stands. A change of a reference
+/// that holds no word of the query changes nothing. Rejects a Find that answers what its pages held without a look at the
+/// store, and one that reports each of these as `complete`.
 #[tokio::test]
 async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     let keys = ["doc-1", "doc-2", "doc-3", "doc-4", "doc-5"];
