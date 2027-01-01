@@ -1180,12 +1180,14 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   directory, its manifest digest and its files, using any diagnostic on standard error. Where `start` answers
   `startup_timeout` with the state `stopped`, no daemon came up and no process is left to inspect: none was started
   within the `start`'s minute, one that was started ended by itself, or the `start` ended it after about 10 seconds.
-  Read `$contract/data/.eidnara-coordination/eidnara.log`, which can name the cause, such as a low limit on open
-  files. Where standard error says `launcher envelope read timed out`, with this reason or with `internal_error`, no
-  daemon was started, and the cause is standard input, as above. A healthy start writes two lines into that log too,
-  `memory_reviewer activation gate closed: no activation record` and
-  `search lifecycle admission closed: runtime-manifest.json is absent`: they name two parts that nobody has enabled,
-  and no fault.
+  Send the same `start` again: where the first started none within its minute, it wrote no log, and the second can
+  start one. Where the second answers the same, read `$contract/data/.eidnara-coordination/eidnara.log`, which can
+  name the cause, such as a low limit on open files. Where standard error says `launcher envelope read timed out`,
+  with this reason or with `internal_error`, no daemon was started, and the cause is standard input, as above. A
+  healthy start writes two lines into that log too, `memory_reviewer activation gate closed: no activation record`
+  and `search lifecycle admission closed: runtime-manifest.json is absent`: they name two parts that wait for a
+  record of their own, which a standard installation does not have, and no fault. The first says nothing of the
+  review of your sessions, which `memory_reviewer.enabled` in your own file turns on.
 - **The gateway.** `host gateway` serves one binding on standard input and output, and `--scan-bound <rows>` sets its scan
   bound, the most records holding a term of the query that one Find counts; without the option it is 131,072. Its exit
   status is 0 at the end of its input, 1 after it answered a request during which the daemon was lost, 2 for arguments it does
