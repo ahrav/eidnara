@@ -68,7 +68,10 @@ async fn a_later_answer_names_each_held_pair_that_a_read_would_answer_changed_or
     }
 
     let corrected = writer
-        .write("a correction", correct(&pairs[1], "a harbor lamp, corrected"))
+        .write(
+            "a correction",
+            correct(&pairs[1], "a harbor lamp, corrected"),
+        )
         .await;
     assert_eq!(pair_of(&corrected), (pairs[1].0.clone(), 2));
     writer.write("a retirement", retire(&pairs[2])).await;

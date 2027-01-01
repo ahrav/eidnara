@@ -24,7 +24,8 @@ this branch's code at `cf3d81250c` (`41583807a21e...`). No production payload wa
 inputs was fetched. One daemon a data root; every gateway is the process `eidnara-host gateway`. No model and no
 harness take part.
 
-**The prototype** (`crates/portable-gateway`, 388 lines added and 7 removed in 5 source files, comments among them).
+**The prototype** (`crates/portable-gateway`, 388 lines added and 7 removed in 5 source files, comments among them; its
+test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines that name the file).
 
 - A Bind that lists the word `watch` in `operations` asks for it. The word is the seat's own choice. A binding that
   does not list it is served as on the tip: the gateway remembers nothing and asks the daemon nothing more.
@@ -44,6 +45,8 @@ harness take part.
 - The gateway's own calls mark nothing: a daemon that they find lost is found again by the host's next request, so
   each answer and the gateway's end stand as without them.
 - The tool mode adds one sentence to a tool result whose answer holds the member.
+- One test holds the member: `crates/daemon/tests/portable_gateway/moved.rs`, on the fixture daemon through two
+  gateway processes, one whose Bind lists the word and one whose Bind does not.
 
 **What the runs show** (the seat's requests hold the tables; every figure below is in `evidence/`).
 
@@ -58,9 +61,12 @@ harness take part.
   witness read it (1, 5 and 5); on the tip none was named.
 - With a changer at work while the holder asks, every changed key was told once, none twice, none unmoved; no Read of
   the holder's answered `content` at an old pair after the changer had read `written`, on either build.
+- On the fixture daemon (the test): a record that a disposition hides (`explicit_reject`, `contradict`, `quarantine`)
+  is named `missing`, as a Read answers it; a record that is marked stale or disputed keeps its pair, reads `content`
+  with its label, and is not named.
 - Cost, small texts: reading n held pairs again takes 13 ms and 9,564 bytes at n = 32 and about 100 ms and 76,972
   bytes at n = 256. The prototype adds nothing to a request whose own work reads a page while nothing was committed,
-  0.15 ms to one that reads none, and 2 ms (n = 32) to 12 ms (n = 256) once where the store's commit sequence moved.
+  0.15 ms to one that reads none, and about 2 ms (n = 32) to about 11 ms (n = 256) once where the store's commit sequence moved.
   With texts of 100,000 bytes that last figure is 11 to 16 ms (n = 32) and 66 to 107 ms (n = 256), since the read of
   the heads carries their text from the daemon.
 
@@ -130,15 +136,17 @@ A build of the tip takes the same lines and answers each Bind that lists `watch`
 - One host, one run of each correctness program on the final build but the cost runs (three a build); the cost
   figures are medians of 15 rounds, and the spread of one build's own runs reached 14 percent for small texts and 53
   percent for large ones (the prototype's `moved` figure at n = 256).
-- The changes run are a correction, two corrections, a retirement, a new record, a neighbour's new record, and the
-  operator's erase, archive, restore and delete. A person's mark (a label), a merge, a fold, an expiry, memory turned
-  off under a binding, a `reach` alias and a source that an `end` ended were not run. A mark changes no pair, so the
-  member does not name it, and a holder learns of a new label from a Read alone.
+- The changes run on a real build are a correction, two corrections, a retirement, a new record, a neighbour's new
+  record, and the operator's erase, archive, restore and delete; on the fixture daemon, by the test, a mark (stale,
+  disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry, memory turned off under a
+  binding, a `reach` alias and a source that an `end` ended were not run. A mark changes no pair, so the member does
+  not name it, and a holder learns of a new label from a Read alone.
 - The bound of 256 pairs: a pair forgotten at the bound is named by no answer (`told-proto-n300.json`: of 113 moved
   pairs, the 44 oldest were not named), and no answer says that it was forgotten.
 - The member is told with an answer, so a host that sends nothing is told nothing; it bounds the wait to the host's
   next Find or Read and does not close the time between that answer and the use.
 - The read of the heads carries their text from the daemon, so the cost where the store's sequence moved grows with
   the held texts' bytes; a read by id that answered no text would remove that part. Not built.
-- No test of the crate holds the member; the differential run on a real build is its check.
+- The test holds the member to one history of eight records; the differential run on a real build is the wider
+  check, and it is a program of the seat's, not a test of the repository.
 - A model's use of the tool mode's sentence was not measured: no model was called.

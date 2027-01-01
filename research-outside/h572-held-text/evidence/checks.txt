@@ -1,9 +1,12 @@
-Checks of the gateway crate's source at commit cf3d81250c (the later commits of the branch add research files alone), on x86_64 Linux (uname -m), 1 January 2027:
+Checks of the branch's code, on x86_64 Linux (uname -m), 1 January 2027. The gateway crate's source is that of commit cf3d81250c; the test of the member came with commit 2e4560c324 and its formatting with the commit that holds this file.
 
 $ cargo fmt --all -- --check
 (no output, exit 0)
 
 $ cargo clippy -p portable-gateway --all-targets --all-features --locked -- -D warnings
+Finished, no warning
+
+$ cargo clippy -p daemon --test portable_gateway --all-features --locked -- -D warnings
 Finished, no warning
 
 $ scripts/forbid-comment-markers.sh
@@ -15,8 +18,8 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-$ cargo test -p daemon --test portable_gateway --locked
-test result: ok. 483 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.60s
+$ cargo test -p daemon --test portable_gateway --locked   (with the test of the member)
+test result: ok. 484 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.25s
 
 $ cargo test -p daemon --test portable_build --locked
 test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 132.34s
@@ -44,3 +47,7 @@ test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... FAILED
 test result: FAILED. 67 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.80s
 Each of the 10 failed for one cause, which the suite words so:
 reason: "the provider failed: the gateway's answer holds what its decoding does not keep, first at `moved`; a client's reading (`BuildProvider::read_as_a_client`) passes over a member that a later build adds"
+
+Two planted defects against the test of the member (each in the working tree alone, then put back):
+1. Gateway::hold without its test of the Bind word: the test failed at moved.rs:109 (the plain binding's Read carried moved).
+2. standing with a head whose read returns no row taken to stand: the test failed at moved.rs:97 (none of the three hidden records was named).
