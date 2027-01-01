@@ -1,0 +1,20 @@
+{
+  "name": "a piece leased to a binding that reached a workspace holds none of that workspace's memory, neither the one that a Find of the alias answers nor a statement stored there of a part that the same principal handed in",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "epsilon is the word for a paper map", "rationale": "the memory that shows the map", "writer": "assistant", "lineage": "in-b"}},
+    {"bind": {"gateway": "h", "workspace": "b", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}, {"id": "a-map", "by": "tool", "text": "epsilon is the word for a paper map"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is the word for a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "user_stated": 1, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "north"], "operations": ["find", "read", "capture", "infer", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "epsilon", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "lamp"}}, "expect": "work"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "lamp", "answer": [{"id": "a-lamp", "quote": "gamma is the word for a paper lamp", "speaker": "user"}]}}, "expect": "taken"}}
+  ]
+}

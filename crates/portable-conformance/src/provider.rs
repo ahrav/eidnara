@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
-    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer,
-    ReadRequest, Request, WriteAnswer, WriteRequest,
+    LeasedWork, MAX_DIRECTORY_BYTES, MemoryContent, OfferForm, Part, ReachAnswer, ReachRequest,
+    ReadAnswer, ReadRequest, Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -98,7 +98,7 @@ pub trait Provider {
     /// rows of a binding's memory, or under version 2 of each source's and of the binding's own references, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
-    /// as version 2's bounded cases do, and a correction to count as a write
+    /// as version 2's bounded cases over `memory` do, and a correction to count as a write
     /// (`a_bounded_scan_reads_the_rows_latest_write_first`); `coverage-of-each-source` requires that each source of a Find
     /// is held to the bound alone. It leaves the order of
     /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
@@ -109,7 +109,7 @@ pub trait Provider {
     /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, an erase,
     /// a delete, a caution and a hide return `None`, and the suite fails a case whose put or correction returns `None`
     /// or a pair out of those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a
-    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`. An error of a statement that
+    /// caution or a hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`; [`run_with_marks`](crate::run_with_marks) sends one once the first accepted Bind lists what else the case needs. An error of a statement that
     /// writes does not say that the store stands as it did: the write can have been applied, and a delete in part.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
@@ -267,7 +267,8 @@ pub enum Statement {
     /// binding then finds and reads the memory as behind a retirement, which it can also do ahead of that.
     Erase { key: String, revision: u64 },
     /// An operator's delete of the memory of a workspace that is no existing project: an erase of each of its memories,
-    /// those that a principal keeps for itself among them, and of no other workspace's. It is complete as an erase is.
+    /// those that a principal keeps for itself among them, and of no other workspace's. It takes each reference that was
+    /// handed in for the workspace too, whose order stands as behind a `retire`. It is complete as an erase is.
     Delete { workspace: String },
     /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
     /// fresh record. A memory with no stated caution carries the label the provider gives it.
@@ -430,6 +431,13 @@ impl SentCapture {
         let mut line = json!({"capture": self}).to_string().into_bytes();
         line.push(b'\n');
         line
+    }
+
+    /// The parts of a well-formed `offer`, and none for any other form.
+    pub fn parts(&self) -> Vec<Part> {
+        let offer = self.form.get("offer").cloned();
+        let offer = offer.and_then(|offer| serde_json::from_value::<OfferForm>(offer).ok());
+        offer.map_or_else(Vec::new, |offer| offer.parts)
     }
 }
 

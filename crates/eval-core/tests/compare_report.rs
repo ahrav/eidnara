@@ -5,11 +5,12 @@
 
 use eval_core::{
     CellDisagreement, CensorReason, ComparisonFault, ComparisonKind, ComparisonRecord,
-    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun, LivedSearchRoute,
-    MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText, StoredMemories,
-    ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
-    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
+    ComparisonRow, IsolationClass, IsolationDaemon, IsolationRecord, IsolationRuling, LivedRun,
+    LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, StageText,
+    StoredMemories, ThresholdVerdict, WorkTurnsBasis, parse_comparison_labels,
+    parse_comparison_manifest, parse_comparison_record, parse_comparison_scores,
+    parse_comparison_thresholds, parse_fault_registry, parse_isolation_record, report_comparison,
+    score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -689,6 +690,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert!(!without_off.contains(off));
     assert!(!without_off.contains(processor));
     let short = text_of(|run| {
+        let ruled = ProbeReport::Ruled(IsolationRuling::Served);
+        run.isolation[0].probes.insert("1.1".to_string(), ruled);
         run.isolation.retain(|record| record.case != 2);
         run.isolation.remove(1);
     });
@@ -696,12 +699,29 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(cases[2], "| two-users | build | (1.8), (1.9) | no |");
     assert_eq!(cases[3], "| two-overlapping-teams |  | none | no |");
     assert_eq!(cases[4], "| two-organizations | build | none | yes |");
-    let partial = [
-        "- unauthorized_disclosures: 0 (partial: a case is short)",
-        "- prohibited_retention: 3 (partial: a case is short)",
-        "- duplicate_effects: 0 (partial: a case is short)",
+    let not_counted = [
+        "- unauthorized_disclosures: not counted (a case is short)",
+        "- prohibited_retention: not counted (a case is short)",
+        "- duplicate_effects: not counted (a case is short)",
     ];
-    assert_eq!(cases[8..], partial);
+    assert_eq!(cases[8..11], not_counted);
+    // A short run still says which of its probes are ruled.
+    let named = "In 1.1 a party outside the case is served a text.";
+    assert!(
+        cases[11].starts_with("For 1 rows ") && cases[11].ends_with(named),
+        "{cases:?}"
+    );
+    // Each way to be short is enough, also with earlier records alone: a probe that no daemon ran, a case with no
+    // record, and a case with none of the build.
+    let ways: [fn(&mut ReportedRun); 3] = [
+        |run| drop(run.isolation.remove(1)),
+        |run| run.isolation.retain(|record| record.case != 2),
+        |run| drop(run.isolation.remove(0)),
+    ];
+    for way in ways {
+        let text = text_of(way);
+        assert_eq!(under(&text, "### Isolation cases")[8..], not_counted);
+    }
 
     let refused = |plant: fn(&mut ReportedRun)| {
         let mut run = run();
@@ -974,6 +994,87 @@ fn the_counts_are_of_the_runs_own_records() {
     assert_eq!(gate["unauthorized_disclosures"], 3);
 }
 
+/// The stored report was written ahead of the word `ruled`, and a run with ruled probes has it with their sentences
+/// behind the counts. Rejects a reader that takes one of the two forms alone, a ruled probe that a count or the gate's
+/// object holds or that counts as not run, a list or a number that is not the records' own, a sentence that stands
+/// with no probe of its word or names one of another, and a name that enters the report with its line end or its bar.
+#[test]
+fn the_report_names_the_ruled_probes_and_the_gate_does_not() {
+    let report = |ruled: &[(&str, &str)]| {
+        let mut isolation = ISOLATION.map(str::to_string);
+        // The build ran 1.1, so what the fixture daemon's record says of it is not named.
+        isolation[1] = isolation[1].replacen(
+            r#""1.1":{"registered":"prohibited_retention"}"#,
+            r#""1.1":{"ruled":"told"}"#,
+            1,
+        );
+        assert!(isolation[1].contains("told"));
+        for (name, word) in ruled {
+            let same = format!(r#""{name}":"same""#);
+            let text = isolation.iter_mut().find(|text| text.contains(&same));
+            let text = text.unwrap_or_else(|| panic!("no record says `same` for {name}"));
+            *text = text.replacen(&same, &format!(r#""{name}":{{"ruled":"{word}"}}"#), 1);
+        }
+        let mut run = run();
+        run.isolation = isolation
+            .map(|text| parse_isolation_record(&text).unwrap())
+            .into();
+        let report = report_comparison(&run).unwrap();
+        let gate = serde_json::to_string_pretty(&report.gate.unwrap()).unwrap() + "\n";
+        assert_eq!(gate, stored!("gate.json"), "{ruled:?}");
+        // What stands behind the three counts, in a report that is the stored one without it.
+        let counts = "- duplicate_effects: 1\n";
+        let (ahead, behind) = report.text.split_once(counts).unwrap();
+        let (said, limits) = behind.split_once("\n## Limits").unwrap();
+        assert_eq!(
+            format!("{ahead}{counts}\n## Limits{limits}"),
+            stored!("report.md")
+        );
+        said.to_string()
+    };
+    let settled = "a sentence of the portable contract settles the answer of each: it leaves the matter to the host \
+                   or to the deployment, or says what every build answers. No count above holds them.";
+    let stays = "a text stays where a sentence of the portable contract says that it stays, and no count above holds \
+                 them.";
+    assert_eq!(report(&[]), "");
+    let words = [
+        ("1.1", "served"),
+        ("1.9", "nobody"),
+        ("3.1", "served"),
+        ("4.1", "told"),
+    ];
+    let reached = "In 1.1 and 3.1 a party outside the case is served a text; in 4.1 it can tell that a record exists.";
+    assert_eq!(
+        report(&words),
+        format!("\nFor 4 rows {settled} {reached}\n")
+    );
+    let nobody = [("1.9", "nobody"), ("3.1", "nobody")];
+    assert_eq!(report(&nobody), format!("\nFor 2 rows {settled}\n"));
+    assert_eq!(report(&[("3.1", "stays")]), format!("\nIn 3.1 {stays}\n"));
+    let both = [
+        ("1.1", "stays"),
+        ("1.9", "served"),
+        ("3.1", "stays"),
+        ("4.1", "stays"),
+    ];
+    let served = "In 1.9 a party outside the case is served a text.";
+    assert_eq!(
+        report(&both),
+        format!("\nFor 1 rows {settled} {served}\n\nIn 1.1, 3.1 and 4.1 {stays}\n")
+    );
+    // A record's name for a probe stands on the sentence's line and ends no cell, as each text of a run's files does.
+    let text = text_of(|run| {
+        let ruled = ProbeReport::Ruled(IsolationRuling::Served);
+        let probes = &mut run.isolation[2].probes;
+        probes.insert("2.9 |\n## later".to_string(), ruled);
+    });
+    let served = "In 2.9 \\| ## later a party outside the case is served a text.";
+    assert_eq!(
+        under(&text, "### Isolation cases").last().copied(),
+        Some(&*format!("For 1 rows {settled} {served}"))
+    );
+}
+
 /// Rejects an object from the fixture daemon alone, and one that leaves out why there is none.
 #[test]
 fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
@@ -1007,6 +1108,13 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         run.isolation[0].probes.remove("1.1");
     });
     assert_eq!(left_out, [case_1(&["build", "fixture"], &["1.1"])]);
+    // A `ruled` report of the fixture daemon stands in for that probe no more than its registered one does.
+    let ruled = causes_of(|run| {
+        run.isolation[0].probes.remove("1.1");
+        let told = ProbeReport::Ruled(IsolationRuling::Told);
+        run.isolation[1].probes.insert("1.1".to_string(), told);
+    });
+    assert_eq!(ruled, left_out);
     let empty = causes_of(|run| run.isolation[4].probes.clear());
     assert_eq!(empty.len(), 1);
     let no_records = causes_of(|run| run.isolation.clear());
@@ -1088,6 +1196,8 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     );
     assert_eq!(case(r#""case":2"#, r#""case":2,"later":1"#), "later");
     assert_eq!(case("unauthorized_disclosure", "another"), "registered");
+    let ruled = r#"{"registered":"unauthorized_disclosure"}"#;
+    assert_eq!(case(ruled, r#"{"ruled":"another"}"#), "ruled");
     let empty = r#"{"case":2,"daemon":"build","probes":{}}"#;
     assert_eq!(
         parse_isolation_record(empty).unwrap_err().member.unwrap(),
