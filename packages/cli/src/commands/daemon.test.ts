@@ -933,12 +933,20 @@ describe("daemon command contract", () => {
         };
         const taken = ["https_proxy", "NODE_EXTRA_CA_CERTS"];
         const refused = { ok: false, reason: "startup_timeout" } as const;
+        const notMade = {
+            ok: false,
+            reason: "harness_unavailable",
+            effects: { stop_committed: false, start_committed: false },
+        } as const;
+        const had = (kind: "environment" | "profile" | "none") => ({
+            aws_credentials: { kind, state: "ready", consecutive_failures: 0 } as const,
+        });
         const cases: [
             names: string[] | undefined,
             env: Record<string, string>,
             told: string | undefined,
             outcome?: Partial<DaemonResultV1>,
-            kind?: "environment" | "profile" | "none",
+            before?: Partial<DaemonResultV1>,
         ][] = [
             [taken, {}, "had a proxy setting and certificates; this terminal sets none. "],
             [taken, { ...proxy, NO_PROXY: "a" }, "had certificates; this terminal sets none. "],
@@ -956,43 +964,40 @@ describe("daemon command contract", () => {
                 { AWS_REGION: "us-east-1" },
                 "had AWS credentials; this terminal sets none. ",
                 undefined,
-                "environment",
+                { ...had("environment"), ok: false, reason: "storage_unavailable" },
             ],
-            [
+            ...Object.keys(awsKeys).map((name): (typeof cases)[number] => [
                 undefined,
-                { ...awsKeys, AWS_REGION: "" },
+                { ...awsKeys, [name]: "" },
                 "had AWS credentials; this terminal sets none. ",
                 undefined,
-                "environment",
-            ],
-            [undefined, awsKeys, undefined, undefined, "environment"],
-            [undefined, {}, undefined, undefined, "profile"],
-            [undefined, {}, undefined, undefined, "none"],
-            [undefined, {}, undefined, refused, "environment"],
+                had("environment"),
+            ]),
+            [undefined, awsKeys, undefined, undefined, had("environment")],
+            [undefined, {}, undefined, undefined, had("profile")],
+            [undefined, {}, undefined, undefined, had("none")],
+            [undefined, {}, undefined, notMade, had("environment")],
             [
                 taken,
                 certificates,
                 "had a proxy setting and AWS credentials; this terminal sets none. ",
                 undefined,
-                "environment",
+                had("environment"),
             ],
             [
                 taken,
                 {},
                 "had a proxy setting, certificates and AWS credentials; this terminal sets none. ",
                 undefined,
-                "environment",
+                had("environment"),
             ],
         ];
-        for (const [names, env, told, outcome, kind] of cases) {
+        for (const [names, env, told, outcome, before] of cases) {
             const h = harness((command) =>
                 result(command, {
-                    ...(command === "restart" ? outcome : {}),
+                    ...(command === "restart" ? { reason: "started", ...outcome } : before),
                     ...(command === "status" && names
                         ? { network: { taken: names, left_out: {} } }
-                        : {}),
-                    ...(command === "status" && kind
-                        ? { aws_credentials: { kind, state: "ready", consecutive_failures: 0 } }
                         : {}),
                 }),
             );
@@ -1000,11 +1005,19 @@ describe("daemon command contract", () => {
             expect(await runDaemonCommand(["restart"], h.dependencies)).toBe(outcome ? 1 : 0);
             expect(h.calls).toEqual(["status", "restart"]);
             const text = h.stdout.pop() ?? "";
+            expect([...h.stdout, ...h.stderr]).toEqual([]);
             expect(text).not.toContain("hunter-two");
+            expect(text).not.toMatch(/made-(id|key)/);
             if (told === undefined) expect(text).not.toContain("this terminal sets none");
             else {
                 expect(text).toContain(`\nThe daemon ${told}`);
                 expect(text).toEndWith("start it from a terminal or a harness that does.");
+                expect(text.split("\n").filter((line) => line.startsWith("The daemon "))).toEqual([
+                    `The daemon ${told}Stop it with \`eidnara daemon stop\`, and start it from a terminal or a harness that does.`,
+                ]);
+                await runDaemonCommand(["restart", "--json"], h.dependencies);
+                const made = result("restart", { reason: "started" });
+                expect(h.stdout.map((line) => JSON.parse(line))).toEqual([made]);
             }
         }
     });

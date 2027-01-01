@@ -1,12 +1,12 @@
 import { bedrockBeyond, type ShownEndpoint } from "./bedrock";
 import { providerRowEntries } from "./host-client/credential-fingerprint";
-import type { DaemonResultV1 } from "./host-lifecycle/contract";
 import {
     EXTRA_CA_VARIABLE,
     isProxyBypass,
     MAX_BYPASS_BYTES,
     PROXY_VARIABLES,
 } from "./host-lifecycle/network-settings";
+import type { AwsCredentialsHealth } from "./source-health";
 
 /** Why a setting reaches no child, as `LeftOut` of `crates/host-runtime/src/model_execution/network.rs` says it. */
 const REASONS = {
@@ -193,7 +193,7 @@ export function networkNotice(
  * environment `shell` now, or `undefined` of nothing. An address that differs is not found.
  */
 export function restartLoss(
-    before: Pick<DaemonResultV1, "aws_credentials" | "network"> | undefined,
+    before: { aws_credentials?: AwsCredentialsHealth; network?: NetworkReport } | undefined,
     shell: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
     const lost = DIFFERENCES.filter(
