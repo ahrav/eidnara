@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use super::label::put;
 use super::own::{note, state};
 use super::resumed_task::{ended, is_of_the_log};
-use super::{ALPHA_ROOT, Daemon, insert_decision};
+use super::{ALPHA_ROOT, Daemon, MAX_REVISION, insert_decision};
 use crate::support::cargo_build::example_of;
 use crate::support::data_files::scan;
 
@@ -175,15 +175,18 @@ impl Host {
     }
 
     /// The line printed for `person` and what is `said` beside the log, less the fetch's time, which lies within the run.
+    /// The example runs in the data root, which is its temporary directory too, so the scan reads what it writes there.
     async fn ask(&self, service: &Service, person: &str) -> Value {
         self.daemon.await_live_connections(1).await;
+        let root = self.daemon.fixture.root();
         let mut command = Command::new(&self.program);
         command
             .args([&service.address.to_string(), person, "ws-alpha", QUERY])
             .args([env!("CARGO_BIN_EXE_eidnara-host"), "gateway"])
             .args(["--scan-bound", self.scan_bound])
             .env_clear()
-            .env("XDG_DATA_HOME", self.daemon.fixture.root());
+            .envs([("XDG_DATA_HOME", root), ("TMPDIR", root)])
+            .current_dir(root);
         let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let before = now().as_millis() as u64;
         let (code, mut printed, mut said) = ended(command);
@@ -233,6 +236,11 @@ fn content(key: &str) -> Value {
 
 fn shown(key: &str, revision: u64, told: &str, text: &str) -> Value {
     json!({"source": "host_records", "key": key, "revision": revision, "told": told, "text": text})
+}
+
+/// A key or a text of `bytes` bytes, which holds one term of the query.
+fn long(bytes: usize) -> &'static str {
+    "harbor ".repeat(bytes / 7 + 1)[..bytes].to_owned().leak()
 }
 
 #[tokio::test]
@@ -290,20 +298,25 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
 async fn no_answer_a_part_and_no_match_are_told_apart_beside_the_same_memories() {
     let two = [BUOY, TIDE].map(content);
     let crane = [content(CRANE)];
+    let edge = [shown(long(512), MAX_REVISION, "content", long(4096))];
     let unavailable: Shown<'_> = (&[], &[], "unavailable");
     #[rustfmt::skip]
-    let rows: [(&str, Change, Shown<'_>, usize); 11] = [
+    let rows: [(&str, Change, Shown<'_>, usize); 12] = [
         ("no line at access", |held| held.closes_at = Some("access"), unavailable, 1),
         ("no line at records", |held| held.closes_at = Some("records"), unavailable, 2),
         ("no line at the second record", |held| held.change = Some(("record", |held| held.closes_at = Some("record"))), unavailable, 4),
         ("a record of another key", |held| held.raw = Some(("record", OTHER)), unavailable, 3),
         ("a part", |held| held.part = true, (&two, &crane, "partial"), 5),
         ("records that are no candidates", |held| {
-            held.put(CRANE, 5, &"harbor ".repeat(586));
+            held.put(CRANE, 5, long(4097));
             held.put(BUOY, 1 << 53, "harbor quay buoy");
-            held.put("", 1, "harbor");
-            held.readers.insert("ada", vec![TIDE, BUOY, CRANE, "", TIDE]);
+            for key in ["", long(513)] { held.put(key, 1, "harbor"); }
+            held.readers.insert("ada", vec![TIDE, BUOY, CRANE, "", long(513), TIDE]);
         }, (&two[1..], &[], "partial"), 3),
+        ("a record at each bound", |held| {
+            held.put(long(512), MAX_REVISION, long(4096));
+            held.readers.insert("ada", vec![long(512)]);
+        }, (&[], &edge, "complete"), 3),
         ("a record too many", |held| drop(held.readers.insert("ada", vec![TIDE; 1025])), (&[], &[], "over"), 2),
         ("a line too long", |held| held.put(CRANE, 5, &"harbor ".repeat(1_200_000)), (&[], &[], "over"), 2),
         ("an answer to both bounds", |held| { held.put(CRANE, 5, &"harbor ".repeat(1_180_000)); held.readers.insert("ada", [vec![TIDE; 1023], vec![CRANE]].concat()); }, (&two[1..], &[], "partial"), 3),
@@ -380,51 +393,74 @@ fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
     }
 }
 
-/// What no other test here has the gateway answer, from a shell that gives each request line the next of its arguments: a
-/// row's change of the service, whether the Bind lists candidates, the answers behind the Bind's, the line printed or the
-/// phrase said, and the count of requests. The first answer's inner line feed comes in one write and its end in another, so
-/// an example that takes a line for ended where a read ends goes on to `records`. In the fourth row an example that trusts
-/// the gateway asks a service that gave no answer again, and prints its record.
+/// What no other test here has the gateway answer, from a shell that says each request line on standard error and gives it
+/// the next of its arguments: a row's change of the service, whether the Bind lists candidates, the answers behind the
+/// Bind's, the line printed or the phrase said, the count of the service's requests, and the gateway's requests behind the
+/// Bind. The first answer's inner line feed comes in one write and its end in another, so an example that takes a line for
+/// ended where a read ends goes on to `records`. In the fourth row an example that trusts the gateway asks a service that
+/// gave no answer again, and prints its record.
 #[test]
 fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
-    let serve = r#"while read -r l; do [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
+    let serve = r#"while read -r l; do printf '%s\n' "$l" >&2; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
     let ranked = |source, key| json!({"source": source, "key": key, "revision": 1});
     let found = |results: &[Value], sources| json!({"results": results, "sources": sources});
-    let changed = |key| json!({"outcome": "changed", "key": key, "revision": 1});
+    let changed = |key, at: u64| json!({"outcome": "changed", "key": key, "revision": at});
     let memory = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     let with = |outcome| json!([memory, {"source": "host_records", "outcome": outcome}]);
     let denies: Change = |held| held.readers.clear();
+    let find = |sources: &[&str]| json!({"find": {"request_id": "c2", "handle": "h", "query": QUERY, "sources": sources, "limit": 32, "deadline_ms": 5000}});
+    let read = |id: u8, key, at: u64| json!({"read": {"request_id": format!("c{id}"), "handle": "h", "source": "memory", "key": key, "revision": at, "deadline_ms": 5000}});
+    let candidate = |key: &&str| {
+        let (revision, text) = &Held::new().records[*key];
+        json!({"source": "host_records", "key": key, "revision": revision, "fields": [text]})
+    };
+    let (alone, both) = (find(&["memory"]), find(&["memory", "host_records"]));
+    let mut sent = both.clone();
+    sent["find"]["candidates"] = Held::new().readers["ada"].iter().map(candidate).collect();
+    let unread = "the Read was not served; see the gateway's log";
     #[rustfmt::skip]
-    let (searched, partial, content, again) = (
+    let (searched, cut, partial, content, again, labelled, bind) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
+        json!([memory, {"source": "host_records", "outcome": "partial", "gap": "deadline", "freshness": "current"}]),
         json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
-        json!({"outcome": "content", "revision": 1, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
-            "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace"}}),
-        json!({"source": "memory", "key": "m", "revision": 1, "told": "content", "text": "harbor"}),
+        json!({"outcome": "content", "revision": 4, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
+            "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace", "label": "outdated"}}),
+        json!({"source": "memory", "key": "m", "revision": 4, "told": "content", "text": "harbor", "label": "outdated"}),
+        json!({"source": "memory", "key": "l", "revision": 1, "label": "inferred"}),
+        json!({"bind": {"request_id": "c1", "versions": [2], "workspace": "ws-quay", "principal": "ada", "host_session": "live-question",
+            "sources": ["memory", "host_records"], "operations": ["find", "read"]}}),
     );
+    let one = found(&[ranked("memory", "k")], json!([memory]));
+    let mut second = alone.clone();
+    second["find"]["request_id"] = json!("c8");
+    let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
     type End = Result<Value, &'static str>;
-    type Row = (&'static str, Change, bool, Vec<Value>, End, usize);
+    type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 8] = [
-        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 1),
-        ("no candidates taken and none sent", denies, false, vec![found(&[], json!([memory]))], Ok(found(&[], with("denied"))), 1),
-        ("no candidates taken and some to send", |_| {}, false, vec![], Err("the gateway takes no candidates"), 2),
-        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, vec![found(&[ranked("host_records", BUOY)], searched)], Err("the Find was not served; see the gateway's log"), 2),
-        ("records that were not searched", |_| {}, true, vec![found(&[], with("unavailable"))], Ok(found(&[], with("unavailable"))), 2),
-        ("a gap of a later build", denies, true, vec![found(&[], partial)], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
-        ("a memory gone and one changed", denies, true, vec![found(&[ranked("memory", "k"), ranked("memory", "l")], json!([memory])), json!({"outcome": "missing"}), changed("n"), changed("l"), changed("m"), content.clone(), found(&[ranked("memory", "m")], json!([memory])), content.clone()], Ok(found(&[again], with("denied"))), 1),
-        ("a memory changed at every Read", denies, true, vec![found(&[ranked("memory", "k")], json!([memory])), changed("l"), changed("k"), changed("l"), changed("k"), content], Err("the Read was not served; see the gateway's log"), 1),
+    let rows: [Row; 12] = [
+        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok(found(&[], with("unavailable"))), 1),
+        ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok(found(&[], with("denied"))), 1),
+        ("no candidates taken and some to send", |_| {}, false, [vec![], vec![]], Err("the gateway takes no candidates"), 2),
+        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched)], vec![both]], Err("the Find was not served; see the gateway's log"), 2),
+        ("records that were not searched", |_| {}, true, [vec![found(&[], with("unavailable"))], vec![sent.clone()]], Ok(found(&[], with("unavailable"))), 2),
+        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent]], Ok(found(&[], cut)), 2),
+        ("a gap of a later build", denies, true, [vec![found(&[], partial)], vec![alone.clone()]], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("a Find with no answer", denies, true, [vec![], vec![alone.clone()]], Err("the Find was not served; see the gateway's log"), 1),
+        ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
+        ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
+        ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone(), found(&[json!({"source": "memory", "key": "m", "revision": 4})], json!([memory])), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4), second, read(9, "m", 4)]], Ok(found(&[again], with("denied"))), 1),
+        ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");
-    for (row, set, takes, mut answers, expected, asked) in rows {
+    for (row, set, takes, [mut answers, sent], expected, asked) in rows {
         let mut held = Held::new();
         set(&mut held);
         let service = Service::start(held);
-        answers.insert(0, json!({"version": 2, "handle": "h", "scope": {"workspace": "ws-alpha", "principal": "ada"}, "capabilities": [
+        answers.insert(0, json!({"version": 2, "handle": "h", "scope": {"workspace": "ws-quay", "principal": "ada"}, "capabilities": [
             {"source": "memory", "operations": ["find", "read"]}, {"source": "host_records", "operations": ["find"], "candidates": takes},
         ]}));
         let mut command = Command::new(&program);
-        command.args([&service.address.to_string(), "ada", "ws-alpha", QUERY]);
+        command.args([&service.address.to_string(), "ada", "ws-quay", QUERY]);
         command.args(["sh", "-c", serve, "sh"]);
         for (at, mut answer) in answers.into_iter().enumerate() {
             answer["request_id"] = json!(format!("c{}", at + 1));
@@ -434,7 +470,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             Ok(line) => (0, vec![line], vec![]),
             Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
         };
-        assert_eq!(ended(command), expected, "{row}");
+        let (code, printed, said) = ended(command);
+        let (requests, said): (Vec<_>, _) =
+            said.into_iter().partition(|line| line.starts_with('{'));
+        assert_eq!((code, printed, said), expected, "{row}");
+        let request = |line: &String| serde_json::from_str::<Value>(line).expect("JSON");
+        let requests: Vec<_> = requests.iter().map(request).collect();
+        assert_eq!(requests, [vec![bind.clone()], sent].concat(), "{row}");
         assert_eq!(service.held().log.matches(';').count(), asked, "{row}");
     }
 }
