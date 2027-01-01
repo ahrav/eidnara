@@ -1462,6 +1462,8 @@ usage: eidnara-host <command>
        that an earlier import stored under a name; a correction of such a memory whose lineage is not
        eidnara_memory gets no author either way; authors_dropped counts each line that stands with no
        author though the file gives it one)
+      (a line that the workspace shows live with an author is corrected or retired only where --principal
+       names its author)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)

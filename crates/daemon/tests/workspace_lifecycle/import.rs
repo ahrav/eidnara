@@ -116,7 +116,7 @@ pub fn because(reason: &str) -> Ended {
 /// all, whom no `--principal` names and whom the daemon would store.
 fn unnamed(lines: usize, persons: usize) -> Ended {
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each of these lines that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each of these lines that is not stored yet with no author for good, and stops at one that an earlier import stored under a name, with the lines ahead of it stored"
     ))
 }
 
@@ -960,7 +960,8 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
 /// The workspace holds a live memory that ada wrote. A file that gives the memory no author is passed over where it has
 /// the same line, and nothing is written. Where it has the memory retired, or corrected by a line behind it, the import
 /// is refused at the line's number with no row changed: so with no author in the file, and so with one whom the run
-/// does not name. With another name for that author than the one that stands it is refused as another author's. With
+/// does not name, another person there or the author herself. With another name for that author than the one that
+/// stands it is refused as another author's. With
 /// her own name the retirement goes through, and the memory is live no longer.
 ///
 /// Rejects an import that retires or corrects a named person's memory by a file that does not know her or by a run that
@@ -981,17 +982,25 @@ async fn a_file_with_no_author_changes_no_memory_that_stands_with_one() {
     let before = stored(&roots.to);
     let stands = import(&[line("note", 1, "", "live", "")], &[]);
     assert_eq!(stands, done([1, 1, 0], 0));
-    let unlike = because(
-        "line 2 would change a memory that has an author here, whom this import does not name; name the line's author with --principal <old>=<new>, where the file gives one",
+    let unlike = |way: &str| {
+        let head =
+            "line 2 would change a memory that has an author here, whom this import does not name";
+        because(&format!("{head}; {way}"))
+    };
+    let (none, unnamed) = (
+        unlike("the file gives the line no author"),
+        unlike("name the line's author with --principal <old>=<new>"),
     );
-    assert_eq!(import(&[line("note", 1, "", "retired", "")], &[]), unlike);
+    assert_eq!(import(&[line("note", 1, "", "retired", "")], &[]), none);
     let corrected = [
         line("note", 1, "", "corrected", ""),
         line("newer", 2, "note", "live", ""),
     ];
-    assert_eq!(import(&corrected, &[]), unlike);
+    assert_eq!(import(&corrected, &[]), none);
     let retired = [authored(&line("note", 1, "", "retired", ""), BOB)];
-    assert_eq!(import(&retired, &[]), unlike);
+    assert_eq!(import(&retired, &[]), unnamed);
+    let hers = [authored(&line("note", 1, "", "retired", ""), ADA)];
+    assert_eq!(import(&hers, &[]), unnamed);
     let another = because(
         "line 2 stands here with another author than this import names for it; give that person the name that the author has here",
     );
