@@ -13,9 +13,10 @@ use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, MAX_LINE_BYTES,
-    REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Request,
+    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
+    MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -25,7 +26,7 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// reader thread has yet to queue, behind a line it still holds, is seen by the next request's wait instead.
 const DRAIN_EVENTS: usize = 4;
 
-/// The reply to a Find, a Read, a `reach` or an `end`.
+/// The reply to a Find, a Read, a `reach`, an `end` or a `write`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum Reply<T> {
@@ -36,7 +37,7 @@ pub enum Reply<T> {
     /// within the wait of a `reach` or an `end`, the caller cancelled, or the gateway has ended. A line that does not
     /// decode or does not fit its request is discarded, as [`Client`] states, so a gateway that answered in time can
     /// stand behind this reply. The caller acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an
-    /// end of the gateway apart.
+    /// end of the gateway apart. Of a `write` it leaves open whether the write took effect.
     Unavailable,
 }
 
@@ -111,7 +112,7 @@ impl Canceller {
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
-/// gateway's output ends, a pending Find, Read, `reach` or `end` answers `unavailable`, a pending Bind
+/// gateway's output ends, a pending Find, Read, `reach`, `end` or `write` answers `unavailable`, a pending Bind
 /// [`BindReply::NoAnswer`],
 /// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
 /// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
@@ -134,8 +135,8 @@ impl Canceller {
 /// The client works over any line reader and line writer. A reader thread and a writer thread move the lines,
 /// since the standard library reads and writes a pipe with no timeout, so the deadline and a cancel bound every
 /// wait of a call, its write among them. The writer writes one line at a time, and a call has two timed waits.
-/// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find or a
-/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
+/// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find, a Read or a
+/// `write` still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
 /// Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does, and a `reach` or an
 /// `end` answers `unavailable` and ends it too. Once the line is handed to the writer, the request's whole time
 /// counts again from the hand-off. Checking and
@@ -159,7 +160,7 @@ pub struct Client {
     closed: Arc<AtomicBool>,
     /// Whether the writer holds a line it has not reported written.
     writing: bool,
-    /// How long past its deadline a Find or a Read still takes an answer: [`CLIENT_GRACE_MS`], which a test of
+    /// How long past its deadline a Find, a Read or a `write` still takes an answer: [`CLIENT_GRACE_MS`], which a test of
     /// this module may widen.
     grace: Duration,
     /// The clock the client reads: [`Instant::now`], which a test of this module may replace to hold the time.
@@ -321,6 +322,18 @@ impl Client {
             self.held.keep(request, &reply);
         }
         reply
+    }
+
+    /// Sends a `write` of version 2 under a request id of the client's own and waits for its answer until its deadline and
+    /// the grace, as [`Client::read`] does. The host calls it on a binding of version 2 whose Bind listed `write` and the
+    /// request's source; the client does not check that. It changes nothing of what [`Client::held`] gives.
+    ///
+    /// Behind [`Reply::Unavailable`], as behind the outcome `unavailable`, the write may stand or may still take effect,
+    /// and the client sends nothing again: a caller settles a `write` of `memory` by the same one under its `write_id`.
+    pub fn write(&mut self, mut request: WriteRequest) -> Reply<WriteAnswer> {
+        next_request(&mut request.request_id);
+        let wait = self.with_grace(request.deadline_ms);
+        reply(self.exchange(&Request::Write(request), wait))
     }
 
     /// Sends a `reach` of version 2 under a request id of the client's own and waits for its answer at most `wait`
@@ -915,10 +928,45 @@ impl Paired for EndAnswer {
     }
 }
 
+impl Paired for WriteAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, request: &Request, _: u32) -> bool {
+        use WriteForm::{Correct, Put, Refer, Retire};
+        let Request::Write(write) = request else {
+            return true;
+        };
+        let (form, of_memory) = (&write.form, write.source == "memory");
+        let of_references = write.source == HOST_REFERENCES_SOURCE;
+        match &self.body {
+            WriteBody::Answered(WriteOutcome::Written { key, revision }) => match form {
+                Put(_) => true,
+                Correct(asked) => *key == asked.key && *revision != asked.revision,
+                Retire(asked) => (key, *revision) == (&asked.key, asked.revision),
+                Refer(asked) => (key, *revision) == (&asked.key, asked.revision),
+            },
+            WriteBody::Answered(WriteOutcome::Changed { key, revision }) => match form {
+                Correct(asked) => of_memory && (key, *revision) != (&asked.key, asked.revision),
+                Retire(asked) if of_memory => (key, *revision) != (&asked.key, asked.revision),
+                Retire(asked) => of_references && *key == asked.key && *revision != asked.revision,
+                Refer(asked) => of_references && *key == asked.key,
+                Put(_) => false,
+            },
+            WriteBody::Answered(WriteOutcome::Missing) => !matches!(form, Put(_)),
+            WriteBody::Refused {
+                refusal: Refusal::RecordProtected,
+            } => matches!(form, Correct(_) | Retire(_)),
+            _ => true,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ReferForm, WriteForm, WriteRequest};
+    use crate::ReferForm;
 
     /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
     #[test]

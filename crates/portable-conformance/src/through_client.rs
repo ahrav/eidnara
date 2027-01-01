@@ -59,9 +59,8 @@
 //! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
-//! The far end of a client carries version 1 alone, since the contract crate's own client has no `write` and no
-//! `capture`: it refuses a `reach`, an `end`, a `write` or a `capture` by itself, as a build that serves version 1 alone
-//! does. So a Bind that the wrapped provider binds at a later version of its offer fails its step, in a text that opens
+//! The far end of a client carries version 1 alone, since a [`CaseClient`] has no call for a `reach`, an `end`, a
+//! `write` or a `capture`: it refuses each of them by itself, as a build that serves version 1 alone does. So a Bind that the wrapped provider binds at a later version of its offer fails its step, in a text that opens
 //! "the suite's far end failed: ".
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between

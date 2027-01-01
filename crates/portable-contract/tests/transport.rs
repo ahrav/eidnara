@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, Coverage,
     FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, Refusal, Reply, Request, Scope, decode_answer, decode_request,
+    ReadOutcome, ReadRequest, Refusal, Reply, Request, Scope, WriteAnswer, WriteBody, WriteOutcome,
+    WriteRequest, decode_answer, decode_request,
 };
 use serde_json::Value;
 
@@ -1102,11 +1103,12 @@ fn changed_line(key: &str, revision: u64) -> String {
     format!(r#""outcome":"changed","key":"{key}","revision":{revision}"#)
 }
 
-/// What a client delivers for a Find or a Read, without its request id.
+/// What a client delivers for a Find, a Read or a `write`, without its request id.
 #[derive(Debug, PartialEq)]
 enum Body {
     Find(FindBody),
     Read(ReadBody),
+    Write(WriteBody),
 }
 
 impl Body {
@@ -1115,16 +1117,18 @@ impl Body {
         match self {
             Self::Find(body) => serde_json::to_value(body),
             Self::Read(body) => serde_json::to_value(body),
+            Self::Write(body) => serde_json::to_value(body),
         }
         .unwrap()
     }
 }
 
-/// A Find of the named sources at a limit of 3, or a Read of `k-1` at revision 4.
+/// A Find of the named sources at a limit of 3, a Read of `k-1` at revision 4, or a `write` of a source with its form.
 #[derive(Clone, Copy)]
 enum Asked<'a> {
     Find(&'a [&'a str]),
     Read,
+    Write(&'a str, &'a str),
 }
 
 const BOTH: Asked = Asked::Find(&["memory", "notes"]);
@@ -1156,6 +1160,12 @@ fn exchanged(asked: Asked, lines: &[&str], deadline_ms: u32) -> (Option<Body>, D
             Reply::Answer(answer) => Some(Body::Read(answer.body)),
             Reply::Unavailable => None,
         },
+        Asked::Write(source, form) => {
+            match client.write(write_request(source, form, deadline_ms)) {
+                Reply::Answer(answer) => Some(Body::Write(answer.body)),
+                Reply::Unavailable => None,
+            }
+        }
     };
     let waited = started.elapsed();
     assert!(!client.take_end(), "the gateway serves on");
@@ -1352,4 +1362,165 @@ fn an_unfit_answer_does_not_stretch_the_wait() {
     });
     assert_eq!(client.read(read_request(50)), Reply::Unavailable);
     drop(peer.join().unwrap());
+}
+
+const PUT: &str = r#""put":{"content":{"category":"c","summary":"s","rationale":""}}"#;
+const CORRECT: &str = r#""correct":{"key":"k-1","revision":4,"content":{"category":"c","summary":"s","rationale":""}}"#;
+const RETIRE: &str = r#""retire":{"key":"k-1","revision":4}"#;
+const REFER: &str = r#""refer":{"key":"k-1","revision":4,"order":1,"fields":[]}"#;
+
+/// A `write` of `source` that holds `form`, decoded as its line.
+fn write_request(source: &str, form: &str, deadline_ms: u32) -> WriteRequest {
+    let line = format!(
+        r#"{{"write":{{"request_id":"x","handle":"h-1","source":"{source}","write_id":"a-lamp","deadline_ms":{deadline_ms},{form}}}}}"#
+    );
+    match decode_request(line.as_bytes()) {
+        Ok(Request::Write(write)) => write,
+        other => panic!("{other:?} is a `write`"),
+    }
+}
+
+fn written_line(key: &str, revision: u64) -> String {
+    format!(r#""outcome":"written","key":"{key}","revision":{revision}"#)
+}
+
+/// Each line answers its `write` with a word that the request cannot have or a pair that its form rules out, by the
+/// client rule in the contract's own words, and is discarded: the fitting line behind it is delivered, and alone it
+/// leaves the request to the deadline and the grace. Rejects a client that delivers any answer under the request's id,
+/// one that reads `written` with no pair, one that takes the key or the revision of a pair alone, and one that holds
+/// `host_references` to the rule of `memory`.
+#[test]
+fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_pending_write_runs_on() {
+    let (memory, references) = ("memory", "host_references");
+    let missing = || r#""outcome":"missing""#.to_owned();
+    let protected = || r#""refusal":"record_protected""#.to_owned();
+    let no_key = || r#""outcome":"written","revision":1"#.to_owned();
+    let rows = [
+        (memory, PUT, no_key()),
+        (memory, PUT, r#""outcome":"written","key":"k-9""#.to_owned()),
+        (memory, PUT, changed_line("k-9", 1)),
+        (memory, PUT, missing()),
+        (memory, PUT, protected()),
+        (memory, CORRECT, no_key()),
+        (memory, CORRECT, written_line("k-1", 4)),
+        (memory, CORRECT, written_line("k-2", 5)),
+        (memory, CORRECT, changed_line("k-1", 4)),
+        (memory, RETIRE, written_line("k-1", 5)),
+        (memory, RETIRE, written_line("k-2", 4)),
+        (memory, RETIRE, changed_line("k-1", 4)),
+        (references, RETIRE, changed_line("k-1", 4)),
+        (references, RETIRE, changed_line("k-2", 5)),
+        (references, REFER, written_line("k-1", 5)),
+        (references, REFER, changed_line("k-2", 4)),
+        (references, REFER, protected()),
+        ("notes", CORRECT, changed_line("k-1", 5)),
+        ("notes", RETIRE, changed_line("k-1", 5)),
+        (memory, REFER, changed_line("k-1", 5)),
+    ];
+    let fitting = r#""outcome":"denied""#;
+    thread::scope(|scope| {
+        for (source, form, line) in &rows {
+            scope.spawn(move || {
+                let asked = Asked::Write(source, form);
+                let (delivered, _) = exchanged(asked, &[line, fitting], 5000);
+                let delivered = delivered.map(|body| body.json());
+                assert_eq!(delivered, Some(object(fitting)), "{form} behind {line}");
+                let (delivered, waited) = exchanged(asked, &[line], 1);
+                assert_eq!(delivered, None, "{form}: {line} alone");
+                assert!(waited >= Duration::from_millis(251), "{line}: {waited:?}");
+            });
+        }
+    });
+}
+
+/// The other side of that rule: each answer that a `write` of the form can have is delivered as it stands, and a word that
+/// the client does not know reads as `unavailable`. Rejects a client that discards one of them.
+#[test]
+fn every_other_answer_of_a_write_fits_its_request() {
+    let (memory, references) = ("memory", "host_references");
+    let word = |word: &str| format!(r#""outcome":"{word}""#);
+    let refusal = |word: &str| format!(r#""refusal":"{word}""#);
+    for (source, form, line) in [
+        (memory, PUT, written_line("k-9", 1)),
+        (memory, PUT, word("denied")),
+        (memory, PUT, word("unavailable")),
+        (memory, PUT, refusal("write_id_reused")),
+        (memory, PUT, refusal("malformed_request")),
+        (memory, CORRECT, written_line("k-1", 5)),
+        (memory, CORRECT, changed_line("k-1", 5)),
+        (memory, CORRECT, changed_line("k-2", 4)),
+        (memory, CORRECT, word("missing")),
+        (memory, CORRECT, refusal("record_protected")),
+        (memory, RETIRE, written_line("k-1", 4)),
+        (memory, RETIRE, changed_line("k-1", 5)),
+        (memory, RETIRE, changed_line("k-2", 4)),
+        (memory, RETIRE, word("missing")),
+        (memory, RETIRE, refusal("record_protected")),
+        (references, RETIRE, written_line("k-1", 4)),
+        (references, RETIRE, changed_line("k-1", 5)),
+        (references, REFER, written_line("k-1", 4)),
+        (references, REFER, changed_line("k-1", 4)),
+        (references, REFER, word("missing")),
+    ] {
+        let (delivered, _) = exchanged(Asked::Write(source, form), &[&line], 5000);
+        let delivered = delivered.map(|body| body.json());
+        assert_eq!(delivered, Some(object(&line)), "{form}: {line}");
+    }
+    let (later, _) = exchanged(Asked::Write(memory, PUT), &[&word("later")], 5000);
+    let unavailable = WriteBody::Answered(WriteOutcome::Unavailable);
+    assert_eq!(later, Some(Body::Write(unavailable)));
+}
+
+/// A pending `write` is answered `unavailable` by the client at its deadline plus the grace, with the gateway left
+/// serving, and its answer behind that is dropped and not taken for the next write's. Rejects a client that waits for a
+/// `write` with no bound, one that leaves the grace out, and one that ends the gateway there as a `reach` does.
+#[test]
+fn a_write_answered_behind_the_deadline_and_the_grace_is_dropped() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        let late = peer.request_id();
+        let next = peer.request_id();
+        for (id, key) in [(late, "k-late"), (next, "k-next")] {
+            peer.send(&format!(
+                r#"{{"request_id":"{id}",{}}}"#,
+                written_line(key, 1)
+            ));
+        }
+        peer.remaining()
+    });
+    let started = Instant::now();
+    let reply = client.write(write_request("memory", PUT, 50));
+    assert_eq!(reply, Reply::Unavailable);
+    let waited = started.elapsed();
+    assert!(waited >= Duration::from_millis(300), "{waited:?}");
+    assert!(!client.take_end(), "the gateway serves on");
+    let reply = client.write(write_request("memory", PUT, 5000));
+    let Reply::Answer(WriteAnswer { body, .. }) = reply else {
+        panic!("{reply:?} is an answer");
+    };
+    let (key, revision) = ("k-next".to_owned(), 1);
+    let written = WriteBody::Answered(WriteOutcome::Written { key, revision });
+    assert_eq!(body, written);
+    drop(client);
+    assert_eq!(peer.join().unwrap(), 0);
+}
+
+/// When the gateway's output ends, a pending `write` and a later one answer `unavailable`, the later one unsent, and the
+/// end is reported.
+#[test]
+fn a_write_pending_when_the_output_ends_is_unavailable_and_no_later_one_is_sent() {
+    let (mut client, peer) = connect(|mut peer, _| {
+        peer.request_id();
+        peer.remaining()
+    });
+    let started = Instant::now();
+    for _ in 0..2 {
+        let reply = client.write(write_request("memory", RETIRE, 5000));
+        assert_eq!(reply, Reply::Unavailable);
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the end ended the wait"
+    );
+    assert!(client.take_end());
+    assert_eq!(peer.join().unwrap(), 0, "no write was sent behind the end");
 }
