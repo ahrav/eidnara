@@ -12,6 +12,9 @@ use crate::window_coverage::Resolution;
 #[path = "fold_cells.rs"]
 mod fold_cells;
 
+#[path = "outside_h539.rs"]
+mod outside_h539;
+
 thread_local! {
     /// The session this test thread drives; the interrupted-revert tests take their own, since
     /// the transform attempt hook is keyed by session across the whole test binary.
