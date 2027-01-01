@@ -23,10 +23,12 @@
 //! key or revision than the ranking. What is gone at the second reading is left out. Where the list held 32 results,
 //! a result behind its cut lost its place to what is gone, so the Find is sent again with the records that are left,
 //! at most three times: a record that she may no longer read, or a memory that is gone, takes no place from a result
-//! that she may read. A list of fewer results had nothing behind its cut, so what is gone of it sends no Find. Where
-//! the last of these Finds still loses a record of a list of 32, the host's word for the service is `partial`.
+//! that she may read. A list of fewer results had nothing behind its cut, so what is gone of it sends no Find.
 //!
-//! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
+//! Where the last of these Finds still loses a result of a list of 32, a result behind its cut may have lost its place,
+//! and the word for the source of what is lost is `partial`: the host's word for the service, and for `memory` the
+//! example's word in the place of the gateway's `complete`, which speaks of the state that the Find searched. Else
+//! each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
@@ -327,7 +329,12 @@ impl<'a> Question<'a> {
             }
             coverage => report(&SourceReport { source, coverage }),
         };
-        Ok(json!({"results": shown, "sources": [report(&reports[0]), of_service]}).to_string())
+        // The last Find's list of 32 lost a memory and may lack one for it, which the gateway's `complete` does not say.
+        let of_memories = match reports[0].coverage {
+            Coverage::Complete { .. } if lost => json!({"source": "memory", "outcome": "partial"}),
+            _ => report(&reports[0]),
+        };
+        Ok(json!({"results": shown, "sources": [of_memories, of_service]}).to_string())
     }
 }
 

@@ -432,10 +432,32 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     );
     let one = found(&[ranked("memory", "k")], json!([memory]));
     let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
+    // A list of 32 memories whose first is gone at the second reading: its answers, and the requests of `finds` such.
+    let keys: Vec<String> = (0..32).map(|at| format!("k{at}")).collect();
+    let full: Vec<_> = keys
+        .iter()
+        .map(|key| json!({"source": "memory", "key": key, "revision": 4}))
+        .collect();
+    let round = [
+        vec![found(&full, json!([memory])), json!({"outcome": "missing"})],
+        vec![content.clone(); 31],
+    ]
+    .concat();
+    let sends = |find: &Value, finds: u8| {
+        let round = |at: u8| {
+            let mut find = find.clone();
+            find["find"]["request_id"] = json!(format!("c{}", 2 + 33 * at));
+            let reads =
+                (0..32).map(|key| read(3 + 33 * at + key, keys[usize::from(key)].as_str(), 4));
+            [vec![find], reads.collect()].concat()
+        };
+        (0..finds).flat_map(round).collect::<Vec<_>>()
+    };
+    let left: Vec<_> = keys[1..].iter().map(|key| json!({"source": "memory", "key": key, "revision": 4, "told": "content", "text": "harbor", "label": "outdated"})).collect();
     type End = Result<Value, &'static str>;
     type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
     #[rustfmt::skip]
-    let rows: [Row; 12] = [
+    let rows: [Row; 13] = [
         ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok(found(&[], with("unavailable"))), 1),
         ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok(found(&[], with("denied"))), 1),
         ("no candidates taken and some to send", |_| {}, false, [vec![], vec![]], Err("the gateway takes no candidates"), 2),
@@ -447,6 +469,7 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
         ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok(found(&[followed], with("denied"))), 1),
+        ("a memory gone at each of four Finds", denies, true, [vec![round.clone(); 4].concat(), sends(&alone, 4)], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
         ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
     ];
     let program = example_of(&PACKAGE, "live_question");
