@@ -598,7 +598,11 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
 
 /// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it:
 /// its whole answer, and the memory's block in it.
-async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> (String, String) {
+pub(super) async fn first_pass(
+    daemon: &Daemon,
+    session: &str,
+    principal: Option<&str>,
+) -> (String, String) {
     let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({

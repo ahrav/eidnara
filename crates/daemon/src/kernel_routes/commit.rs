@@ -555,6 +555,24 @@ struct CommitPlan {
     reporter: DisputeReporter,
 }
 
+/// The lineage under which a gateway's tool mode hands in a statement that a person made through its prompt.
+const PERSON_STATEMENT_LINEAGE: &str = "user_prompt";
+
+impl CommitPlan {
+    /// Whether `spec` is a statement that a person handed in through the tool mode's prompt: a decision of the memory
+    /// domain that a route of the observational harness, a gateway's, sends under the kind `user` and the lineage
+    /// [`PERSON_STATEMENT_LINEAGE`]. No request line of the contract and no tool call names a kind or a lineage, so
+    /// the gateway's process alone says it, as a plugin says that a queued message is of role `user`. The kind and the
+    /// lineage are a caller's words: this is no boundary against a process that holds the daemon's key.
+    fn states_a_persons_own(&self, spec: &DecisionRequest) -> bool {
+        self.reporter.harness == crate::OBSERVATIONAL_HARNESS
+            && self.source_kind == "user"
+            && spec.source_id == PERSON_STATEMENT_LINEAGE
+            && spec.domain_id == "memory"
+            && !spec.principal_only
+    }
+}
+
 pub(crate) enum CommitFailure {
     Kernel(KernelError),
     Token(TokenConflict),
@@ -1313,6 +1331,26 @@ fn apply(
         match operation {
             Operation::InsertDecision { spec } => {
                 caller_lineage(&spec.source_id)?;
+                if plan.states_a_persons_own(spec) {
+                    // The statement is stored as capture stores a sentence that the user typed and that it approved:
+                    // a capture row that opens with the user's label, and behind it a statement record admitted as
+                    // the user's explicit word. No model reads it on the way.
+                    let sentence = crate::memory_capture::ReviewedSentence {
+                        session: &plan.reporter.session_id,
+                        message: &spec.object_id,
+                        text: &spec.payload.summary,
+                        sentence: &spec.payload.summary,
+                        category: &spec.decision_kind,
+                        current_work: false,
+                        speaker: Some(crate::memory_capture::Speaker::User),
+                    };
+                    let project = &plan.project;
+                    let stored = crate::memory_capture::record_reviewed_sentence(
+                        envelope, project, &sentence, true,
+                    )?;
+                    result.touched.push(stored);
+                    continue;
+                }
                 ensure_domain(
                     envelope,
                     caller_domain(&spec.domain_id)?,
