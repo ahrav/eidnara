@@ -7,7 +7,8 @@
  *
  * - `ANSWERED` stands in the result and in the model's first answer, and in no other text. No byte of the product's may
  *   hold it where the tool is listed.
- * - `REPEATED` stands in a later answer too, which is kept as any text is.
+ * - `REPEATED` stands in a later answer too, which is kept as any text is, and nowhere where the user's file sets
+ *   `retention.transient_scope` to `"session"`: the later answer and the second tool's result are withheld there.
  * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, which is kept as well (#2361).
  *
  * `ADDED` stands in the first answer alone, so that its text is searched for apart from the result's.
@@ -406,12 +407,21 @@ function storedTexts(dataDir: string, query: string, sessionId?: string): string
 export interface SessionOptions {
     readonly harness: Harness;
     readonly isListed: boolean;
+    /** Sets the scope of the list to the session, under which nothing behind the listed result is kept. */
+    readonly isToTheEnd?: boolean;
     readonly fixtureBin: string;
     /** The manifest of a built payload. With it the search admission is installed and the search index is built. */
     readonly payloadManifest?: string;
     /** Ends the session at its next turn. A turn or a wait that is under way goes on for five minutes at the most. */
     readonly stop?: AbortSignal;
 }
+
+/** The sessions of one harness: a control, one with the tool listed, and one whose list holds to the session's end. */
+export const ARMS: readonly Pick<SessionOptions, "isListed" | "isToTheEnd">[] = [
+    { isListed: false },
+    { isListed: true },
+    { isListed: true, isToTheEnd: true },
+];
 
 let isRunning = false;
 
@@ -575,7 +585,7 @@ export async function runSession(options: SessionOptions): Promise<Shown> {
 async function walk(
     env: IsolatedEnv,
     root: string,
-    { harness, isListed, fixtureBin, payloadManifest, stop }: SessionOptions,
+    { harness, isListed, isToTheEnd, fixtureBin, payloadManifest, stop }: SessionOptions,
     opened: Disposable[],
 ): Promise<Shown> {
     requireShortRoot(env.dataDir);
@@ -585,7 +595,12 @@ async function walk(
     opened.unshift({ dispose: product.stop });
     const userFile = {
         source_capture: { enabled: true },
-        ...(isListed && { retention: { transient_tools: [LISTED_TOOL] } }),
+        ...(isListed && {
+            retention: {
+                transient_tools: [LISTED_TOOL],
+                ...(isToTheEnd && { transient_scope: "session" }),
+            },
+        }),
     };
     requireSameFixture(fixtureBin);
     // The daemon has the session's home and data root, as each harness has, and works in that home, so what it writes
@@ -844,7 +859,7 @@ async function walk(
     await settle();
 
     const first = await finds(FIRST_WORDS, !isListed);
-    const later = await finds(LATER_WORDS, true);
+    const later = await finds(LATER_WORDS, !isToTheEnd);
     await settle();
     const behindSearches = await look("behind the searches");
     live.says = (caller) => (caller === "conversation" ? OWN_SUMMARY : undefined);
@@ -864,6 +879,7 @@ async function walk(
     return {
         harness,
         isListed,
+        isToTheEnd,
         found: {
             "behind one turn": behindOneTurn.found,
             "behind a fold": behindFold.found,

@@ -2,10 +2,11 @@
 /**
  * Shows that a value which a tool returned and the model's first answer repeated, and no later text, stands in no byte
  * that Eidnara wrote below a session's directory, in the forms that the run lists, where the user's own file lists the
- * tool in `retention.transient_tools`. It runs one session with
- * the tool listed and a control session with it unlisted in Pi and in OpenCode, over the fixture daemon and a scripted
+ * tool in `retention.transient_tools`, and that no later text of the session does either where the file sets
+ * `retention.transient_scope` to `"session"`. It runs one session with
+ * the tool listed under each scope and a control session with it unlisted in Pi and in OpenCode, over the fixture daemon and a scripted
  * model, and searches each session's directory behind one turn, a fold, a stop and a start of the daemon, and at its end.
- * Where a payload is built, it runs the four once more with search admission installed.
+ * Where a payload is built, it runs the six once more with search admission installed.
  *
  * Run it with `TMPDIR` set to a directory of the run. Its real path has 41 bytes at most and does not lie below `/tmp`,
  * whose files a host may keep in memory. Neither it nor a directory above it holds a repository or what Pi or OpenCode
@@ -40,7 +41,7 @@ import {
 } from "../src/bedrock-peer/harness-runtime";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { HARNESSES, linesOf, PREAMBLE, type Shown, verdictOf } from "../src/retention-report";
-import { runSession, type SessionOptions } from "../src/retention-sessions";
+import { ARMS, runSession, type SessionOptions } from "../src/retention-sessions";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV } from "../src/rust-runner/payload-host";
@@ -72,7 +73,8 @@ function payloadManifest(): string | undefined {
 }
 
 /**
- * Runs a control session and one with the tool listed in each harness, and the four once more over the payload whose
+ * Runs a control session, one with the tool listed and one whose list holds to the session's end in each harness, and
+ * the six once more over the payload whose
  * manifest is given. Prints what each showed, and returns the run's status: 0 where no session shows a fault, and 1
  * otherwise. `run` runs one session.
  */
@@ -85,8 +87,8 @@ export async function runSessions(
     const sessions: Shown[] = [];
     for (const payloadManifest of manifest === undefined ? [undefined] : [undefined, manifest])
         for (const harness of HARNESSES)
-            for (const isListed of [false, true]) {
-                const shown = await run({ ...options, harness, isListed, payloadManifest });
+            for (const arm of ARMS) {
+                const shown = await run({ ...options, harness, ...arm, payloadManifest });
                 console.log(linesOf(shown).join("\n"));
                 sessions.push(shown);
             }

@@ -182,28 +182,31 @@ describe("the retention scan's sessions", () => {
         isHistoryMarked: true,
     };
 
-    it("run in both harnesses, listed and not, and end the run with 1 where a session shows a fault", async () => {
+    it("run in both harnesses, listed under each scope and not, and end the run with 1 where a session shows a fault", async () => {
         const printed = spyOn(console, "log").mockImplementation(() => {});
         try {
             const ran: unknown[] = [];
             const gives = (shown: Shown) => async (options: SessionOptions) => {
-                ran.push([options.harness, options.isListed, options.payloadManifest]);
+                const { harness, isListed, isToTheEnd = false, payloadManifest } = options;
+                ran.push([harness, isListed, isToTheEnd, payloadManifest]);
                 return shown;
             };
             const each = (manifest?: string) => [
-                ["Pi", false, manifest],
-                ["Pi", true, manifest],
-                ["OpenCode", false, manifest],
-                ["OpenCode", true, manifest],
+                ["Pi", false, false, manifest],
+                ["Pi", true, false, manifest],
+                ["Pi", true, true, manifest],
+                ["OpenCode", false, false, manifest],
+                ["OpenCode", true, false, manifest],
+                ["OpenCode", true, true, manifest],
             ];
             expect(await runSessions({ fixtureBin: "/fixture" }, undefined, gives(SOUND))).toBe(0);
-            expect(printed.mock.calls.at(-1)).toEqual(["4 sessions, 0 faults"]);
+            expect(printed.mock.calls.at(-1)).toEqual(["6 sessions, 0 faults"]);
             expect(ran.splice(0)).toEqual(each());
             const faulty = gives({ ...SOUND, isHistoryMarked: false });
             expect(await runSessions({ fixtureBin: "/fixture" }, "/a/manifest.json", faulty)).toBe(
                 1,
             );
-            expect(printed.mock.calls.at(-1)).toEqual(["8 sessions, 8 faults"]);
+            expect(printed.mock.calls.at(-1)).toEqual(["12 sessions, 12 faults"]);
             expect(ran).toEqual([...each(), ...each("/a/manifest.json")]);
         } finally {
             printed.mockRestore();

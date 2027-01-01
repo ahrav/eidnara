@@ -387,7 +387,9 @@ Environment:
   In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
   first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
   directory, and of what the programs printed, in the forms that the run lists, has to find it in the harness's
-  own files alone, and with the tool unlisted in the stores that `HELD` in `src/retention-report.ts` names.
+  own files alone, and with the tool unlisted in the stores that `HELD` in `src/retention-report.ts` names. A third
+  session of each harness sets `retention.transient_scope` to `"session"`: there the value that a later answer
+  repeats and the one that a later tool returns are found in the harness's own files alone as well.
   `bun scripts/run-retention-scan.ts` runs
   the sessions of the second file there by one command, and behind them those of the first where a payload is built,
   and prints each place that it finds. Its header says what `TMPDIR` has to be. Where the temporary directory

@@ -49,6 +49,8 @@ export interface Searched {
 export interface Shown {
     readonly harness: Harness;
     readonly isListed: boolean;
+    /** Whether the user's file sets `retention.transient_scope` to `"session"`, under which no later text is kept. */
+    readonly isToTheEnd?: boolean;
     readonly found: Readonly<Record<Point, Readonly<Record<Marker, Places>>>>;
     /** Whether the harness made a summary of its own when it was asked for one, behind all points but the last. */
     readonly isSummarized: boolean;
@@ -148,8 +150,9 @@ function missing(places: Places, wanted: readonly string[]): string[] {
 }
 
 /** Whether a session with the tool listed may keep the value at the point, since another text has it by then. */
-function isKept(marker: Marker, point: Point, isSummarized: boolean): boolean {
+function isKept(marker: Marker, point: Point, { isSummarized, isToTheEnd }: Shown): boolean {
     if (marker === "summarized") return point === "at the end" && isSummarized;
+    if (isToTheEnd) return false;
     return (marker === "repeated" || marker === "logged") && point !== "behind one turn";
 }
 
@@ -169,7 +172,7 @@ export function faultsOf(shown: Shown): string[] {
         );
         if (isListed) {
             for (const marker of Object.keys(MARKERS) as Marker[])
-                if (!isKept(marker, point, shown.isSummarized))
+                if (!isKept(marker, point, shown))
                     for (const place of all(shown.found[point][marker]))
                         faults.push(`${point} ${MARKERS[marker]} stands in ${place}`);
             continue;
@@ -184,7 +187,7 @@ export function faultsOf(shown: Shown): string[] {
             faults.push(`${point} the control lacks ${MARKERS.added} in ${place}`);
     }
     const isMore = "no leak: a text that has to be kept is missing";
-    for (const marker of ["repeated", "logged"] as const)
+    for (const marker of shown.isToTheEnd ? [] : (["repeated", "logged"] as const))
         for (const place of missing(shown.found["behind a stop"][marker], [...KEPT, ...index]))
             faults.push(`${MARKERS[marker]} does not stand in ${place} (${isMore})`);
     const article = (is: boolean) => (is ? "a" : "no");
@@ -197,7 +200,12 @@ export function faultsOf(shown: Shown): string[] {
         isNewest !== isListed,
         `behind the stop the newest answer has ${article(isNewest)} row in the queue`,
     );
-    requires(shown.answers.queued > 0, "no answer has a row in the queue");
+    // Under the scope of the session each answer stands behind the listed result, and none is read for memory.
+    const hasQueued = shown.answers.queued > 0;
+    requires(
+        hasQueued !== (shown.isToTheEnd === true),
+        `${hasQueued ? "an" : "no"} answer has a row in the queue`,
+    );
     // OpenCode makes a summary of its own whenever it is asked for one. A session without it shows nothing of #2361.
     requires(
         shown.harness !== "OpenCode" || shown.isSummarized,
@@ -212,7 +220,7 @@ export function faultsOf(shown: Shown): string[] {
         const { isHit, isMiss, saysWithheld } = shown.searched[answer];
         const search = `the search for the ${answer} answer's words`;
         requires(
-            isHit === (answer === "later" || !isListed),
+            isHit === (answer === "later" ? !shown.isToTheEnd : !isListed),
             `${search} found ${article(isHit)} hit`,
         );
         requires(
@@ -237,7 +245,10 @@ function figure(places: Places): string {
 export function linesOf(shown: Shown): string[] {
     const { answers, searched, isListed, isSummarized, projection } = shown;
     const index = projection === undefined ? "" : ", with search admission installed";
-    const lines = [`${shown.harness}, the tool ${isListed ? "listed" : "not listed"}${index}`];
+    const scope = shown.isToTheEnd ? " to the session's end" : "";
+    const lines = [
+        `${shown.harness}, the tool ${isListed ? "listed" : "not listed"}${scope}${index}`,
+    ];
     const table = (title: string, placesAt: (found: Places) => readonly string[]) => {
         const at = POINTS.map((point) => new Set(placesAt(shown.found[point].answered)));
         const places = [...new Set(at.flatMap((found) => [...found]))].sort();
@@ -284,6 +295,7 @@ export const PREAMBLE: readonly string[] = [
     "The stop and the start are the daemon's. It runs at every point but the third and the last, and behind the harness's end.",
     "In a control session the capture queue holds the value at the first two points alone: the reading for memory waits until they are searched, and takes the text out.",
     "A later answer is kept as any text is, and so is a summary that the harness itself makes, which brings the content back.",
+    'Where the list holds to the session\'s end (`retention.transient_scope` at "session"), a later answer and what a later tool returned are kept nowhere either, and no search finds them.',
     "What Eidnara's plugin wrote into the harness's own files is searched as records of its own, and what it asked a model as the model got it. The raw bytes there name no writer, so another record that it deleted or replaced is not seen.",
     "Of what a program printed the last is searched, 256 KiB of the daemon's. Harness and plugin print into one stream.",
     "Pi's link to the plugin is held to what the fixture made of it, and the package that it leads to is not searched.",

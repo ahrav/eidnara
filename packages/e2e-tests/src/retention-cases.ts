@@ -5,11 +5,14 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { faultsOf, HARNESSES, linesOf, PREAMBLE } from "./retention-report";
-import { runSession } from "./retention-sessions";
+import { ARMS, runSession } from "./retention-sessions";
 import { noteFixtureRoot, removeFixtureRoot } from "./rust-runner/fixture-root";
 import { buildDirectHostFixture } from "./rust-runner/hermetic-host";
 
-/** In each harness a control session and one with the tool listed, over a built payload where its manifest is given. */
+/**
+ * In each harness a control session, one with the tool listed and one whose list holds to the session's end, over a
+ * built payload where its manifest is given.
+ */
 export function itKeepsNothingOfAListedTool(payloadManifest?: string): void {
     let fixtureBin = "";
     // The caller's own log, which no session may write in place of one that is searched.
@@ -30,19 +33,22 @@ export function itKeepsNothingOfAListedTool(payloadManifest?: string): void {
         if (outside) removeFixtureRoot(outside);
     });
 
+    /** What each of `ARMS` shows. */
+    const finds = [
+        "finds the value of an unlisted tool in each store",
+        "finds the value of a listed tool in none",
+        "finds no later text either where the list holds to the session's end",
+    ];
     it.each(
-        HARNESSES.flatMap((harness) => [
-            [harness, "finds the value of an unlisted tool in each store", false] as const,
-            [harness, "finds the value of a listed tool in none", true] as const,
-        ]),
+        HARNESSES.flatMap((harness) => ARMS.map((arm, n) => [harness, finds[n], arm] as const)),
     )(
         "in %s %s",
-        async (harness, _what, isListed) => {
+        async (harness, _what, arm) => {
             // It ends the session itself ahead of the test's limit, which would leave it open.
             const stop = AbortSignal.timeout(600_000);
             const shown = await runSession({
                 harness,
-                isListed,
+                ...arm,
                 fixtureBin,
                 payloadManifest,
                 stop,

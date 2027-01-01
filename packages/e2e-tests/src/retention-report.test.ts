@@ -139,6 +139,39 @@ describe("what a searched session shows", () => {
         expect(faultsOf({ ...LISTED, searched })).toEqual([]);
     });
 
+    it("holds a session whose list reaches to the session's end to no later text, search hit or queued answer", () => {
+        const later = (marker: Marker) => marker === "repeated" || marker === "logged";
+        const TO_THE_END: Shown = {
+            ...LISTED,
+            isToTheEnd: true,
+            found: at(true, (_point, marker) => (later(marker) ? [] : undefined)),
+            answers: { queued: 0, never: 21 },
+            searched: { first: MISS, later: MISS },
+        };
+        expect(faultsOf(TO_THE_END)).toEqual([]);
+        for (const [marker, what] of [
+            ["repeated", "the value that a later answer repeats"],
+            ["logged", "the value of the unlisted tool"],
+        ] as const) {
+            const places = at(true, (point, own) => {
+                if (!later(own)) return undefined;
+                return own === marker && point === "behind a fold" ? ["tags"] : [];
+            });
+            expect(faultsOf({ ...TO_THE_END, found: places })).toEqual([
+                `behind a fold ${what} stands in ${PLACES.tags}`,
+            ]);
+        }
+        expect(faultsOf({ ...TO_THE_END, searched: { first: MISS, later: HIT } })).toEqual([
+            "the search for the later answer's words found a hit",
+        ]);
+        expect(faultsOf({ ...TO_THE_END, answers: { queued: 1, never: 20 } })).toEqual([
+            "an answer has a row in the queue",
+        ]);
+        // Under the scope of the answer the same session lacks each text that has to be kept.
+        expect(faultsOf({ ...TO_THE_END, isToTheEnd: false }).length).toBeGreaterThan(0);
+        expect(linesOf(TO_THE_END)[0]).toBe("Pi, the tool listed to the session's end");
+    });
+
     it.each(
         POINTS.flatMap((point): [string, Point, Marker][] => [
             ["the value", point, "answered"],

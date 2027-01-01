@@ -368,7 +368,7 @@
         {
             "path": "tests/retention-scan.test.ts",
             "tier": "pi-rust",
-            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote below the session's directory, in the forms that the run lists, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
+            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote below the session's directory, in the forms that the run lists, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log; where the file sets `retention.transient_scope` to `session` (#1324), a value that a later answer repeats and one that a later tool returns stand in none either",
             "contract_refs": [
                 "U5-PORT"
             ]
