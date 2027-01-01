@@ -448,6 +448,121 @@ async fn a_look_that_gets_no_answer_is_no_no_to_a_host_and_leaves_its_lease() {
     }
 }
 
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// A look at the user's file that waits at a gate: the next one, once a hook stands here. Each other look answers at once.
+struct HeldLook(Arc<Mutex<Option<Hook>>>);
+
+impl HeldLook {
+    /// The held look answers as the file does, or gives no answer where `is_answered` does not hold.
+    fn of(handler: &mut Handler, is_answered: bool) -> Self {
+        use crate::memory_capture::{UserConsent, switch::CaptureWord};
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let held = Self(Arc::default());
+        let (hook, of_the_file) = (Arc::clone(&held.0), core.capture_consent.clone());
+        core.capture_consent = UserConsent::of(move || {
+            let hook = hook.lock().unwrap().take();
+            let is_held = hook.is_some();
+            if let Some(waits) = hook {
+                waits();
+            }
+            if is_held && !is_answered {
+                return CaptureWord::Unanswered;
+            }
+            of_the_file.word()
+        });
+        held
+    }
+
+    /// What `first` answers, held at its look until `meanwhile` has ended, and what that gives. A `first` that makes no look
+    /// and a `meanwhile` that waits for it end the test at the watchdog, and the gate lets the look go either way.
+    async fn during<A, B>(
+        &self,
+        first: impl Future<Output = A>,
+        meanwhile: impl Future<Output = B>,
+    ) -> (A, B) {
+        use super::blocking_unit_tests::{BlockingGate, watchdog};
+        let (mut gate, hook) = BlockingGate::new();
+        *self.0.lock().unwrap() = Some(hook);
+        let meanwhile = async {
+            gate.wait_entered().await;
+            let answer = watchdog(meanwhile).await;
+            drop(gate);
+            answer
+        };
+        tokio::join!(first, meanwhile)
+    }
+}
+
+/// Alone here: a second answer under a lease whose first is still being settled. The first one, an output, is held at its
+/// look at the user's file. A `cancelled` under the same lease is dropped meanwhile and answered `pending` with `settling`,
+/// so that its sender is not told that it ended the lease. Where the look then says yes, the output is stored and the
+/// lease is over. Where the look gets no answer, the lease stands, and the same `cancelled` then ends it: without the
+/// member that answer reads as the one of an outcome that was settled.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_under_a_lease_that_is_being_settled_is_dropped_and_says_so() {
+    for (is_answered, first, then, stored) in [
+        (true, "processed", "stale", &[STATED_BY_THE_USER][..]),
+        (false, "unavailable", "pending", &[]),
+    ] {
+        let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+        let look = HeldLook::of(&mut handler, is_answered);
+        let host = Host::bind(
+            &handler,
+            7,
+            binding_of(&project, OBSERVATIONAL_HARNESS, "ses"),
+        );
+        host.offer("m1", "user", STATED).await;
+        let work = host.work().await;
+        let output = extraction(&work, said_by_the_user(STATED));
+        let cancelled = || json!({"lease": work["lease"], "error": "cancelled"});
+        let second = async { tool_body(host.submit(cancelled()).await) };
+        let (settled, dropped) = look.during(host.answer(&work, &output), second).await;
+        assert_eq!(dropped, json!({"state": "pending", "settling": true}));
+        assert_eq!(settled["state"], first);
+        assert_eq!(summaries(&handler, &project), stored);
+        assert_eq!(
+            tool_body(host.submit(cancelled()).await),
+            json!({ "state": then })
+        );
+    }
+}
+
+/// Alone here: what a second answer meets ahead of the first one's settlement. The first is held at its look at the user's
+/// file. On a binding of the same names whose capture is off the second is `disabled`, and once the lease has run out it is
+/// `stale`: neither is dropped for the first one's sake, so neither holds `settling`. The answer ahead of the two is the
+/// control. Rejects a daemon that asks whether the work is taken ahead of the binding's own no or of the lease's end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bindings_own_no_and_the_leases_end_go_ahead_of_an_answer_that_is_being_settled() {
+    let (mut handler, _store, _dir, project) = handler_on_a_kernel().await;
+    let look = HeldLook::of(&mut handler, true);
+    let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+    let on = Host::bind(&handler, 7, binding.clone());
+    binding.config.memory_auto_capture = false;
+    let off = Host::bind(&handler, 8, binding);
+    on.offer("m1", "user", STATED).await;
+    let work = on.work().await;
+    let output = extraction(&work, said_by_the_user(STATED));
+    let cancelled = async |host: &Host<'_>| {
+        let fields = json!({"lease": work["lease"], "error": "cancelled"});
+        tool_body(host.submit(fields).await)
+    };
+    let meanwhile = async {
+        let dropped = cancelled(&on).await;
+        let of_the_off = cancelled(&off).await;
+        let lease = Duration::from_secs(180);
+        (handler.native_capture.lock().unwrap()).age_leases_for_test(lease);
+        [dropped, of_the_off, cancelled(&on).await]
+    };
+    let (_, answers) = look.during(on.answer(&work, &output), meanwhile).await;
+    let expected = [
+        json!({"state": "pending", "settling": true}),
+        json!({"state": "disabled"}),
+        json!({"state": "stale"}),
+    ];
+    assert_eq!(answers, expected);
+}
+
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
 /// alone, while the extraction is made ready. It goes to nobody and counts as no attempt, and the next one stores nothing of
 /// what was turned off. With the switches as they were the statement is stored, and the change replaces it. A plugin's

@@ -384,6 +384,8 @@ export class Store {
         const db = new Database(path, { readonly: true });
         try {
             db.run("PRAGMA busy_timeout = 5000");
+            // The daemon creates the file first and lays all of its tables in one transaction behind that.
+            if (db.query("SELECT 1 FROM sqlite_master LIMIT 1").get() === null) return [];
             return db.query<Row, string[]>(sql).all(...values);
         } finally {
             db.close();

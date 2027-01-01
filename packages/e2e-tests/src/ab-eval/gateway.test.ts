@@ -1196,10 +1196,11 @@ describe("what a request offers and what its turn did", () => {
                 says("assistant", "An invented summary."),
             ];
             const followUp = says("user", "An invented word to go on.");
-            const listed = [
-                { role: "assistant", content: [use("t1", "bash", { command: "ls one" })] },
-                { role: "user", content: [result("t1", "one")] },
+            const called = (id: string) => [
+                { role: "assistant", content: [use(id, "bash", { command: "ls one" })] },
+                { role: "user", content: [result(id, "one")] },
             ];
+            const listed = called("t1");
             const bashStep = (command: string) => ({
                 kind: "tool" as const,
                 tool: "bash" as const,
@@ -1252,6 +1253,24 @@ describe("what a request offers and what its turn did", () => {
                 });
             });
 
+            it("serves its text again to a turn with no tool step, also where the prompt stands among other text", async () => {
+                const steps = [{ kind: "text" as const, text: "Noted." }];
+                const among = text(`An invented lead. ${prompt} An invented aside.`);
+                const beside = {
+                    role: "user",
+                    content: [...text("An invented memory."), ...among],
+                };
+                for (const asked of [ask, beside]) {
+                    const messages = [...summary, asked, says("assistant", "Noted."), followUp];
+                    expect(await answered(steps, messages)).toEqual({
+                        events: expect.stringContaining('"text":"Noted."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
+            });
+
             it("answers a turn that is done as ended where its last step is a tool call or it has none", async () => {
                 for (const steps of [[bashStep("ls one")], []]) {
                     const behind = steps.length > 0 ? listed : [];
@@ -1266,13 +1285,25 @@ describe("what a request offers and what its turn did", () => {
             });
 
             it("goes on with the next step of a turn that it stands in", async () => {
-                const messages = [...summary, ask, ...listed, followUp];
-                expect(await answered(twoLists, messages)).toEqual({
-                    events: expect.stringContaining("ls two"),
-                    callers: ["main_scripted"],
-                    count: 0,
-                    forwarded: 0,
-                });
+                // A workflow may ask one prompt twice: the call of the earlier turn is no step of this one.
+                const earlier = [ask, ...called("t0"), says("assistant", "An earlier answer.")];
+                // Where the compaction falls inside a turn, the harness's message comes in one message with the tool's result.
+                const joined = {
+                    role: "user",
+                    content: [result("t1", "one"), ...followUp.content],
+                };
+                for (const behind of [
+                    [...listed, followUp],
+                    [listed[0], joined],
+                ]) {
+                    const messages = [...summary, ...earlier, ask, ...behind];
+                    expect(await answered(twoLists, messages)).toEqual({
+                        events: expect.stringContaining("ls two"),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
                 const second = [
                     { role: "assistant", content: [use("t2", "bash", { command: "ls two" })] },
                     { role: "user", content: [result("t2", "two")] },

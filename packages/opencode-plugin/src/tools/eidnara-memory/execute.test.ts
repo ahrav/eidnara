@@ -921,6 +921,27 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
+    // Rejects a revise that keeps whatever category a record has: another writer's can be any text. Of the seven names that
+    // the refusal lists, the one of a rejected approach converts no positive record.
+    test("a revise of a record under a category of no list wants one of the names of a positive memory", async () => {
+        const { kernel, client } = harness();
+        const row = { object_id: "mem_a", decision_kind: "a free word", summary: "port 4321" };
+        kernel.seedDecision(row);
+        const revise = (args: EidnaraMemoryArgs) =>
+            run(client, "revise", { objectId: "mem_a", ...args }, "call-r");
+        const names =
+            "PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH";
+        await expect(revise({ content: CONTENT })).rejects.toThrow(
+            `unknown claim category: a free word (expected one of ${names})`,
+        );
+        const antiMemory = { trigger: "a", rejectedStrategy: "b", rejectionReason: "c" };
+        await expect(revise({ category: "REJECTED_APPROACH", antiMemory })).rejects.toThrow(
+            "revise cannot convert a positive memory into a REJECTED_APPROACH memory",
+        );
+        const revised = await revise({ content: CONTENT, category: "NAMING" });
+        expect((JSON.parse(revised) as CommitReply).outcome).toBe("applied");
+    });
+
     test("create rejects a category outside the writable taxonomy", async () => {
         const { kernel, client } = harness();
         await expect(
@@ -2738,7 +2759,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         ],
     ];
 
-    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone, a guard that the word does not open, and a call with the word that loses what it states of its reason or its evidence. Each test sends its row with a reason, with an evidence, with both and with neither, under each word that is not `true`, and then with the word: once with both, where the evidence must stand in the memory that is left and an archive's reason in its commit, and once as the row stands, where a revise that states nothing more finds the memory as the call asks and answers `unchanged`. The revise that states an `antiMemory` and no category reaches the guard here alone: each plugin's tool refuses it for its shape ahead of any read. Left out on purpose are the calls that the tool refuses with the word as well (a merge that states neither `content` nor `antiMemory`, a `content` beside an `antiMemory`, an `antiMemory` for a memory that is no rejected approach, a `content` for one that is, a merge of findings that states no evidence) and the fields that these three actions do not read.
+    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone, a guard that the word does not open, and a call with the word that loses the evidence that a revise or a merge states, or the reason that an archive states. Each test sends its row with a reason, with an evidence, with both and with neither, under each word that is not `true`, and then with the word: once with both, where the evidence must stand in the memory that is left and an archive's reason in its commit, and once as the row stands, where a revise that states nothing more finds the memory as the call asks and answers `unchanged`. With the word, no revise and no merge is sent with a reason alone, so the table does not hold what becomes of their reason. The revise that states an `antiMemory` and no category reaches the guard here alone: each plugin's tool refuses it for its shape ahead of any read. Left out on purpose are the calls that the tool refuses with the word as well (a merge that states neither `content` nor `antiMemory`, a `content` beside an `antiMemory`, an `antiMemory` for a memory that is no rejected approach, a `content` for one that is, a merge of findings that states no evidence) and the fields that these three actions do not read.
     test.each(
         STATED,
     )("a %s of the project's memory that states %s is refused without the word, whatever reason or evidence it gives", async (action, _, args, alone = "applied") => {
