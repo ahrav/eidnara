@@ -1,0 +1,43 @@
+strict-release	R1 line-decodes	instances 377	broken 0
+strict-release	R2 request-id-once	instances 377	broken 0
+strict-release	R3 id-holds-no-named-value	instances 0	broken 0
+strict-release	R4 gated-operation	instances 0	broken 0
+strict-release	R5 version-offered	instances 89	broken 0
+strict-release	R6 changed-followed-at-most-thrice	instances 7	broken 0
+strict-release	R7 write-again-unchanged	instances 0	broken 0
+strict-release	R8 handle-of-its-own-gateway	instances 97	broken 0
+strict-release	A1 bind-first	instances 276	broken 10
+strict-release	    01798803331380537401-218875.trace:4: a `find` ahead of a bound answer
+strict-release	    01798803331380537401-218875.trace:6: a `read` ahead of a bound answer
+strict-release	    01798803331487907977-218948.trace:2: a `find` ahead of a bound answer
+strict-release	    01798803331487907977-218948.trace:4: a `read` ahead of a bound answer
+strict-release	    01798803331545377709-219028.trace:2: a `read` ahead of a bound answer
+strict-release	    01798803333013339897-220012.trace:4: a `read` ahead of a bound answer
+strict-release	    01798803340201614522-223275.trace:4: a `read` ahead of a bound answer
+strict-release	    01798803340921403012-223502.trace:2: a `find` ahead of a bound answer
+strict-release	    01798803340921403012-223502.trace:4: a `find` ahead of a bound answer
+strict-release	    01798803340921403012-223502.trace:6: a `read` ahead of a bound answer
+strict-release	A2 no-resend-behind-a-final-word	instances 23	broken 0
+strict-release	A3 resend-waits-for-the-answer	instances 0	broken 0
+strict-release	A4 one-reach	instances 0	broken 0
+strict-release	A5 bind-behind-unsupported-version	instances 101	broken 0
+strict-release	  count	Reads that follow a `changed`	5
+strict-release	  count	answers: bind (an answer with no word)	89
+strict-release	  count	answers: bind already_bound	3
+strict-release	  count	answers: bind daemon_unreachable	5
+strict-release	  count	answers: bind directory_unresolved	2
+strict-release	  count	answers: bind unsupported_version	2
+strict-release	  count	answers: find (an answer with no word)	155
+strict-release	  count	answers: read changed	7
+strict-release	  count	answers: read content	45
+strict-release	  count	answers: read denied	18
+strict-release	  count	answers: read missing	47
+strict-release	  count	answers: read unavailable	4
+strict-release	  count	gateway exits: 0	98
+strict-release	  count	gateway processes	98
+strict-release	  count	lines the client wrote	377
+strict-release	  count	lines the gateway wrote	377
+strict-release	  count	requests with no answer at the end of the trace	0
+strict-release	  count	requests: bind	101
+strict-release	  count	requests: find	155
+strict-release	  count	requests: read	121

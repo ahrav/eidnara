@@ -1,0 +1,100 @@
+strict-scripted-v2	R1 line-decodes	instances 1123	broken 0
+strict-scripted-v2	R2 request-id-once	instances 1123	broken 0
+strict-scripted-v2	R3 id-holds-no-named-value	instances 1016	broken 0
+strict-scripted-v2	R4 gated-operation	instances 359	broken 0
+strict-scripted-v2	R5 version-offered	instances 229	broken 0
+strict-scripted-v2	R6 changed-followed-at-most-thrice	instances 12	broken 0
+strict-scripted-v2	R7 write-again-unchanged	instances 43	broken 28
+strict-scripted-v2	    01798803291783168635-213576.trace:8: another form, pair or content than 01798803291645696733-213441.trace:8 under one `write_id`
+strict-scripted-v2	    01798803291792703582-213585.trace:4: another form, pair or content than 01798803291654710369-213450.trace:4 under one `write_id`
+strict-scripted-v2	    01798803291855147713-213648.trace:10: another form, pair or content than 01798803291855147713-213648.trace:8 under one `write_id`
+strict-scripted-v2	    01798803291855147713-213648.trace:12: another form, pair or content than 01798803291855147713-213648.trace:8 under one `write_id`
+strict-scripted-v2	    01798803291861710408-213657.trace:10: another form, pair or content than 01798803291861710408-213657.trace:8 under one `write_id`
+strict-scripted-v2	    01798803291861710408-213657.trace:12: another form, pair or content than 01798803291861710408-213657.trace:8 under one `write_id`
+strict-scripted-v2	    01798803291916348799-213702.trace:4: another form, pair or content than 01798803291907563206-213693.trace:4 under one `write_id`
+strict-scripted-v2	    01798803291916348799-213702.trace:6: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291923234546-213711.trace:4: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291923234546-213711.trace:6: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291923234546-213711.trace:14: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291960270310-213747.trace:12: another form, pair or content than 01798803291944681701-213729.trace:4 under one `write_id`
+strict-scripted-v2	    01798803291960270310-213747.trace:14: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291960270310-213747.trace:16: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:6: another form, pair or content than 01798803291974197953-213756.trace:4 under one `write_id`
+strict-scripted-v2	    01798803291974197953-213756.trace:8: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:10: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:12: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:20: another form, pair or content than 01798803291974197953-213756.trace:18 under one `write_id`
+strict-scripted-v2	    01798803291974197953-213756.trace:22: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:24: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:26: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:28: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:30: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:36: a write under a `write_id` behind its `write_id_reused`
+strict-scripted-v2	    01798803291974197953-213756.trace:42: another form, pair or content than 01798803291974197953-213756.trace:40 under one `write_id`
+strict-scripted-v2	    01798803292032538799-213801.trace:20: another form, pair or content than 01798803292032538799-213801.trace:6 under one `write_id`
+strict-scripted-v2	    01798803292249655559-213981.trace:20: another form, pair or content than 01798803292249655559-213981.trace:6 under one `write_id`
+strict-scripted-v2	R8 handle-of-its-own-gateway	instances 230	broken 0
+strict-scripted-v2	A1 bind-first	instances 891	broken 2
+strict-scripted-v2	    01798803290603865155-212523.trace:2: a `find` ahead of a bound answer
+strict-scripted-v2	    01798803290603865155-212523.trace:4: a `read` ahead of a bound answer
+strict-scripted-v2	A2 no-resend-behind-a-final-word	instances 111	broken 4
+strict-scripted-v2	    01798803290588797987-212505.trace:28: the same request behind its `denied`
+strict-scripted-v2	    01798803291252402353-213081.trace:10: the same request behind its `denied`
+strict-scripted-v2	    01798803291252402353-213081.trace:16: the same request behind its `denied`
+strict-scripted-v2	    01798803291465060375-213279.trace:26: the same request behind its `denied`
+strict-scripted-v2	A3 resend-waits-for-the-answer	instances 0	broken 0
+strict-scripted-v2	A4 one-reach	instances 59	broken 10
+strict-scripted-v2	    01798803290425532415-212361.trace:12: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290547648877-212469.trace:6: a `reach` names a source behind its `ended`
+strict-scripted-v2	    01798803290547648877-212469.trace:24: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290588797987-212505.trace:24: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290624517463-212532.trace:44: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290631545771-212541.trace:8: a `reach` names a source behind its `ended`
+strict-scripted-v2	    01798803290978081401-212838.trace:6: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290978081401-212838.trace:10: a `reach` behind a `reached`
+strict-scripted-v2	    01798803290978081401-212838.trace:16: a `reach` behind a `reached`
+strict-scripted-v2	    01798803291465060375-213279.trace:24: a `reach` behind a `reached`
+strict-scripted-v2	A5 bind-behind-unsupported-version	instances 232	broken 0
+strict-scripted-v2	  count	Reads that follow a `changed`	10
+strict-scripted-v2	  count	answers: bind (an answer with no word)	229
+strict-scripted-v2	  count	answers: bind already_bound	2
+strict-scripted-v2	  count	answers: bind daemon_unreachable	1
+strict-scripted-v2	  count	answers: capture accepted	21
+strict-scripted-v2	  count	answers: capture denied	7
+strict-scripted-v2	  count	answers: capture expired	7
+strict-scripted-v2	  count	answers: capture idle	12
+strict-scripted-v2	  count	answers: capture taken	14
+strict-scripted-v2	  count	answers: capture unsupported_use	2
+strict-scripted-v2	  count	answers: capture work	17
+strict-scripted-v2	  count	answers: end denied	4
+strict-scripted-v2	  count	answers: end ended	13
+strict-scripted-v2	  count	answers: find (an answer with no word)	292
+strict-scripted-v2	  count	answers: reach daemon_unreachable	2
+strict-scripted-v2	  count	answers: reach denied	18
+strict-scripted-v2	  count	answers: reach directory_unresolved	1
+strict-scripted-v2	  count	answers: reach malformed_request	4
+strict-scripted-v2	  count	answers: reach reached	34
+strict-scripted-v2	  count	answers: read changed	12
+strict-scripted-v2	  count	answers: read content	131
+strict-scripted-v2	  count	answers: read denied	37
+strict-scripted-v2	  count	answers: read missing	75
+strict-scripted-v2	  count	answers: read unavailable	1
+strict-scripted-v2	  count	answers: write changed	19
+strict-scripted-v2	  count	answers: write denied	21
+strict-scripted-v2	  count	answers: write missing	27
+strict-scripted-v2	  count	answers: write unavailable	1
+strict-scripted-v2	  count	answers: write write_id_reused	15
+strict-scripted-v2	  count	answers: write written	104
+strict-scripted-v2	  count	gateway exits: 0	231
+strict-scripted-v2	  count	gateway processes	231
+strict-scripted-v2	  count	lines that decode and the gateway refused as malformed: reach	4
+strict-scripted-v2	  count	lines the client wrote	1123
+strict-scripted-v2	  count	lines the gateway wrote	1123
+strict-scripted-v2	  count	requests with no answer at the end of the trace	0
+strict-scripted-v2	  count	requests: bind	232
+strict-scripted-v2	  count	requests: capture	80
+strict-scripted-v2	  count	requests: end	17
+strict-scripted-v2	  count	requests: find	292
+strict-scripted-v2	  count	requests: reach	59
+strict-scripted-v2	  count	requests: read	256
+strict-scripted-v2	  count	requests: write	187

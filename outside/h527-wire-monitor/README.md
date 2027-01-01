@@ -91,6 +91,9 @@ last of those arguments puts the relay between the program and its gateway with 
 no daemon. `suite-through` is seat h461's `suite-run` with version 2's cases added: it prints the suite's verdict through the
 program beside the run at the interface.
 
+`wiretap strict -- <gateway command>` is the writing side of a client by itself: it hands on only the lines that a
+client may write and answers the others itself, and passes every published case (`RESULTS.md`, section 11).
+
 `wiretap inject <fault> -- <gateway command>` is a client's fault on its gateway's side, for the measurement alone: it
 stands between a client and its gateway, so that the two together are a client with one fault in what it writes, and
 leaves the answers as the gateway gave them. `planted/host.sh` holds small hosts that are no filter, each with one

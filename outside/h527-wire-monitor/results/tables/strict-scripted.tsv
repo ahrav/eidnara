@@ -1,0 +1,43 @@
+strict-scripted	R1 line-decodes	instances 474	broken 0
+strict-scripted	R2 request-id-once	instances 474	broken 0
+strict-scripted	R3 id-holds-no-named-value	instances 0	broken 0
+strict-scripted	R4 gated-operation	instances 19	broken 0
+strict-scripted	R5 version-offered	instances 95	broken 0
+strict-scripted	R6 changed-followed-at-most-thrice	instances 8	broken 0
+strict-scripted	R7 write-again-unchanged	instances 0	broken 0
+strict-scripted	R8 handle-of-its-own-gateway	instances 103	broken 0
+strict-scripted	A1 bind-first	instances 367	broken 10
+strict-scripted	    01798803288328801716-211040.trace:4: a `find` ahead of a bound answer
+strict-scripted	    01798803288328801716-211040.trace:6: a `read` ahead of a bound answer
+strict-scripted	    01798803288348777684-211058.trace:2: a `find` ahead of a bound answer
+strict-scripted	    01798803288348777684-211058.trace:4: a `read` ahead of a bound answer
+strict-scripted	    01798803288379197460-211094.trace:2: a `read` ahead of a bound answer
+strict-scripted	    01798803288656174752-211310.trace:4: a `read` ahead of a bound answer
+strict-scripted	    01798803289196248981-211760.trace:4: a `read` ahead of a bound answer
+strict-scripted	    01798803289237387831-211805.trace:2: a `find` ahead of a bound answer
+strict-scripted	    01798803289237387831-211805.trace:4: a `find` ahead of a bound answer
+strict-scripted	    01798803289237387831-211805.trace:6: a `read` ahead of a bound answer
+strict-scripted	A2 no-resend-behind-a-final-word	instances 24	broken 0
+strict-scripted	A3 resend-waits-for-the-answer	instances 0	broken 0
+strict-scripted	A4 one-reach	instances 0	broken 0
+strict-scripted	A5 bind-behind-unsupported-version	instances 107	broken 0
+strict-scripted	  count	Reads that follow a `changed`	6
+strict-scripted	  count	answers: bind (an answer with no word)	95
+strict-scripted	  count	answers: bind already_bound	3
+strict-scripted	  count	answers: bind daemon_unreachable	5
+strict-scripted	  count	answers: bind directory_unresolved	2
+strict-scripted	  count	answers: bind unsupported_version	2
+strict-scripted	  count	answers: find (an answer with no word)	224
+strict-scripted	  count	answers: read changed	8
+strict-scripted	  count	answers: read content	55
+strict-scripted	  count	answers: read denied	19
+strict-scripted	  count	answers: read missing	57
+strict-scripted	  count	answers: read unavailable	4
+strict-scripted	  count	gateway exits: 0	104
+strict-scripted	  count	gateway processes	104
+strict-scripted	  count	lines the client wrote	474
+strict-scripted	  count	lines the gateway wrote	474
+strict-scripted	  count	requests with no answer at the end of the trace	0
+strict-scripted	  count	requests: bind	107
+strict-scripted	  count	requests: find	224
+strict-scripted	  count	requests: read	143

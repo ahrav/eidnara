@@ -270,6 +270,28 @@ and a `put` of `reference_writer` reads
 `"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"reference-writer"}`.
 The author is the principal that the host named in its Bind; no member says Pi, OpenCode or another harness.
 
+## 11. A writer that keeps the rules, under the published cases
+
+The runs of sections 1 and 2 leave one question open: can a program keep R1 and R4 and still give every published
+case its result, or do the cases need those lines on the wire? `wiretap strict -- <gateway command>` is the writing
+side of a client and nothing more: it hands a line on only where a client may write it, and answers every other line
+itself with the answer the contract gives a provider for it (`malformed_request` for a line that the crate's decoding
+refuses and for `candidates` that no capability takes; `denied` for a `reach`, an `end`, a `write` or a `capture` that
+its Bind and the bound answer do not allow). Each answer of its gateway goes on as it came.
+
+| Cases, provider | suite: pass / fail / not served, cases that differ | lines it wrote | lines it answered itself | R1 | R4 |
+| --- | --- | --- | --- | --- | --- |
+| release set, scripted | 51 / 0 / 0, 0 | 474 | 22 of the suite's 496 | 0/474 | 0/19 |
+| release set, pinned build of release 1 | 39 / 0 / 12, 0 | 377 | 22 of 399 | 0/377 | 0/0 |
+| version 2's cases, scripted | 94 / 0 / 0, 0 | 1123 | 116 of 1239 | 0/1123 | 0/359 |
+
+So the rules can be kept under every published case, at the first try of a writer of 232 lines (`src/strict.rs`), and for such a
+program the suite does hold something of the writing side: the 22 and the 116 answers are the program's own, and a
+wrong one fails its case. For a program that hands those lines on, the same cases hold the provider's answer and
+nothing of the program. R2, R3, R5, R6 and R8 read 0 broken in the three runs as well; R7 and the `A` rows count the
+suite's own lines there (its cases send another content under one `write_id`, a second `reach` and requests ahead of a
+Bind on purpose).
+
 ## What these runs leave open
 
 - One host, one run of each row but the seven alternating runs of section 1's timing. The builds are debug builds;

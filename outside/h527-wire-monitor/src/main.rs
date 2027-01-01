@@ -9,6 +9,9 @@
 //! `wiretap check [--label <text>] [--driven] <trace dir or file>...` holds recorded wires to the rules of the contract
 //! that a wire decides, and prints one row a rule: the instances it saw and the lines that broke the rule.
 //!
+//! `wiretap strict -- <gateway program> [<argument>...]` is the writing side of a client by itself: it hands on the lines
+//! that a client may write and answers the others itself.
+//!
 //! `wiretap inject <fault> -- <gateway program> [<argument>...]` is a client's fault on its gateway's side, for the
 //! measurement: it stands between a client and its gateway and changes what the client writes.
 //!
@@ -16,6 +19,7 @@
 
 mod check;
 mod inject;
+mod strict;
 
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
@@ -182,8 +186,9 @@ fn main() -> ExitCode {
         Some("record") => record(&args[1..]),
         Some("check") => check::main(&args[1..]),
         Some("inject") => inject::main(&args[1..]),
+        Some("strict") => strict::main(&args[1..]),
         _ => {
-            eprintln!("usage: wiretap record|check|inject ...");
+            eprintln!("usage: wiretap record|check|inject|strict ...");
             ExitCode::from(2)
         }
     }
