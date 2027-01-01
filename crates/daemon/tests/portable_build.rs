@@ -4412,3 +4412,26 @@ fn the_install_text_of_the_pinned_build_runs_from_its_seed_to_its_stop() {
     assert_eq!(stopped["reason"], "stopped", "{stopped}");
     assert_eq!(build.state(), "stopped", "the walk left its daemon running");
 }
+
+/// Outside seat h485: the seat's three cases of a restart, `outside/h485/cases`, on a real build. The build serves the
+/// case of the host's own records, whose record changed behind the restart, and passes it; it lists no
+/// `host_references`, so the two cases of a reference are not served.
+#[test]
+fn h485_the_seats_cases_of_a_restart_on_a_real_build() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let dir = fixtures_dir().join("../../../outside/h485/cases");
+    let report = run_dir(&mut provider, &dir, HOST_REVISION).expect("the case files load");
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    for case in &report.cases {
+        println!("h485 real build: {} => {:?}", case.name, case.result);
+    }
+    let passed: Vec<bool> = (report.cases.iter())
+        .map(|case| case.result == CaseResult::Pass)
+        .collect();
+    assert_eq!(passed, [true, false, false], "{:#?}", report.cases);
+    assert_eq!(report.not_served.len(), 2, "{:#?}", report.not_served);
+}

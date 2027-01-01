@@ -69,6 +69,15 @@ const DEFAULT_SCAN_BOUND: usize = 131_072;
 /// workspace statement says it does.
 const ROOT: &str = "/scripted";
 
+/// Outside seat h485's instrument: the way this provider keeps a copy of the host's records in this run, by the
+/// environment variable `H485_INDEX`. Unset or empty, the provider is the published one.
+fn trial() -> String {
+    std::env::var("H485_INDEX").unwrap_or_default()
+}
+
+/// The key of a copied record of the host: the memory of the binding's workspace, its principal and the host's key.
+type HostKey = (Owner, String, String);
+
 /// What the provider answers as the source kind and the lineage of a record that a `write` put or a `result` left: an
 /// assistant's statement, under a lineage that no build of the product names.
 const WRITTEN_BY: [&str; 2] = ["assistant", "scripted_write"];
@@ -169,6 +178,78 @@ struct Store {
     worked: HashMap<[String; 3], usize>,
     /// The lease that stands of a workspace's, which has one at a time.
     leases: HashMap<String, Lease>,
+    /// h485: the provider's own copy of the candidates of `host_records` it was sent.
+    seen: HashMap<HostKey, Candidate>,
+    /// h485: whether a restart stands between that copy and the next Find that searches it.
+    seen_behind_restart: bool,
+    /// h485: the fields of a reference's first hand-in, and the fields of all of its hand-ins.
+    first_fields: HashMap<HostKey, Vec<String>>,
+    all_fields: HashMap<HostKey, Vec<String>>,
+    /// h485: the revision of a reference's first hand-in.
+    first_revision: HashMap<HostKey, u64>,
+    /// h485: whether the store restarted in this case.
+    restarted: bool,
+    /// h485: the reference that a `retire` took out.
+    ghosts: HashMap<HostKey, Candidate>,
+    /// h485: what a standing reference is matched as behind a restart, until its next hand-in or `retire`.
+    match_as: HashMap<HostKey, Candidate>,
+}
+
+impl Store {
+    /// h485: what the trial's copy of the host's records does at a restart of the store.
+    fn h485_restart(&mut self) {
+        let trial = trial();
+        match trial.as_str() {
+            "ref-disposable" => self.references.clear(),
+            "ref-disposable-orders-kept" => {
+                (self.references.values_mut()).for_each(|held| held.standing = None);
+            }
+            "ref-deleted-returns" => {
+                for (of, held) in &mut self.references {
+                    if held.standing.is_none() {
+                        held.standing = self.ghosts.get(of).cloned();
+                    }
+                }
+            }
+            "ref-retired-order-forgotten" => {
+                self.references.retain(|_, held| held.standing.is_some());
+            }
+            "ref-changed-old-fields" | "ref-changed-union-fields" => {
+                let fields_of = if trial == "ref-changed-old-fields" {
+                    &self.first_fields
+                } else {
+                    &self.all_fields
+                };
+                for (of, held) in &self.references {
+                    if let (Some(stands), Some(fields)) = (&held.standing, fields_of.get(of)) {
+                        let fields = fields.clone();
+                        let matched = Candidate {
+                            fields,
+                            ..stands.clone()
+                        };
+                        self.match_as.insert(of.clone(), matched);
+                    }
+                }
+            }
+            "ref-changed-old-revision" => {
+                for (of, held) in &self.references {
+                    if let (Some(stands), Some(&revision)) =
+                        (&held.standing, self.first_revision.get(of))
+                    {
+                        let matched = Candidate {
+                            revision,
+                            ..stands.clone()
+                        };
+                        self.match_as.insert(of.clone(), matched);
+                    }
+                }
+            }
+            "rec-kept-until-restart" => self.seen.clear(),
+            _ => {}
+        }
+        self.seen_behind_restart = true;
+        self.restarted = true;
+    }
 }
 
 /// The lease of a piece: the parts that wait under its three names, up to the place `end`.
@@ -618,12 +699,23 @@ impl ScriptedProvider {
         if self.is_lost_to(binding) {
             return (Coverage::Unavailable, Vec::new());
         }
+        let any_principal = trial() == "ref-principal-forgotten" && self.store.restarted;
         let mut standing: Vec<&Candidate> = (self.store.references.iter())
-            .filter(|(of, _)| of.0 == binding.owner && of.1 == binding.request.principal)
-            .filter_map(|(_, held)| held.standing.as_ref())
+            .filter(|(of, _)| {
+                of.0 == binding.owner && (any_principal || of.1 == binding.request.principal)
+            })
+            .filter_map(|(of, held)| {
+                let stands = held.standing.as_ref()?;
+                Some(self.store.match_as.get(of).unwrap_or(stands))
+            })
             .collect();
         standing.sort_by(|one, other| one.key.cmp(&other.key));
-        let coverage = self.store.bounded(&mut standing, Freshness::Stale);
+        let freshness = if trial() == "ref-current" {
+            Freshness::Current
+        } else {
+            Freshness::Stale
+        };
+        let coverage = self.store.bounded(&mut standing, freshness);
         (coverage, standing)
     }
 
@@ -813,6 +905,27 @@ impl Store {
                 revision: stands.revision,
             });
         };
+        // h485: what the trial remembers of the hand-in or of the reference a `retire` takes out.
+        match form {
+            WriteForm::Refer(ReferForm { fields, .. }) => {
+                (self.first_fields.entry(of.clone())).or_insert_with(|| fields.clone());
+                self.first_revision.entry(of.clone()).or_insert(revision);
+                let all = self.all_fields.entry(of.clone()).or_default();
+                for field in fields {
+                    if !all.contains(field) {
+                        all.push(field.clone());
+                    }
+                }
+                self.ghosts.remove(&of);
+            }
+            _ => {
+                let held = self.references.get(&of);
+                if let Some(stood) = held.and_then(|held| held.standing.clone()) {
+                    self.ghosts.insert(of.clone(), stood);
+                }
+            }
+        }
+        self.match_as.remove(&of);
         self.references.insert(of, next);
         WriteOutcome::Written { key, revision }
     }
@@ -950,6 +1063,7 @@ impl Provider for ScriptedProvider {
                 let bindings = self.store.gateways.values_mut().flatten();
                 bindings.for_each(|binding| binding.lost = true);
                 self.store.leases.clear();
+                self.store.h485_restart();
             }
             StoreState::Behind { source }
                 if source == DERIVED_SOURCE
@@ -1228,6 +1342,61 @@ impl Provider for ScriptedProvider {
             return refused(Some(request.request_id.clone()));
         }
         let binding = self.binding(gateway, &request.handle);
+        // h485: the trial's copy of the host's candidates, for a binding to which the store is not lost.
+        let trial = trial();
+        let copy_of = binding
+            .filter(|it| trial.starts_with("rec-") && !self.is_lost_to(it))
+            .map(|it| (it.owner.clone(), it.request.principal.clone()));
+        let sent_entries = || request.candidates.iter().flatten();
+        let copied = |owner: &Owner, principal: &String| -> Vec<&Candidate> {
+            (self.store.seen.iter())
+                .filter(|(of, _)| of.0 == *owner && of.1 == *principal)
+                .map(|(_, entry)| entry)
+                .collect()
+        };
+        let merges = trial == "rec-old-fields-kept"
+            || (trial == "rec-old-fields-behind-restart" && self.store.seen_behind_restart);
+        let kept: Vec<Candidate> = match (&copy_of, trial.as_str()) {
+            (Some((owner, principal)), "rec-kept" | "rec-kept-until-restart") => {
+                copied(owner, principal)
+                    .into_iter()
+                    .filter(|entry| !sent_entries().any(|sent| sent.key == entry.key))
+                    .cloned()
+                    .collect()
+            }
+            (Some((owner, principal)), _) if merges => sent_entries()
+                .map(|entry| {
+                    let mut merged = entry.clone();
+                    let of = (owner.clone(), principal.clone(), entry.key.clone());
+                    for field in self.store.seen.get(&of).iter().flat_map(|old| &old.fields) {
+                        if !merged.fields.contains(field) {
+                            merged.fields.push(field.clone());
+                        }
+                    }
+                    merged
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let copy_behind = copy_of.as_ref().is_some_and(|(owner, principal)| {
+            let mut copy: Vec<(&String, u64)> = copied(owner, principal)
+                .into_iter()
+                .map(|entry| (&entry.key, entry.revision))
+                .collect();
+            let mut sent: Vec<(&String, u64)> = sent_entries()
+                .map(|entry| (&entry.key, entry.revision))
+                .collect();
+            copy.sort();
+            sent.sort();
+            copy != sent
+        });
+        let reports_stale = copy_behind
+            && !query_terms(&request.query).is_empty()
+            && match trial.as_str() {
+                "rec-stale-when-behind" => true,
+                "rec-stale-behind-restart" => self.store.seen_behind_restart,
+                _ => false,
+            };
         let mut scanned = Vec::new();
         let mut candidates: Vec<(usize, &Candidate)> = Vec::new();
         let mut sources = Vec::new();
@@ -1236,9 +1405,18 @@ impl Provider for ScriptedProvider {
             let coverage = match serving {
                 None => Coverage::Denied,
                 Some(_) if self.takes(source) => {
-                    let entries = request.candidates.iter().flatten();
-                    candidates.extend(entries.map(|entry| (place, entry)));
-                    let freshness = Freshness::Current;
+                    if merges && copy_of.is_some() {
+                        candidates.extend(kept.iter().map(|entry| (place, entry)));
+                    } else {
+                        let entries = request.candidates.iter().flatten();
+                        candidates.extend(entries.map(|entry| (place, entry)));
+                        candidates.extend(kept.iter().map(|entry| (place, entry)));
+                    }
+                    let freshness = if reports_stale {
+                        Freshness::Stale
+                    } else {
+                        Freshness::Current
+                    };
                     Coverage::Complete { freshness }
                 }
                 Some(binding) if source == HOST_REFERENCES_SOURCE => {
@@ -1325,7 +1503,35 @@ impl Provider for ScriptedProvider {
                 }
             })
             .collect();
+        // h485: the trial's copy takes what this Find was sent, where the Find searched the source.
+        let searched_copy = copy_of.filter(|_| {
+            sources.iter().any(|report| {
+                self.takes(&report.source)
+                    && matches!(
+                        report.coverage,
+                        Coverage::Complete { .. } | Coverage::Partial { .. }
+                    )
+            })
+        });
         let body = FindBody::Found { results, sources };
+        if let Some((owner, principal)) = searched_copy {
+            if trial.starts_with("rec-stale-") || trial == "rec-old-fields-behind-restart" {
+                (self.store.seen).retain(|of, _| !(of.0 == owner && of.1 == principal));
+            }
+            for entry in request.candidates.iter().flatten() {
+                let of = (owner.clone(), principal.clone(), entry.key.clone());
+                let mut copy = entry.clone();
+                if trial == "rec-old-fields-kept" {
+                    for field in self.store.seen.get(&of).iter().flat_map(|old| &old.fields) {
+                        if !copy.fields.contains(field) {
+                            copy.fields.push(field.clone());
+                        }
+                    }
+                }
+                self.store.seen.insert(of, copy);
+            }
+            self.store.seen_behind_restart = false;
+        }
         Ok(FindAnswer {
             request_id: Some(request.request_id.clone()),
             body,

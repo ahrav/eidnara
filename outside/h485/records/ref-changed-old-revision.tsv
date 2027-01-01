@@ -1,0 +1,4 @@
+ref-changed-old-revision	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+ref-changed-old-revision	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
+ref-changed-old-revision	h485-cases	SUM	pass=2 fail=1 not_served=0 run_passed=false	-	-
+ref-changed-old-revision	h485-cases	reference-changed-behind-a-restart.json	fail	10	a result of `host_references` is no pair that stands for its binding's workspace and principal

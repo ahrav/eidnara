@@ -1,0 +1,6 @@
+rec-old-fields-kept	fixtures	SUM	pass=50 fail=1 not_served=0 run_passed=false	-	-
+rec-old-fields-kept	fixtures	host-records-withheld.json	fail	9	the answer holds 1 results, not 0
+rec-old-fields-kept	fixtures-version-2	SUM	pass=83 fail=1 not_served=0 run_passed=false	-	-
+rec-old-fields-kept	fixtures-version-2	host-records-change-between-finds.json	fail	9	the answer holds 3 results, not 2
+rec-old-fields-kept	h485-cases	SUM	pass=2 fail=1 not_served=0 run_passed=false	-	-
+rec-old-fields-kept	h485-cases	host-records-changed-behind-a-restart.json	fail	6	the answer holds 1 results, not 0

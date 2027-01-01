@@ -1,0 +1,6 @@
+ref-disposable	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+ref-disposable	fixtures-version-2	SUM	pass=83 fail=1 not_served=0 run_passed=false	-	-
+ref-disposable	fixtures-version-2	reference-handed-in-again.json	fail	19	expected the `write` to answer Missing { equal_to: None }, it answers written
+ref-disposable	h485-cases	SUM	pass=1 fail=2 not_served=0 run_passed=false	-	-
+ref-disposable	h485-cases	reference-changed-behind-a-restart.json	fail	10	the references are {}, not {("doc-1", 9)}
+ref-disposable	h485-cases	reference-of-its-principal-behind-a-restart.json	fail	8	the references are {}, not {("doc-1", 7)}

@@ -1,0 +1,11 @@
+{
+  "name": "a case that would hold a copy of the host's pointers behind them",
+  "capability": {"source": "host_references", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"store": {"behind": {"source": "host_references"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}}
+  ]
+}

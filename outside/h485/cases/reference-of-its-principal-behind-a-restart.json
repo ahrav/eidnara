@@ -1,0 +1,14 @@
+{
+  "name": "behind a restart a pointer is found under the principal it was handed in for, and under no other principal of its workspace",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [], "sources": [{"source": "host_references", "outcome": "complete", "freshness": "stale"}]}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
+  ]
+}

@@ -1,0 +1,6 @@
+published	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+published	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
+
+thread 'main' (18026) panicked at crates/portable-conformance/examples/h485_table.rs:42:59:
+the cases load: CaseError { file: "/data/tsw/checkout/outside/h485/cases-behind-records/records-behind.json", reason: "a report says stale exactly where the copy its source answers from differs from the binding's visible records in a key or a revision, and joined Finds report one word, and of `host_references` wherever its query holds a term: the Finds at steps 4" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

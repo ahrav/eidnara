@@ -1,0 +1,6 @@
+rec-kept-until-restart	fixtures	SUM	pass=50 fail=1 not_served=0 run_passed=false	-	-
+rec-kept-until-restart	fixtures	host-records-withheld.json	fail	5	a result of a source that takes candidates is none the request supplied
+rec-kept-until-restart	fixtures-version-2	SUM	pass=82 fail=2 not_served=0 run_passed=false	-	-
+rec-kept-until-restart	fixtures-version-2	host-records-change-between-finds.json	fail	7	a result of a source that takes candidates is none the request supplied
+rec-kept-until-restart	fixtures-version-2	shared-case-3-transient-input.json	fail	5	a result of a source that takes candidates is none the request supplied
+rec-kept-until-restart	h485-cases	SUM	pass=3 fail=0 not_served=0 run_passed=true	-	-

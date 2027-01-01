@@ -1,0 +1,3 @@
+published	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+published	fixtures-version-2	SUM	pass=84 fail=0 not_served=0 run_passed=true	-	-
+published	h485-cases	SUM	pass=3 fail=0 not_served=0 run_passed=true	-	-

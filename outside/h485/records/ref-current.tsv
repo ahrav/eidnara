@@ -1,0 +1,15 @@
+ref-current	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
+ref-current	fixtures-version-2	SUM	pass=74 fail=10 not_served=0 run_passed=false	-	-
+ref-current	fixtures-version-2	reference-beside-a-memory.json	fail	6	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-capability.json	fail	3	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-fields-bound.json	fail	6	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-forms-of-each-source.json	fail	11	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-handed-in-again.json	fail	4	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-of-its-principal.json	fail	7	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Current } }], not [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }]
+ref-current	fixtures-version-2	reference-order.json	fail	8	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-read.json	fail	4	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	fixtures-version-2	reference-stale.json	fail	3	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Current } }], not [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }]
+ref-current	fixtures-version-2	reference-under-a-scan-bound.json	fail	6	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	h485-cases	SUM	pass=1 fail=2 not_served=0 run_passed=false	-	-
+ref-current	h485-cases	reference-changed-behind-a-restart.json	fail	5	a result of `host_references` carries a label or a provenance, or stands beside `current`
+ref-current	h485-cases	reference-of-its-principal-behind-a-restart.json	fail	6	the reports are [SourceReport { source: "host_references", coverage: Complete { freshness: Current } }], not [SourceReport { source: "host_references", coverage: Complete { freshness: Stale } }]
