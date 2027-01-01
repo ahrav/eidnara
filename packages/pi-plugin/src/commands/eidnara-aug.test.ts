@@ -88,9 +88,10 @@ describe("registerCtxAugCommand", () => {
     });
 
     it("sends the prompt with context_researcher augmentation when context_researcher returns context", async () => {
+        // The block holds the answer without its thinking, which the check for an empty answer leaves out too.
         const runner = installRunner({
             ok: true,
-            assistantText: "Relevant memory context.",
+            assistantText: "<think>Two memories match.</think>Relevant memory context.",
             durationMs: 5,
         });
         try {
@@ -163,7 +164,7 @@ describe("registerCtxAugCommand", () => {
     it("sends the original prompt unchanged for an empty context_researcher result", async () => {
         const runner = installRunner({
             ok: true,
-            assistantText: "No relevant memories found.",
+            assistantText: "<think>Nothing matches.</think>No relevant memories found.",
             durationMs: 5,
         });
         try {

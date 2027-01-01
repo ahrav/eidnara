@@ -528,7 +528,7 @@ impl SourceCapture {
             return None;
         }
         let (window, answers) =
-            (offer.transient_answers).cut_from(offer.window, &offer.transient_tools);
+            (offer.transient_answers).cut_from(offer.window, offer.profile, &offer.transient_tools);
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
         let without = |record: Arc<Value>| {
             offer
