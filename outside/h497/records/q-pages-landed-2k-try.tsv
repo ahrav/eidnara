@@ -1,0 +1,6 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	rows_of_the_last_page
+h497	landed	hand-ins over, alone	300	11635	12241	14259	3.432	
+h497	landed	hand-ins over, beside pages	300	15076	20297	22007	4.752	
+h497	landed	the pages beside them	1963	2438	3398	10158	4.751	1
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 16.70s
+exit=0

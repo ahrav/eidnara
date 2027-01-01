@@ -1,0 +1,6 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s
+h497	none	memories alone	1311	3454	9480	12931	5.043	
+h497	none	memories beside hand-ins over	1081	3464	23241	370014	8.992	
+h497	none	the hand-ins over, beside them	1000	4039	24240	313643	8.973	
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 18.07s
+exit=0

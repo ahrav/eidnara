@@ -1,0 +1,7 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	log_bytes_ahead
+h497	none	over behind 0 commits	30	3844	5263	10335	0.120	4243632
+h497	none	over behind 8 commits	30	3375	5140	10130	0.108	4301312
+h497	none	over behind 64 commits	30	3904	10177	10888	0.127	4416672
+h497	none	over behind 512 commits	30	4233	11528	12993	0.140	4433152
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 68.10s
+exit=0

@@ -1,0 +1,17 @@
+h497	arm	event	call_us	answer	where_the_earlier_words_stand
+h497	debt	ahead of the reader	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite] ambertiller:[kernel.sqlite]
+h497	debt	hand-in over ledger-0, reader held	6045	{"order":2,"outcome":"done","revision":2}	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	a memory sent 100 ms behind it	20601	"available"	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	retirement of ledger-1, reader held	3128	{"order":1,"outcome":"done"}	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	the reader has stood 5 s	0	{"held_back":17,"owed":3,"paid":1,"runs":18}	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	0 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	1 s behind the reader's end, nothing written	0	null	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite]
+h497	debt	2 s behind the reader's end, nothing written	0	null	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite]
+h497	debt	5 s behind the reader's end, nothing written	0	null	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite]
+h497	debt	5 s behind the reader's end, nothing written	0	null	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite]
+h497	debt	a memory written then	5984	null	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	hand-in over ledger-2, no reader	3876	{"order":2,"outcome":"done","revision":2}	lanternquay:[] cobaltmooring:[] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	debt	once the payer has paid, behind that answer	39240	null	lanternquay:[] cobaltmooring:[] ambertiller:[]
+h497	debt	the payer's checkpoints	20	held back 17	owed 4 paid 4
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 10.23s
+exit=0

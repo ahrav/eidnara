@@ -1,0 +1,8 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	checkpoints	in_checkpoint_s	store_bytes	log_bytes	unpaid_median_us	unpaid_p95_us	unpaid_max_us	payer_runs	of_them_in_a_request	held_back
+h497	debt	first	1000	3482	9444	29968	3.925	1	0.000	9019392	4363112	0	0	0	1	0	0
+h497	debt	over	1000	4632	13119	14243	6.124	167	0.000	21110784	0	20126	31045	47649	167	166	0
+h497	debt	again	1000	1565	2740	9537	1.826	0	0.000	22388736	4181832	0	0	0	0	0	0
+h497	debt	over2	1000	4604	13181	16876	6.189	167	0.000	34500608	0	19908	31098	33494	167	167	0
+h497	debt	retire	1000	3114	9273	11222	4.043	125	0.000	39522304	0	17224	27684	44706	125	124	0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 22.31s
+exit=0

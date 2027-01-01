@@ -1,0 +1,6 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s
+h497	debt	memories alone	1304	3472	9365	14295	5.046	
+h497	debt	memories beside hand-ins over	1397	3932	27986	257564	11.546	
+h497	debt	the hand-ins over, beside them	1000	4539	42132	304121	11.530	
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 20.60s
+exit=0

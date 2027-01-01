@@ -1,0 +1,12 @@
+h497	left	operation_key	recorded_at_ms	receipt
+h497	left	0f53f6e4a9c3a2199217f410a3c6faf5573dc62991882fa9553ed51abd61bdf9:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5:commit:retirement	1798775125336	{"touched":[],"merged":[],"reference":{"outcome":"done","order":3}}
+h497	left	0f53f6e4a9c3a2199217f410a3c6faf5573dc62991882fa9553ed51abd61bdf9:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5:commit:hand-in-3	1798775125274	{"touched":[],"merged":[],"reference":{"outcome":"done","revision":43,"order":3}}
+h497	left	0f53f6e4a9c3a2199217f410a3c6faf5573dc62991882fa9553ed51abd61bdf9:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5:commit:hand-in-2	1798775125211	{"touched":[],"merged":[],"reference":{"outcome":"done","revision":42,"order":2}}
+h497	left	0f53f6e4a9c3a2199217f410a3c6faf5573dc62991882fa9553ed51abd61bdf9:principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5:commit:hand-in-1	1798775125144	{"touched":[],"merged":[],"reference":{"outcome":"done","revision":41,"order":1}}
+h497	left	object_id	order	live	payload
+h497	left	hrp_2f0f8f00f3dc01f56abd0b1bddb971d9aecaf3913a4b6826686e41b9acfebc1b_1	1	false	{"summary":"[redacted:operator]","rationale":""}
+h497	left	hrp_2f0f8f00f3dc01f56abd0b1bddb971d9aecaf3913a4b6826686e41b9acfebc1b_2	2	false	{"summary":"[redacted:operator]","rationale":""}
+h497	left	hrp_2f0f8f00f3dc01f56abd0b1bddb971d9aecaf3913a4b6826686e41b9acfebc1b_3	3	false	{"summary":"[redacted:operator]","rationale":""}
+h497	left	where the word stands	lanternquay:[]
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 256 filtered out; finished in 0.49s
+exit=0

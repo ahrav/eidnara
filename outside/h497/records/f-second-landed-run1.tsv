@@ -1,0 +1,6 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s
+h497	landed	memories alone	1313	3445	9503	14276	5.059	
+h497	landed	memories beside hand-ins over	1623	3910	29593	518602	17.987	
+h497	landed	the hand-ins over, beside them	1000	11422	48199	587979	17.977	
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 255 filtered out; finished in 27.07s
+exit=0

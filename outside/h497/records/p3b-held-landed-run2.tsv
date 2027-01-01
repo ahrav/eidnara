@@ -1,0 +1,15 @@
+h497	arm	event	call_us	answer	where_the_earlier_words_stand
+h497	landed	ahead of the reader	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite] ambertiller:[kernel.sqlite]
+h497	landed	hand-in over ledger-0, reader held	5011162	{"order":2,"outcome":"done","revision":2}	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	a memory sent 100 ms behind it	4914902	"available"	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	retirement of ledger-1, reader held	5007650	{"order":1,"outcome":"done"}	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	0 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	1 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	2 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	5 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	30 s behind the reader's end, nothing written	0	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	a memory written then	4115	null	lanternquay:[kernel.sqlite] cobaltmooring:[kernel.sqlite,kernel.sqlite-wal] ambertiller:[kernel.sqlite,kernel.sqlite-wal]
+h497	landed	hand-in over ledger-2, no reader	9498	{"order":2,"outcome":"done","revision":2}	lanternquay:[] cobaltmooring:[] ambertiller:[]
+h497	landed	the payer's checkpoints	0	held back 0	owed 0 paid 0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 40.22s
+exit=0

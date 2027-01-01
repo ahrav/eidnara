@@ -1,0 +1,4 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	checkpoints	unpaid_median_us	unpaid_max_us	payer_runs	of_them_in_a_request
+h497	landed	over, 60 ms apart	200	11748	12409	13543	2.317	200	0	0	0	0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 255 filtered out; finished in 15.37s
+exit=0

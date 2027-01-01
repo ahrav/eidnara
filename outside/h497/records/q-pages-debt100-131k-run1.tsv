@@ -1,0 +1,6 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	rows_of_the_last_page
+h497	debt	hand-ins over, alone	200	4528	14125	19911	1.107	
+h497	debt	hand-ins over, beside pages	200	4726	6235	72272	1.211	
+h497	debt	the pages beside them	105	12353	12883	34326	1.214	1
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 578.54s
+exit=0

@@ -1,0 +1,10 @@
+# outside seat h497: at f11e2260e7, which differs from a3b5d832aa by one ignored test and one import of crates/daemon/tests/workspace_lifecycle/outside_h497.rs
+== cargo clippy -p daemon --all-targets --all-features --locked -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 04s
+exit=0
+== cargo fmt --all -- --check: exit 0
+== scripts/forbid-comment-markers.sh: exit 0
+== scripts/forbid-tool-literals.sh: exit 0
+== cargo test --release --locked -p daemon --all-features --test workspace_lifecycle
+test result: ok. 249 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 33.26s
+exit=0

@@ -1,0 +1,7 @@
+h497	arm	stored_revisions	calls	median_us	p95_us	max_us	sum_s
+h497	none	history 1..10	10	3844	30700	30700	0.065	
+h497	none	history 11..100	90	3545	5402	12150	0.346	
+h497	none	history 101..1000	900	3824	10137	13694	3.857	
+h497	none	history 1001..10000	9000	3966	12320	21673	40.748	
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 45.16s
+exit=0

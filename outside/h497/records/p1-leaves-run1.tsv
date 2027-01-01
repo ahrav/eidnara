@@ -1,0 +1,8 @@
+h497	leaves	phase	calls	bytes_in_use_per_call	rows_per_call_by_table
+h497	leaves	first	1000	8196	admission_decisions=1.00 alignment_projection_state=0.00 change_event=2.00 commit_log=1.00 decisions=1.00 domains=0.00 object_registry=1.00 operation_receipts=1.00 outbox=2.00 scope_term=0.00 scopes=0.00
+h497	leaves	over	1000	12009	admission_decisions=1.00 change_event=4.00 commit_log=1.00 decisions=1.00 object_registry=1.00 operation_receipts=1.00 outbox=4.00
+h497	leaves	again	1000	1323	commit_log=1.00 operation_receipts=1.00
+h497	leaves	over2	1000	12005	admission_decisions=1.00 change_event=4.00 commit_log=1.00 decisions=1.00 object_registry=1.00 operation_receipts=1.00 outbox=4.00
+h497	leaves	retire	1000	5083	change_event=2.00 commit_log=1.00 operation_receipts=1.00 outbox=2.00
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 38.03s
+exit=0

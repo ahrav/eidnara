@@ -1,0 +1,8 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	checkpoints	in_checkpoint_s	store_bytes	log_bytes	unpaid_median_us	unpaid_p95_us	unpaid_max_us	payer_runs	of_them_in_a_request	held_back
+h497	landed	first	1000	3497	8946	31575	3.951	0	0.000	9015296	4375472	0	0	0	0	0	0
+h497	landed	over	1000	11573	12237	16621	11.408	1000	5.066	21098496	0	0	0	0	0	0	0
+h497	landed	again	1000	1532	2626	9515	1.786	0	0.000	22376448	4202432	0	0	0	0	0	0
+h497	landed	over2	1000	11437	12014	16426	11.284	1000	5.071	34496512	0	0	0	0	0	0	0
+h497	landed	retire	1000	8925	9614	15431	8.746	1000	3.898	39546880	0	0	0	0	0	0	0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 37.30s
+exit=0

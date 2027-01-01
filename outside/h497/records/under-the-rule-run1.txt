@@ -1,0 +1,56 @@
+# outside seat h497: the 29 landed tests of references:: with the prototype's rule on for every daemon of the suite (period 20 ms, wait 25 ms)
+# by a temporary edit of crates/daemon/tests/support/kernel_daemon.rs that is not committed: behind the daemon's start, where H497_DEBT_ALL is set, daemon.store().defer_purges(20 ms, 25 ms)
+# H497_DEBT_ALL=1 target/release/deps/workspace_lifecycle-* references::   (the build of a3b5d832aa with that edit)
+exit=101
+test references::a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is ... FAILED
+test references::a_commit_that_stands_behind_an_error_leaves_no_word ... ok
+test references::a_deadline_that_passes_behind_the_commit_leaves_no_word ... ok
+test references::a_delete_takes_each_reference_and_leaves_its_order ... ok
+test references::a_newer_reference_leaves_no_word_of_the_earlier_fields ... ok
+test references::a_page_tells_a_reference_from_a_callers_row_of_the_domain_by_the_source_kind ... ok
+test references::a_page_withholds_a_memorys_rationale_of_the_form_and_serves_a_clean_one_as_it_is_stored ... ok
+test references::a_page_withholds_the_fields_of_a_reference_that_an_older_scanner_let_pass ... ok
+test references::a_principal_whose_name_holds_a_secret_hands_nothing_in ... ok
+test references::a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_file ... ok
+test references::a_reference_is_its_principals_own ... ok
+test references::a_reference_is_its_projects_own ... ok
+test references::a_reference_that_another_build_marked_gives_way_to_a_higher_order ... FAILED
+test references::a_reference_that_the_store_would_mask_is_refused ... ok
+test references::a_retired_decision_keeps_its_words_until_the_delete ... ok
+test references::a_retired_reference_leaves_its_order_and_no_word ... ok
+test references::a_route_of_an_archived_project_reads_no_reference ... ok
+test references::a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands ... ok
+test references::a_text_that_another_build_left_in_a_retired_row_goes ... FAILED
+test references::an_earlier_snapshot_serves_no_text_of_an_overwritten_reference ... ok
+test references::an_operation_of_another_shape_does_not_parse ... ok
+test references::an_operation_out_of_its_bounds_or_beside_another_is_refused ... ok
+test references::an_operation_that_fails_behind_its_overwrite_runs_no_checkpoint ... ok
+test references::each_operation_is_answered_by_what_stands ... ok
+test references::no_other_operation_of_a_caller_reaches_a_reference ... ok
+test references::of_two_hand_ins_at_once_the_higher_order_stands ... ok
+test references::the_receipt_of_another_operation_answers_no_reference ... ok
+test references::the_scan_finds_a_word_in_each_form ... ok
+test references::where_memory_is_off_a_cli_route_alone_takes_the_operations ... ok
+test result: FAILED. 26 passed; 3 failed; 0 ignored; 0 measured; 228 filtered out; finished in 3.16s
+---- references::a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is stdout ----
+
+thread 'references::a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it_is' (194161) panicked at crates/daemon/tests/workspace_lifecycle/references.rs:755:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+---- references::a_reference_that_another_build_marked_gives_way_to_a_higher_order stdout ----
+
+thread 'references::a_reference_that_another_build_marked_gives_way_to_a_higher_order' (194173) panicked at crates/daemon/tests/workspace_lifecycle/references.rs:1189:9:
+assertion `left == right` failed
+  left: {("eidnara/context/kernel/kernel.sqlite", "cobaltmooring")}
+ right: {}
+
+---- references::a_text_that_another_build_left_in_a_retired_row_goes stdout ----
+
+thread 'references::a_text_that_another_build_left_in_a_retired_row_goes' (194197) panicked at crates/daemon/tests/workspace_lifecycle/references.rs:853:5:
+assertion `left == right` failed
+  left: ({("eidnara/context/kernel/kernel.sqlite", "mapleoar")}, 1)
+ right: ({}, 2)
+

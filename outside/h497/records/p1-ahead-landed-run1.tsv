@@ -1,0 +1,7 @@
+h497	arm	phase	calls	median_us	p95_us	max_us	sum_s	log_bytes_ahead
+h497	landed	over behind 0 commits	30	10447	11310	11639	0.314	0
+h497	landed	over behind 8 commits	30	9976	10936	11085	0.299	1697472
+h497	landed	over behind 64 commits	30	10755	12161	12229	0.321	4321912
+h497	landed	over behind 512 commits	30	12092	14837	15393	0.355	4342512
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 68.68s
+exit=0
