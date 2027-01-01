@@ -477,3 +477,142 @@ $ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts s1-hang p2
 {"at":"2027-01-01T03:49:55.425Z","caller":"memory_capture","bytes":12184,"anywhere":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["user:qvx64zed","assistant:Noted.","user:A second line while it hangs.","assistant:Noted.","user:Hello after the hang.","assistant:Noted."],"existing":"qvx63zed,qvx73zed,qvx74zed","replyMarks":"qvx64zed"}
 --- stderr
 --- status 0
+
+## pi:v1-wait  [04:40:57 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts v1-wait /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ tax\ table\ is\ qvx66zed.
+--- stdout
+{"label":"v1-wait","at":"2027-01-01T04:40:56.754Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-40-55-014Z_01a2cf8d-03e5-76e6-bd47-f5a8f18dc446.jsonl","id":"01a2cf8d-03e5-76e6-bd47-f5a8f18dc446","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:40:57.065Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:40:57.173Z","typed":"The tax table is qvx66zed.","answered":"Noted."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"lastStatus":["[setStatus] Memory capture: pending","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## turn-off-late  [04:40:57 UTC]
+$ sed -i --follow-symlinks s\|\^\{\$\|\{\\n\ \ \"enabled\":\ false\,\| /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## doctor-off-late  [04:40:58 UTC]
+$ eidnara doctor --harness pi
+--- stdout
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.10.0 detected at /data/tsw/tmp/h498.fuS1du/g/bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.10.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f7faae0852defbf2455718317d8650e98180ecc8865d0a8bc32a041b2fa8cf5c)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h498.fuS1du/p2/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h498.fuS1du/p2/eidnara-install/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+│
+●  INFO Eidnara is disabled (enabled: false in /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc): Pi loads none of its tools and commands, and nothing that you type is read for memory.
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h498.fuS1du/p2/work/shop/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+●  INFO Project: /data/tsw/tmp/h498.fuS1du/p2/work/shop. Memory is kept under this path; another worktree or clone has its own.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO Log file: /data/tsw/tmp/h498.fuS1du/t/p2/eidnara-1001/pi/eidnara.log (76 KB)
+│
+●  INFO Last plugin log line: [2027-01-01T04:40:57.176Z] fact connection_let_go {"how":"release"}
+│
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│
+●  INFO A store from before stands at /data/tsw/tmp/h498.fuS1du/p2/.local/share/eidnara/context/store.db, last written on Jan 1, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's "Removing what Eidnara stored" says how to begin without it.
+
+│
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+│
+└  Doctor complete
+
+--- stderr
+--- status 0
+
+## turn-on-late  [04:40:58 UTC]
+$ sed -i --follow-symlinks /\"enabled\":\ false\,/d /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## pi:v2-late-at-return (p2; the first Pi behind the return; the peer answers a capture call 100 s late; the session stays open for 100 s)
+{"label":"v2-late-at-return","at":"2027-01-01T04:41:00.226Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-40-58-487Z_01a2cf8d-1176-7768-9324-fd36e4728026.jsonl","id":"01a2cf8d-1176-7768-9324-fd36e4728026","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:42:45.277Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 4:40 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:24 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 9 calls, 26,363 tokens read, 519 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the model's provider gave no answer. What still waits is tried again. `/eidnara-status` says how many.","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 4\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 4:40 AM. A long one counts as several. One that has waited more than seven days can be dropped once you hav"],"lastStatus":["[setStatus] eidnara: 0 (0%)","[setStatus] Memory capture: unconfirmed"]}
+
+## model-saw:v2-late-at-return  [04:42:45 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts v2-late-at-return p2
+--- stdout
+{"at":"2027-01-01T04:40:58.725Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:40:58.730Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:40:58.731Z","caller":"refused-host","anywhere":"","inBlock":"","blocks":0}
+{"at":"2027-01-01T04:40:59.329Z","caller":"memory_capture","bytes":11959,"anywhere":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["user:Hello."],"existing":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","replyMarks":""}
+{"at":"2027-01-01T04:42:29.294Z","caller":"memory_capture","bytes":11964,"anywhere":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx63zed,qvx64zed,qvx73zed,qvx74zed","replyMarks":""}
+{"at":"2027-01-01T04:42:39.330Z","caller":"late-answer","anywhere":"","inBlock":"","blocks":0,"waitedMs":100000,"readerGone":true}
+--- stderr
+--- status 0
+
+## pi:v3-after  [04:44:47 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts v3-after /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx66\ --all
+--- stdout
+{"label":"v3-after","at":"2027-01-01T04:44:36.455Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-44-34-716Z_01a2cf90-5e1c-71b8-a2b8-2f7aa6b5b664.jsonl","id":"01a2cf90-5e1c-71b8-a2b8-2f7aa6b5b664","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:44:47.482Z","command":"/eidnara-memory-mark list qvx66 --all","said":"[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx66\".\n\n- mem_b29724534ebcf06f80a685af3fd0ddf4\n  block: User stated: The tax table is qvx66zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx66\".\n\n- mem_b29724534ebcf06f80a685af3fd0ddf4\n  block: User stated: The tax table is qvx66zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 "],"lastStatus":["[setStatus] eidnara: 0 (0%)"]}
+--- stderr
+--- status 0
+
+## pi:x1-wait  [04:45:21 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts x1-wait /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait -- Hello. The\ badge\ printer\ is\ qvx67zed.
+--- stdout
+{"label":"x1-wait","at":"2027-01-01T04:45:20.684Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-45-18-944Z_01a2cf91-0adf-70d8-b207-f6d99303518f.jsonl","id":"01a2cf91-0adf-70d8-b207-f6d99303518f","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:45:20.895Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:45:21.004Z","typed":"The badge printer is qvx67zed.","answered":"Noted."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"lastStatus":["[setStatus] Memory capture: pending","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## turn-off-miss  [04:45:21 UTC]
+$ sed -i --follow-symlinks s\|\^\{\$\|\{\\n\ \ \"enabled\":\ false\,\| /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## turn-on-miss  [04:45:21 UTC]
+$ sed -i --follow-symlinks /\"enabled\":\ false\,/d /data/tsw/tmp/h498.fuS1du/p2/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## pi:x2-refused-at-return  [04:45:34 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts x2-refused-at-return /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait --hold 6000 --cmds /eidnara-status
+--- stdout
+{"label":"x2-refused-at-return","at":"2027-01-01T04:45:23.027Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-45-21-288Z_01a2cf91-1407-71ec-9335-a4000f227dd0.jsonl","id":"01a2cf91-1407-71ec-9335-a4000f227dd0","toldAtOpen":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"statusAtOpen":["[setStatus] eidnara: 0 (0%)","[setStatus] Memory capture: unconfirmed"]}
+{"at":"2027-01-01T04:45:34.066Z","command":"/eidnara-status","said":"[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 5\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 4:45 AM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.\n\n### Model calls of Eidnara since its daemon started, Jan 1, 2027, 3:24 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 13 calls, 38,367 tokens read, 623 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many.","[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h498.fuS1du/p2/work/shop\n- Memories: 5\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 4 messages wait to be read for memory, the oldest since Jan 1, 2027, 4:45 AM. A long one counts as several. One that has waited more than seven days can be dropped once you hav"],"lastStatus":["[setStatus] Memory capture: unconfirmed","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## pi:x3-after  [04:45:47 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts x3-after /data/tsw/tmp/h498.fuS1du/p2/work/shop --nowait --hold 6000 --cmds /eidnara-memory-mark\ list\ qvx67\ --all
+--- stdout
+{"label":"x3-after","at":"2027-01-01T04:45:36.063Z","opened":"/data/tsw/tmp/h498.fuS1du/p2/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p2/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p2-work-shop--/2027-01-01T04-45-34-324Z_01a2cf91-46f3-74aa-b6dc-172dcbf0231a.jsonl","id":"01a2cf91-46f3-74aa-b6dc-172dcbf0231a","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:45:47.091Z","command":"/eidnara-memory-mark list qvx67 --all","said":"[notify] ## Eidnara Memory\n\n1 of 6 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx67\".\n\n- mem_8ac39add0f6b96fd146261ded5ed167d\n  block: User stated: The badge printer is qvx67zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID"}
+{"toldInAll":["[notify] ## Eidnara Memory\n\n1 of 6 memories of /data/tsw/tmp/h498.fuS1du/p2/work/shop with \"qvx67\".\n\n- mem_8ac39add0f6b96fd146261ded5ed167d\n  block: User stated: The badge printer is qvx67zed.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,"],"lastStatus":["[setStatus] eidnara: 0 (0%)"]}
+--- stderr
+--- status 0

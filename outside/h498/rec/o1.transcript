@@ -725,3 +725,21 @@ tags.source_bytes: 1 rows by session_id: ses_d308c0a71ffetm8s28ERYgVvwH=1
 total rows that hold qvx89zed: 1; tables: 55
 --- stderr
 --- status 0
+
+## tables-o1-qvx91zed-at-the-end  [04:46:37 UTC]
+$ /usr/bin/bun tables.ts o1 memory qvx91zed
+--- stdout
+cache_state.core_state: 14 rows by session_id: ses_d308b2d1dffeWsnRYI0T3s4zRy=1, ses_d308b6751ffebdfbdB0g6M5sNT=1, ses_d308beb5fffeZH6UbmRx303bZW=1, ses_d308c0a71ffetm8s28ERYgVvwH=1, ses_d308c27f8ffeCiIiDGYTTtTuBn=1, ses_d30909ed8ffeWXu2SIhrEX2bkM=1, ses_d3098a2adffed5qgVKnsY26M7x=1, ses_d30990f2dffeIwe09f7F3qUbPg=1, ses_d3099316fffetecAy75Nwd1CzL=1, ses_d30a121b6ffeSeAvvtQc8vyg2w=1, ses_d30a47881ffeN9mD0wl0Y2LD61=1, ses_d30a6a1a2ffehha5Xsyfujijfk=1, ses_d30a73834ffeYe3V8x78ZHMKew=1, ses_d30a755c5ffecf6FO6eIA4pQWN=1
+tags.source_bytes: 1 rows by session_id: ses_d30a7a6ffffepVclGpjZakmjqJ=1
+total rows that hold qvx91zed: 15; tables: 55
+--- stderr
+--- status 0
+
+## ls-deletions-o1  [04:46:37 UTC]
+$ ls -la /data/tsw/tmp/h498.fuS1du/o1/.local/share/eidnara/context/deletions
+--- stdout
+total 0
+drwx------. 2 tsw tsw   6 Jan  1 04:07 .
+drwx------. 6 tsw tsw 162 Jan  1 03:59 ..
+--- stderr
+--- status 0

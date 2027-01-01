@@ -23,7 +23,7 @@ $ opencode session delete ses_d30a7a6ffffepVclGpjZakmjqJ
 Session ses_d30a7a6ffffepVclGpjZakmjqJ deleted
 ```
 
-   No note of a deletion was written: `~/.local/share/eidnara/deletions` does not exist.
+   No note of these deletions took effect: the sessions' rows stood behind every later start (step 5). (At its first writing this line named `~/.local/share/eidnara/deletions`, which is not where notes stand; they stand under `eidnara/context/deletions`, which I did not list in that minute. Listed at 04:47 UTC it is empty, while the rows of these sessions stand.)
 4. On again (`turn-on-o1`, the line taken out by an edit). The first OpenCode behind the return, a new session `x4`. Before the typed "Hello." went out (03:44:32.785), the model's peer logged:
 
 ```

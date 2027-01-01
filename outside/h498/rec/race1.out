@@ -1,0 +1,5 @@
+{"label":"race1","at":"2027-01-01T04:07:47.147Z","opened":"/data/tsw/tmp/h498.fuS1du/o1/work/shop","id":"ses_d3091590cffeJaevDCB3W2L9DV","toldAtOpen":[]}
+{"at":"2027-01-01T04:07:47.773Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:07:48.247Z","typed":"The race marker is qvx99zed.","answered":"Noted."}
+{"at":"2027-01-01T04:08:20.252Z","command":"eidnara-memory-mark list qvx99","said":"{\"name\":\"NotFoundError\",\"data\":{\"message\":\"Session not found: ses_d3091590cffeJaevDCB3W2L9DV\"}}"}
+{"toldInAll":[]}

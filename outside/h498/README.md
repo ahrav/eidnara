@@ -27,12 +27,16 @@ checked by its `SHA256SUMS`. The paths in the records are those of the seat's sc
   are not copied here. `scan.sh` is seat h457's.
 - `rec/<person>.transcript`: every step by its label. Persons: `p1` (Pi: the off time with two sessions deleted, an
   erase and a stop; the documents' four steps; a stop in the middle of a capture call; a session's file put back; a
-  project's memory deleted while off), `p2` (Pi: a capture call answered 100 s late; a daemon that hangs for 27 s; four
-  ways of turning on again), `p3` (Pi: the release of 29 December updated to the tip without the stop), `o1` (OpenCode:
-  two sessions deleted while off, a control deleted while on, a delete from another folder, the plugin's entry taken out
+  project's memory deleted while off), `p2` (Pi: a capture call answered 100 s late, also at the first opening behind the
+  return, and one refused there; a daemon that hangs for 27 s; four
+  ways of turning on again), `p3` (Pi: the release of 29 December updated to the tip without the stop; a session
+  deleted while the package was out), `p4` (Pi: the prototype, below), `o1` (OpenCode:
+  two sessions deleted while off, a control deleted while on, a delete from another folder, a session deleted while its
+  capture call waited, the way round by `drop-waiting`, the plugin's entry taken out
   and put back), `o2` (OpenCode: the update without the stop, and two sessions deleted under the mismatched daemon).
 - `rec/peer-<person>/<label>.jsonl`: each request that the scripted model was sent under that label, whole where it is
-  under 64 KiB. `rec/forget-*.screen.txt`: the screens of `/eidnara-forget`. `rec/k1.out`, `rec/t1.out`: two sessions
+  under 64 KiB. `rec/forget-*.screen.txt`: the screens of `/eidnara-forget`. `rec/k1.out`, `rec/t1.out`, `rec/race1.out`,
+  `rec/v2.out`: sessions
   that ran beside a command.
 - `requests/`: the seat's requests as filed, the result table among them.
 
