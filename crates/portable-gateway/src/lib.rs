@@ -243,10 +243,11 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Capability, CaptureAnswer, CaptureBody, CaptureForm, CaptureOutcome, CaptureRequest, Coverage,
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
-    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, OfferForm, Operation, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported, UnsupportedReason, WriteAnswer,
-    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version, has_host_prefix,
+    HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Label, Malformed, OfferForm, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport, Unsupported,
+    UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    choose_version, has_host_prefix,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -688,20 +689,26 @@ pub struct Gateway<D: Daemon = Wire> {
     held_at: u64,
     /// How many pages the gateway had read when it last looked for moved pairs.
     held_pages: u64,
+    /// The pairs forgotten at the bound since the last answer that could name them.
+    unwatched: Vec<Held>,
 }
 
 /// The most pairs a gateway remembers for its binding; the oldest is forgotten first, and is then told of by no answer.
 const HELD_MOST: usize = 256;
 
-/// A pair that the binding was answered `content` for.
+/// A pair that the binding was answered `content` for, and the label of that answer.
 struct Held {
     source: String,
     key: String,
     revision: u64,
+    label: Option<Label>,
 }
 
-/// One entry of an answer's `moved` member: a pair that the binding was answered `content` for, with what a Read of
-/// it would answer now, `changed` beside the pair that Read would name, or `missing`. It holds no text.
+/// One entry of an answer's `moved` member: a pair that the binding was answered `content` for, with what has become
+/// of it. `changed`, beside the pair that a Read would name, and `missing` are what a Read of it would answer now.
+/// `content` says that a Read would answer its content under another label than the binding was answered, the one
+/// beside it, or under none where none stands beside it. `unwatched` says that the gateway has forgotten the pair at
+/// its bound, so no later answer tells of it. An entry holds no text.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct Moved {
     source: String,
@@ -710,6 +717,8 @@ pub(crate) struct Moved {
     outcome: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     current: Option<Pair>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<Label>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -764,12 +773,21 @@ impl<D: Daemon> Gateway<D> {
             held: Vec::new(),
             held_at: 0,
             held_pages: 0,
+            unwatched: Vec::new(),
         }
     }
 
-    /// Remembers that the binding `handle` was answered `content` for the pair, in the place of an earlier pair of its
-    /// key, where its Bind listed `watch`.
-    pub(crate) fn hold(&mut self, handle: &str, source: &str, key: &str, revision: u64) {
+    /// Remembers that the binding `handle` was answered `content` for the pair under `label`, in the place of an
+    /// earlier pair of its key, where its Bind listed `watch`. The pair that the bound pushes out is kept for the
+    /// next answer to name as `unwatched`.
+    pub(crate) fn hold(
+        &mut self,
+        handle: &str,
+        source: &str,
+        key: &str,
+        revision: u64,
+        label: Option<Label>,
+    ) {
         if !self.watches(handle) {
             return;
         }
@@ -779,9 +797,11 @@ impl<D: Daemon> Gateway<D> {
             source: source.to_owned(),
             key: key.to_owned(),
             revision,
+            label,
         });
         if self.held.len() > HELD_MOST {
-            self.held.remove(0);
+            let oldest = self.held.remove(0);
+            self.unwatched.push(oldest);
         }
         if was_empty {
             // The pair's head was read by the last page, at the state that page named.
@@ -819,10 +839,18 @@ impl<D: Daemon> Gateway<D> {
         deadline_ms: u32,
     ) -> Vec<Moved> {
         let read_no_page = self.met.pages.load(Ordering::Relaxed) == self.held_pages;
-        let moved = self
+        let mut moved = self
             .judged_again(handle, received, deadline_ms, read_no_page)
             .await;
         self.held_pages = self.met.pages.load(Ordering::Relaxed);
+        moved.extend(self.unwatched.drain(..).map(|held| Moved {
+            source: held.source,
+            key: held.key,
+            revision: held.revision,
+            outcome: "unwatched",
+            current: None,
+            label: None,
+        }));
         moved
     }
 
@@ -895,16 +923,34 @@ impl<D: Daemon> Gateway<D> {
         let mut moved = Vec::new();
         let mut kept = Vec::with_capacity(self.held.len());
         for (held, verdict) in std::mem::take(&mut self.held).into_iter().zip(verdicts) {
-            let (outcome, current) = match verdict {
-                None | Some(Ok(read::Standing::Current)) => {
+            let (outcome, current, label) = match verdict {
+                None => {
                     kept.push(held);
+                    continue;
+                }
+                Some(Ok(read::Standing::Current(label))) if label == held.label => {
+                    kept.push(held);
+                    continue;
+                }
+                // The pair stands under another label than the binding was answered: it is named once, and stays
+                // remembered under the label it has now.
+                Some(Ok(read::Standing::Current(label))) => {
+                    moved.push(Moved {
+                        source: held.source.clone(),
+                        key: held.key.clone(),
+                        revision: held.revision,
+                        outcome: "content",
+                        current: None,
+                        label,
+                    });
+                    kept.push(Held { label, ..held });
                     continue;
                 }
                 Some(Err(())) => continue,
                 Some(Ok(read::Standing::Changed { key, revision })) => {
-                    ("changed", Some(Pair { key, revision }))
+                    ("changed", Some(Pair { key, revision }), None)
                 }
-                Some(Ok(read::Standing::Missing)) => ("missing", None),
+                Some(Ok(read::Standing::Missing)) => ("missing", None, None),
             };
             moved.push(Moved {
                 source: held.source,
@@ -912,6 +958,7 @@ impl<D: Daemon> Gateway<D> {
                 revision: held.revision,
                 outcome,
                 current,
+                label,
             });
         }
         self.held = kept;

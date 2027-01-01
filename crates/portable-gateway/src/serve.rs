@@ -626,8 +626,19 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Refused { .. } => Vec::new(),
                 ReadBody::Answered(read) => {
                     match read {
-                        ReadOutcome::Content { revision, .. } => {
-                            gateway.hold(&request.handle, &request.source, &request.key, *revision);
+                        ReadOutcome::Content {
+                            revision,
+                            provenance,
+                            ..
+                        } => {
+                            let label = provenance.label;
+                            gateway.hold(
+                                &request.handle,
+                                &request.source,
+                                &request.key,
+                                *revision,
+                                label,
+                            );
                         }
                         // The answer itself tells of the key.
                         ReadOutcome::Changed { .. } | ReadOutcome::Missing => {

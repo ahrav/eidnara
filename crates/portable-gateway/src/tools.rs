@@ -512,8 +512,11 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
 
 /// What the member `moved` of an answer asks of the caller (prototype of the outside seat h572).
 const MOVED_STEP: &str = "moved: each pair it lists is one that an earlier `memory_read` of this server answered \
-     `content` for, and a read of it would now answer `changed` or `missing`. Do not use the text you were given for \
-     it as current: for `changed`, read the pair under `current` with `memory_read`; for `missing`, drop the key.";
+     `content` for. For `changed` and `missing`, a read of it would now answer that word: do not use the text you were \
+     given for it as current; for `changed`, read the pair under `current` with `memory_read`, and for `missing`, drop \
+     the key. For `content`, the record now stands under the `label` beside it, or under none where none is there: \
+     use the text as that label asks. For `unwatched`, this server no longer follows the pair: read it again with \
+     `memory_read` before you use its text.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.

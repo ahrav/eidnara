@@ -236,8 +236,8 @@ fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -
 /// outside seat h572).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Standing {
-    /// `content`: the pair still names the record's current key and revision.
-    Current,
+    /// `content`: the pair still names the record's current key and revision, under the label that Read would answer.
+    Current(Option<Label>),
     /// `changed`, with the pair that Read would name.
     Changed { key: String, revision: u64 },
     /// `missing`.
@@ -247,7 +247,7 @@ pub(crate) enum Standing {
 impl Standing {
     fn of(judged: Option<Judged>) -> Option<Self> {
         match judged?.0 {
-            ReadOutcome::Content { .. } => Some(Self::Current),
+            ReadOutcome::Content { provenance, .. } => Some(Self::Current(provenance.label)),
             ReadOutcome::Changed { key, revision } => Some(Self::Changed { key, revision }),
             ReadOutcome::Missing => Some(Self::Missing),
             _ => None,
