@@ -1631,6 +1631,11 @@ session file holds the summaries.
    plugins stored, but what an operator imported.
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
+   A session that you deleted in Pi while Eidnara was off is deleted in Pi alone: the first Pi that opens with Eidnara
+   on can read what still waited of it for memory, before you type. To keep that out, write
+   `"memory": { "auto_capture": false }` in the same edit that turns Eidnara on, run `/eidnara-forget`, and take the
+   line out again once it has answered:
+   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
