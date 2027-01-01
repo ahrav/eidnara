@@ -102,7 +102,7 @@ describe("the blocks that tell a session's history", () => {
     it("are found by a plugin of an earlier release behind the line on whose words they hold", () => {
         // How it reads m1: each block at its place alone, up to what the daemon puts behind it.
         const earlier =
-            /^<session-history-since>\n(?:<memory-updates>\n[^]*?\n<\/memory-updates>\n(?=<new-history_segments>\n))?<new-history_segments>\n[^]*?\n<\/new-history_segments>\n(?=<new-user-profile>\n|<new-notes>\n|<\/session-history-since>$)/;
+            /^<session-history-since>\n(?:<memory-updates>\n[\s\S]*?\n<\/memory-updates>\n(?=<new-history_segments>\n))?<new-history_segments>\n[\s\S]*?\n<\/new-history_segments>\n(?=<new-user-profile>\n|<new-notes>\n|<\/session-history-since>$)/;
         const told = newer(`${WHOSE}\n${TOLD}`);
         for (const blocks of [[told], [UPDATES, told], [UPDATES, told, NOTES]])
             expect(since(...blocks)).toMatch(earlier);
