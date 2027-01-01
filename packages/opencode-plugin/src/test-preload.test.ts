@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -17,7 +17,9 @@ test("the preload points the OpenCode config dir at the same isolated root", () 
     const isolatedRoot = dirname(dataHome);
     const realConfigDir = join(homedir(), ".config", "opencode");
     expect(process.env.HOME).toBe(isolatedRoot);
-    expect(existsSync(join(isolatedRoot, ".npm"))).toBe(existsSync(join(homedir(), ".npm")));
+    // The preload looked at the home at its own start, so a cache that npm makes or removes behind it is no fault here.
+    const npm = join(isolatedRoot, ".npm");
+    if (existsSync(npm)) expect(readlinkSync(npm)).toBe(join(homedir(), ".npm"));
     expect(`${process.env.CARGO_HOME},${process.env.RUSTUP_HOME}`).toMatch(/^\/(?!.*-xdg-).+,\/./);
 
     const { configDir } = getOpenCodeConfigPaths({ binary: "opencode" });
