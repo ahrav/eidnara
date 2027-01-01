@@ -10,6 +10,7 @@ import {
     rmSync,
     symlinkSync,
     unlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import {
     readSearch,
     requireLinks,
     requireStored,
+    roomFault,
 } from "./retention-sessions";
 
 let root = "";
@@ -61,6 +63,21 @@ describe("the directory of a session", () => {
         ]);
         delete process.env.GIT_DIR;
         expect(await inOwnDirectory(async () => "a later one")).toBe("a later one");
+    });
+
+    it("is none where a data root would be too long or a harness would meet a file above it, and says which", () => {
+        const long = join(root, "d".repeat(70));
+        mkdirSync(long);
+        expect(roomFault(long)).toContain("bytes, over the 82");
+        expect(roomFault(join(root, "gone"))).toContain("no such file");
+        // What stands above `root` is the machine's, so the rest is asked where that is a directory for a session.
+        if (roomFault(root) !== undefined) return;
+        mkdirSync(join(root, "room"));
+        expect(roomFault(join(root, "room"))).toBeUndefined();
+        writeFileSync(join(root, "AGENTS.md"), "");
+        const fault = `TMPDIR lies below ${join(root, "AGENTS.md")}, which the harnesses would meet`;
+        expect(roomFault(join(root, "room"))).toBe(fault);
+        expect(roomFault()).toBe(fault);
     });
 
     it("has the links of the fixture alone", () => {

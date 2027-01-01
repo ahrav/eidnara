@@ -387,7 +387,11 @@ Environment:
   directory, and of what the programs printed, has to find it in the harness's own files alone, and with the tool
   unlisted in the stores that `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs
   the sessions of the second file there by one command, and behind them those of the first where a payload is built,
-  and prints each place that it finds. Its header says what `TMPDIR` has to be.
+  and prints each place that it finds. Its header says what `TMPDIR` has to be. Where the temporary directory
+  is none for a session (a data root below it would pass 82 bytes, or a directory at or above it is open to
+  another user's writes without being sticky, or holds a repository or a file that a harness reads),
+  `tests/retention-scan.test.ts` skips with that cause printed unless `EIDNARA_E2E_REQUIRE_PI=1` is set, which
+  fails it, and `tests/retention-scan-admission.test.ts` fails once a payload is named.
 - The same variable runs `tests/installed-start.test.ts`, the one test in which
   a harness starts its own daemon. It copies the files that the packages
   publish into an install of its own, since a plugin takes the payload from a

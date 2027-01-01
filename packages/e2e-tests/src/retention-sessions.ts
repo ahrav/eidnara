@@ -20,7 +20,15 @@
  */
 
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readlinkSync,
+    realpathSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
 import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
@@ -484,6 +492,23 @@ export function requireLinks(links: ReadonlyMap<string, string>): void {
 /** Throws where the harness stored another text than the one that it was sent. */
 export function requireStored(what: string, sent: string, stored: string | undefined): void {
     if (stored !== sent) throw new Error(`the harness did not store ${what} as it was sent`);
+}
+
+/**
+ * Why no session can stand below `dir`, the temporary directory, in the words of what a session asks of its own directory,
+ * or `undefined` where one can. A file of tests asks it ahead of its sessions, which else fail one by one for that cause.
+ */
+export function roomFault(dir = tmpdir()): string | undefined {
+    try {
+        const room = realpathSync(dir);
+        // A session's data root has a name of this length below it (`createIsolatedEnv`).
+        requireShortRoot(join(room, `opencode-e2e-${"0".repeat(12)}`, "data"));
+        requireTrustedAncestors(room);
+        requireNothingAbove(room);
+        return undefined;
+    } catch (error) {
+        return (error as Error).message;
+    }
 }
 
 /** Runs a session in a directory of its own and searches it at each point. */

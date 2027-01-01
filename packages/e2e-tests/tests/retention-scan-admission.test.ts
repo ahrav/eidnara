@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { itKeepsNothingOfAListedTool } from "../src/retention-cases";
+import { roomFault } from "../src/retention-sessions";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV } from "../src/rust-runner/payload-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
@@ -20,6 +21,7 @@ describe.skipIf(!PAYLOAD_DIR)("the search of all that a session with an index wr
         expect(rustPrereqs.skipReason ?? "present").toBe("present");
         expect(detectPiPrereqs().skipReason ?? "present").toBe("present");
         expect(detectHarnessRuntimeSources()).toMatchObject({ ok: true });
+        expect(roomFault() ?? "a directory for a session").toBe("a directory for a session");
     });
     itKeepsNothingOfAListedTool(join(resolve(PAYLOAD_DIR ?? ""), "payload-manifest.json"));
 });
