@@ -578,6 +578,9 @@ impl Provider for Stub {
                 }
             }
             StoreState::Behind { source } => self.behind = Some(source.clone()),
+            StoreState::Paused | StoreState::Resumed => {
+                return Err(ProviderError("the stub pauses no store".into()));
+            }
         }
         Ok(())
     }
