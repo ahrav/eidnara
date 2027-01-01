@@ -4030,6 +4030,47 @@ describe("eidnara hook", () => {
             }
         });
 
+        // Rejects a refused person who is told of the request alone, and words that leave out what she typed or the way on.
+        it("tells a person whose request and message are both refused, in the one turn, that what she typed is not kept", async () => {
+            useTempDataHome("capture-refused-turn-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "project_mismatch",
+            }));
+            const { call } = fake.client;
+            fake.client.call = async (request) => {
+                if (!request.method.startsWith("transform")) return call(request);
+                throw new HostCallError("terminal", "start anew.", "session_unresolved");
+            };
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const told: string[] = [];
+            const disconnect = registerNotificationSink({
+                sessionId: SESSION,
+                protocol: 2,
+                send: ({ payload }) =>
+                    told.push((payload as { message?: string } | undefined)?.message ?? ""),
+            });
+            try {
+                const messages = installOneRawMessage(SESSION);
+                await hook["experimental.chat.messages.transform"]({}, { messages } as never);
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                // The refusal of the request is a toast of the server, and that of the message goes to the terminal.
+                const toasts = JSON.stringify(client.tui.showToast.mock.calls);
+                const notices = [toasts, ...told].join("\n");
+                expect(notices).toContain("session_unresolved");
+                expect(notices).toContain(
+                    "So what you type in it, your last message included, is not kept for new memory here.",
+                );
+                expect(notices).toContain("start a new session and type it again there.");
+            } finally {
+                disconnect();
+            }
+        });
+
         it("drains after a queue-full checkpoint, since draining is what frees the quota", async () => {
             useTempDataHome("capture-queue-full-");
             const fake = createFakeModuleClient(({ method }) => ({
