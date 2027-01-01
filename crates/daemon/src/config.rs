@@ -1722,8 +1722,10 @@ impl ConfigCache {
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
                 // Not `true` alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
-                // Its `false` holds them back.
-                if own.edits_alone() || own.cuts_at_the_limit_alone() {
+                // Its `false` holds them back too, and neither takes the place of a key that holds some back already.
+                let holds =
+                    |config: &DaemonConfig| config.edits_alone() || config.cuts_at_the_limit_alone();
+                if holds(&own) && !holds(&effective) {
                     effective.compaction_edits = own.compaction_edits;
                 }
                 for (key, is_on, switch, follows) in [
@@ -4531,6 +4533,9 @@ mod tests {
         };
         assert!(load(serde_json::json!({ "compaction": { "edits": true } })));
         assert!(load(serde_json::json!({ "compaction": { "mistyped": 1 } })));
+        // A refused `false` behind it takes nothing from what the admitted key holds back.
+        let refused = serde_json::json!({ "compaction": { "edits": false, "mistyped": 1 } });
+        assert!(load(refused));
     }
 
     #[test]
