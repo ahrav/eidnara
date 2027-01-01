@@ -41,7 +41,7 @@ use support::embedding_fixtures::{
 };
 use support::git_repo::Repo;
 use support::projection_gate::open_gate;
-use support::query_route::{limits, request_budget};
+use support::query_route::{NOW_MS, limits, request_budget};
 
 const SEED: u64 = 0x01DE_1D1A;
 const EPOCH_MS: i64 = 1_700_000_000_000;
@@ -654,6 +654,7 @@ fn query_ids(
         budget.shared(),
         query,
         DenseLane::Undeclared,
+        NOW_MS,
         |_| {},
     )
     .unwrap();

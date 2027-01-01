@@ -7235,8 +7235,7 @@ impl HandlerCore {
         let pending_drops = store
             .load_pending_agent_drops(&parsed.session_id)
             .unwrap_or_default();
-        // A drop of user text is refused, so it frees no space. The next transform takes it out of the
-        // queue.
+        // A refused drop frees no space. A later full pass with its target in the window takes it out of the queue.
         let (_, mut pending_drops) = transform::split_user_text_drops(pending_drops, projection);
         // A drop that the selection leaves in the queue frees no space for this fold, and only a fold can end some of
         // them. One that came since the pass is judged by the same blocks.
@@ -31728,7 +31727,8 @@ mod tests {
     /// A drop is answered with none of its text in the store's three files. One whose truncation a foreign reader holds off
     /// is answered `dropped` all the same, since its rows are cleared, and the next pass behind the reader truncates the
     /// log. A stored message of the session that holds the same word stays as it is. It fails a drop that answers
-    /// `store_failed` for a truncation that did not run, and one that forgets it then.
+    /// `store_failed` for a truncation that did not run, one that forgets it then, and one that keeps the capture gate while
+    /// its truncation waits.
     #[tokio::test]
     async fn a_drop_whose_truncation_a_reader_holds_off_is_dropped_and_truncated_by_the_next_pass()
     {
@@ -31798,7 +31798,26 @@ mod tests {
             )
             .unwrap();
         assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
-        assert_eq!(drop_waiting().await, dropped);
+        // The truncation holds the store's own connection, so another one looks at the row.
+        let looks = rusqlite::Connection::open(&database).unwrap();
+        let is_cleared = || -> bool {
+            let none = "SELECT NOT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE text<>'')";
+            looks.query_row(none, [], |row| row.get(0)).unwrap()
+        };
+        let lets_go = async {
+            while !is_cleared() || gate_is_held(&handler) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let mut answer = std::pin::pin!(drop_waiting());
+        tokio::select! {
+            biased;
+            () = lets_go => {}
+            early = &mut answer => panic!("the gate is held up to the answer: {early}"),
+        }
+        let at_once = tokio::time::timeout(Duration::from_millis(100), &mut answer).await;
+        assert!(at_once.is_err(), "the truncation waits: {at_once:?}");
+        assert_eq!(answer.await, dropped);
         assert!(marks()[1] > 0, "the reader keeps the text in the log");
         assert_eq!(waiting(), 0, "the row is cleared all the same");
         capture("later", "Use port 4322 for the rest.").await;
@@ -57496,6 +57515,61 @@ mod tests {
         assert!(drained_bytes.contains("[dropped §1§]"));
         assert!(drained_bytes.contains("[dropped §2§]"));
         assert!(drained_bytes.contains("[dropped §3§]"));
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+    }
+
+    /// A refusal that held for a tag named alone, and not for one inside a range, fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_a_range_leaves_out_the_answer_to_the_question_tool() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        let (messages, _) = transform::tests::window_with_a_typed_answer(
+            SerializerProfile::OpencodeAiSdk,
+            "question",
+        );
+        let mut transform_request = request(messages);
+        transform_request["serializer_profile"] = json!("opencode-aisdk");
+        transform_request["tool_present"] = json!(true);
+        call_transform_request(&handler, transform_request.clone()).await;
+        let tagged = call_transform_request(&handler, transform_request.clone()).await;
+        let tagged_bytes = serde_json::to_string(&tagged["native_messages"]).unwrap();
+        for tagged in ["§1§ Squash", "§2§ User has answered", "§3§ old tool output"] {
+            assert!(tagged_bytes.contains(tagged), "{tagged}");
+        }
+
+        let queued = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "range-over-an-answer",
+                    }),
+                )
+                .await,
+        );
+        assert_eq!(
+            queued,
+            json!({ "ok": true, "queued": 3, "accepted": [1, 2, 3] })
+        );
+
+        transform_request["render_config"] = json!("cfg1");
+        let drained = call_transform_request(&handler, transform_request).await;
+        let drained_bytes = serde_json::to_string(&drained["native_messages"]).unwrap();
+        assert!(
+            drained_bytes.contains("taipan-1012"),
+            "the typed message is served"
+        );
+        assert!(
+            drained_bytes.contains("wallaby-1013"),
+            "the typed answer is served"
+        );
+        assert!(
+            !drained_bytes.contains("old tool output"),
+            "the other tool's result is dropped"
+        );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 

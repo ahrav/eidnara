@@ -126,9 +126,10 @@ struct Binding {
     owner: Owner,
     /// The memory each alias reaches that no `end` named.
     aliases: HashMap<String, Owner>,
-    /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
-    /// binding.
+    /// The Bind, whose `sources` lose each that an `end` named.
     request: BindRequest,
+    /// Whether a `reach` has mapped the binding, which takes no second one; an `end` of its aliases leaves it so.
+    is_reached: bool,
     /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
     lost: bool,
 }
@@ -353,7 +354,8 @@ impl ScriptedProvider {
 
     /// What an `offer` is answered where the binding may not hand each of its parts in, by the class that Bind's answer names
     /// for the part's source: `denied` where one has none, being an alias, a source that Bind did not list or one that the
-    /// provider does not, and else `unsupported_use` where one is not `durable`.
+    /// provider does not, and else `unsupported_use` where one is not `durable`, or where a part of `assistant` names none
+    /// on a binding that a `reach` has mapped.
     fn unkept(&self, binding: &Binding, form: &CaptureForm) -> Option<CaptureBody> {
         let CaptureForm::Offer(OfferForm { parts }) = form else {
             return None;
@@ -368,7 +370,9 @@ impl ScriptedProvider {
         if classes.contains(&None) {
             return Some(CaptureBody::Answered(CaptureOutcome::Denied));
         }
-        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable));
+        let is_silent = |part: &Part| part.by == Author::Assistant && part.source.is_none();
+        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable))
+            && !(binding.is_reached && parts.iter().any(is_silent));
         let refusal = Refusal::UnsupportedUse;
         (!is_kept).then_some(CaptureBody::Refused { refusal })
     }
@@ -576,6 +580,7 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
+                && !binding.is_reached
                 && (request.sources.iter())
                     .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
         };
@@ -1077,6 +1082,7 @@ impl Provider for ScriptedProvider {
             owner,
             aliases: HashMap::new(),
             request,
+            is_reached: false,
             lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
@@ -1111,7 +1117,7 @@ impl Provider for ScriptedProvider {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
                 let binding = binding.as_mut().expect("its binding stands");
                 binding.aliases = aliases;
-                binding.request.operations.retain(|word| word != REACH_WORD);
+                binding.is_reached = true;
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }
