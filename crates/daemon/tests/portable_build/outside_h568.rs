@@ -127,26 +127,25 @@ impl Rig {
         self.data_root().join("eidnara/context/kernel")
     }
 
-    /// The bytes of the files under the Kernel store's directory.
+    /// The bytes of the Kernel store's file. Read behind a restart, the file holds what the daemon wrote ahead of it:
+    /// the log beside it is folded in when the daemon ends, and its own bytes come and go with the writes.
     fn store_bytes(&self) -> u64 {
-        let entries = std::fs::read_dir(self.store_dir())
-            .into_iter()
-            .flatten()
-            .flatten();
-        entries
-            .filter_map(|entry| entry.metadata().ok())
-            .map(|metadata| metadata.len())
-            .sum()
+        let file = self.store_dir().join("kernel.sqlite");
+        std::fs::metadata(file).map_or(0, |metadata| metadata.len())
     }
 
     /// The rows of the store's table of decisions that are of the references' domain, all and live, and the commits
-    /// of the store, read from a copy of the store's file that is taken while no request is at work.
+    /// of the store, read from a copy of the store's file and of its log that is taken while no request is at work.
+    /// The log goes with the file: the newest commits stand in it until the daemon folds it in.
     fn rows(&self) -> (i64, i64, i64) {
         let copy = self.dir.join("kernel-copy.sqlite");
+        let log = self.dir.join("kernel-copy.sqlite-wal");
         std::fs::copy(self.store_dir().join("kernel.sqlite"), &copy)
             .expect("a copy of the store's file");
-        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
-        let store = rusqlite::Connection::open_with_flags(&copy, flags).expect("the copy opens");
+        // The log is not there where the daemon has folded it in.
+        std::fs::copy(self.store_dir().join("kernel.sqlite-wal"), &log).ok();
+        // The copy is opened for writing, so that the engine can read the log's commits into it.
+        let store = rusqlite::Connection::open(&copy).expect("the copy opens");
         let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap_or(-1) };
         let of_domain =
             "SELECT COUNT(*) FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
@@ -157,7 +156,14 @@ impl Rig {
             count("SELECT COUNT(*) FROM commit_log"),
         );
         drop(store);
-        std::fs::remove_file(&copy).expect("the copy goes");
+        for name in [
+            "kernel-copy.sqlite",
+            "kernel-copy.sqlite-wal",
+            "kernel-copy.sqlite-shm",
+        ] {
+            // One that is not there is as good as gone.
+            std::fs::remove_file(self.dir.join(name)).ok();
+        }
         rows
     }
 }
@@ -191,9 +197,20 @@ impl Gateway {
 
     /// The outcome of a `write` of `form`, and how long its answer took.
     fn write(&mut self, form: (&str, Value)) -> (String, Duration) {
+        self.write_to(SOURCE, form)
+    }
+
+    /// A memory of `summary`, put through the gateway as the binding's principal, and the outcome.
+    fn put(&mut self, summary: &str) -> String {
+        let content = json!({"category": "FACT", "summary": summary, "rationale": ""});
+        self.write_to("memory", ("put", json!({ "content": content })))
+            .0
+    }
+
+    fn write_to(&mut self, source: &str, form: (&str, Value)) -> (String, Duration) {
         let number = SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let write_id = format!("h568-{}-{number}", std::process::id());
-        let mut request = json!({"request_id": format!("w-{number}"), "handle": self.handle, "source": SOURCE,
+        let mut request = json!({"request_id": format!("w-{number}"), "handle": self.handle, "source": source,
             "write_id": write_id, "deadline_ms": 5000});
         request[form.0] = form.1;
         let begun = Instant::now();
@@ -440,6 +457,30 @@ fn sample(size: usize, count: usize) -> Vec<usize> {
 fn measure(rig: &mut Rig, size: usize, history: History, host: &mut Host, built: Duration) {
     let name = history.name();
     rig.restart();
+    // `H568_WITH_MEMORY`: the workspace also holds memory, one that another principal wrote and one of this one's;
+    // the other principal holds a reference of its own, and so does a principal of another workspace, with a memory.
+    if std::env::var_os("H568_WITH_MEMORY").is_some() {
+        let mut other = Gateway::bound_as(&rig.data_root(), WORKSPACE, "p-2");
+        let mut own = Gateway::bound(&rig.data_root());
+        let mut far = Gateway::bound_as(&rig.data_root(), "ws-h568-far", "p-9");
+        let one = |word: &str| vec![format!("quay {word}")];
+        let puts = [
+            other.put("a lantern that the second principal wrote"),
+            own.put("a lantern that the first principal wrote"),
+            far.put("a lantern of another workspace"),
+            other.refer("p2-own", 1, 1, &one("second")).0,
+            far.refer("far-own", 1, 1, &one("far")).0,
+        ];
+        let (found, report, _) = own.find("lantern", &["memory"]);
+        let (theirs, _, _) = other.find("lantern", &["memory"]);
+        println!(
+            "H568\twith-memory\t{size}\t{name}\tputs={puts:?}\tp-1 finds {} of `lantern`\tp-2 finds {}\t{report}",
+            found.len(),
+            theirs.len(),
+        );
+        drop((other, own, far));
+        rig.restart();
+    }
     let (all, live, commits) = rig.rows();
     let bytes = rig.store_bytes();
     let mut gateway = Gateway::bound(&rig.data_root());
@@ -476,6 +517,34 @@ fn measure(rig: &mut Rig, size: usize, history: History, host: &mut Host, built:
         "H568\tfind-memory\t{size}\t{name}\t{}\t{report}",
         spread(memory)
     );
+    // The same Find by another principal of the workspace, for whom no reference stands.
+    let mut other = Gateway::bound_as(&rig.data_root(), WORKSPACE, "p-2");
+    let (mut memory, mut report) = (Vec::new(), String::new());
+    for _ in 0..21 {
+        let (found, told, took) = other.find("gate000001", &["memory"]);
+        assert!(found.is_empty());
+        memory.push(took);
+        report = told;
+    }
+    println!(
+        "H568\tfind-memory-p2\t{size}\t{name}\t{}\t{report}",
+        spread(memory)
+    );
+    drop(other);
+    // And by a principal of another workspace of the same data root.
+    let mut far = Gateway::bound_as(&rig.data_root(), "ws-h568-far", "p-9");
+    let (mut memory, mut report) = (Vec::new(), String::new());
+    for _ in 0..21 {
+        let (found, told, took) = far.find("gate000001", &["memory"]);
+        assert!(found.is_empty());
+        memory.push(took);
+        report = told;
+    }
+    println!(
+        "H568\tfind-memory-far\t{size}\t{name}\t{}\t{report}",
+        spread(memory)
+    );
+    drop(far);
     if size == 0 {
         return;
     }
@@ -507,7 +576,11 @@ fn measure(rig: &mut Rig, size: usize, history: History, host: &mut Host, built:
         spread(every),
         named(&keys)
     );
-    // A hand-in equal to the one that stands, a hand-in at a new order, and a retirement.
+    // A hand-in equal to the one that stands, a hand-in at a new order, and a retirement. `H568_NO_WRITES` leaves
+    // them out, so that a copy that stays is read again as it stood.
+    if std::env::var_os("H568_NO_WRITES").is_some() {
+        return;
+    }
     let picked = sample(size, 30);
     let mut equal = Vec::new();
     for &number in &picked {
@@ -570,7 +643,16 @@ fn h568_copies() {
                     .trim()
                     .parse()
                     .expect("milliseconds");
-                let mut rig = Rig::at(&root);
+                // The provider takes no data root that holds a store, so the copy's stores go under a new one's daemon
+                // while it is down, as a store that is put back does.
+                let mut rig = Rig::new();
+                rig.down();
+                let kept = root.join("data/eidnara/context");
+                let stores = rig.data_root().join("eidnara/context");
+                shell(
+                    "rm -rf \"${1:?}\" && cp -a \"${2:?}\" \"$1\"",
+                    &[&stores, &kept],
+                );
                 let mut host = Host::behind(size, history);
                 measure(
                     &mut rig,
@@ -1048,4 +1130,260 @@ fn h568_cases() {
             &said,
         );
     }
+}
+
+/// What the end of a pass takes where it has references to retire: over a copy of `size` records the host makes
+/// three passes, in which a hundredth, a tenth and a half of the records are gone since the pass ahead, and each row
+/// holds the time of the hand-ins, the time and the answer of the end, and the references that then stand.
+#[test]
+#[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
+fn h568_pass_cost() {
+    for size in sizes() {
+        let mut rig = Rig::new();
+        let mut gateway = Gateway::bound(&rig.data_root());
+        let host = Host::build(&mut gateway, size, History::Fresh);
+        drop(gateway);
+        rig.restart();
+        let mut gateway = Gateway::bound(&rig.data_root());
+        let mut first = 1;
+        let mut pass = host.order;
+        for gone in [size / 100, size / 10, size / 2] {
+            pass += 1;
+            first += gone;
+            let (begun, _) = gateway.retire("eidnara.pass/begin", 0, pass);
+            let handing = Instant::now();
+            for number in first..=size {
+                let (revision, order) = host.standing[number - 1];
+                let (told, _) =
+                    gateway.refer(&key_of(number), revision, order, &final_fields(number));
+                assert_eq!(told, "written");
+            }
+            let handed = handing.elapsed();
+            let (ended, took) = gateway.retire("eidnara.pass/end", 0, pass);
+            let (_, live, commits) = rig.rows();
+            println!(
+                "H568\tpass-cost\t{size}\tnamed={}\tgone={gone}\thand_in_ms={}\tbegin={begun}\tend={ended}\tend_ms={}\trows_live={live}\tcommits={commits}",
+                size + 1 - first,
+                handed.as_millis(),
+                took.as_millis(),
+            );
+        }
+    }
+}
+
+/// The one field of the record `number` of the restart run at `revision`.
+fn item_fields(number: usize, revision: u64) -> Vec<String> {
+    vec![format!("{EVERY} item{number:06}v{revision}")]
+}
+
+/// Whether the copy holds the host's records of the restart run and no other: the live rows are as many as the
+/// records, each named record is found by its own word, and each named key that the host deleted is not.
+fn is_level(
+    rig: &Rig,
+    gateway: &mut Gateway,
+    host: &Records,
+    stand: &[usize],
+    gone: &[usize],
+) -> String {
+    let (_, live, _) = rig.rows();
+    let mut differs = Vec::new();
+    if live != host.records.len() as i64 {
+        differs.push(format!(
+            "{live} references stand for {} records",
+            host.records.len()
+        ));
+    }
+    for &number in stand {
+        let (revision, _, _) = host.records[&key_of(number)];
+        let word = format!("item{number:06}v{revision}");
+        if gateway.find(&word, &[SOURCE]).0 != [key_of(number)] {
+            differs.push(format!("{} is not found by its word", key_of(number)));
+        }
+    }
+    for &number in gone {
+        if !gateway
+            .find(&format!("item{number:06}v"), &[SOURCE])
+            .0
+            .is_empty()
+        {
+            differs.push(format!(
+                "{} stands and the host has no such record",
+                key_of(number)
+            ));
+        }
+    }
+    if differs.is_empty() {
+        "level".to_owned()
+    } else {
+        format!("differs: {}", differs.join("; "))
+    }
+}
+
+/// One restart of a host of `size` records, of which a hundredth changed, a hundredth were deleted and a hundredth
+/// are new while the integration was down, and the three ways to bring the copy level behind it: `journal`, a host
+/// that kept a journal of its changes and a list of its hand-ins and sends them; `again`, a host that kept neither
+/// and hands every record in as it stands; `pass`, the same inside a pass with its end. `H568_WAY` names the way.
+#[test]
+#[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
+fn h568_restart() {
+    let way = std::env::var("H568_WAY").unwrap_or_else(|_| "again".to_owned());
+    for size in sizes() {
+        let share = size / 100;
+        let mut rig = Rig::new();
+        let mut host = Records::default();
+        let mut gateway = Gateway::bound(&rig.data_root());
+        for number in 1..=size {
+            host.count += 1;
+            let fields = item_fields(number, 1);
+            assert_eq!(
+                gateway.refer(&key_of(number), 1, host.count, &fields).0,
+                "written"
+            );
+            host.records.insert(key_of(number), (1, host.count, fields));
+        }
+        drop(gateway);
+        rig.down();
+        // While the integration is down: the records 1.. change, the next ones go, and new ones come.
+        let (changed, gone, new): (Vec<usize>, Vec<usize>, Vec<usize>) = (
+            (1..=share).collect(),
+            (share + 1..=2 * share).collect(),
+            (size + 1..=size + share).collect(),
+        );
+        let mut retires = Vec::new();
+        for &number in &changed {
+            host.count += 1;
+            let entry = host.records.get_mut(&key_of(number)).expect("a record");
+            *entry = (2, host.count, item_fields(number, 2));
+        }
+        for &number in &gone {
+            let (revision, count, _) = host.records.remove(&key_of(number)).expect("a record");
+            retires.push((key_of(number), revision, count));
+        }
+        for &number in &new {
+            host.count += 1;
+            host.records
+                .insert(key_of(number), (1, host.count, item_fields(number, 1)));
+        }
+        rig.restart();
+        let before = (rig.rows().2, rig.store_bytes());
+        let mut gateway = Gateway::bound(&rig.data_root());
+        host.requests = 0;
+        let begun = Instant::now();
+        let said = match way.as_str() {
+            "journal" => {
+                for &number in changed.iter().chain(&new) {
+                    let (revision, count, fields) = host.records[&key_of(number)].clone();
+                    assert_eq!(
+                        gateway.refer(&key_of(number), revision, count, &fields).0,
+                        "written"
+                    );
+                }
+                for (key, revision, count) in &retires {
+                    assert_eq!(gateway.retire(key, *revision, *count).0, "written");
+                }
+                host.requests = changed.len() + new.len() + retires.len();
+                "the journal's changes and the list's retirements".to_owned()
+            }
+            "again" => host.hand_all_in(&mut gateway),
+            "pass" => host.pass(&mut gateway),
+            other => panic!("no way: {other}"),
+        };
+        let took = begun.elapsed();
+        let told = is_level(
+            &rig,
+            &mut gateway,
+            &host,
+            &[1, share, size + 1, size],
+            &[share + 1, 2 * share],
+        );
+        drop(gateway);
+        rig.restart();
+        let after = (rig.rows().2, rig.store_bytes());
+        println!(
+            "H568\trestart\t{size}\t{way}\trequests={}\tms={}\tcommits {} -> {}\tstore_bytes {} -> {}\t{told}\t{said}",
+            host.requests,
+            took.as_millis(),
+            before.0,
+            after.0,
+            before.1,
+            after.1,
+        );
+    }
+}
+
+/// What the prototype must not do, on real processes: a hand-in that is equal to the one that stands, and the two
+/// ends of a pass, under a workspace that the operator archived, which refuses a write; and a pass of one principal
+/// beside the references of another principal of the workspace, which it must leave. Each row holds what was answered.
+#[test]
+#[ignore = "a measurement of outside seat h568; it prints rows and holds nothing"]
+fn h568_guards() {
+    println!("H568\tbin\t{}", bin().display());
+    let (rig, mut host) = levelled();
+    let operator = |act: &str| {
+        let mut command = Command::new(bin());
+        command
+            .args([
+                "workspace",
+                act,
+                "--workspace",
+                WORKSPACE,
+                "--operator",
+                "op-h568",
+            ])
+            .env_clear()
+            .env("XDG_DATA_HOME", rig.data_root());
+        let ran = command.output().expect("the command runs");
+        let said = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+        format!("{} {said}", ran.status)
+    };
+    // Another principal of the workspace holds two references of its own.
+    let mut other = Gateway::bound_as(&rig.data_root(), WORKSPACE, "p-2");
+    for number in [201, 202] {
+        assert_eq!(
+            other
+                .refer(&key_of(number), 1, 1, &case_fields(number, 1))
+                .0,
+            "written"
+        );
+    }
+    let theirs = |other: &mut Gateway| other.find(EVERY, &[SOURCE]).0.len();
+    let mut gateway = Gateway::bound(&rig.data_root());
+    host.delete(3);
+    let said = host.pass(&mut gateway);
+    println!(
+        "H568\tguard\ta pass of p-1 beside two references of p-2\t{said}\tp-1: {}\tp-2 finds {} of 2",
+        if host.differs_from(&mut gateway).is_empty() {
+            "level"
+        } else {
+            "differs"
+        },
+        theirs(&mut other),
+    );
+    // The operator archives the workspace: every write is refused, an equal hand-in and a pass among them.
+    println!("H568\tguard\tarchive\t{}", operator("archive"));
+    let mut gateway = Gateway::bound(&rig.data_root());
+    let (key, (revision, count, fields)) = host
+        .records
+        .iter()
+        .next()
+        .map(|(key, held)| (key.clone(), held.clone()))
+        .expect("a record");
+    let equal = gateway.refer(&key, revision, count, &fields).0;
+    let begun = gateway.retire("eidnara.pass/begin", 0, host.count + 1).0;
+    let ended = gateway.retire("eidnara.pass/end", 0, host.count + 1).0;
+    println!(
+        "H568\tguard\tunder the archive\tan equal hand-in: {equal}\tthe pass's beginning: {begun}\tits end: {ended}"
+    );
+    println!("H568\tguard\trestore\t{}", operator("restore"));
+    let mut gateway = Gateway::bound(&rig.data_root());
+    let equal = gateway.refer(&key, revision, count, &fields).0;
+    println!(
+        "H568\tguard\tbehind the restore\tan equal hand-in: {equal}\tp-1: {}\tp-2 finds {} of 2",
+        if host.differs_from(&mut gateway).is_empty() {
+            "level"
+        } else {
+            "differs"
+        },
+        theirs(&mut other),
+    );
 }

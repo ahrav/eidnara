@@ -1,0 +1,26 @@
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	1000	fresh	writes=1000	built_ms=4348	rows_all=1000	rows_live=1000	commits=1002	store_bytes=9314304	first_find_us=4787	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	fresh	956	910	1453	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	fresh	1013	972	1132	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	fresh	176	168	430	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	fresh	1262	1226	1555	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	fresh	15481	15087	16481	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	refer-equal	1000	fresh	2994	2734	3767
+H568	refer-new	1000	fresh	12549	11249	14965
+H568	retire	1000	fresh	9902	8574	10509
+H568	copy	1000	changed:1	writes=2000	built_ms=16680	rows_all=2000	rows_live=1000	commits=2020	store_bytes=22126592	first_find_us=4860	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:1	1161	1094	1750	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:1	1201	1143	1384	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:1	176	166	472	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:1	1431	1373	1787	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:1	15274	15198	16100	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	refer-equal	1000	changed:1	3006	2729	4291
+H568	refer-new	1000	changed:1	12335	9196	16978
+H568	retire	1000	changed:1	9748	8688	10601
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 81 filtered out; finished in 25.46s
+
+exit 0
+16:59:25

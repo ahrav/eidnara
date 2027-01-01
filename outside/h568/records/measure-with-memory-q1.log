@@ -1,0 +1,36 @@
+
+running 1 test
+test outside_h568::h568_copies ... H568	with-memory	10000	fresh	puts=["written", "written"]	p-1 finds 2 of `lantern`	p-2 finds 2	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	copy	10000	fresh	writes=10000	built_ms=489418	rows_all=10000	rows_live=10000	commits=10009	store_bytes=65159168	first_find_us=33224	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	fresh	14098	13581	14920	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	fresh	14123	13957	14428	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	fresh	188	176	454	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	fresh	14846	14293	15501	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	fresh	164448	160516	174964	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	with-memory	10000	changed:3	puts=["written", "written"]	p-1 finds 2 of `lantern`	p-2 finds 2	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	copy	10000	changed:3	writes=40000	built_ms=2501726	rows_all=40000	rows_live=10000	commits=40622	store_bytes=325210112	first_find_us=35906	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	10000	changed:3	15506	15165	17614	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	10000	changed:3	15628	15170	16504	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	10000	changed:3	182	164	461	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	10000	changed:3	16467	15460	17814	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	10000	changed:3	181007	176940	200860	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 14.65s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	with-memory	1000	changed:10	puts=["written", "written"]	p-1 finds 2 of `lantern`	p-2 finds 2	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	copy	1000	changed:10	writes=11000	built_ms=1222512	rows_all=11000	rows_live=1000	commits=11242	store_bytes=93233152	first_find_us=7334	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:10	1853	1834	2613	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:10	1933	1888	2246	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:10	187	178	592	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:10	2199	2119	2692	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:10	19341	18914	20390	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 3.16s
+
+exit 0
+17:06:55

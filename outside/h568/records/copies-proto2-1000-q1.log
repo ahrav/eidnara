@@ -1,0 +1,26 @@
+
+running 1 test
+test outside_h568::h568_copies ... H568	copy	1000	fresh	writes=1000	built_ms=4555	rows_all=1000	rows_live=1000	commits=1002	store_bytes=9310208	first_find_us=4656	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	fresh	946	886	1365	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	fresh	998	969	1280	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	fresh	173	166	437	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	fresh	1237	1178	1764	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	fresh	15010	14671	15674	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	refer-equal	1000	fresh	312	290	855
+H568	refer-new	1000	fresh	12854	12287	13461
+H568	retire	1000	fresh	9696	8554	11133
+H568	copy	1000	changed:1	writes=2000	built_ms=17179	rows_all=2000	rows_live=1000	commits=2021	store_bytes=22106112	first_find_us=5109	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	changed:1	1125	1076	1756	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	changed:1	1200	1136	1322	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	changed:1	170	162	426	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	changed:1	1439	1379	1901	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	changed:1	16112	15890	16435	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	refer-equal	1000	changed:1	338	320	830
+H568	refer-new	1000	changed:1	12748	11683	14284
+H568	retire	1000	changed:1	9958	8908	10797
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 81 filtered out; finished in 26.01s
+
+exit 0
+16:59:00

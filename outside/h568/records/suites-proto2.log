@@ -1,0 +1,65 @@
+test host_references::an_erase_of_a_memory_leaves_the_reference_under_the_same_key has been running for over 60 seconds
+test host_references::an_export_carries_no_reference_and_counts_none has been running for over 60 seconds
+test host_references::behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands has been running for over 60 seconds
+test host_references::a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing ... ok
+test host_references::an_export_carries_no_reference_and_counts_none ... ok
+test host_references::a_store_put_back_from_a_copy_is_level_once_the_host_hands_in_and_retires_again ... ok
+test host_references::a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives ... ok
+test host_references::behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands ... ok
+test host_references::an_erase_of_a_memory_leaves_the_reference_under_the_same_key ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 113.37s
+
+portable_build host_references exit 0
+assertion `left == right` failed: a send is a commit of its own
+  left: 9
+ right: 10
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    host_references::a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key_alone
+
+test result: FAILED. 21 passed; 1 failed; 0 ignored; 0 measured; 461 filtered out; finished in 85.78s
+
+error: test failed, to rerun pass `-p daemon --test portable_gateway`
+portable_gateway host_references exit 0
+test memory_log::a_held_kernel_log_leaves_no_text_in_the_memory_stores_log ... ok
+2027-01-01T16:47:25Z daemon: search lifecycle did not advance: the manager is held
+2027-01-01T16:47:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T16:47:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T16:47:25Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2027-01-01T16:47:25Z daemon: search lifecycle did not advance: the manager is held
+2027-01-01T16:47:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T16:47:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T16:47:25Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+test evidence::an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed ... ok
+2027-01-01T16:47:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=21 elapsed_ms=167
+test evidence::a_standing_session_keeps_its_messages_behind_the_slice_and_the_start ... ok
+2027-01-01T16:47:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=21 elapsed_ms=159
+2027-01-01T16:47:25Z daemon: search lifecycle did not advance: the manager is held
+test evidence::a_start_behind_a_session_delete_clears_the_text_from_the_search_files ... ok
+test evidence::a_projects_delete_ends_each_capture_that_only_its_records_cite ... ok
+test export::an_export_that_fails_leaves_no_file ... ok
+test delete::a_deadline_with_rows_left_and_a_held_off_log_are_pending ... ok
+test evidence::a_deleted_message_over_the_models_limit_leaves_the_family_too ... ok
+test evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text ... ok
+test memory_log::an_erase_waits_for_a_pass_over_the_memory_store_within_a_bound ... ok
+test delete::a_deadline_between_two_batches_leaves_rows_and_evidence ... ok
+
+test result: ok. 258 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.51s
+
+workspace_lifecycle exit 0
+test kernel_routes::archive::tests::a_restore_that_cannot_abandon_what_waits_changes_no_state ... ok
+test kernel_routes::erase::tests::a_cancel_ends_the_overwrite_between_two_of_its_commits ... ok
+test kernel_routes::read::tests::a_domain_selection_over_the_row_cap_keeps_the_newest_rows ... ok
+test kernel_routes::read::tests::a_row_whose_kind_brings_its_text_past_the_frame_fails_the_matching_page_it_leads ... ok
+test kernel_routes::chain::tests::a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it ... ok
+test kernel_routes::chain::tests::under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_rows ... ok
+test kernel_routes::read::tests::a_matching_page_holds_its_byte_budget_of_row_text_at_once ... ok
+test kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not ... ok
+test kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees ... ok
+
+test result: ok. 201 passed; 0 failed; 0 ignored; 0 measured; 5111 filtered out; finished in 43.90s
+
+lib kernel_routes exit 0

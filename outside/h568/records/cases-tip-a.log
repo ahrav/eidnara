@@ -1,0 +1,32 @@
+
+running 1 test
+test outside_h568::h568_cases ... H568	bin	/home/tsw/research/outside/tip-bin/eidnara-host-6925c2742b-debug-assertions
+H568	case	level	as the host finds the copy	level			requests=0
+H568	case	level	behind a hand-in of every record as it stands	level		{"written": 12}	requests=12
+H568	case	level	behind a pass with its end	level		missing/missing missing/missing missing/missing	requests=54
+H568	case	away	as the host finds the copy	differs	rec-000002 stands and the host has no such record; rec-000001 stands with other fields; rec-000013 does not stand		requests=0
+H568	case	away	behind a hand-in of every record as it stands	differs	rec-000002 stands and the host has no such record	{"written": 12}	requests=12
+H568	case	away	behind a pass with its end	differs	rec-000002 stands and the host has no such record	missing/missing missing/missing missing/missing	requests=54
+H568	case	lost-retire	as the host finds the copy	differs	rec-000003 stands and the host has no such record		requests=0
+H568	case	lost-retire	behind a hand-in of every record as it stands	differs	rec-000003 stands and the host has no such record	{"written": 11}	requests=11
+H568	case	lost-retire	behind a pass with its end	differs	rec-000003 stands and the host has no such record	missing/missing missing/missing missing/missing	requests=50
+H568	case	rolled-back	as the host finds the copy	differs	rec-000002 stands and the host has no such record; rec-000001 stands with other fields; rec-000013 does not stand		requests=0
+H568	case	rolled-back	behind a hand-in of every record as it stands	differs	rec-000002 stands and the host has no such record	{"written": 12}	requests=12
+H568	case	rolled-back	behind a pass with its end	differs	rec-000002 stands and the host has no such record	missing/missing missing/missing missing/missing	requests=54
+H568	case	emptied	as the host finds the copy	differs	rec-000001 does not stand; rec-000002 does not stand; rec-000003 does not stand; rec-000004 does not stand; rec-000005 does not stand; rec-000006 does not stand; rec-000007 does not stand; rec-000008 does not stand; rec-000009 does not stand; rec-000010 does not stand; rec-000011 does not stand; rec-000012 does not stand		requests=0
+H568	case	emptied	behind a hand-in of every record as it stands	level		{"written": 12}	requests=12
+H568	case	emptied	behind a pass with its end	level		missing/missing missing/missing missing/missing	requests=54
+H568	note	deleted	exit status: 0	{"joined":[],"state":"done"}
+H568	case	deleted	as the host finds the copy	differs	rec-000001 does not stand; rec-000002 does not stand; rec-000003 does not stand; rec-000004 does not stand; rec-000005 does not stand; rec-000006 does not stand; rec-000007 does not stand; rec-000008 does not stand; rec-000009 does not stand; rec-000010 does not stand; rec-000011 does not stand; rec-000012 does not stand		requests=0
+H568	case	deleted	behind a hand-in of every record as it stands	level		{"missing": 12}	requests=24
+H568	case	deleted	behind a pass with its end	level		missing/missing missing/missing missing/missing	requests=66
+H568	case	second-writer	as the host finds the copy	differs	rec-000099 stands and the host has no such record		requests=0
+H568	case	second-writer	behind a hand-in of every record as it stands	differs	rec-000099 stands and the host has no such record	{"written": 12}	requests=12
+H568	case	second-writer	behind a pass with its end	differs	rec-000099 stands and the host has no such record	missing/missing missing/missing missing/missing	requests=54
+H568	case	restart-inside-pass	behind the end of a pass that began ahead of the daemon's restart	differs	rec-000003 stands and the host has no such record	missing/missing	requests=23
+H568	case	restart-inside-pass	behind a pass made again	differs	rec-000003 stands and the host has no such record	missing/missing missing/missing missing/missing	requests=62
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 31.64s
+
+exit 0

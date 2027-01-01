@@ -1,0 +1,29 @@
+
+running 1 test
+test outside_h568::h568_copies ... H568	with-memory	0	fresh	puts=["written", "written", "written", "written", "written"]	p-1 finds 2 of `lantern`	p-2 finds 2	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	copy	0	fresh	writes=0	built_ms=10	rows_all=2	rows_live=2	commits=11	store_bytes=958464	first_find_us=759	first=0:e3b0c442	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	0	fresh	182	174	347	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	0	fresh	180	168	201	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	0	fresh	177	165	603	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	0	fresh	177	167	408	[{"freshness":"current","outcome":"complete","source":"memory"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 1.65s
+
+exit 0
+
+running 1 test
+test outside_h568::h568_copies ... H568	with-memory	1000	fresh	puts=["written", "written", "written", "written", "written"]	p-1 finds 2 of `lantern`	p-2 finds 2	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	copy	1000	fresh	writes=1000	built_ms=28920	rows_all=1002	rows_live=1002	commits=1011	store_bytes=9400320	first_find_us=5214	first=1:3007d3bc	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-none	1000	fresh	1389	1349	1849	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-memory	1000	fresh	1451	1393	1615	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-p2	1000	fresh	548	526	854	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-memory-far	1000	fresh	553	506	740	[{"freshness":"current","outcome":"complete","source":"memory"}]
+H568	find-own	1000	fresh	1692	1625	2150	wrong=0	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	find-every	1000	fresh	14927	14772	15545	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 2.02s
+
+exit 0
+17:14:12

@@ -1,0 +1,8 @@
+
+running 1 test
+test outside_h568::h568_equal_pass ... H568	equal-pass	1000	pass_ms=320	each_us	312	275	1579	commits 1002 -> 1004	rows_live 1000 -> 1000	store_bytes 9421460 -> 9421460	bytes_each=0	keys=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out; finished in 29.36s
+
+exit 0

@@ -1,0 +1,17 @@
+
+running 1 test
+test outside_h568::h568_disposal ... H568	moment	1000	reconciled once in place	ws-h568	rows_all=2000	rows_live=1000	commits=2020	store_bytes=22122496	find_own_us	1431	1375	2355	own_named=45/45	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	delete-memory	1000	ms=4753	exit Some(0): {"joined":[],"state":"done"}
+H568	moment	1000	behind the operator's delete	ws-h568	rows_all=2000	rows_live=0	commits=2028	store_bytes=26546176	find_own_us	519	493	892	own_named=0/45	every=0:e3b0c442	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	hand-in	1000	at the orders from 1	ms=2323	{"missing": 1000}
+H568	moment	1000	behind a hand-in at the orders from 1	ws-h568	rows_all=2000	rows_live=0	commits=3030	store_bytes=28135424	find_own_us	521	494	868	own_named=0/45	every=0:e3b0c442	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	hand-in	1000	above the last order	ms=4969	{"written": 1000}
+H568	moment	1000	made anew in the same workspace	ws-h568	rows_all=3000	rows_live=1000	commits=4032	store_bytes=36651008	find_own_us	1655	1574	2722	own_named=45/45	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H568	hand-in	1000	a workspace of its own	ms=4859	{"written": 1000}
+H568	moment	1000	a generation in a workspace of its own	ws-h568-g2	rows_all=4000	rows_live=2000	commits=5034	store_bytes=45060096	find_own_us	1268	1228	2106	own_named=45/45	every=32:6c00fb0b	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 81 filtered out; finished in 38.48s
+
+exit 0
+16:58:34
