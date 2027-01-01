@@ -1196,10 +1196,11 @@ describe("what a request offers and what its turn did", () => {
                 says("assistant", "An invented summary."),
             ];
             const followUp = says("user", "An invented word to go on.");
-            const listed = [
-                { role: "assistant", content: [use("t1", "bash", { command: "ls one" })] },
-                { role: "user", content: [result("t1", "one")] },
+            const called = (id: string) => [
+                { role: "assistant", content: [use(id, "bash", { command: "ls one" })] },
+                { role: "user", content: [result(id, "one")] },
             ];
+            const listed = called("t1");
             const bashStep = (command: string) => ({
                 kind: "tool" as const,
                 tool: "bash" as const,
@@ -1266,7 +1267,9 @@ describe("what a request offers and what its turn did", () => {
             });
 
             it("goes on with the next step of a turn that it stands in", async () => {
-                const messages = [...summary, ask, ...listed, followUp];
+                // A workflow may ask one prompt twice: the call of the earlier turn is no step of this one.
+                const earlier = [ask, ...called("t0"), says("assistant", "An earlier answer.")];
+                const messages = [...summary, ...earlier, ask, ...listed, followUp];
                 expect(await answered(twoLists, messages)).toEqual({
                     events: expect.stringContaining("ls two"),
                     callers: ["main_scripted"],
