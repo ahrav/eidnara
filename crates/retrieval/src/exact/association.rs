@@ -197,6 +197,7 @@ mod tests {
             },
             payload: Payload::Whole("text"),
             domain_id: "d",
+            project_digest: None,
             sensitivity: Sensitivity::Normal,
             source_object_id: "s",
             source_evidence_id: "e",

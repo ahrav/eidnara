@@ -388,6 +388,7 @@ impl Fixture {
                 },
                 payload: Payload::Whole(&texts[index]),
                 domain_id: DOMAIN,
+                project_digest: None,
                 sensitivity: Sensitivity::Normal,
                 source_object_id: row.object(),
                 source_evidence_id: "evidence",

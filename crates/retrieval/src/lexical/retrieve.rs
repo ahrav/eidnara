@@ -21,21 +21,26 @@
 //! ranked probes' matches merge in comparator order, and the common probes' rowid streams merge in descending rowid
 //! order. A kept match whose occurrence is missing or tombstoned, which only an inconsistent projection holds, is
 //! dropped at admission and no later match replaces it.
+//!
+//! Every statement matches inside the asker's project's rowids ([`project_rowids`]), so the counts, the kept matches, and
+//! the reasons above are of that project's rows alone. The engine's rank is not: its statistics cover the whole index, and
+//! to gather them it walks a ranked probe's rows in every project, which [`RetrievalBounds::rank_budget`] does not bound.
 
 use rusqlite::StatementStatus;
 use std::cmp::Ordering;
 use std::collections::{HashSet, VecDeque};
 use std::num::NonZeroUsize;
+use std::ops::RangeInclusive;
 
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     CommitReadIncarnation, EgressSnapshot, EligibilityCandidate, EligibilityVerdict, KernelError,
-    KernelStore, MAX_ELIGIBILITY_CANDIDATES,
+    KernelStore, MAX_ELIGIBILITY_CANDIDATES, ProjectScope,
 };
 use storage::GuardedConn;
 
-use super::Probe;
+use super::{Probe, project_rowids};
 use crate::ProjectionError;
 pub use crate::eligibility::Authority;
 use crate::eligibility::{
@@ -283,16 +288,14 @@ fn by_id(left: Id, right: Id, text: &Text) -> Ordering {
         .then_with(|| text.get(left).cmp(text.get(right)))
 }
 
-/// Counts a probe's matches in the engine's rowid order inside SQLite, computing no rank; `?2` is the count limit.
-const COUNT_SQL: &str = "SELECT count(*) FROM (SELECT rowid FROM lexical WHERE lexical MATCH ?1 ORDER BY rowid LIMIT ?2)";
+/// Counts a probe's matches in the engine's rowid order inside SQLite, computing no rank; `?2` is the count limit, and `?3` and `?4` are the asker's first and last rowid.
+const COUNT_SQL: &str = "SELECT count(*) FROM (SELECT rowid FROM lexical WHERE lexical MATCH ?1 AND rowid >= ?3 AND rowid <= ?4 ORDER BY rowid LIMIT ?2)";
 
-/// [`scan_ranked`] sorts these matches by rank in memory; `?2` is the probe's match count from [`count_probe`].
-const RANKED_SQL: &str =
-    "SELECT rank, rowid FROM lexical WHERE lexical MATCH ?1 ORDER BY rowid LIMIT ?2";
+/// [`scan_ranked`] sorts these matches by rank in memory; `?2` is the probe's match count from [`count_probe`], and `?3` and `?4` are the asker's first and last rowid.
+const RANKED_SQL: &str = "SELECT rank, rowid FROM lexical WHERE lexical MATCH ?1 AND rowid >= ?3 AND rowid <= ?4 ORDER BY rowid LIMIT ?2";
 
-/// One page of a common probe's rowids below `?2`, in descending order; `?3` is the page size.
-const COMMON_SQL: &str =
-    "SELECT rowid FROM lexical WHERE lexical MATCH ?1 AND rowid <= ?2 ORDER BY rowid DESC LIMIT ?3";
+/// One page of a common probe's rowids from `?2` down to the asker's first rowid `?4`; `?3` is the page size. The engine takes one bound for each direction, so the first page's `?2` is the asker's last rowid.
+const COMMON_SQL: &str = "SELECT rowid FROM lexical WHERE lexical MATCH ?1 AND rowid <= ?2 AND rowid >= ?4 ORDER BY rowid DESC LIMIT ?3";
 
 /// The content rows from lexical rowid `?1` upward, in rowid order.
 /// The index's content table holds each row's columns as `c0`, `c1`, and `c2` in [`super::fts5_table_args`] order, so `c2` is the occurrence identifier; seeking a rowid is one table lookup and the rows after it follow in table order.
@@ -364,7 +367,7 @@ pub fn retrieve(
     bounds: RetrievalBounds,
     budget: &EvalBudget,
 ) -> Result<Retrieval, RetrievalRefusal> {
-    let scanned = scan(conn, probes, bounds, budget)?;
+    let scanned = scan(conn, probes, authority.project, bounds, budget)?;
     admit_inner(scanned, kernel, authority, budget, |_| {})
 }
 
@@ -379,11 +382,11 @@ pub fn retrieve_with_hook_for_test(
     budget: &EvalBudget,
     hook: impl FnMut(Window),
 ) -> Result<Retrieval, RetrievalRefusal> {
-    let scanned = scan(conn, probes, bounds, budget)?;
+    let scanned = scan(conn, probes, authority.project, bounds, budget)?;
     admit_inner(scanned, kernel, authority, budget, hook)
 }
 
-/// Runs every probe against the projection and keeps each occurrence's best hit.
+/// Runs every probe against the rows of `project` in the projection and keeps each occurrence's best hit.
 ///
 /// # Errors
 ///
@@ -391,6 +394,7 @@ pub fn retrieve_with_hook_for_test(
 pub fn scan<'c>(
     conn: &'c GuardedConn<'c>,
     probes: &[Probe],
+    project: &ProjectScope,
     bounds: RetrievalBounds,
     budget: &EvalBudget,
 ) -> Result<Scan<'c>, RetrievalRefusal> {
@@ -411,6 +415,7 @@ pub fn scan<'c>(
             bound: bounds.max_probes.get(),
         });
     }
+    let own = &project_rowids(project.digest()).ok_or(ProjectionError::CorruptRow)?;
     let mut retrieval = Retrieval {
         contributions: Vec::new(),
         completion: if probes.is_empty() {
@@ -432,7 +437,7 @@ pub fn scan<'c>(
             return exhausted_scan(conn, retrieval, bounds);
         }
         if !counted.contains(probe) {
-            match count_probe(conn, probe, bounds.qualifying_matches, budget) {
+            match count_probe(conn, probe, own, bounds.qualifying_matches, budget) {
                 Ok((count, steps)) => {
                     retrieval.consumed.counted_rows += count;
                     retrieval.consumed.sql_steps += steps;
@@ -459,7 +464,14 @@ pub fn scan<'c>(
             .into_iter()
             .map(|(ordinal, probe, _)| (ordinal, probe))
             .collect();
-        scan_common(conn, &common, bounds.scan_rows.get(), budget, &mut kept)
+        scan_common(
+            conn,
+            &common,
+            own,
+            bounds.scan_rows.get(),
+            budget,
+            &mut kept,
+        )
     } else {
         let mut ranked = Vec::new();
         for (ordinal, probe, count) in qualifying {
@@ -470,7 +482,14 @@ pub fn scan<'c>(
             retrieval.consumed.ranked_matches += count;
             ranked.push((ordinal, probe, count));
         }
-        scan_ranked(conn, &ranked, bounds.scan_rows.get(), budget, &mut kept)
+        scan_ranked(
+            conn,
+            &ranked,
+            own,
+            bounds.scan_rows.get(),
+            budget,
+            &mut kept,
+        )
     };
     match scanned {
         Ok((truncated, steps)) => {
@@ -614,10 +633,11 @@ fn precedence(reason: IncompleteReason) -> u8 {
     }
 }
 
-/// The probe's match count in rowid order, stopping one row past `qualifying` so an overflow is told apart from exactly the threshold without a full count.
+/// The probe's match count among the rowids `own` in rowid order, stopping one row past `qualifying` so an overflow is told apart from exactly the threshold without a full count.
 fn count_probe(
     conn: &GuardedConn<'_>,
     probe: &Probe,
+    own: &RangeInclusive<i64>,
     qualifying: NonZeroUsize,
     budget: &EvalBudget,
 ) -> Result<(usize, u64), ScanStop> {
@@ -625,7 +645,10 @@ fn count_probe(
     let limit = i64::try_from(qualifying.get().saturating_add(1)).unwrap_or(i64::MAX);
     let mut statement = conn.prepare_cached(COUNT_SQL)?;
     statement.reset_status(StatementStatus::VmStep);
-    let count: i64 = statement.query_row(rusqlite::params![probe, limit], |row| row.get(0))?;
+    let count: i64 = statement.query_row(
+        rusqlite::params![probe, limit, own.start(), own.end()],
+        |row| row.get(0),
+    )?;
     Ok((
         usize::try_from(count).unwrap_or(usize::MAX),
         vm_steps(&statement),
@@ -650,6 +673,7 @@ fn vm_steps(statement: &rusqlite::Statement<'_>) -> u64 {
 fn scan_ranked(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe, usize)],
+    own: &RangeInclusive<i64>,
     bound: usize,
     budget: &EvalBudget,
     kept: &mut Kept,
@@ -658,7 +682,7 @@ fn scan_ranked(
     let mut steps = 0;
     for &(ordinal, probe, count) in probes {
         let mut rows: Vec<Hit> = Vec::with_capacity(count);
-        steps += ranked_rows(conn, probe, ordinal, count, budget, &mut rows)?;
+        steps += ranked_rows(conn, probe, own, ordinal, count, budget, &mut rows)?;
         matches = if matches.is_empty() {
             rows
         } else {
@@ -726,10 +750,11 @@ fn merge_best(left: &[Hit], right: &[Hit]) -> Vec<Hit> {
     merged
 }
 
-/// Appends every match of a ranked probe with its rank, rowid, and the probe's ordinal to `matches` and returns the VM steps the statement ran.
+/// Appends every match of a ranked probe among the rowids `own` with its rank, rowid, and the probe's ordinal to `matches` and returns the VM steps the statement ran.
 fn ranked_rows(
     conn: &GuardedConn<'_>,
     probe: &Probe,
+    own: &RangeInclusive<i64>,
     ordinal: usize,
     count: usize,
     budget: &EvalBudget,
@@ -739,7 +764,9 @@ fn ranked_rows(
     statement.reset_status(StatementStatus::VmStep);
     let mut cursor = statement.query(rusqlite::params![
         probe,
-        i64::try_from(count).unwrap_or(i64::MAX)
+        i64::try_from(count).unwrap_or(i64::MAX),
+        own.start(),
+        own.end()
     ])?;
     while let Some(row) = cursor.next()? {
         budget.check().map_err(|_| ScanStop::Budget)?;
@@ -819,10 +846,11 @@ fn key(row: &rusqlite::Row<'_>) -> Result<usize, ScanStop> {
     Ok(usize::try_from(row.get::<_, i64>(0)?).map_err(|_| ProjectionError::CorruptRow)?)
 }
 
-/// One common probe's rowids in descending order, read a page at a time below the last rowid seen.
+/// One common probe's rowids from `ceiling` down to `floor` in descending order, read a page at a time below the last rowid seen.
 struct Descending<'p> {
     ordinal: usize,
     probe: &'p Probe,
+    floor: i64,
     ceiling: i64,
     page: VecDeque<i64>,
     ended: bool,
@@ -837,7 +865,12 @@ impl Descending<'_> {
         budget: &EvalBudget,
     ) -> Result<Option<i64>, ScanStop> {
         if self.page.is_empty() && !self.ended {
-            let mut rows = statement.query(rusqlite::params![self.probe, self.ceiling, page])?;
+            let mut rows = statement.query(rusqlite::params![
+                self.probe,
+                self.ceiling,
+                page,
+                self.floor
+            ])?;
             let mut fetched: i64 = 0;
             while let Some(row) = rows.next()? {
                 budget.check().map_err(|_| ScanStop::Budget)?;
@@ -852,11 +885,12 @@ impl Descending<'_> {
     }
 }
 
-/// Keeps the first `bound` distinct rowids of the common probes, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
+/// Keeps the first `bound` distinct rowids of the common probes among the rowids `own`, each given as its ordinal and probe, in descending rowid order across all of them, and returns `true` when another exists, with the VM steps the statements ran.
 /// Each probe's rowids are read a page of at most [`COMMON_PAGE_ROWS`] at a time and merged; a rowid several probes match is kept once, under the lowest of their ordinals.
 fn scan_common(
     conn: &GuardedConn<'_>,
     probes: &[(usize, &Probe)],
+    own: &RangeInclusive<i64>,
     bound: usize,
     budget: &EvalBudget,
     kept: &mut Kept,
@@ -870,7 +904,8 @@ fn scan_common(
         .map(|&(ordinal, probe)| Descending {
             ordinal,
             probe,
-            ceiling: i64::MAX,
+            floor: *own.start(),
+            ceiling: *own.end(),
             page: VecDeque::new(),
             ended: false,
         })

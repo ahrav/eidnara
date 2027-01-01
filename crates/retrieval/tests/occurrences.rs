@@ -160,6 +160,7 @@ impl Owned {
             },
             payload: Payload::Whole(&self.payload),
             domain_id: "domain-stable-id",
+            project_digest: None,
             sensitivity: Sensitivity::Normal,
             source_object_id: &self.source_id,
             source_evidence_id: &self.source_id,
@@ -1432,6 +1433,10 @@ fn replay_with_different_immutable_metadata_is_a_collision_not_a_noop() {
         },
         OccurrenceRecord {
             domain_id: "domain-other",
+            ..record.record(&identity)
+        },
+        OccurrenceRecord {
+            project_digest: Some("project-other"),
             ..record.record(&identity)
         },
         OccurrenceRecord {

@@ -171,6 +171,7 @@ fn records<'a>(
             },
             payload: Payload::Whole(&source.text),
             domain_id: "domain",
+            project_digest: None,
             sensitivity: Sensitivity::Normal,
             source_object_id: &source.key,
             source_evidence_id: &source.key,
@@ -650,7 +651,7 @@ fn a_ledger_predicts_the_reopened_state_after_multi_ordinal_empty_and_control_ba
             .collect(),
         lexical: ids
             .iter()
-            .map(|id| (retrieval::lexical::rowid(id).unwrap(), id.clone()))
+            .map(|id| (retrieval::lexical::rowid(None, id).unwrap(), id.clone()))
             .collect(),
     };
     store
@@ -745,12 +746,13 @@ fn a_ledger_predicts_the_reopened_state_after_multi_ordinal_empty_and_control_ba
         assert!(
             ledger
                 .lexical
-                .remove(&(retrieval::lexical::rowid(id).unwrap(), id.clone()))
+                .remove(&(retrieval::lexical::rowid(None, id).unwrap(), id.clone()))
         );
     }
-    ledger
-        .lexical
-        .insert((retrieval::lexical::rowid(&m1r2).unwrap(), m1r2.clone()));
+    ledger.lexical.insert((
+        retrieval::lexical::rowid(None, &m1r2).unwrap(),
+        m1r2.clone(),
+    ));
     store
         .with_conn(|conn| {
             assert_eq!(durable(conn), ledger);
@@ -1703,6 +1705,7 @@ fn exported_row(
             outcome: None,
         },
         domain_id: "domain".to_string(),
+        project_digest: None,
         sensitivity: Sensitivity::Normal,
         created_commit_seq: created,
         invalidated_commit_seq: invalidated,

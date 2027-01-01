@@ -1,6 +1,6 @@
 # Retrieval
 
-The search projection uses schema version 8. Rebuild incompatible databases;
+The search projection uses schema version 9. Rebuild incompatible databases;
 do not migrate them. Keep `baseline.sql`, `SCHEMA_VERSION`, and
 `docs/properties/search-projection/projection-schema.md` consistent.
 
@@ -14,7 +14,9 @@ A change to any analysis or compilation rule in `src/lexical/` needs a new
 
 `lexical::retrieve` reads `lexical`, `occurrences`, `occurrence_tombstones`, and
 the rowid and occurrence identifier columns (`id`, `c2`) of the FTS5 content
-shadow table `lexical_content` only. Every contribution-asserting test reads
+shadow table `lexical_content` only. Every statement of it over `lexical` is
+bounded to the asker's `project_rowids` range on the bare `rowid`; a new one
+needs the same bounds. Every contribution-asserting test reads
 identifiers through that shadow read, so a change to the shadow table's name
 or column layout fails the suite. Do not add payload reads to it; the caller
 loads bytes after its own authorization step. Every retrieval bound is

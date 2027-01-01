@@ -164,6 +164,7 @@ fn seed(store: &SqliteStore, sources: &[Source], tombstoned: &[&Source], through
                     },
                     payload: Payload::Whole(source.text),
                     domain_id: "domain",
+                    project_digest: None,
                     sensitivity: Sensitivity::Normal,
                     source_object_id: source.key,
                     source_evidence_id: source.key,

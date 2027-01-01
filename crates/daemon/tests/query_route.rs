@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
@@ -14,8 +15,9 @@ use retrieval::eligibility::Authority;
 use retrieval::fusion::Lane;
 use retrieval::install_identity;
 use serde_json::json;
+use support::kernel_daemon::commit_request;
 use support::query_route::{
-    ALL_PHASES, FOREIGN, Fixture, QUERY, entry_ids, intent, limits, projection_identity,
+    ALL_PHASES, FOREIGN, Fixture, MEMORY, QUERY, entry_ids, intent, limits, projection_identity,
     request_budget,
 };
 
@@ -1098,5 +1100,65 @@ async fn served_claims_report_their_causal_class_without_changing_the_ranking() 
         ranked(&before.body),
         "the causal class changes no position or score"
     );
+    fixture.daemon.shutdown().await;
+}
+
+/// Another project's better-ranked rows in the shared index take no place from the asker's own at the scan bound, and leave the lexical lane's word as it was.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_projects_rows_take_no_place_at_the_scan_bound() {
+    let insert = |id: &str, summary: &str| {
+        json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("{id}-decision"), "object_id": id, "domain_id": MEMORY,
+            "decision_kind": "FINDING", "payload": {"summary": summary, "rationale": ""},
+            "source_id": format!("{id}-lineage"), "source_revision": 1,
+        }})
+    };
+    let mut fixture = Fixture::build().await;
+    let own = "The gateway of this service retries a zeta call once and then gives up with an error for the caller.";
+    let own = vec![insert("own-1", own), insert("own-2", own)];
+    let done = fixture.daemon.commit("own", own).await;
+    assert_eq!(done["state"]["kind"], "available", "{done}");
+    fixture.rebuild_projection();
+    let answers_both_own = |fixture: &Fixture, scan_rows: usize, stored: i64| {
+        let matching = fixture.projection.read(|conn| {
+            let count = "SELECT count(*) FROM lexical WHERE lexical MATCH 'zeta'";
+            Ok(conn.query_row(count, [], |row| row.get::<_, i64>(0))?)
+        });
+        assert_eq!(matching.unwrap(), stored);
+        let bounds = QueryRouteLimits {
+            lexical_scan_rows: NonZeroUsize::new(scan_rows).unwrap(),
+            ..limits()
+        };
+        let (_token, budget) = request_budget(10_000);
+        let outcome = fixture
+            .run(&bounds, budget.shared(), "zeta", |_| {})
+            .unwrap();
+        let entries = outcome.body["entries"].as_array().unwrap();
+        let served: BTreeSet<&str> = entries
+            .iter()
+            .map(|entry| entry["canonical"]["decision_object_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            (served, &outcome.statuses[1]),
+            (BTreeSet::from(["own-1", "own-2"]), &LaneStatus::Complete),
+            "{stored} matching rows, bound {scan_rows}: {}",
+            outcome.body
+        );
+    };
+    answers_both_own(&fixture, 8, 2);
+
+    let other = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(other.path()).unwrap();
+    let route = fixture.daemon.bind_root(7, &root).await;
+    let foreign = (0..8)
+        .map(|n| insert(&format!("foreign-{n}"), "zeta zeta zeta"))
+        .collect();
+    let request = commit_request(&root, "foreign", "foreign", foreign);
+    let done = fixture.daemon.call_on(route, request).await;
+    assert_eq!(done["state"]["kind"], "available", "{done}");
+    fixture.rebuild_projection();
+    for scan_rows in [8, 9, 10] {
+        answers_both_own(&fixture, scan_rows, 10);
+    }
     fixture.daemon.shutdown().await;
 }

@@ -15,7 +15,7 @@ use kernel::source_identity::OCCURRENCE_ENCODING_VERSION;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactDestination, ClaimFactBounds, CommitReadIncarnation, EgressSnapshot, KernelError,
-    KernelStore, MAX_ELIGIBILITY_CANDIDATES, Surface, SurfaceVisibility,
+    KernelStore, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, Surface, SurfaceVisibility,
 };
 use retrieval::ProjectionError;
 use retrieval::batch::VectorGeneration;
@@ -1487,6 +1487,7 @@ fn lexical_read<'c>(
     conn: &'c GuardedConn<'c>,
     intent: &Intent,
     query: &str,
+    project: &ProjectScope,
     limits: &QueryRouteLimits,
     budget: &SharedBudget,
 ) -> Result<LaneRead<Scan<'c>>, QueryFailure> {
@@ -1509,6 +1510,7 @@ fn lexical_read<'c>(
     match scan(
         conn,
         &probes,
+        project,
         limits.lexical_retrieval_bounds(),
         budget.eval(),
     ) {
@@ -1852,7 +1854,7 @@ pub fn admit_lanes<'a>(
             }
             before_phase(Phase::Lexical);
             check(budget)?;
-            let lexical = lexical_read(conn, &intent, query, limits, budget)?;
+            let lexical = lexical_read(conn, &intent, query, authority.project, limits, budget)?;
             let mut lexical_terms = BTreeMap::new();
             let lexical = admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
             before_phase(Phase::Dense);

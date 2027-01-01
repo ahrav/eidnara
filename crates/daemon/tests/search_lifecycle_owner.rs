@@ -2470,7 +2470,7 @@ async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader,
     daemon.hold_slice(certified).await
 }
 
-/// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
+/// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`, asked as the one project that every indexed row names.
 fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -> Vec<String> {
     let analysis = analyze_segments(
         &[term],
@@ -2484,7 +2484,10 @@ fn lexical_objects(reader: &SearchReader, term: &str, bounds: RetrievalBounds) -
     reader
         .read(&slice_budget(), |conn| {
             let budget = slice_budget();
-            let mut scanned = scan(conn, &probes, bounds, &budget)
+            let project = "SELECT project_digest FROM occurrences";
+            let project: String = conn.query_row(project, [], |row| row.get(0))?;
+            let project = ProjectScope::new(&project).unwrap();
+            let mut scanned = scan(conn, &probes, &project, bounds, &budget)
                 .map_err(|_| retrieval::ProjectionError::CorruptRow)?;
             assert!(scanned.hits() <= bounds.max_accepted.get());
             let mut objects = Vec::new();

@@ -303,6 +303,7 @@ pub fn persist(conn: &GuardedConn<'_>, spans: &[ToolSpan]) {
             occurrence: span.occurrence(identity),
             payload: Payload::Whole(span.payload),
             domain_id: "domain-stable-id",
+            project_digest: None,
             sensitivity: Sensitivity::Normal,
             source_object_id: span.call,
             source_evidence_id: "evidence",

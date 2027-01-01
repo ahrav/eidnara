@@ -17,7 +17,8 @@ pub use analysis::{Analysis, LexicalBounds, LexicalRefusal, analyze, analyze_seg
 pub use compile::{Probe, compile};
 pub use identity::AnalysisIdentity;
 pub use index::{
-    EngineIdentity, OCCURRENCE_ID_COLUMN, ROWID_WORDS, probe_engine, rowid, rowids, verify_rows,
+    EngineIdentity, OCCURRENCE_ID_COLUMN, ROWID_WORDS, probe_engine, project_rowids, rowid, rowids,
+    verify_rows,
 };
 pub use retrieve::{
     Authority, Completion, Consumed, Contribution, IncompleteReason, Retrieval, RetrievalBounds,
