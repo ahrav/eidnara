@@ -439,7 +439,8 @@ it("a_later_turn_returns_too_while_the_first_checkpoint_waits_for_the_start", as
     const returned = mock(() => undefined);
     void pi.emit("agent_end").then(returned);
     await eventually(() => returned.mock.calls.length === 1);
-});
+    // The limit leaves room for the first load of the extension, which this test pays where it runs alone.
+}, 60_000);
 
 it.each([
     ["a daemon serves the session", true],
