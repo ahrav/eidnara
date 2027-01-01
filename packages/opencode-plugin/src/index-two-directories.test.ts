@@ -78,6 +78,8 @@ describe("two directories of one process", () => {
                         window: geometry?.usable_soft,
                     };
                 }
+                if (method === "agent_drops.append")
+                    told[sessionId] = { ...told[sessionId], asked: true };
                 if (method === "guidance.get") return { bytes: "## Eidnara" };
                 // The pass declines on this answer, and the test needs no more of it than its request.
                 return { status: "session_busy" };
@@ -288,7 +290,7 @@ describe("two directories of one process", () => {
         mkdirSync(join(root, "data", "opencode"), { recursive: true });
         const db = new Database(join(root, "data", "opencode", "opencode.db"));
         db.exec("CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, data TEXT)");
-        for (const [name] of cases) {
+        for (const name of [...cases.map(([name]) => name), "child"]) {
             db.prepare("INSERT INTO message VALUES (?, ?, 1, ?)").run(
                 name,
                 name,
@@ -301,6 +303,17 @@ describe("two directories of one process", () => {
         const server = await freshPluginServer();
         const instances: Record<string, unknown>[] = [];
         try {
+            const answers: Record<string, unknown> = {};
+            const call = (hooks: Record<string, unknown>, sessionID: string) => {
+                const tools = hooks.tool as Record<
+                    string,
+                    { execute: (...args: unknown[]) => unknown }
+                >;
+                return tools.eidnara_reduce?.execute(
+                    { drop: "1" },
+                    { sessionID, callID: `call-${sessionID}` },
+                );
+            };
             // Every hook runs ahead of the first request, so an answer of the process would be the last one's.
             for (const [name, config, behind] of cases) {
                 const hooks = await start(server, name, []);
@@ -313,15 +326,33 @@ describe("two directories of one process", () => {
                 const system = hooks["experimental.chat.system.transform"] as Hook;
                 await system({ sessionID: name }, { system: ["You are a coding agent."] });
                 await pass(hooks, name);
+                // A call that OpenCode lets through all the same names a number that the agent was never shown.
+                answers[name] = await call(hooks, name);
             }
             expect(told).toEqual(
                 Object.fromEntries(
                     cases.map(([name, , , present]) => [
                         name,
-                        { "guidance.get": present, transform: present },
+                        {
+                            "guidance.get": present,
+                            transform: present,
+                            ...(present && { asked: true }),
+                        },
                     ]),
                 ),
             );
+            // Where the tool counts as absent the call ends in the plugin, with the daemon's words for an unknown number.
+            const refused =
+                "Error: Failed to queue eidnara_reduce operations. eidnara_reduce drop request has no valid tags: 1 not found";
+            for (const [name, , , present] of cases) {
+                expect([name, answers[name] === refused]).toEqual([name, !present]);
+            }
+            // A subagent goes by the rules of its agent, so its call is the daemon's to answer, also behind the switch.
+            const child = { sessionID: "child", info: { id: "child", parentID: "denies" } };
+            const created = { event: { type: "session.created", properties: child } };
+            await (instances[1]?.event as Hook)(created, {});
+            await call(instances[1] ?? {}, "child");
+            expect(told.child).toEqual({ asked: true });
         } finally {
             for (const hooks of instances) await end(hooks);
             closeReadOnlySessionDb();

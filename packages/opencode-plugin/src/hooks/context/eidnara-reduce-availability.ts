@@ -206,6 +206,11 @@ export function reduceTakenAwayBy(config: unknown, hidden: readonly string[] = [
     }
 }
 
+/** Whether the session of the user's own has a final answer that takes the tool as absent: Eidnara then shows it no tag. */
+export function reduceAbsent(sessionId: string, takenAway: boolean): boolean {
+    return !resolveEidnaraReduceAvailability(sessionId, true, takenAway).callable;
+}
+
 export function clearEidnaraReduceAvailability(sessionId: string): void {
     clearToolAvailability(sessionId, EIDNARA_REDUCE_TOOL);
 }
@@ -226,7 +231,7 @@ function escapeRegExpLiteral(value: string): string {
 function permissionNameMatches(rulePermission: string, toolName: string): boolean {
     if (rulePermission === "*" || rulePermission === toolName) return true;
     if (!rulePermission.includes("*")) return false;
-    const pattern = rulePermission.split("*").map(escapeRegExpLiteral).join(".*");
+    const pattern = rulePermission.split(/\*+/).map(escapeRegExpLiteral).join(".*");
     return new RegExp(`^${pattern}$`).test(toolName);
 }
 
@@ -237,7 +242,8 @@ function wildcardMatches(rulePermission: string, toolName: string): boolean {
         .replaceAll("*", ".*")
         .replaceAll("?", ".")
         .replace(/ \.\*$/, "( .*)?");
-    return new RegExp(`^${pattern}$`, "s").test(toolName);
+    // A run of stars takes what one star takes, and each star more is a split more to try.
+    return new RegExp(`^${pattern.replace(/(\.\*)+/g, ".*")}$`, "s").test(toolName);
 }
 
 /**

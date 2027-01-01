@@ -104,7 +104,7 @@ import { noWindowNotice } from "../../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
-import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
+import { invalidateToolPermissionDenied, reduceAbsent } from "./eidnara-reduce-availability";
 import {
     type ContextUsageEntry,
     createEventHandler,
@@ -1545,6 +1545,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const rustToolBackends: RustToolBackends = {
         reduce: async ({ sessionId, drop, commandId }) => {
+            // Eidnara shows no tag while it takes the tool as absent in a session of the user's own, so it queues no number
+            // that comes then. A subagent goes by the rules of its agent, which OpenCode offers the tool by.
+            if (!subagentSessions.has(sessionId) && reduceAbsent(sessionId, isReduceTakenAway())) {
+                throw new Error(`eidnara_reduce drop request has no valid tags: ${drop} not found`);
+            }
             const projectRoot = await projectRootForLiveSession(sessionId);
             return moduleClient.call({
                 sessionId,

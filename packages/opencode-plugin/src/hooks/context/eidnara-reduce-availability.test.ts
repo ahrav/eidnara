@@ -192,6 +192,9 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             // OpenCode leaves the tool out of the prompt that carries the exact false and offers it behind that one.
             // The verdict stays with the first prompt: a ruled limit.
             ["ses-not-then-every", { eidnara_reduce: false, "*": true }, false, false],
+            // A run of stars reads as one star. Without that, the first key below is not read within the case's time.
+            ["ses-stars", { [`${"*".repeat(40)}x`]: true }, false, true],
+            ["ses-two-stars", { "eidnara_**": true }, true, true],
         ];
         writeOpenCodeDb(
             prompts.map(([sessionId, tools]) => ({
@@ -259,6 +262,11 @@ describe("eidnara_reduce under the configuration that OpenCode hands the plugin"
         [
             "an agent in sight under that name that allows it",
             { ...off, agent: { own: again } },
+            false,
+        ],
+        [
+            "a hidden agent under another name that allows it",
+            { ...off, agent: { other: { ...again, hidden: true } } },
             false,
         ],
         [
