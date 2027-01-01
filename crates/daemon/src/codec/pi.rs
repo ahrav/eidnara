@@ -12,7 +12,7 @@
 //! its row. Encoding is a pure function of its inputs, so identical frozen messages re-encode to
 //! identical rows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
@@ -1226,17 +1226,21 @@ fn decode_assistant_message(
     }
 }
 
-/// The tools that the tool of `message`, a tool result, called, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record, and one empty name where it is not complete or cannot be read.
-pub(crate) fn called_tools(message: &Value) -> Vec<String> {
+/// The name that `message`, a tool result, has of its own.
+pub(crate) fn result_name(message: &Value) -> &str {
+    message["toolName"].as_str().unwrap_or(UNNAMED_TOOL)
+}
+
+/// The tools that the tool of `message`, a tool result, called, each once, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record, and one empty name where it is not complete or cannot be read.
+pub(crate) fn called_tools(message: &Value) -> BTreeSet<&str> {
     let Some(record) = message.get("nestedCalls") else {
-        return Vec::new();
+        return BTreeSet::new();
     };
     let calls = record["calls"].as_array();
     let calls = calls.filter(|_| record["complete"] == true);
-    let name = |call| string_field(call, "name");
     calls
-        .and_then(|calls| calls.iter().map(name).collect())
-        .unwrap_or_else(|| vec![String::new()])
+        .and_then(|calls| calls.iter().map(|call| call["name"].as_str()).collect())
+        .unwrap_or_else(|| BTreeSet::from([""]))
 }
 
 fn decode_tool_result_message(
@@ -1246,7 +1250,7 @@ fn decode_tool_result_message(
 ) {
     let native_id = string_field(message, "toolCallId").unwrap_or_else(|| "tool".to_string());
     let (canonical_id, item_id) = canonical_tool_id(&native_id);
-    let tool_name = string_field(message, "toolName").unwrap_or_else(|| UNNAMED_TOOL.to_string());
+    let tool_name = result_name(message).to_owned();
     let is_error = message
         .get("isError")
         .and_then(Value::as_bool)
@@ -1270,7 +1274,8 @@ fn decode_tool_result_message(
         },
         extras,
     );
-    block.called_tools = called_tools(message).into();
+    let called_tools = called_tools(message).into_iter();
+    block.called_tools = called_tools.map(str::to_owned).collect();
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);
