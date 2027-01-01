@@ -16,13 +16,18 @@ its next reply the list of what changed among the things this client was given. 
 answers are open and whose provider writes one line for each line it is sent. The seat measures the gap on the
 default branch's tip and prototypes the member in the gateway.
 
-**The builds.** x86_64 Linux (`uname -m`), 96 cores. Two builds, each made with
-`CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon --bin eidnara-host --locked`, the
-release profile with debug assertions on, which takes a development payload (the one
-`crates/daemon/tests/portable_build.rs` starts): the tip `e3c773141c` (SHA-256 of the binary `a5b8fdde30f3...`) and
-this branch's code at `ed9d64a539` (`4440687071d4...`). No production payload was built and none of the eight locked
-inputs was fetched. One daemon a data root; every gateway is the process `eidnara-host gateway`. No model and no
-harness take part.
+**The builds.** x86_64 Linux (`uname -m`), 96 cores. Two kinds, each of the tip `e3c773141c` and of this branch's code
+at `ed9d64a539`. (1) `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon --bin eidnara-host
+--locked`: the release profile with debug assertions on, which takes a development payload (the one
+`crates/daemon/tests/portable_build.rs` starts); binaries `a5b8fdde30f3...` (tip) and `4440687071d4...`; evidence
+`*-tip*` and `*-proto*`. (2) The plain release build on a production payload (`bun scripts/build-host-payload.ts
+--release --out <dir> --launcher <binary> --addon <addon> --inputs-dir target/host-inputs`), started with
+`--payload-dir` and the manifest's digest; binaries `e5992e8d8dc8...` (tip) and `640067f3aef5...`; evidence
+`*-prod-tip*` and `*-prod-proto*`. The eight locked inputs of (2) came from the repository's release
+`eidnara-2026.12.29` (`gh release download`, the file `eidnara-host-linux-x64-gnu-0.1.0.tgz`, checked against its
+`SHA256SUMS`; its `payload/` files copied to `target/host-inputs/<sha256>` and checked against the lock, 8 of 8), and
+not by `inputs:fetch`; the addon is that release's. One daemon a data root; every gateway is the process
+`eidnara-host gateway`. No model and no harness take part.
 
 **The prototype** (`crates/portable-gateway`, 453 lines added and 11 removed in 5 source files, comments among them;
 its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines that name the file).
@@ -72,6 +77,10 @@ its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` a
   one answers `denied` (`alias-proto.json`).
 - Past the bound (300 held pairs, 113 moved): 69 were named as moved, the 44 oldest had been named `unwatched` when
   they were pushed out, and none was left with nothing said.
+- On the plain release builds with production payloads the counts are the same (13 of 13 against 0 of 13; 2,166 of
+  2,166; 230 of 230 changed keys told by the member, a median 5.5 ms behind the changer's `written`, against 99 ms on
+  the tip by the holder's own Reads), and the cost figures lie a little lower. A second seed of the histories (7)
+  gave 2,146 of 2,146 on the prototype and 1,936 untold on the tip.
 - Cost, small texts: reading n held pairs again takes 13 ms and 9,564 bytes at n = 32 and about 100 ms and 76,972
   bytes at n = 256. The prototype adds nothing to a request whose own work reads a page while nothing was committed,
   0.15 ms to one that reads none, and about 2 ms (n = 32) to about 11 ms (n = 256) once where the store's commit
@@ -95,7 +104,8 @@ its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` a
 - `tools.ts`: the tool mode, called by a script in a model's place: what a tool result holds behind the changes.
 - `v1.ts`: the member on a binding of version 1. `bindanswer.ts`: Bind's answer to a Bind that lists the word.
 - `alias.ts`: a pair held under an alias that a `reach` mapped, and behind an `end` of that alias.
-- `evidence/`: `*-tip*` from the tip's build and `*-proto*` from the prototype's; `told-proto-unwatched-n32.json`
+- `evidence/`: `*-tip*` from the tip's build and `*-proto*` from the prototype's, `*-prod-*` from the plain release
+  builds on production payloads (`cost-table-prod.md` is their table); `told-proto-unwatched-n32.json`
   and `cost-proto-unwatched-run1.json` are the prototype bound without the word; `told-proto-n300.json` is the run
   past the bound of 256; `cost-table.md` is `table.ts` over the six cost runs and the control; `checks.txt` holds the
   repository's checks on the branch's code and on the prototype's first form, and the two planted defects.
@@ -116,7 +126,9 @@ bun tools.ts evidence/tools-proto.json
 cargo test -p daemon --test portable_gateway --locked moved::
 ```
 
-A build of the tip takes the same lines and answers each Bind that lists `watch` as one that does not.
+A build of the tip takes the same lines and answers each Bind that lists `watch` as one that does not. With
+`H572_PAYLOAD_DIR` and `H572_PAYLOAD_DIGEST` the rig starts the production payload they name, which a plain release
+build takes.
 
 **The words the contract would take** (the seat's own choices are marked as such).
 
@@ -146,9 +158,13 @@ A build of the tip takes the same lines and answers each Bind that lists `watch`
 
 **Limits.**
 
-- One host, one run of each correctness program on the final build but the cost runs (three a build); the cost
-  figures are medians of 15 rounds, and the spread of one build's own runs reached 14 percent for small texts (the
-  tip) and 46 percent for large ones (the prototype's figure behind a move at n = 256).
+- One host, one run of each correctness program on each final build but the cost runs (three a build) and the
+  histories (two seeds); the cost figures are medians of 15 rounds, and the spread of one build's own runs reached 14
+  percent for small texts (the tip) and 46 percent for large ones (the prototype's figure behind a move at n = 256)
+  on the builds with debug assertions, and 19 and 17 percent on the plain release builds.
+- Two binaries of nearly the same code differ by more than one binary's runs do: on the plain release builds the
+  prototype's binary read large texts up to a fifth faster than the tip's, with the word in its Bind and without. So
+  the figures say nothing of a gain in a Read or a poll; the comparison rests on the columns that differ by a factor.
 - The changes run on a real build are a correction, two corrections, a retirement, a new record, a neighbour's new
   record, and the operator's erase, archive, restore and delete; on the fixture daemon, by the tests, a mark (stale,
   disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry and a record whose label is
