@@ -484,6 +484,9 @@ enum Lands {
     Mark(String),
     /// A correction of this object, the head of a record at its first revision.
     Correction(String),
+    /// A fold of the first object into the second, a live record at its third revision with this summary: a survivor
+    /// stands at a later revision than the record folded into it.
+    Fold(String, String, &'static str),
 }
 
 /// A seam that lets one change land, once, when the gateway sends a commit that carries tokens: behind the reading of a
@@ -530,6 +533,10 @@ impl Seam for AheadOfTheCommit<'_> {
                     let key = "a correction between";
                     self.daemon.commit(alpha, key, correction).await;
                 }
+                Some(Lands::Fold(folded, survivor, summary)) => {
+                    let fold = vec![supersede(&folded, &survivor, summary, 3)];
+                    self.daemon.commit(alpha, "a fold between", fold).await;
+                }
                 None => {}
             }
         }
@@ -541,9 +548,10 @@ impl Seam for AheadOfTheCommit<'_> {
 /// reading of a write's basis and ahead of its commit. A correction of a record of the basis there is refused by the
 /// daemon's check of the tokens, inside the commit: the gateway had read the pair as current and sent its commit, and
 /// the write still answers `changed` with the pair that stands and stores nothing. A gateway that judged the basis by
-/// its own reading alone would store the record here. A person's mark there is no part of a pair and stops no write:
-/// the record is written, with the mark beside it. The store's tip moves by the change that landed and, behind the
-/// mark, by the write.
+/// its own reading alone would store the record here. A fold of a record of the basis into another live record there is
+/// told in the same way, with the survivor's key and revision, which are not the pair's. A person's mark there is no
+/// part of a pair and stops no write: the record is written, with the mark beside it. The store's tip moves by the
+/// change that landed and, behind the mark, by the write.
 #[tokio::test]
 async fn a_change_between_the_reading_of_a_basis_and_the_commit_is_told_or_passed_over() {
     let daemon = Daemon::start().await;
@@ -583,6 +591,23 @@ async fn a_change_between_the_reading_of_a_basis_and_the_commit_is_told_or_passe
     assert_eq!(daemon.tip().await, tip + 3);
     let read = plain.read(&stands).await;
     assert_eq!(read["content"]["summary"], "a tin wharf");
+
+    let lamps = vec![
+        insert_decision("fold-g", "a copper lamp", json!({})),
+        insert_decision("fold-s", "a brass lamp", json!({"source_revision": 3})),
+    ];
+    daemon.commit(Path::new(ALPHA_ROOT), "lamps", lamps).await;
+    let (folded, survivor) = (("fold-g".to_owned(), 1), ("fold-s".to_owned(), 3));
+    assert_eq!(plain.read(&folded).await["outcome"], "content");
+    let tip = daemon.tip().await;
+    let lands = Lands::Fold(folded.0.clone(), survivor.0.clone(), "a brass lamp");
+    let (writer, lands, commits) = racing(lands, "s-fold").await;
+    let form = over(&[&folded, &second], put("a lead pier"));
+    assert_eq!(writer.write("f", form).await, named("changed", &survivor));
+    assert!(lands.lock().unwrap().is_none(), "the fold landed");
+    assert_eq!(commits.load(Ordering::SeqCst), 1);
+    assert_eq!(plain.found("lead").await, [""; 0]);
+    assert_eq!(daemon.tip().await, tip + 1);
 }
 
 /// The prototype of the outside seat h499: a record that one principal alone reads stands in a basis as it stands in a
