@@ -13,7 +13,9 @@ Outside seat h527 (explore, fields; statement O1.6), 1 January 2027, 10:20 to 10
   does, under a data root of its own; and the same build through `BuildProvider::from_release`.
 - The repository's own programs: the examples `client_filter`, `reference_client`, `reference_writer`, `resumed_task`
   and `live_question` (the last against a stand-in service of 30 lines under Bun).
-- Three clients that earlier outside seats wrote from the published documents alone, as `git archive` gives them:
+- Four clients that earlier outside seats wrote from the published documents alone, as `git archive` gives them
+  (the fourth is `outside/h501/client/notes-client.pl` at `cb2043f4a3`, in Perl: a filter and a chat host that offers
+  each typed message to `capture`, version 2):
   `outside/h133-usability/client` at `1e3d509d6e` (a filter and a walk, version 1), `outside-h325/src` at `e9238e822f`
   (a filter and a walk, versions 1 and 2), `outside/h414/second/filter.ts` at `c21f778683` (a filter, versions 1 and 2).
 - The published case files through `ThroughProgram`, by `suite-through`: the release set (51 files) on the scripted
@@ -34,6 +36,7 @@ served 0, cases that differ 0).
 | the filter of seat h133 | 474 | 0/474 | 0/474 | 0/19 | 0/24 |
 | the filter of seat h325 | 475 | 0/475 | 0/475 | 1/20 | 0/25 |
 | the filter of seat h414 | 496 | 20/496 | 0/496 | 2/21 | 0/46 |
+| the filter of seat h501, in Perl | 496 | 20/496 | 0/496 | 2/21 | 0/46 |
 | `env`, which is no client | 496 | 20/496 | 0/496 | 2/21 | 0/46 |
 | `client_filter` with `inject none` (control) | 476 | 0/476 | 0/476 | 2/21 | 0/26 |
 | `client_filter` with `inject reuse-id` | 476 | 0/476 | 372/476 | 2/21 | 0/26 |
@@ -46,11 +49,12 @@ served 0, cases that differ 0).
   `id-from-handle` 354 request ids held the handle; R3 is stated for a client of version 2, so under these version 1
   bindings it is a count and no break.
 - The 20 lines of R1 are the suite's own refused lines (a `limit` of 33 or 0, a `deadline_ms` of 5001 or 0, a member `project`,
-  `user`, `harness` or `verbose`), which a client "never writes". Three of the four clients answer them themselves;
-  h414's filter hands all 20 to its gateway, as `env` does, and passes.
+  `user`, `harness` or `verbose`), which a client "never writes". Three of the five clients answer them themselves;
+  the filters of h414 and h501 hand all 20 to their gateways, as `env` does, and pass.
 - The two lines of R4 are a Find with `"candidates":[]` for `memory`, once ahead of Bind and once on a binding whose
   capability for `memory` takes none. The contract: "a client sends a later field only where Bind listed its
-  capability". h133's client answers both itself, h325's the second, and the repository's own example sends both.
+  capability". h133's client answers both itself, h325's the second, and h414's, h501's and the repository's own example
+  send both.
 
 On the pinned build of release 1 (`suite-through ... release -- client_filter wiretap record ... --`): pass 39, not
 served 12, fail 0, cases that differ 0; 379 lines, R1 0/379, R2 0/379, and R4 2/2: both Finds with `candidates` reach a
@@ -68,12 +72,13 @@ with it, in 7 of 7 alternating runs each (104 gateway processes and 476 lines ea
 | `env` with `inject id-from-handle` | 94 / 0 / 0 | 1239 | 28/1239 | 0/1239 | 878/1100 | 91/463 | 9/227 |
 | `env` with `inject resend-denied` | 94 / 0 / 0 | 1412 | 28/1412 | 0/1412 | 0/1242 | 177/599 | 182/400 |
 | the filter of seat h414 | 94 / 0 / 0 | 1239 | 28/1239 | 0/1239 | 0/1100 | 91/463 | 9/227 |
+| the filter of seat h501, in Perl | 94 / 0 / 0 | 1239 | 28/1239 | 0/1239 | 0/1100 | 91/463 | 9/227 |
 | the filter of seat h325 | 67 / 27 / 0 | 978 | 4/978 | 0/978 | 0/845 | 79/321 | 7/179 |
 | the filter of seat h133 (version 1) | 2 / 91 / 1 | 160 | 0/160 | 0/160 | 0/85 | 0/0 | 0/0 |
 | `client_filter` (version 1) | 3 / 91 / 0 | 168 | 0/168 | 0/168 | 0/85 | 0/0 | 0/0 |
 
 - The repository holds no client of version 2 that is a program: its own test runs these cases through `env`. The
-  one program that passes all 94 as a client, h414's, writes the same 1,239 lines as `env`: the 28 that the contract's
+  two programs that pass all 94 as clients, h414's and h501's, each write the same 1,239 lines as `env`: the 28 that the contract's
   decoding refuses and the 91 operations that its Bind and the answer do not allow among them. The suite's verdict is
   the same for a client, for no client and for each planted fault.
 - The rows of `env` say what the suite's own lines ask of a program. A client that keeps the client rules answers those
@@ -91,9 +96,10 @@ programs against the rules below.
 | `reference_writer` once and `live_question` (a Find with three candidates and a Read) | 2 | 5 | 0 | R1 5, R2 5, R3 5, R4 2, R5 2, R8 1 |
 | the walk of seat h133 (Bind, Find, Read) | 1 | 3 | 0 | R1 3, R2 3, R5 1 |
 | the walk of seat h325 (version 2: Find, Reads, put, correct, a follow, retire) | 1 | 12 | 0 | R1 12, R2 12, R3 12, R4 3, R5 1, R6 2 |
+| the chat host of seat h501, in Perl, with its stand-in model (version 2: two messages, each offered to `capture`, worked, handed back `taken`, asked again until `idle`) | 1 | 9 | 0 | R1 9, R2 9, R3 9, R4 8, R5 1 |
 | the same walk with its own probe `H325_RESEND=1` | 1 | 15 | 1 | R7 1/2: the walk's stated probe, "other content under that write_id", which the build refused with `write_id_reused` |
 
-The repository's five example programs and the two walks that independent seats wrote from the documents kept every
+The repository's four example hosts, and the two walks and the chat host that independent seats wrote from the documents, kept every
 rule that the wire decides, on a real gateway.
 
 ## 4. The same hosts against a scripted gateway
@@ -227,4 +233,4 @@ Finds with `candidates`.
   tool caller took part, so no row speaks of a host that forwards a tool caller's lines.
 - A pass of the checker says that the recorded lines broke no rule that a wire decides. It says nothing of the eight
   client rules of the reading side, of a Read that was never sent, or of a run that was not recorded.
-- The three seats' clients are what three sessions wrote from the documents; they are no sample of developers.
+- The four seats' clients are what four sessions wrote from the documents; they are no sample of developers.

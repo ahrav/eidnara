@@ -1,0 +1,74 @@
+h501-scripted	R1 line-decodes	instances 496	broken 20
+h501-scripted	    01798802446836440531-199788.trace:4: the contract's decoding refuses it
+h501-scripted	    01798802446836440531-199788.trace:6: the contract's decoding refuses it
+h501-scripted	    01798802446836440531-199788.trace:8: the contract's decoding refuses it
+h501-scripted	    01798802446836440531-199788.trace:10: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:4: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:6: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:8: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:10: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:12: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:16: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:18: the contract's decoding refuses it
+h501-scripted	    01798802446861493218-199797.trace:20: the contract's decoding refuses it
+h501-scripted	    01798802446978649512-199833.trace:8: the contract's decoding refuses it
+h501-scripted	    01798802447004577072-199842.trace:2: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:4: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:6: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:8: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:10: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:12: the contract's decoding refuses it
+h501-scripted	    01798802448124250332-200175.trace:14: the contract's decoding refuses it
+h501-scripted	R2 request-id-once	instances 496	broken 0
+h501-scripted	R3 id-holds-no-named-value	instances 0	broken 0
+h501-scripted	R4 gated-operation	instances 21	broken 2
+h501-scripted	    01798802446836440531-199788.trace:2: `candidates` for a source whose capability takes none
+h501-scripted	    01798802446861493218-199797.trace:14: `candidates` for a source whose capability takes none
+h501-scripted	R5 version-offered	instances 95	broken 0
+h501-scripted	R6 changed-followed-at-most-thrice	instances 8	broken 0
+h501-scripted	R7 write-again-unchanged	instances 0	broken 0
+h501-scripted	R8 handle-of-its-own-gateway	instances 103	broken 0
+h501-scripted	A1 bind-first	instances 387	broken 15
+h501-scripted	    01798802446836440531-199788.trace:2: a `find` ahead of a bound answer
+h501-scripted	    01798802446836440531-199788.trace:4: a `find` ahead of a bound answer
+h501-scripted	    01798802446836440531-199788.trace:6: a `read` ahead of a bound answer
+h501-scripted	    01798802446836440531-199788.trace:8: a `find` ahead of a bound answer
+h501-scripted	    01798802446836440531-199788.trace:10: a `read` ahead of a bound answer
+h501-scripted	    01798802447034923899-199851.trace:4: a `find` ahead of a bound answer
+h501-scripted	    01798802447034923899-199851.trace:6: a `read` ahead of a bound answer
+h501-scripted	    01798802447092408941-199869.trace:2: a `find` ahead of a bound answer
+h501-scripted	    01798802447092408941-199869.trace:4: a `read` ahead of a bound answer
+h501-scripted	    01798802447195790462-199905.trace:2: a `read` ahead of a bound answer
+h501-scripted	    01798802447947519169-200121.trace:4: a `read` ahead of a bound answer
+h501-scripted	    01798802449463912703-200571.trace:4: a `read` ahead of a bound answer
+h501-scripted	    01798802449596101185-200616.trace:2: a `find` ahead of a bound answer
+h501-scripted	    01798802449596101185-200616.trace:4: a `find` ahead of a bound answer
+h501-scripted	    01798802449596101185-200616.trace:6: a `read` ahead of a bound answer
+h501-scripted	A2 no-resend-behind-a-final-word	instances 46	broken 0
+h501-scripted	A3 resend-waits-for-the-answer	instances 0	broken 0
+h501-scripted	A4 one-reach	instances 0	broken 0
+h501-scripted	A5 bind-behind-unsupported-version	instances 109	broken 0
+h501-scripted	  count	Reads that follow a `changed`	6
+h501-scripted	  count	answers: bind (an answer with no word)	95
+h501-scripted	  count	answers: bind already_bound	3
+h501-scripted	  count	answers: bind daemon_unreachable	5
+h501-scripted	  count	answers: bind directory_unresolved	2
+h501-scripted	  count	answers: bind malformed_request	2
+h501-scripted	  count	answers: bind unsupported_version	2
+h501-scripted	  count	answers: find (an answer with no word)	224
+h501-scripted	  count	answers: find malformed_request	12
+h501-scripted	  count	answers: read changed	8
+h501-scripted	  count	answers: read content	55
+h501-scripted	  count	answers: read denied	19
+h501-scripted	  count	answers: read malformed_request	8
+h501-scripted	  count	answers: read missing	57
+h501-scripted	  count	answers: read unavailable	4
+h501-scripted	  count	gateway exits: 0	104
+h501-scripted	  count	gateway processes	104
+h501-scripted	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+h501-scripted	  count	lines the client wrote	496
+h501-scripted	  count	lines the gateway wrote	496
+h501-scripted	  count	requests with no answer at the end of the trace	0
+h501-scripted	  count	requests: bind	109
+h501-scripted	  count	requests: find	236
+h501-scripted	  count	requests: read	151

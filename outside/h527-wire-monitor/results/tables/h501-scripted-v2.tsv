@@ -1,0 +1,214 @@
+h501-scripted-v2	R1 line-decodes	instances 1239	broken 28
+h501-scripted-v2	    01798802450875125711-200839.trace:6: the contract's decoding refuses it
+h501-scripted-v2	    01798802450875125711-200839.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802450875125711-200839.trace:10: the contract's decoding refuses it
+h501-scripted-v2	    01798802450875125711-200839.trace:12: the contract's decoding refuses it
+h501-scripted-v2	    01798802451089775292-200902.trace:18: the contract's decoding refuses it
+h501-scripted-v2	    01798802451627848643-201064.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802451627848643-201064.trace:10: the contract's decoding refuses it
+h501-scripted-v2	    01798802451627848643-201064.trace:12: the contract's decoding refuses it
+h501-scripted-v2	    01798802451627848643-201064.trace:14: the contract's decoding refuses it
+h501-scripted-v2	    01798802451920709785-201154.trace:2: the contract's decoding refuses it
+h501-scripted-v2	    01798802451920709785-201154.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802451920709785-201154.trace:10: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:4: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:6: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:14: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:16: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:18: the contract's decoding refuses it
+h501-scripted-v2	    01798802452360334906-201289.trace:20: the contract's decoding refuses it
+h501-scripted-v2	    01798802453033976651-201487.trace:6: the contract's decoding refuses it
+h501-scripted-v2	    01798802453033976651-201487.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802453033976651-201487.trace:10: the contract's decoding refuses it
+h501-scripted-v2	    01798802453615096719-201667.trace:12: the contract's decoding refuses it
+h501-scripted-v2	    01798802453872886616-201748.trace:6: the contract's decoding refuses it
+h501-scripted-v2	    01798802453872886616-201748.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802456839127990-202676.trace:6: the contract's decoding refuses it
+h501-scripted-v2	    01798802456839127990-202676.trace:8: the contract's decoding refuses it
+h501-scripted-v2	    01798802456839127990-202676.trace:10: the contract's decoding refuses it
+h501-scripted-v2	    01798802456839127990-202676.trace:12: the contract's decoding refuses it
+h501-scripted-v2	R2 request-id-once	instances 1239	broken 0
+h501-scripted-v2	R3 id-holds-no-named-value	instances 1100	broken 0
+h501-scripted-v2	R4 gated-operation	instances 463	broken 91
+h501-scripted-v2	    01798802450588423733-200749.trace:4: `candidates` for a source whose capability takes none
+h501-scripted-v2	    01798802450612502065-200758.trace:4: `candidates` for a source whose capability takes none
+h501-scripted-v2	    01798802450841531191-200830.trace:2: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802450841531191-200830.trace:4: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802450841531191-200830.trace:6: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:6: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:10: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:12: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:18: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:20: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451089775292-200902.trace:22: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451179180517-200929.trace:4: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451179180517-200929.trace:10: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451179180517-200929.trace:12: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451299562403-200965.trace:4: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451360877400-200983.trace:6: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451360877400-200983.trace:10: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451360877400-200983.trace:12: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451627848643-201064.trace:6: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451627848643-201064.trace:16: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451627848643-201064.trace:24: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451687939785-201082.trace:8: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451687939785-201082.trace:12: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451687939785-201082.trace:14: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451687939785-201082.trace:16: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802451687939785-201082.trace:18: a `capture` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452360334906-201289.trace:2: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452360334906-201289.trace:4: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452360334906-201289.trace:6: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452385118112-201298.trace:4: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452385118112-201298.trace:6: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802452408642682-201307.trace:4: a `end` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453383538143-201595.trace:2: a `reach` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453433885848-201613.trace:4: a `reach` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453905256021-201757.trace:14: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453929396615-201766.trace:4: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453929396615-201766.trace:6: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802453984670109-201784.trace:4: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802454216673056-201856.trace:6: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802454216673056-201856.trace:8: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802455348694965-202198.trace:4: a `reach` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456397672003-202550.trace:4: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:2: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:4: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:6: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:8: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:10: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:12: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:14: a `write` that Bind and its answer do not allow
+h501-scripted-v2	    01798802456650268600-202622.trace:16: a `write` that Bind and its answer do not allow
+h501-scripted-v2	R5 version-offered	instances 229	broken 0
+h501-scripted-v2	R6 changed-followed-at-most-thrice	instances 12	broken 0
+h501-scripted-v2	R7 write-again-unchanged	instances 52	broken 37
+h501-scripted-v2	    01798802455942711683-202406.trace:8: another form, pair or content than 01798802455518891213-202252.trace:8 under one `write_id`
+h501-scripted-v2	    01798802455971516815-202415.trace:4: another form, pair or content than 01798802455547484404-202261.trace:4 under one `write_id`
+h501-scripted-v2	    01798802456166728089-202478.trace:10: another form, pair or content than 01798802456166728089-202478.trace:8 under one `write_id`
+h501-scripted-v2	    01798802456166728089-202478.trace:12: another form, pair or content than 01798802456166728089-202478.trace:8 under one `write_id`
+h501-scripted-v2	    01798802456190207610-202487.trace:10: another form, pair or content than 01798802456190207610-202487.trace:8 under one `write_id`
+h501-scripted-v2	    01798802456190207610-202487.trace:12: another form, pair or content than 01798802456190207610-202487.trace:8 under one `write_id`
+h501-scripted-v2	    01798802456348055561-202532.trace:4: another form, pair or content than 01798802456319692441-202523.trace:4 under one `write_id`
+h501-scripted-v2	    01798802456348055561-202532.trace:6: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456372342085-202541.trace:4: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456372342085-202541.trace:6: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456372342085-202541.trace:14: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456397672003-202550.trace:4: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456486170785-202577.trace:12: another form, pair or content than 01798802456433330901-202559.trace:4 under one `write_id`
+h501-scripted-v2	    01798802456486170785-202577.trace:14: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456486170785-202577.trace:16: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:6: another form, pair or content than 01798802456521354301-202586.trace:4 under one `write_id`
+h501-scripted-v2	    01798802456521354301-202586.trace:8: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:10: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:12: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:20: another form, pair or content than 01798802456521354301-202586.trace:18 under one `write_id`
+h501-scripted-v2	    01798802456521354301-202586.trace:22: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:24: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:26: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:28: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:30: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:36: a write under a `write_id` behind its `write_id_reused`
+h501-scripted-v2	    01798802456521354301-202586.trace:42: another form, pair or content than 01798802456521354301-202586.trace:40 under one `write_id`
+h501-scripted-v2	    01798802456650268600-202622.trace:16: another form, pair or content than 01798802456650268600-202622.trace:2 under one `write_id`
+h501-scripted-v2	    01798802456682715215-202631.trace:20: another form, pair or content than 01798802456682715215-202631.trace:6 under one `write_id`
+h501-scripted-v2	    01798802456806323753-202667.trace:20: another form, pair or content than 01798802456806323753-202667.trace:6 under one `write_id`
+h501-scripted-v2	    01798802456839127990-202676.trace:8: another form, pair or content than 01798802456839127990-202676.trace:6 under one `write_id`
+h501-scripted-v2	    01798802456839127990-202676.trace:10: another form, pair or content than 01798802456839127990-202676.trace:6 under one `write_id`
+h501-scripted-v2	    01798802456839127990-202676.trace:12: another form, pair or content than 01798802456839127990-202676.trace:6 under one `write_id`
+h501-scripted-v2	    01798802456839127990-202676.trace:18: another form, pair or content than 01798802456839127990-202676.trace:6 under one `write_id`
+h501-scripted-v2	    01798802457026459695-202730.trace:18: another form, pair or content than 01798802457026459695-202730.trace:4 under one `write_id`
+h501-scripted-v2	    01798802457085953725-202748.trace:20: another form, pair or content than 01798802457085953725-202748.trace:6 under one `write_id`
+h501-scripted-v2	    01798802457302894815-202811.trace:20: another form, pair or content than 01798802457302894815-202811.trace:6 under one `write_id`
+h501-scripted-v2	R8 handle-of-its-own-gateway	instances 230	broken 0
+h501-scripted-v2	A1 bind-first	instances 1006	broken 17
+h501-scripted-v2	    01798802450841531191-200830.trace:2: a `capture` ahead of a bound answer
+h501-scripted-v2	    01798802450841531191-200830.trace:4: a `capture` ahead of a bound answer
+h501-scripted-v2	    01798802450841531191-200830.trace:6: a `capture` ahead of a bound answer
+h501-scripted-v2	    01798802452360334906-201289.trace:2: a `end` ahead of a bound answer
+h501-scripted-v2	    01798802452360334906-201289.trace:4: a `end` ahead of a bound answer
+h501-scripted-v2	    01798802452360334906-201289.trace:6: a `end` ahead of a bound answer
+h501-scripted-v2	    01798802452499583144-201334.trace:2: a `find` ahead of a bound answer
+h501-scripted-v2	    01798802452499583144-201334.trace:4: a `read` ahead of a bound answer
+h501-scripted-v2	    01798802453383538143-201595.trace:2: a `reach` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:2: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:4: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:6: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:8: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:10: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:12: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:14: a `write` ahead of a bound answer
+h501-scripted-v2	    01798802456650268600-202622.trace:16: a `write` ahead of a bound answer
+h501-scripted-v2	A2 no-resend-behind-a-final-word	instances 227	broken 9
+h501-scripted-v2	    01798802450841531191-200830.trace:6: the same request behind its `denied`
+h501-scripted-v2	    01798802451089775292-200902.trace:12: the same request behind its `denied`
+h501-scripted-v2	    01798802451360877400-200983.trace:12: the same request behind its `denied`
+h501-scripted-v2	    01798802451627848643-201064.trace:16: the same request behind its `denied`
+h501-scripted-v2	    01798802451627848643-201064.trace:24: the same request behind its `denied`
+h501-scripted-v2	    01798802452448203145-201316.trace:28: the same request behind its `denied`
+h501-scripted-v2	    01798802454356324206-201892.trace:10: the same request behind its `denied`
+h501-scripted-v2	    01798802454356324206-201892.trace:16: the same request behind its `denied`
+h501-scripted-v2	    01798802454990368639-202090.trace:26: the same request behind its `denied`
+h501-scripted-v2	A3 resend-waits-for-the-answer	instances 0	broken 0
+h501-scripted-v2	A4 one-reach	instances 63	broken 10
+h501-scripted-v2	    01798802451976901923-201172.trace:12: a `reach` behind a `reached`
+h501-scripted-v2	    01798802452328910944-201280.trace:6: a `reach` names a source behind its `ended`
+h501-scripted-v2	    01798802452328910944-201280.trace:24: a `reach` behind a `reached`
+h501-scripted-v2	    01798802452448203145-201316.trace:24: a `reach` behind a `reached`
+h501-scripted-v2	    01798802452542166979-201343.trace:44: a `reach` behind a `reached`
+h501-scripted-v2	    01798802452566349952-201352.trace:8: a `reach` names a source behind its `ended`
+h501-scripted-v2	    01798802453556231821-201649.trace:6: a `reach` behind a `reached`
+h501-scripted-v2	    01798802453556231821-201649.trace:10: a `reach` behind a `reached`
+h501-scripted-v2	    01798802453556231821-201649.trace:16: a `reach` behind a `reached`
+h501-scripted-v2	    01798802454990368639-202090.trace:24: a `reach` behind a `reached`
+h501-scripted-v2	A5 bind-behind-unsupported-version	instances 233	broken 0
+h501-scripted-v2	  count	Reads that follow a `changed`	10
+h501-scripted-v2	  count	answers: bind (an answer with no word)	229
+h501-scripted-v2	  count	answers: bind already_bound	2
+h501-scripted-v2	  count	answers: bind daemon_unreachable	1
+h501-scripted-v2	  count	answers: bind malformed_request	1
+h501-scripted-v2	  count	answers: capture accepted	21
+h501-scripted-v2	  count	answers: capture denied	30
+h501-scripted-v2	  count	answers: capture expired	7
+h501-scripted-v2	  count	answers: capture idle	12
+h501-scripted-v2	  count	answers: capture malformed_request	5
+h501-scripted-v2	  count	answers: capture taken	14
+h501-scripted-v2	  count	answers: capture unsupported_use	2
+h501-scripted-v2	  count	answers: capture work	17
+h501-scripted-v2	  count	answers: end denied	8
+h501-scripted-v2	  count	answers: end ended	13
+h501-scripted-v2	  count	answers: end malformed_request	4
+h501-scripted-v2	  count	answers: find (an answer with no word)	292
+h501-scripted-v2	  count	answers: find malformed_request	8
+h501-scripted-v2	  count	answers: reach daemon_unreachable	2
+h501-scripted-v2	  count	answers: reach denied	21
+h501-scripted-v2	  count	answers: reach directory_unresolved	1
+h501-scripted-v2	  count	answers: reach malformed_request	5
+h501-scripted-v2	  count	answers: reach reached	34
+h501-scripted-v2	  count	answers: read changed	12
+h501-scripted-v2	  count	answers: read content	131
+h501-scripted-v2	  count	answers: read denied	37
+h501-scripted-v2	  count	answers: read malformed_request	5
+h501-scripted-v2	  count	answers: read missing	75
+h501-scripted-v2	  count	answers: read unavailable	1
+h501-scripted-v2	  count	answers: write changed	19
+h501-scripted-v2	  count	answers: write denied	77
+h501-scripted-v2	  count	answers: write malformed_request	6
+h501-scripted-v2	  count	answers: write missing	27
+h501-scripted-v2	  count	answers: write unavailable	1
+h501-scripted-v2	  count	answers: write write_id_reused	15
+h501-scripted-v2	  count	answers: write written	104
+h501-scripted-v2	  count	gateway exits: 0	231
+h501-scripted-v2	  count	gateway processes	231
+h501-scripted-v2	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+h501-scripted-v2	  count	lines that decode and the gateway refused as malformed: reach	4
+h501-scripted-v2	  count	lines the client wrote	1239
+h501-scripted-v2	  count	lines the gateway wrote	1239
+h501-scripted-v2	  count	requests with no answer at the end of the trace	0
+h501-scripted-v2	  count	requests: bind	233
+h501-scripted-v2	  count	requests: capture	108
+h501-scripted-v2	  count	requests: end	25
+h501-scripted-v2	  count	requests: find	300
+h501-scripted-v2	  count	requests: reach	63
+h501-scripted-v2	  count	requests: read	261
+h501-scripted-v2	  count	requests: write	249

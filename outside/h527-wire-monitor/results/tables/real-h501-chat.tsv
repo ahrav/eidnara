@@ -1,0 +1,25 @@
+real-h501-chat	R1 line-decodes	instances 9	broken 0
+real-h501-chat	R2 request-id-once	instances 9	broken 0
+real-h501-chat	R3 id-holds-no-named-value	instances 9	broken 0
+real-h501-chat	R4 gated-operation	instances 8	broken 0
+real-h501-chat	R5 version-offered	instances 1	broken 0
+real-h501-chat	R6 changed-followed-at-most-thrice	instances 0	broken 0
+real-h501-chat	R7 write-again-unchanged	instances 0	broken 0
+real-h501-chat	R8 handle-of-its-own-gateway	instances 0	broken 0
+real-h501-chat	A1 bind-first	instances 8	broken 0
+real-h501-chat	A2 no-resend-behind-a-final-word	instances 0	broken 0
+real-h501-chat	A3 resend-waits-for-the-answer	instances 0	broken 0
+real-h501-chat	A4 one-reach	instances 0	broken 0
+real-h501-chat	A5 bind-behind-unsupported-version	instances 1	broken 0
+real-h501-chat	  count	answers: bind (an answer with no word)	1
+real-h501-chat	  count	answers: capture accepted	2
+real-h501-chat	  count	answers: capture idle	2
+real-h501-chat	  count	answers: capture taken	2
+real-h501-chat	  count	answers: capture work	2
+real-h501-chat	  count	gateway exits: 0	1
+real-h501-chat	  count	gateway processes	1
+real-h501-chat	  count	lines the client wrote	9
+real-h501-chat	  count	lines the gateway wrote	9
+real-h501-chat	  count	requests with no answer at the end of the trace	0
+real-h501-chat	  count	requests: bind	1
+real-h501-chat	  count	requests: capture	8
