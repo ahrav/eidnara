@@ -2537,7 +2537,8 @@ describe("what a file turns off stays off in both loaders", () => {
     });
 
     // Rejects a warning where a name is in force, one behind another warning, one beside the line whose place it takes, a look at an
-    // unread file by its text alone, and a warning that shows the name in such a file.
+    // unread file by its text alone, one that takes a key with no text for unwritten or stops a byte below a tier's bound, the
+    // places in another order, and a warning that shows the name in such a file.
     it("a_name_not_in_force_is_the_first_warning_for_each_place_in_both_loaders", () => {
         const home = makeTempRoot("eidnara-pi-home-");
         const cwd = makeTempRoot("eidnara-pi-cwd-");
@@ -2564,11 +2565,16 @@ describe("what a file turns off stays off in both loaders", () => {
             [{ [project]: tovik }, [unread("project", project)]],
             [{ [beside]: "{}", [project]: tovik }, [unread("project", project, beside)]],
             [{ [user]: nobody, [project]: '{ /* "principal": 1 */ }' }, []],
-            [{ [user]: nobody, [beside]: tovik }, [unread("user", beside)]],
+            ...[tovik, '{ "principal": 7 }', tovik.padEnd(1 << 20)].map(
+                (text): (typeof rows)[number] => [
+                    { [user]: nobody, [beside]: text },
+                    [unread("user", beside)],
+                ],
+            ),
             [{ [user]: mirel, [beside]: tovik }, [pair]],
             [
-                { [user]: nobody, [beside]: tovik, [project]: tovik },
-                [unread("project", project), unread("user", beside)],
+                { [user]: nobody, [beside]: tovik, [own]: tovik, [project]: tovik },
+                [unread("project", project), unread("user", beside), unread("user", own)],
             ],
             ...[
                 `// "principal": "tovik"\n{}`,
