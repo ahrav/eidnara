@@ -6,7 +6,7 @@
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -177,6 +177,9 @@ async fn respond<D: Daemon>(
     if written.is_ok() {
         let took = (gateway.clock)().saturating_duration_since(received.at);
         let mut line = Note::answered(&answered, took, waited);
+        if keeps_trail() {
+            line = line.with_trail(&answered, received.unix_ms);
+        }
         let root = gateway.config.data_root.as_deref();
         line.data_root = root.filter(|_| answered.outcome == "bound");
         note(log, &line);
@@ -420,6 +423,38 @@ pub(crate) struct Answered {
     form: Option<&'static str>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
+    /// The trail's part of the line, `None` where the trail is off.
+    trail: Option<Trail>,
+}
+
+/// PROTOTYPE of the outside seat h588 (no ticket): the smallest record from which a reader of the gateway's log can
+/// say which source's records an answer held and which source an `end` ended.
+#[derive(Default)]
+struct Trail {
+    /// The number of records of each source that the answer held: a Find's results by their source, and one for a
+    /// Read that answered `content`. Empty where the answer held none.
+    held: Vec<(String, u32)>,
+    /// The source that an `end` answered `ended` named, `None` for the binding's end and for every other line.
+    ended: Option<String>,
+}
+
+/// Whether this process keeps the trail: `EIDNARA_GATEWAY_TRAIL=1` in its environment, read once. The switch is the
+/// prototype's instrument, so that one binary measures both sides; it is no setting of the product.
+fn keeps_trail() -> bool {
+    static KEEPS: OnceLock<bool> = OnceLock::new();
+    *KEEPS.get_or_init(|| std::env::var_os("EIDNARA_GATEWAY_TRAIL").is_some_and(|on| on == "1"))
+}
+
+/// The records of each source among a Find's results, in the order in which the sources first stand.
+fn held_by_source(results: &[portable_contract::FindResult]) -> Vec<(String, u32)> {
+    let mut held: Vec<(String, u32)> = Vec::new();
+    for result in results {
+        match held.iter_mut().find(|(source, _)| *source == result.source) {
+            Some((_, count)) => *count += 1,
+            None => held.push((result.source.clone(), 1)),
+        }
+    }
+    held
 }
 
 impl Answered {
@@ -436,6 +471,7 @@ impl Answered {
             cause: None,
             form: None,
             mapped: None,
+            trail: None,
         })
     }
 }
@@ -526,7 +562,15 @@ pub(crate) async fn answer<D: Daemon>(
                 EndBody::Refused { refusal } => word(refusal),
                 EndBody::Answered { outcome } => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let ended = (keeps_trail() && outcome == "ended").then(|| Trail {
+                ended: request.source.clone(),
+                ..Trail::default()
+            });
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered {
+                trail: ended,
+                ..answered
+            })
         }
         Ok(Request::Write(request)) => {
             let answer = gateway
@@ -586,8 +630,19 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
+            let trail = match &answer.body {
+                FindBody::Found { results, .. } if keeps_trail() => Some(Trail {
+                    held: held_by_source(results),
+                    ..Trail::default()
+                }),
+                _ => None,
+            };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            Ok(Answered {
+                fault,
+                trail,
+                ..answered
+            })
         }
         Ok(Request::Read(request)) => {
             let answer = gateway.read(&request, start(request.deadline_ms).at).await;
@@ -596,7 +651,12 @@ pub(crate) async fn answer<D: Daemon>(
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
                 ReadBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let trail = (keeps_trail() && outcome == "content").then(|| Trail {
+                held: vec![(request.source.clone(), 1)],
+                ..Trail::default()
+            });
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered { trail, ..answered })
         }
     }
 }
@@ -623,6 +683,24 @@ pub(crate) struct Note<'a> {
     wait_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data_root: Option<&'a str>,
+    /// The trail's three members, each left out where the trail is off: the wall time of the line's take-up in
+    /// milliseconds since 1970-01-01T00:00:00Z, to which `duration_us` adds the answer's own time; the number of
+    /// records of each source that the answer held, left out where it held none; and the source that an `end` ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<HeldCounts<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'a str>,
+}
+
+/// The trail's counts as one JSON object, a member for each source in the order in which the answer first names it.
+struct HeldCounts<'a>(&'a [(String, u32)]);
+
+impl Serialize for HeldCounts<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(source, count)| (source, count)))
+    }
 }
 
 impl<'a> Note<'a> {
@@ -639,7 +717,20 @@ impl<'a> Note<'a> {
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
+            at_ms: None,
+            held: None,
+            source: None,
         }
+    }
+
+    /// This line with the trail of `answered`, taken up at the wall time `unix_ms`.
+    fn with_trail(mut self, answered: &'a Answered, unix_ms: u64) -> Self {
+        self.at_ms = Some(unix_ms);
+        if let Some(trail) = &answered.trail {
+            self.held = Some(HeldCounts(&trail.held)).filter(|held| !held.0.is_empty());
+            self.source = trail.ended.as_deref();
+        }
+        self
     }
 
     pub(crate) fn event(event: &'a str) -> Self {
@@ -654,6 +745,9 @@ impl<'a> Note<'a> {
             duration_us: None,
             wait_us: None,
             data_root: None,
+            at_ms: None,
+            held: None,
+            source: None,
         }
     }
 }
@@ -678,7 +772,10 @@ mod tests {
     use portable_contract::{CLIENT_GRACE_MS, MAX_LINE_BYTES};
     use serde_json::{Value, json};
 
-    use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
+    use super::{
+        Answered, Arrival, Ingress, Line, Note, Served, Trail, held_by_source, next_line, note,
+        serve, serve_arrivals,
+    };
     use crate::{Gateway, GatewayConfig};
 
     /// The lines `next_line` reads from `input` through a buffer of 4,096 bytes, each as its length and whether it
@@ -1448,5 +1545,130 @@ mod tests {
             (missing_at(65_537), Some("n"), "missing_member", None),
         ];
         assert_faults(&rows);
+    }
+
+    /// The trail's line (prototype of the outside seat h588): the take-up's wall time, the count of records of each
+    /// source that the answer held in the order in which the sources first stand, and the source that an `end` ended.
+    /// The expected lines are written out by hand; a trail that named a key, a handle or a workspace would not equal
+    /// them.
+    #[test]
+    fn a_trail_line_names_the_time_the_count_of_each_source_and_the_ended_source() {
+        let result = |source: &str, key: &str| portable_contract::FindResult {
+            source: source.to_owned(),
+            key: key.to_owned(),
+            revision: 1,
+            label: None,
+            provenance: None,
+        };
+        let results = [
+            result("team", "k-1"),
+            result("memory", "k-2"),
+            result("team", "k-3"),
+        ];
+        let found = Answered {
+            trail: Some(Trail {
+                held: held_by_source(&results),
+                ended: None,
+            }),
+            ..Answered::of(&json!({}), Some("f-1".to_owned()), "complete".to_owned()).unwrap()
+        };
+        let (took, waited) = (Duration::from_micros(7), Duration::from_micros(3));
+        let line = Note::answered(&found, took, waited).with_trail(&found, 1_798_846_166_390);
+        assert_eq!(
+            serde_json::to_string(&line).unwrap(),
+            r#"{"event":"answered","request_id":"f-1","outcome":"complete","duration_us":7,"wait_us":3,"at_ms":1798846166390,"held":{"team":2,"memory":1}}"#
+        );
+        let ended = Answered {
+            trail: Some(Trail {
+                held: Vec::new(),
+                ended: Some("team".to_owned()),
+            }),
+            ..Answered::of(&json!({}), Some("e-1".to_owned()), "ended".to_owned()).unwrap()
+        };
+        let line = Note::answered(&ended, took, waited).with_trail(&ended, 5);
+        assert_eq!(
+            serde_json::to_string(&line).unwrap(),
+            r#"{"event":"answered","request_id":"e-1","outcome":"ended","duration_us":7,"wait_us":3,"at_ms":5,"source":"team"}"#
+        );
+        let denied = Answered::of(&json!({}), Some("f-2".to_owned()), "denied".to_owned()).unwrap();
+        let line = Note::answered(&denied, took, waited).with_trail(&denied, 5);
+        assert_eq!(
+            serde_json::to_string(&line).unwrap(),
+            r#"{"event":"answered","request_id":"f-2","outcome":"denied","duration_us":7,"wait_us":3,"at_ms":5}"#
+        );
+    }
+
+    /// A measurement of the outside seat h588, which no gate runs: the time and the bytes that the trail adds to one
+    /// `answered` line of a Find that held 32 records of two sources, against the same line without it.
+    /// `cargo test --release -p portable-gateway --lib the_trail_costs -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, run by hand"]
+    fn the_trail_costs() {
+        let results: Vec<_> = (0..32)
+            .map(|at| portable_contract::FindResult {
+                source: if at % 2 == 0 { "memory" } else { "team" }.to_owned(),
+                key: format!("mem_{at:032x}"),
+                revision: 1,
+                label: None,
+                provenance: None,
+            })
+            .collect();
+        let plain = Answered::of(
+            &json!({}),
+            Some("f-12345-678".to_owned()),
+            "complete".to_owned(),
+        )
+        .unwrap();
+        let (took, waited) = (Duration::from_micros(73_409), Duration::from_micros(5));
+        let rounds = 2_000_000_u32;
+        let mut sink = Vec::with_capacity(256);
+        let mut bytes = [0_usize; 2];
+        let mut nanos = [0_u128; 2];
+        for round in 0..6 {
+            let with = round % 2 == 1;
+            let start = Instant::now();
+            for _ in 0..rounds {
+                sink.clear();
+                if with {
+                    let answered = Answered {
+                        trail: Some(Trail {
+                            held: held_by_source(std::hint::black_box(&results)),
+                            ended: None,
+                        }),
+                        ..Answered::of(
+                            &json!({}),
+                            Some("f-12345-678".to_owned()),
+                            "complete".to_owned(),
+                        )
+                        .unwrap()
+                    };
+                    let line = Note::answered(&answered, took, waited)
+                        .with_trail(&answered, 1_798_846_166_390);
+                    note(&mut sink, &line);
+                } else {
+                    let answered = Answered::of(
+                        &json!({}),
+                        Some("f-12345-678".to_owned()),
+                        "complete".to_owned(),
+                    )
+                    .unwrap();
+                    note(&mut sink, &Note::answered(&answered, took, waited));
+                }
+                std::hint::black_box(&sink);
+            }
+            nanos[usize::from(with)] += start.elapsed().as_nanos();
+            bytes[usize::from(with)] = sink.len();
+        }
+        let per = |side: usize| nanos[side] / (3 * u128::from(rounds));
+        println!(
+            "trail-cost plain_ns={} trail_ns={} added_ns={} plain_bytes={} trail_bytes={} added_bytes={}",
+            per(0),
+            per(1),
+            per(1).saturating_sub(per(0)),
+            bytes[0],
+            bytes[1],
+            bytes[1] - bytes[0]
+        );
+        drop(plain);
     }
 }
