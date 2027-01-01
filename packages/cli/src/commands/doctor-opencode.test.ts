@@ -785,6 +785,41 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it("a_name_not_in_force_is_a_warning_of_the_doctor", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(user, {});
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        mkdirSync(join(cwd, ".eidnara"));
+        writeJsonc(project, { principal: "tovik" });
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const spy = spyOn(log, "warn").mockImplementation((message) => void warnings.push(message));
+        const run = async () => {
+            warnings.length = 0;
+            const code = await runDoctor({ cwd });
+            return { code, told: warnings.filter((line) => /principal|tovik|No eid/.test(line)) };
+        };
+        const unread = (tier: string, file: string, place: string) =>
+            `WARN [${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
+        try {
+            expect(await run()).toEqual({ code: 0, told: [unread("project", project, user)] });
+            rmSync(project);
+            writeJsonc(user, { principal: "tovik" });
+            process.env.OPENCODE_CONFIG_DIR = configDir;
+            const xdg = (process.env.XDG_CONFIG_HOME = makeTempDir("eidnara-doctor-xdg-"));
+            const told = unread("user", user, join(xdg, "eidnara", "eidnara.jsonc"));
+            const none = "WARN No eidnara.jsonc found — using defaults";
+            expect(await run()).toEqual({ code: 0, told: [none, told] });
+        } finally {
+            spy.mockRestore();
+            restore();
+        }
+    });
+
     // Rejects a doctor that is silent where no tier file stands, and one that lists the file at the decoded or the folded place
     // as the user's.
     it("says why no user's file is read under a home that was not decoded or not resolved, and lists none", async () => {
