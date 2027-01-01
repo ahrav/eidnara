@@ -1645,6 +1645,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     rmSync(sessionFile);
                 }
                 noteGoneTold(projectRoot, "his-open", "otto", ["standup"]);
+                expect(existsSync(toldFile("standup", "otto"))).toBe(true);
                 const first = await open("first-behind-it");
                 expect(first.ui.notify.mock.calls).toEqual([
                     [goneNotice("a session", "it"), "warning"],

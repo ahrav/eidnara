@@ -1727,9 +1727,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
         const file = ctx.sessionManager.getSessionFile?.();
         try {
+            if (!file || !existsSync(file)) return;
             const projectRoot = resolveProjectRootDirectory(ctx.cwd);
-            if (file && existsSync(file))
-                rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
+            rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
         } catch (error) {
             warnFailed(sessionId, "mark of a session that has its file again not removed:", error);
         }

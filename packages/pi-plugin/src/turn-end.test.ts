@@ -3,6 +3,7 @@ import { afterEach, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
 import { WaiterDetachedError } from "@eidnara/opencode/shared/host-lifecycle/policy";
@@ -272,8 +273,9 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     const goBy = (name: string) => ({ name, file: "", readAtMs: 0 });
     // The session goes by another name than the one that is configured, as where its route stands from before a change.
     let asking = "otto";
+    const root = resolveProjectRootDirectory(pi.root);
     const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
-        goBy(id === SESSION && where === pi.root ? "mira" : asking),
+        goBy(id === SESSION && where === root ? "mira" : asking),
     );
     undo.push(() => {
         call.mockRestore();
@@ -291,7 +293,9 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     };
     await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
     // Pi writes the file with the first message, and until then there is nothing to note.
+    asking = "mira";
     expect(await forget("yes")).toBe(0);
+    asking = "otto";
     writeFileSync(file, "{}\n");
     await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
     // Under the name that noted it, which the file alone holds back.
@@ -306,7 +310,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     expect(await forget("no")).toBe(1);
     expect(deleted).toEqual([]);
     expect(await forget("yes")).toBe(1);
-    expect(deleted).toEqual([[SESSION, pi.root, false, true]]);
+    expect(deleted).toEqual([[SESSION, root, false, true]]);
     // Nothing is sent again by itself, and the session is shown until the daemon says that it is gone.
     isOff = false;
     for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
