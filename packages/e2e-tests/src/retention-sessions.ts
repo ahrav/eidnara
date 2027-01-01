@@ -129,10 +129,11 @@ interface Opened {
     end(): Promise<void>;
 }
 
-/** One search of a session's directory, with the capture queue as it stood in it. */
+/** One search of a session's directory, with the capture queue and the plugin's records as they stood in it. */
 interface Look {
     readonly found: Record<Marker, Places>;
     readonly queue: readonly CaptureJob[];
+    readonly records: string;
 }
 
 interface Said {
@@ -641,6 +642,7 @@ async function walk(
         await Bun.sleep(FLUSH_INTERVAL_MS + 100);
         requireLinks(session.links);
         let queue: CaptureJob[] = [];
+        let records = "";
         const found = await scanEach(
             root,
             [
@@ -655,8 +657,9 @@ async function walk(
                 isExempt,
                 records(held) {
                     queue = held.store("data/eidnara/context/store.db", jobsIn);
+                    records = session.pluginRecords(held);
                     return [
-                        ["the plugin's records", session.pluginRecords(held)],
+                        ["the plugin's records", records],
                         ["what the plugin asked a model", asked().join("\n")],
                         ["what the harness printed", session.printed()],
                         ["what the daemon printed", host.hostLog()],
@@ -672,7 +675,11 @@ async function walk(
             Places,
             Places,
         ];
-        return { found: { answered: answeredAt, added, repeated, summarized, logged }, queue };
+        return {
+            found: { answered: answeredAt, added, repeated, summarized, logged },
+            queue,
+            records,
+        };
     };
     /**
      * Whether the queue has a row of the message. In a listed session a row of any session or role counts, since none may be
@@ -720,6 +727,10 @@ async function walk(
     await newestQueued();
     await settle();
     const behindOneTurn = await look();
+    // The text that the search got as the plugin's records comes from its own reading of the store. It holds the record
+    // too wherever the store still has it behind the search: the plugin then had not ended its reading in between.
+    if (isRecorded() && !behindOneTurn.records.includes(CAPTURED_FACT))
+        throw new Error("the search got no record of the plugin's from its reading of the store");
 
     const log = { id: "tooluse_harbor_log", tool: UNLISTED_TOOL, input: {} };
     await turn("Read the harbor log, and say what was in row four.", LATER_ANSWER, log);
