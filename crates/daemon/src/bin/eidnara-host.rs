@@ -1446,8 +1446,8 @@ usage: eidnara-host <command>
       (changes nothing in the store)
   workspace import --workspace <id> [--directory <dir>] --operator <id> --from <file>
       [--principal <old>=<new>]...
-      (stores the memories of an exported file with their revisions, under their keys where the workspace is the file's
-       and under keys of its own elsewhere; a memory kept for one person
+      (stores the memories of an exported file with their revisions, under their keys where the workspace is
+       the file's and under keys of its own elsewhere; a memory kept for one person
        only where --principal names the new person)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]

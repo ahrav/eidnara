@@ -1879,10 +1879,10 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
         let (source, session) = ("memory_capture", "note");
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
         let records = [
-            json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report"))}),
+            json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report")), "replaces_observation": {"recorded_seq": 3}}),
             json!({"source": source, "session": session, "contests": [key("said"), key("absent")], "citation_evidence": ["note"]}),
             json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
-            json!({"session": session, "replaces_observation": {"recorded_seq": 3}, "restates": "said"}),
+            json!({"session": session, "restates": "said"}),
             json!({"source": source, "session": session, "restates": "said"}),
         ];
         let wide = "{\"big\":1e400,\"changed_by\"";
