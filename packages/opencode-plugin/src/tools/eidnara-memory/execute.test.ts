@@ -679,7 +679,7 @@ describe("a create asked again under another call id", () => {
             expect(transport.methods().slice(0, 2)).toEqual(["kernel.read", "kernel.commit"]);
         }));
 
-    // Rejects an answer that is silent where the memory that stands expires sooner than this call's would, a hint where the two expiries are one, and a hint without the word that a revise of the project's memory needs.
+    // Rejects an answer that is silent where the memory that stands expires sooner than this call's would, a hint where the two expiries are one, a hint without the word that a revise of the project's memory needs, and advice to give the project's memory the later expiry, to a create that was for one person, with no word to ask the user.
     test("a rejected approach that stands keeps its expiry, and the answer tells it where the call would have got a later one", () =>
         atNoon(async () => {
             const keeps = (id: string, at: string, needed = "") =>
@@ -692,6 +692,15 @@ describe("a create asked again under another call id", () => {
             const first = await create(client, { ...shared, antiMemory: soon }, "call-1");
             const told = keeps(first.objectId, "2027-03-02T00:00:00.000Z", " and forProject: true");
             expect((await create(client, shared, "call-2")).note).toContain(told);
+            // Her own create is answered by the project's memory. The revise that gives it the later expiry changes it for every session, so the answer says to ask the user, for the expiry as for the reason.
+            const asks = (what: string) =>
+                ` That gives ${what} to every session of the project, so ask the user first.`;
+            const hers = await create(client, REJECTED, "call-3");
+            expect(hers).toMatchObject({ outcome: "already stored", objectId: first.objectId });
+            expect(hers.note).toContain(
+                told.replace(". Its reason", `.${asks("the later expiry")} Its reason`),
+            );
+            expect(hers.note).toEndWith(`with forProject: true.${asks("the reason")}`);
             // One that the tool gave: no word on the same day, and the expiry an hour ahead of its end.
             const later = harness();
             const own = await create(later.client, REJECTED, "call-1");

@@ -107,8 +107,12 @@ export const ASKED_AGAIN: Row[] = [
                     if (isSent) await send(call);
                     throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
                 };
-                await door.create(REJECTED, "call-0");
+                const cut = await door.create(REJECTED, "call-0");
                 door.transport.call = send;
+                // The cut ran: ahead of the commit the tool cannot know and answers an error, and behind it the tool finds its own row.
+                const answered = cut.startsWith("Error:")
+                    ? "an error"
+                    : (JSON.parse(cut) as Answer).outcome;
                 // The client sends a commit again behind a lost answer, and the second send has to be the first one's request.
                 const digests = door.transport.calls
                     .filter(({ method }) => method === "kernel.commit")
@@ -118,8 +122,24 @@ export const ASKED_AGAIN: Row[] = [
                 const { got } = await twice(door);
                 const outcome = isSent ? "already stored" : "applied";
                 return [
-                    [digests.length, new Set(digests).size, stood, got[0], got[1], got[3]],
-                    [isSent ? 2 : 0, isSent ? 1 : 0, isSent ? 1 : 0, outcome, "already stored", 1],
+                    [
+                        answered,
+                        digests.length,
+                        new Set(digests).size,
+                        stood,
+                        got[0],
+                        got[1],
+                        got[3],
+                    ],
+                    [
+                        isSent ? "already applied" : "an error",
+                        isSent ? 2 : 0,
+                        isSent ? 1 : 0,
+                        isSent ? 1 : 0,
+                        outcome,
+                        "already stored",
+                        1,
+                    ],
                 ];
             }),
         ];
@@ -138,8 +158,9 @@ export const ASKED_AGAIN: Row[] = [
         atNoon(async (door) => {
             door.transport.person = ALICE;
             const own = await twice(door);
-            // The fake keeps every row for the project, so the row is given the scope that the daemon gives it.
-            door.kernel.scopeIds.set(own.first.objectId, aliceScopeId(""));
+            // The fake keeps every row for the project and serves a person's row whatever project its scope names, so the row is given the scope that the daemon gives it: her own, in the project that the row names.
+            const { project_root: root } = door.kernel.objects.get(own.first.objectId) ?? {};
+            door.kernel.scopeIds.set(own.first.objectId, aliceScopeId(root ?? ""));
             const hers = await ask(door, REJECTED, "call-3");
             const shared = await twice(door, { forProject: true });
             const kept = door.transport.calls

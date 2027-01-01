@@ -910,7 +910,7 @@ function renderStoredOutcome(
     const { object_id: objectId, created_commit_seq: commitSeq } = row.object;
     const id = contestMemoryId(objectId);
     const written = writtenMemory(client, { object_id: objectId, principal_only: isOwnRow(row) });
-    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name.
+    // A revise that gives a finding a reason alone keeps its evidence, and one of the project's memory in a person's session is refused without the word. The reason of a create that was a person's own would reach every session with that revise, also on a route that has lost its name, and so would the later expiry.
     const isFinding = rowCategory(row) === FINDING_CATEGORY;
     const needsWord = client.person() !== undefined && !isOwnRow(row);
     const needed = [
@@ -924,11 +924,11 @@ function renderStoredOutcome(
             : objectId === objectId.trim() && "the memory that `objectId` of this answer names";
     const revise = (to: string, given: string) =>
         target ? `; to give it ${to}, revise ${target}${given && ` with ${given}`}` : "";
-    const asks =
+    const asks = (what: string) =>
         target && isOwn && !isOwnRow(row)
-            ? " That gives the reason to every session of the project, so ask the user first."
+            ? ` That gives ${what} to every session of the project, so ask the user first.`
             : "";
-    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives${revise("another", needed)}.${asks}`;
+    const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives${revise("another", needed)}.${asks("the reason")}`;
     // The memory that stands keeps its own expiry, so the answer tells where that is another than the call would have got, and how to give it that one: a revise of a rejected approach that a tool takes names its category.
     const expiry =
         wouldExpire == null
@@ -942,7 +942,7 @@ function renderStoredOutcome(
     const kept =
         expiry == null || expiry === wouldExpire
             ? ""
-            : ` It keeps its expiry, ${new Date(expiry).toISOString()}, and not the later one that this call would give${revise("that one", fields.join(" and "))}.`;
+            : ` It keeps its expiry, ${new Date(expiry).toISOString()}, and not the later one that this call would give${revise("that one", fields.join(" and "))}.${asks("the later expiry")}`;
     return JSON.stringify({
         action,
         outcome: "already stored",
