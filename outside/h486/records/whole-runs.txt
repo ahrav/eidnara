@@ -1,0 +1,6 @@
+daemon-lib-proto: test result: FAILED. 5174 passed; 31 failed; 18 ignored; 0 measured; 0 filtered out; finished in 133.84s
+daemon-lib-proto2: test result: FAILED. 5196 passed; 10 failed; 18 ignored; 0 measured; 0 filtered out; finished in 133.66s
+daemon-lib-proto3: test result: FAILED. 5188 passed; 20 failed; 18 ignored; 0 measured; 0 filtered out; finished in 133.47s
+daemon-lib-proto4: test result: FAILED. 5199 passed; 10 failed; 18 ignored; 0 measured; 0 filtered out; finished in 137.18s
+daemon-lib-tip: test result: FAILED. 5193 passed; 16 failed; 19 ignored; 0 measured; 0 filtered out; finished in 137.34s
+daemon-lib-head: test result: FAILED. 5200 passed; 10 failed; 18 ignored; 0 measured; 0 filtered out; finished in 134.67s
