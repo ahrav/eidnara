@@ -3,13 +3,15 @@
 //! of a Bind does not show yet is sent there as one `kernel.commit`, as a seeded statement is. It is no operation of the
 //! contract. `docs/host-wire-protocol.md` states the read ahead of the first write in Section 7.23.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use portable_contract::Refusal;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Value, json};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
@@ -221,49 +223,53 @@ impl WorkspaceImport {
     }
 }
 
-/// The places at which the record that the product's capture keeps of a memory, its rationale, names other memories by their
-/// keys: each holds one key, and `contests` a list of them (`crates/daemon/src/memory_capture.rs`).
-const NAMING: [&str; 6] = [
-    "/restates",
-    "/typed_before",
-    "/contests",
-    "/contested_by/memory",
-    "/ended_by/memory",
-    "/changed_by/memory",
-];
-
 /// Gives each id of `row`, a line of another workspace's file, anew for the workspace of the term `here`. A data root holds
 /// an id once, whatever the workspace, so the file's own ids stay free for the workspace that they came from. The new ones
 /// depend on `here` and the old ones alone, so a later import of the same file finds what an earlier one stored. The record
-/// of a captured memory names other memories by their new keys too, also one that the file lacks.
+/// that capture keeps in a memory's rationale names other memories by their ids, and is given the new ones too, also of a
+/// memory that the file lacks. Stores hold such records, so a member joins these in the change that first writes it
+/// (`crates/daemon/src/memory_capture.rs`).
 fn anew(row: &mut Revision, here: &str) {
     let id = |kind: &str, old: &str| {
         let digest = tagged_digest(KEY_TAG, &[here, old]);
         format!("{kind}_{}", &digest[..32])
     };
+    let key = |old: String| id("mem", &old);
     row.object_id = id("mem", &row.object_id);
     row.decision_id = id("dec", &row.decision_id);
-    row.replaces = row.replaces.as_deref().map(|old| id("mem", old));
-    let record: Option<Value> = serde_json::from_str(&row.rationale).ok();
-    let Some(mut record) = record.filter(|record| record["source"] == "memory_capture") else {
-        return;
-    };
-    let mut is_moved = false;
-    for place in NAMING {
-        let named = match record.pointer_mut(place) {
-            Some(Value::Array(keys)) => keys.iter_mut().collect(),
-            one => Vec::from_iter(one),
-        };
-        for key in named {
-            // A change that names no memory holds the empty string.
-            if let Some(old) = key.as_str().filter(|old| !old.is_empty()) {
-                *key = json!(id("mem", old));
-                is_moved = true;
-            }
+    row.replaces = row.replaces.take().map(key);
+    if row.lineage == "memory_capture"
+        && let Ok(mut record) = serde_json::from_str::<Record>(&row.rationale)
+    {
+        for member in ["restates", "typed_before"] {
+            change(&mut record, member, key);
         }
+        change(&mut record, "contests", |old: Vec<String>| {
+            old.into_iter().map(key).collect()
+        });
+        for member in ["contested_by", "ended_by", "changed_by"] {
+            change(&mut record, member, |mut by: Record| {
+                change(&mut by, "memory", key);
+                by
+            });
+        }
+        row.rationale = serde_json::to_string(&record).expect("a map of JSON texts serializes");
     }
-    if is_moved {
-        row.rationale = record.to_string();
+}
+
+/// A JSON object whose members stand as their own texts, so no text inside one is read and each stays as it is.
+type Record = BTreeMap<String, Box<RawValue>>;
+
+/// Puts what `new` makes of the member `name` in its place, where it is there and decodes as a `T`.
+fn change<T: DeserializeOwned + Serialize>(
+    record: &mut Record,
+    name: &str,
+    new: impl FnOnce(T) -> T,
+) {
+    if let Some(member) = record.get_mut(name)
+        && let Ok(old) = serde_json::from_str(member.get())
+    {
+        *member = to_raw_value(&new(old)).expect("strings and maps of them serialize");
     }
 }
 

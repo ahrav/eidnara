@@ -1669,9 +1669,7 @@ async fn an_import_under_another_id_takes_no_name_from_the_files_own_workspace()
     assert_eq!(imported, done([8, 8, 0], 0));
     assert_eq!(written(&roots.to), first);
     assert_eq!([NAMED, INTO].map(|named| live(&roots.to, &named)), [8, 8]);
-    for daemon in daemons {
-        daemon.shutdown();
-    }
+    drop(daemons.map(FixtureProcess::shutdown));
 }
 
 /// The subject's namesake under the second root wrote a name of the file first, with another text. The file is read in
@@ -1700,9 +1698,7 @@ async fn a_file_is_read_in_whole_where_another_workspace_wrote_its_names_first()
     };
     assert_eq!(texts(&INTO), ["a lamp of the file", "a rope of the file"]);
     assert_eq!(texts(&NAMED), ["a rope of the neighbour"]);
-    for daemon in daemons {
-        daemon.shutdown();
-    }
+    drop(daemons.map(FixtureProcess::shutdown));
 }
 
 /// The id of the kind `mem` or `dec` that the id `old` of a file becomes in the workspace of the term `here`, which is not
@@ -1717,16 +1713,18 @@ pub fn new_id(kind: &str, here: &str, old: &str) -> String {
     format!("{kind}_{}", &sha256_hex(&hashed)[..32])
 }
 
-/// `rows` of a file with each of their ids anew for the workspace of the term `here`, as [`new_id`] gives it.
-fn anew(mut rows: Vec<Value>, here: &str) -> Vec<Value> {
+/// `rows` of a file with each of their ids anew for the workspace `workspace`, as [`new_id`] gives it.
+fn anew(mut rows: Vec<Value>, workspace: &str) -> Vec<Value> {
+    let here = term_of(&unmapped_root(workspace));
     for row in &mut rows {
-        for (member, kind) in [
-            ("object_id", "mem"),
-            ("decision_id", "dec"),
-            ("replaces", "mem"),
-        ] {
+        for member in ["object_id", "decision_id", "replaces"] {
+            let kind = if member == "decision_id" {
+                "dec"
+            } else {
+                "mem"
+            };
             if let Some(id) = row.get_mut(member) {
-                *id = json!(new_id(kind, here, id.as_str().unwrap()));
+                *id = json!(new_id(kind, &here, id.as_str().unwrap()));
             }
         }
     }
@@ -1757,7 +1755,7 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
     let here = term_of(&unmapped_root(RECEIVER));
     assert_eq!(moved.lines().next(), Some(&*head(&here)));
     let moved = revisions(&moved);
-    assert_eq!(moved, anew(revisions(&file), &here));
+    assert_eq!(moved, anew(revisions(&file), RECEIVER));
     let shared0 = json!([
         "mem_4dfd2ffa0a3821c2b2029b751fc57c8f",
         "dec_ca35145ca6e2b079552ffcab89958bba",
@@ -1782,9 +1780,7 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
     assert_eq!(status, 0, "{stderr}");
     assert_eq!(import(), held(4, 16));
     assert_eq!(payload(&roots.to, &key), marker());
-    for daemon in daemons {
-        daemon.shutdown();
-    }
+    drop(daemons.map(FixtureProcess::shutdown));
 }
 
 /// The file goes to another data root under another id, and the one that is written there comes back under the old id,
@@ -1813,8 +1809,8 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
     assert_eq!(import_in(&roots.from, &back, &BOTH), whole);
     let again = roots.state.path().join("again");
     let returned = revisions(&exported(&roots.from, &NAMED, &again));
-    let [receiver, subject] = [RECEIVER, SUBJECT].map(|id| term_of(&unmapped_root(id)));
-    assert_eq!(returned, anew(anew(revisions(&file), &receiver), &subject));
+    let twice = anew(anew(revisions(&file), RECEIVER), SUBJECT);
+    assert_eq!(returned, twice);
 
     assert_eq!(live(&roots.to, &INTO), 14);
     assert_eq!(there(&again), whole);
@@ -1826,9 +1822,7 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
     assert_eq!(payload(&roots.from, "shared2"), marker());
     let key = new_id("mem", &term_of(&unmapped_root(third[1])), "shared2");
     assert_eq!(payload(&roots.from, &key)["summary"], prose("shared2", 12));
-    for daemon in daemons {
-        daemon.shutdown();
-    }
+    drop(daemons.map(FixtureProcess::shutdown));
 }
 
 /// A memory that was corrected twice, a retired one and a live one go to another id. A later file of the same workspace has
@@ -1859,7 +1853,7 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
         let ended = import_of(&roots.to, &INTO, &roots.file, &[]);
         assert_eq!(ended, done([3, lines.len(), 0], 0));
         let moved = exported(&roots.to, &INTO, &roots.state.path().join(name));
-        assert_eq!(revisions(&moved), anew(revisions(&file), &here));
+        assert_eq!(revisions(&moved), anew(revisions(&file), RECEIVER));
     }
     let key = new_id("mem", &here, "first");
     let members = json!({"workspace": RECEIVER});
@@ -1870,9 +1864,9 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 
 /// The records that capture keeps of four memories name one another and a memory that the file lacks, in each form of its
 /// writers. Behind an import under another id each name is the new key, by which the memory that contests the first is read,
-/// and nothing else is changed: no session that is named as a memory is, no change that names none, and no rationale that
-/// is not such a record. A second run changes no row. A later sentence that replaces the first retires the note that it
-/// restates.
+/// and nothing else is changed: no session, message or evidence that is named as a memory is, and no record of a memory
+/// that capture did not write. A second run changes no row. A later sentence that replaces the first retires the note that
+/// it restates.
 ///
 /// Rejects an import that leaves these names as they are: the statement then reads as one that nobody contests, and its
 /// note outlives it.
@@ -1880,7 +1874,7 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
 async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
     let roots = roots();
     let daemon = opened(FixtureProcess::start_folding_at(roots.to.clone())).await;
-    let ids = ["said", "report", "ended", "moot", "note"];
+    let ids = ["said", "report", "ended", "cites", "note"];
     let records = |key: &dyn Fn(&str) -> String| {
         let (source, session) = ("memory_capture", "note");
         let by = |memory: String| json!({"memory": memory, "session": session, "stated_seq": 3, "effect": "moot", "message": "said"});
@@ -1888,8 +1882,8 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
             json!({"source": source, "session": session, "quote": CAPTURED, "restates": key("note"), "contested_by": by(key("report"))}),
             json!({"source": source, "session": session, "contests": [key("said"), key("absent")]}),
             json!({"source": source, "session": session, "typed_before": key("said"), "ended_by": by(key("report")), "changed_by": by(key("said"))}),
-            json!({"source": source, "session": session, "changed_by": by(String::new()), "replaces_observation": {"recorded_seq": 3}}),
-            json!({"session": session, "restates": "said"}),
+            json!({"source": source, "session": session, "citation_evidence": ["note"], "replaces_observation": {"recorded_seq": 3}}),
+            json!({"source": source, "session": session, "restates": "said"}),
         ];
         records.map(|record| record.to_string())
     };

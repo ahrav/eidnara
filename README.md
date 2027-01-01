@@ -1704,7 +1704,7 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 a memory of a project that a harness works in, and with `--principal <name>` for a memory kept for one principal,
 erases one memory while the daemon runs: in one commit it replaces the memory's text in every revision in the store
 and retires the memory.
-No command brings it back but an import, under another workspace, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
+No command brings it back but an import, under another workspace than the file's, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks whatever was stored since, in this project and in every other. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
@@ -1742,7 +1742,7 @@ in one, [delete the project's memory](#deleting-one-projects-memory). A file tha
 erase can still hold the value; delete it yourself. Where that file was imported, under another data root or into
 another workspace of this one, erase the memory there too: by the same key where it was read in under the workspace that
 it came from, and else by the key that it has there. A search for its text in that workspace shows the key of a live
-memory; a file that `workspace export` writes of that workspace shows the key of each, a retired one and an earlier text
+memory; a file that `workspace export` writes of that workspace shows the key of each that it carries, a retired one and an earlier text
 among them. Then set `memory.auto_capture` to `true` again
 and, in a new session, state the rule that you keep, without the value.
 
@@ -1825,7 +1825,7 @@ the request may have been applied, and for a create, a revision or a merge names
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
 daemon runs, as [Erasing one memory](#erasing-one-memory) does for one: it replaces each memory's text in every revision
 in the store and retires the memory. It does the same for the list of files that your messages named. It also deletes
-the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import, under another workspace, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
+the statements and the waiting messages that are kept under a name, whatever the name. No command brings it back but an import, under another workspace than the file's, of a file that was exported before; an older copy of the store does too, if you put it back. The copy holds every project of the data root: once it is put back, the store also lacks what any other project stored since. Run it as
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
