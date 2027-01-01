@@ -1857,6 +1857,8 @@ async fn a_drop_and_a_deletion_wait_for_the_claim_that_is_about_to_issue_its_wor
                 )
             })
         };
+        // Each holds the capture gate through its write, so that no publication saves a memory of what it takes.
+        until_the_gate_is_held(&handler).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let ahead_of_the_issue = queued();
         release.send(()).unwrap();

@@ -3,14 +3,19 @@
  * to each plugin ahead of a request. "Superpowers" does. Over OpenCode, both plugins and the daemon, in both orders of
  * the plugin list: the model gets these instructions once in each request, with the bytes and at the place of a request
  * without Eidnara, also once a summary stands for the first prompt, and neither Eidnara's summarizer nor its memory
- * takes them for words of the user's.
+ * takes them for words of the user's. Another can check what it is handed: with one behind Eidnara that takes out each
+ * message without an id or a creation time, the summary reaches the model all the same.
  */
 import { beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pluginEntryPath } from "../src/opencode-runner/spawn";
-import { RustTestHarness, type RustTestHarnessOptions } from "../src/rust-harness";
+import {
+    type RustPassLine,
+    RustTestHarness,
+    type RustTestHarnessOptions,
+} from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
@@ -29,6 +34,45 @@ export const OtherPlugin = async () => ({
         if (firstUser.parts.some((p) => p.type === "text" && p.text.startsWith(${JSON.stringify(MARKER)}))) return;
         const ref = firstUser.parts[0];
         firstUser.parts.unshift({ ...ref, type: "text", text: TEXT });
+    },
+});
+`;
+
+/**
+ * A plugin that takes out each message without an id or a creation time, and writes to `record` what it took out in
+ * each call, and whether it was handed a summary.
+ */
+const checkingPlugin = (record: string) => `
+import { appendFileSync } from "node:fs";
+const isWhole = ({ info }) => typeof info.id === "string" && typeof info.time?.created === "number";
+export const CheckingPlugin = async () => ({
+    "experimental.chat.messages.transform": async (_input, output) => {
+        const taken = output.messages
+            .filter((message) => !isWhole(message))
+            .map(({ info, parts }) => ({ info, text: parts.map((part) => part.text ?? "").join("") }));
+        const wasHandedSummary = JSON.stringify(output.messages).includes("Fixture-authored");
+        appendFileSync(${JSON.stringify(record)}, JSON.stringify({ taken, wasHandedSummary }) + "\\n");
+        output.messages.splice(0, Infinity, ...output.messages.filter(isWhole));
+    },
+});
+`;
+
+/**
+ * A plugin that, listed behind Eidnara, keeps the daemon's messages, and listed ahead of it puts them back into the next
+ * array with a text of its own in the first, and writes how many it put back in each call to `record`.
+ */
+const returningPlugin = (place: "ahead" | "behind", record: string) => `
+import { appendFileSync } from "node:fs";
+export const ReturningPlugin = async () => ({
+    "experimental.chat.messages.transform": async (_input, { messages }) => {
+        if (${JSON.stringify(place)} === "behind") {
+            globalThis.keptOfEidnara = structuredClone(messages.filter(({ info }) => info.id?.startsWith("eidnara_")));
+            return;
+        }
+        const [first, ...others] = globalThis.keptOfEidnara ?? [];
+        if (first) messages.unshift({ ...first, parts: [...first.parts, { type: "text", text: "a reminder" }] });
+        messages.push(...others);
+        appendFileSync(${JSON.stringify(record)}, \`\${first ? 1 + others.length : 0}\\n\`);
     },
 });
 `;
@@ -83,6 +127,31 @@ const start = (
             }),
     );
 
+/** OpenCode with `plugins` alone, whose sessions Eidnara folds behind a few prompts. */
+async function startFolding(plugins: readonly string[], daemonEnv: Record<string, string> = {}) {
+    const h = await start(
+        plugins,
+        {
+            modelContextLimit: 40_000,
+            eidnaraConfig: {
+                history_summarizer: { model: "fixture/deterministic" },
+                execute_threshold_percentage: 40,
+                memory: { auto_capture: true, auto_search: { enabled: false } },
+            },
+        },
+        daemonEnv,
+    );
+    h.mock.addMatcher(({ system, tools, messages }) => {
+        if (!JSON.stringify(system ?? "").includes("## Eidnara")) return null;
+        const bytes = Buffer.byteLength(JSON.stringify({ system, tools, messages }));
+        return {
+            text: "ok",
+            usage: { input_tokens: Math.ceil(bytes / 4), output_tokens: 10 },
+        };
+    });
+    return h;
+}
+
 describe.skipIf(!prereqs.ok)(
     "OpenCode with another plugin that writes into the first prompt",
     () => {
@@ -118,29 +187,10 @@ describe.skipIf(!prereqs.ok)(
                 const dump = join(root, "summarizer-calls.jsonl");
                 writeFileSync(other, OTHER_PLUGIN);
                 const list = [`file://${other}`, `file://${pluginEntryPath()}`];
-                const h = await start(
-                    order === "ahead of Eidnara" ? list : list.reverse(),
-                    {
-                        modelContextLimit: 40_000,
-                        eidnaraConfig: {
-                            history_summarizer: { model: "fixture/deterministic" },
-                            execute_threshold_percentage: 40,
-                            memory: { auto_capture: true, auto_search: { enabled: false } },
-                        },
-                    },
-                    { EIDNARA_FIXTURE_SUMMARIZER_DUMP: dump },
-                );
+                const h = await startFolding(order === "ahead of Eidnara" ? list : list.reverse(), {
+                    EIDNARA_FIXTURE_SUMMARIZER_DUMP: dump,
+                });
                 try {
-                    h.mock.addMatcher(({ system, tools, messages }) => {
-                        if (!JSON.stringify(system ?? "").includes("## Eidnara")) return null;
-                        const bytes = Buffer.byteLength(
-                            JSON.stringify({ system, tools, messages }),
-                        );
-                        return {
-                            text: "ok",
-                            usage: { input_tokens: Math.ceil(bytes / 4), output_tokens: 10 },
-                        };
-                    });
                     await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
                     const sessionId = await h.createSession();
                     const sent: Sent[] = [];
@@ -214,5 +264,100 @@ describe.skipIf(!prereqs.ok)(
                     rmSync(root, { recursive: true, force: true });
                 }
             }, 300_000);
+
+        it("has one summary in each request with a plugin that puts the daemon's messages back", async () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-another-plugin-returns-"));
+            const record = join(root, "returned.txt");
+            const [ahead, behind] = (["ahead", "behind"] as const).map((place) => {
+                const file = join(root, `${place}.js`);
+                writeFileSync(file, returningPlugin(place, record));
+                return `file://${file}`;
+            }) as [string, string];
+            const h = await startFolding([ahead, `file://${pluginEntryPath()}`, behind]);
+            try {
+                await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+                const sessionId = await h.createSession();
+                let passes: RustPassLine[] = [];
+                // One more request behind the first that the daemon folded, so that a summary is put back as well.
+                while (passes.slice(0, -1).every(({ reason }) => reason !== "coverage_fold")) {
+                    if (passes.length >= 40) throw new Error("no fold in 40 turns");
+                    await h.sendPrompt(sessionId, `turn ${passes.length}: ${h.ballast(1_500)}`);
+                    passes = await h.waitForRustPasses(passes.length + 1);
+                }
+                const returned = readFileSync(record, "utf8")
+                    .split("\n")
+                    .filter(Boolean)
+                    .map(Number);
+                const sent = h.mainRequests().map(({ body }) => JSON.stringify(body.messages));
+                const shown = sent.map((text) => text.split("<session-history>").length - 1);
+                console.log(`[returning plugin] put back ${returned} | summaries ${shown}`);
+
+                expect(passes.every(({ applied }) => applied)).toBe(true);
+                // The daemon was shown OpenCode's own messages alone, and wrote each of its own once.
+                expect(shown).toEqual(sent.map(() => 1));
+                expect(sent.at(-1)).toContain("Fixture-authored");
+                expect(sent.join()).not.toContain("a reminder");
+                expect(returned.slice(1).every((count) => count >= 2)).toBe(true);
+            } finally {
+                await h.dispose();
+                rmSync(root, { recursive: true, force: true });
+            }
+        }, 300_000);
+
+        it("keeps the summary with a plugin behind Eidnara that takes out each message without an id or a creation time", async () => {
+            const root = mkdtempSync(join(tmpdir(), "eidnara-another-plugin-checks-"));
+            const other = join(root, "other-plugin.js");
+            const record = join(root, "taken.jsonl");
+            writeFileSync(other, checkingPlugin(record));
+            const h = await startFolding([`file://${pluginEntryPath()}`, `file://${other}`]);
+            try {
+                await h.host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
+                const sessionId = await h.createSession();
+                /** The requests from the first one on that the daemon folded, by its own word in the line of the pass. */
+                const folded: { role?: string; content?: unknown }[][] = [];
+                let turn = 0;
+                while (folded.length < 3 && turn < 40) {
+                    turn += 1;
+                    const said = turn === 1 ? FIRST_PROMPT : `turn ${turn}:`;
+                    const cursor = h.mainRequests().length;
+                    await h.sendPrompt(sessionId, `${said} ${h.ballast(1_500)}`);
+                    const requests = h.mainRequests().slice(cursor);
+                    if (requests.length === 0) throw new Error(`turn ${turn} sent no request`);
+                    const passes = await h.waitForRustPasses(turn);
+                    if (passes.some(({ reason }) => reason === "coverage_fold"))
+                        for (const { body } of requests)
+                            folded.push(body.messages as (typeof folded)[number]);
+                }
+                const calls = readFileSync(record, "utf8")
+                    .split("\n")
+                    .filter(Boolean)
+                    .map(
+                        (row) => JSON.parse(row) as { taken: unknown[]; wasHandedSummary: boolean },
+                    );
+                const taken = calls.flatMap((call) => call.taken);
+                const sent = folded.map((messages) => ({
+                    opensWith: messages[0]?.role,
+                    hasSummary: JSON.stringify(messages).includes("Fixture-authored"),
+                }));
+                for (const { raw } of await h.waitForRustPasses(turn))
+                    console.log(`[checking plugin] ${raw}`);
+                for (const row of sent)
+                    console.log(`[checking plugin] sent ${JSON.stringify(row)}`);
+                for (const message of taken)
+                    console.log(`[checking plugin] took out ${JSON.stringify(message)}`);
+
+                expect(sent.length).toBeGreaterThanOrEqual(3);
+                expect({ sent, taken: taken.length }).toEqual({
+                    sent: sent.map(() => ({ opensWith: "user", hasSummary: true })),
+                    taken: 0,
+                });
+                // The control: the plugin stood behind Eidnara, so it was handed the summary of each of these requests.
+                const handed = calls.filter((call) => call.wasHandedSummary);
+                expect(handed.length).toBeGreaterThanOrEqual(sent.length);
+            } finally {
+                await h.dispose();
+                rmSync(root, { recursive: true, force: true });
+            }
+        }, 300_000);
     },
 );

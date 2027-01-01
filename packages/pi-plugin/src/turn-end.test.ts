@@ -4,6 +4,7 @@ import {
     chmodSync,
     mkdirSync,
     mkdtempSync,
+    readFileSync,
     realpathSync,
     renameSync,
     rmSync,
@@ -12,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
@@ -21,6 +23,7 @@ import { createCountingPi, eventually } from "./__tests__/test-utils";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import * as memoryCapture from "./memory-capture-native";
+import { noteFile } from "./opened-sessions";
 import * as subagentRunner from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
 import * as piTransform from "./transform/pi-transform";
@@ -288,12 +291,28 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         }
         return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
     });
+    const goBy = (name: string) => ({ name, file: "", readAtMs: 0 });
+    // The session goes by another name than the one that is configured, as where its route stands from before a change.
+    let asking = "otto";
+    // Its own route stands under `mira` from the second turn on. Rejects a runtime that keeps the first name it asked
+    // for a session.
+    let noting = "otto";
+    // Pi runs the session's turns in a folder below the root of a checkout. Rejects a turn's end that asks for the session's
+    // name at that folder, where no route stands: the client would say the configured name.
+    const below = join(pi.root, "below");
+    for (const made of [join(pi.root, ".git"), below]) mkdirSync(made);
+    const root = resolveProjectRootDirectory(pi.root);
+    const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
+        goBy(id === SESSION && where === root ? noting : asking),
+    );
     undo.push(() => {
         call.mockRestore();
         route.mockRestore();
+        person.mockRestore();
     });
     const { sessionManager, ui } = pi.ctx;
     const ofPi = { ...sessionManager, getSessionFile: () => file };
+    const turn = { ...pi.ctx, cwd: below, sessionManager: ofPi };
     const forget = async (typed: string) => {
         const input = mock(async (_title: string) => typed);
         const another = { ...sessionManager, getSessionId: () => "another" };
@@ -301,18 +320,30 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         await pi.commandHandlers.get("eidnara-forget")?.("", ctx);
         return input.mock.calls.length;
     };
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
-    // Pi writes the file with the first message, and until then there is nothing to note.
+    await pi.emit("agent_end", {}, turn);
+    // Pi writes the file with the first message, and until then there is nothing to note. Asked under the name that the
+    // turn went by, which a note would be under.
     expect(await forget("yes")).toBe(0);
     writeFileSync(file, "{}\n");
-    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    noting = "mira";
+    await pi.emit("agent_end", {}, turn);
+    // The note holds the place and the name, and nothing else of what the client says of the person.
+    const place = { sessionId: SESSION, projectRoot: root, sessionFile: file, name: "mira" };
+    const noted = { ...place, resolvedFile: realpathSync(file) };
+    expect(JSON.parse(readFileSync(noteFile(noted), "utf8"))).toStrictEqual(noted);
+    // Under the name that noted it, which the file alone holds back.
+    asking = "mira";
     expect(await forget("yes")).toBe(0);
+    asking = "otto";
     rmSync(file);
     await pi.emit("agent_end");
+    // The turn noted the name that its session goes by.
+    expect(await forget("yes")).toBe(0);
+    asking = "mira";
     expect(await forget("no")).toBe(1);
     expect(deleted).toEqual([]);
     expect(await forget("yes")).toBe(1);
-    expect(deleted).toEqual([[SESSION, pi.root, false, true]]);
+    expect(deleted).toEqual([[SESSION, root, false, true]]);
     // Nothing is sent again by itself, and the session is shown until the daemon says that it is gone.
     isOff = false;
     for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");

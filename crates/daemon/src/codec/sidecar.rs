@@ -693,7 +693,8 @@ fn optimal_block_metas<'a>(
 /// The codecs digest only identities: a message id for a native message that carries none
 /// (`opencode-hash-…`, `opencode-<role hash>`, Pi row ids) and a synthetic tool id
 /// (`synth_tool_id`) for a call without one. These ids persist in session state,
-/// so their spelling is stable. Block alignment compares canonical text and takes no digest.
+/// so their spelling is stable. The id of a message that the daemon writes for OpenCode
+/// (`eidnara_…`) stands in the answer alone. Block alignment compares canonical text and takes no digest.
 ///
 /// Serialization failure hashes an empty byte sequence. Requests above 64 characters
 /// return the full 64-character digest.

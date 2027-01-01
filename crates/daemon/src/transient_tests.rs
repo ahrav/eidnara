@@ -2706,9 +2706,10 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
         assert_eq!(kept.counts["adapter_refused"], 3, "{tools:?}");
     }
     let other = keep(&turn, listed(&[VAULT])).await;
+    let shown = line(&format!("[not typed: \"{output}\"]"));
     for kept in [&plain, &other] {
         assert_eq!(native(kept), native(&plain));
-        assert!(kept.prompts.contains(&line(output)), "{}", kept.prompts);
+        assert!(kept.prompts.contains(&shown), "{}", kept.prompts);
         for text in [output, answer].into_iter().chain(ends) {
             let place = format!("data/eidnara/context/store.db:tags.source_bytes: {text:?}");
             assert!(kept.found.contains(&place), "{:#?}", kept.found);

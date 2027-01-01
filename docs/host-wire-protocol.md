@@ -1426,7 +1426,7 @@ that differ only in raw path bytes stay distinct.
 Within a project and harness there is one queue, with its lease, for each principal that a route names (Section 7.2),
 and one for the routes that name none. A source stands in the queue of the route that queued it, and only a route of
 that queue leases, extracts or publishes it. Where no route of a queue opens any more, a source without a frozen plan
-expires as above, and one with a frozen plan stays until such a route opens, a deletion of its session takes it (above) or an `erase_project` of its project abandons it (Section 7.17). A source that an
+can expire as above, and one with a frozen plan stays until such a route opens, a deletion of its session takes it (above), a drop with `all` takes it (below), an `erase_project` of its project abandons it (Section 7.17), or a restore of its project abandons it because it was first queued at or after the archive's `at_ms` (Section 7.20). A source that an
 earlier build queued stands in the queue of the routes that name none, whatever its route named.
 
 A model dispatch is recorded
@@ -2400,8 +2400,8 @@ waits for that drain, and its calls of `memory.capture.next` name no `model`. A
 judging run that a drained `next` started (above) is the daemon's own and can
 outlive the harness that called.
 
-`memory.capture.drop` drops, at the wish of the user, the pending sources that
-hold no frozen plan: those that `waiting_messages` of `session.status` counts,
+`memory.capture.drop` drops, at the wish of the user, the pending sources of the route's queue, with or without a frozen plan
+(`waiting_messages` of `session.status` counts only those without one),
 or with `all` those of every project of the route's harness from routes that name the same principal, or from routes
 that name none where the calling route names none. The booleans `all`
 and `preview` are both required, and `preview` counts and writes nothing. Its
@@ -2410,9 +2410,9 @@ answer names as `through` the last source that it counted, where it counted any:
 changes nothing in it, and any other text is `invalid_params`. A drop that sends it back takes nothing
 that was queued behind the count; a drop without it takes all that waits. A
 `preview` that sends it is `invalid_params`. A
-source is dropped as one that expires (`memory.capture`, above): its text is
-released, its identity is retained until a prune deletes it at least 30 days after the drop or a deletion of its session takes it, and an extraction that is out
-stores nothing for it. That identity holds the id of its session, so what a fork
+source is dropped as one that expires (`memory.capture`, above): the queue releases its text and any frozen plan
+but keeps its identity until a prune deletes it at least 30 days after the drop or a deletion of its session takes it; an extraction that is out
+stores nothing more for it, and what the Kernel has already committed stays. That identity holds the id of its session, so what a fork
 offers of the same message is a new source. The store of sources is not touched and keeps the
 message for 30 days. With `memory_reviewer.enabled` at any time in these the reviews can
 read it there, send it and change a memory by it. A review asks the user's own file ahead of each
@@ -2431,7 +2431,9 @@ up, and the capture switches are not asked. The answer is
 drop `{"state":"dropped","count":3,"since":1,"elsewhere":5}`: `count` is what was
 counted or dropped, `since` what the request covers and was queued behind `through`,
 which still waits, and `elsewhere` what waits in the other projects of the harness and a request with `all`
-would cover too, always 0 with `all`. Beside them `review_of` stands where the user's own file, as it reads
+would cover too, always 0 with `all`. The preview's `count` and `elsewhere`, and the drop's `count`, `since` and
+`elsewhere`, include pending sources with a frozen plan, unlike `waiting_messages`; a counted source that completes or is
+abandoned before confirmation is not dropped, and no later source takes its place. Beside them `review_of` stands where the user's own file, as it reads
 at the call, has `memory_reviewer.enabled` on with a model and does not turn it off by
 `history_summarizer.disable`: `"sessions"` under `review` `session` and an `apply` other than `propose`, and
 `"memories"` under any other setting. It is `"unanswered"` where that file gave no answer within two seconds,
@@ -2441,8 +2443,9 @@ otherwise. A client says then, in its question and in its receipt, that this rev
 messages to its model and change a memory by them, or that nobody could tell whether one is on. A `through` belongs to the count that gave it: the
 order of two sources is known within one process of the daemon alone, and a drop covers what its own question
 counted. One of an earlier process, of another harness, of another principal or none, of a count with another `all`, or,
-where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, the answer
-is `store_failed`. No model tool sends this call; both plugins send it for
+where `all` is false, of another project, and one whose number was changed, drops nothing and is answered with `{"state":"outdated"}`. Where the store refuses, or where a
+drop waits up to five seconds for the capture gate and does not take it, the answer is `store_failed`; a drop whose wait
+ends this way changes no queue row. No model tool sends this call; both plugins send it for
 `/eidnara-memory-mark drop-waiting`.
 
 `memory.capture.status` returns `available` with project-level `pending`, `prepared`, `completed`, and `failed` counts
@@ -4459,6 +4462,8 @@ No response member carries a message ordinal.
 
 The host's own lines. For `opencode-aisdk` the reconstructed array holds each `user` message of the request's `native_messages` whose parts are all synthetic text, such as the line that says the user ran a command, although the daemon's own messages leave it out. It stands once, as `native_messages` holds it, before the message that follows it there, and only while the array holds that message, since the line speaks of it. A compaction summary message (Section 7.10.3) and a message whose parts are all synthetic are passed over in finding that message, unless the array holds them. Lines at the end of `native_messages` stand behind the last of its messages that the array holds, and behind the daemon's own todo row, the assistant message whose tool part holds `syntheticTodoMarker: true`, where that follows it. A message whose `info` has no string id, or one with the prefix `eidnara_`, is no such line. The lines carry no ordinal, no tag and no coverage, and the measures that plan a fold do not count them.
 
+In the array reconstructed for `opencode-aisdk`, each message that the daemon writes itself (one that it inserts ahead of the window, the `user` message that holds the stored texts of a chosen message, or its own todo row) has an `info.id` that begins with `eidnara_` and an `info.time.created` of 0. A message of `native_messages` that the array holds, whole or cut, is none of these and keeps the id and the creation time that it came with. The ids of the daemon's messages are distinct within one array, and one stays the same from answer to answer while its role, its parts and the number of equal ones ahead of it do. What follows the prefix is opaque.
+
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session whose summary can still be stored, be it one that a pass began or one that a later pass has taken up. A run ends with the daemon's process: behind a restart the member is `true` from the time a pass takes up the earlier run until the daemon lets it go, for a moment where nothing of the run is left. The daemon stores that run's summary where its answer was kept, and otherwise begins it once more, a minute later, on a route whose passes begin summaries. The summary of a run that `session.wrapup` began in this process is stored only while no later pass has begun: such a pass ends that run. Where it begins none in its place, it answers `no_fire` with `"superseded"`, or with `"no_models"` or `"compaction_off"` on a route that was bound with `compaction.edits` at `true` and without summaries; each names no run to wait for, and `run_alive` is `false` until a later pass begins one. `"no_models"`, `"eidnara_off"`, `"compaction_off"` and `"config_unread"` say that the pass began no run: the daemon begins no new summary until a summarizer model is in effect and the user's file can be read, turns none off, and holds no key at its top, in `memory`, in `history_summarizer` or in `compaction` that the daemon does not know. A route that was bound with `compaction.edits` at `true` and without summaries begins none before it is bound again, whatever the file says by then. Under Eidnara's fold authority a pass of a primary session on such a route answers `"no_models"` where no summarizer model was in effect at the bind, and `"compaction_off"` otherwise, also while the daemon follows a run that this route did not begin, such as one from before its bind or one that an ended daemon left; `run_alive` alone tells of that run. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
 
 The same diagnostics have the member `keeps_failing`, `true` where eight runs of the session in a
@@ -4799,7 +4804,12 @@ behind `before` under the project's scopes, of every domain and every
 visibility, whole commits newest first, and ends between two commits; a first
 commit that alone holds more is tested whole. Once the stored payloads of the
 decisions it has tested pass 64 MiB (67,108,864 bytes) it likewise ends before
-the next commit that holds a decision it would test. It tests a decision only under a
+the next commit that holds a decision it would test. A decision whose own newest
+admission hides it on every surface counts toward both numbers, and for the
+commit that the walk ends before, as a decision it tests does, and its text is
+not tested. An own newest admission hides so where its class is `secret` or its
+stored visibility is neither `automatic` nor `explicit_labeled`; a decision
+hidden in another way is tested. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
 the scopes whose project term the Kernel's scope-term statement keeps for the
 project (an exact or set value that names it, a redacted value, or any other
@@ -4852,10 +4862,11 @@ number of rows it holds:
 | Member | Value |
 | --- | --- |
 | `ranked` | The number of rows a scan counts among the decisions the walk kept. The page asks the route's serving view which of those decisions the surface serves, and reads by id the rows it holds alone. |
-| `ranked_at_most` | The number of decisions the walk kept, of every domain and every visibility. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
+| `ranked_at_most` | The number of decisions the walk kept, of every domain, and of every visibility but that of a decision whose own newest admission hides it on every surface, whose text the walk does not test. The page answers it in the place of `ranked` where the body holds `room` and that number is no greater than `room`: it takes no count from the serving view and reads the kept decisions by id, best first, until it holds `top` rows a scan counts or none is left. The rows a scan counts are at most as many. |
 
 `ranked` counts no row that the surface does not serve. `ranked_at_most` counts
-each decision the walk kept, one the surface hides among them: it is an upper
+each decision the walk kept, one the surface hides among them where its own
+newest admission does not hide it on every surface: it is an upper
 bound of the caller's own count. A caller MUST NOT carry it, or a count made
 with it, into an answer it gives; one that needs the count itself asks the page
 again with `room` 0.
@@ -4881,7 +4892,7 @@ page does. Where the rows of a page with no count ended it (its `max_rows`, the
 payload sizes or the bytes), `next` is the position of its last row. Where its
 walk's bound
 ended it, `next` names the newest commit that holds a decision the walk would
-test and did not, with an empty `object_id`. So `next` stands at or behind
+count toward its bounds and did not, with an empty `object_id`. So `next` stands at or behind
 every row of its page, strictly behind the request's `before` in serving
 order, and never names
 an object the route's project may not see. A page asked without `top` whose
@@ -5005,7 +5016,7 @@ The operation retires no observation but the source descriptors that the daemon 
 
 ### 7.22 Keeping a host's reference
 
-`{"op":"refer_reference", ...}` and `{"op":"retire_reference", ...}` are operations of `kernel.commit` that keep, in the domain `host-references` under the route's bound project and principal, at most one live row a key: the key, the revision, the order and the fields that the caller hands in, and the principal's name as its `author` and `applies_to`. Each stands alone in its commit and in no preview, and a route that names no principal is refused. A `refer_reference` whose order is not above the row's changes no row and answers what stands; one that takes effect overwrites the preceding stored revision's payload in the same commit, where there is one. Where a reference stands, a `retire_reference` is judged by its order alone, and its revision is not compared: where the row's order is not above the operation's, the operation overwrites the payload of the reference and retires the row in the same commit, leaving the row's own order and a digest of the key; where the row's order is above it, the reference stays as it was. Of a key that stands retired it answers `done` at any order, and it raises no row's order and writes no row for a key that has none; the receipts keep the revisions that were answered. An answer never names the key, and a caller puts no text of the reference into the request's `intent` and makes its `request_digest` over no field and not over the key, since the store keeps both. A `kernel.commit` operation that names the domain, or that replaces, retires or marks one of its rows that the route reads, is refused as `invalid_input`, and so is an artifact that names the domain; Section 7.9 lists the reserved id prefixes. A `refer_reference` whose key or field the store would mask as a secret writes nothing and is refused. `erase_project` reaches the rows as it reaches every decision. Behind a commit that overwrote, the daemon attempts one truncating checkpoint of the Kernel store's write-ahead log; where it is held back or does not run, the earlier text can remain in the store's file or in its log until a truncating checkpoint succeeds, and the answer does not say so. An overwrite also leaves what Section 7.16 puts outside an erase. The checkpoint waits for the store's writer until the later of the request's deadline and five seconds behind the commit, and then, holding the writer, up to five seconds for a reader or a lock, so the answer can come about ten seconds behind the deadline. A matching page of `kernel.read` with `decisions_of` set to the domain serves the matching rows live at its snapshot for the route's principal; where memory is off it reads none unless `user_list` is `true` (Section 7.12).
+`{"op":"refer_reference", ...}` and `{"op":"retire_reference", ...}` are operations of `kernel.commit` that keep, in the domain `host-references` under the route's bound project and principal, at most one live row a key: the key, the revision, the order and the fields that the caller hands in, and the principal's name as its `author` and `applies_to`. Each stands alone in its commit and in no preview, and a route that names no principal is refused. A `refer_reference` whose order is not above the row's changes no row and answers what stands; one that takes effect overwrites the preceding stored revision's payload in the same commit, where there is one. Where a reference stands, a `retire_reference` is judged by its order alone, and its revision is not compared: where the row's order is not above the operation's, the operation overwrites the payload of the reference and retires the row in the same commit, leaving the row's own order and a digest of the key; where the row's order is above it, the reference stays as it was. Of a key that stands retired it answers `done` at any order, and it raises no row's order and writes no row for a key that has none; the receipts keep the revisions that were answered. An answer never names the key, and a caller puts no text of the reference into the request's `intent` and makes its `request_digest` over no field and not over the key, since the store keeps both. A `kernel.commit` operation that names the domain, or that replaces, retires or marks one of its rows that the route reads, is refused as `invalid_input`, and so is an artifact that names the domain; Section 7.9 lists the reserved id prefixes. A `refer_reference` whose key or field the store would mask as a secret writes nothing and is refused. `erase_project` reaches the rows as it reaches every decision. Behind a commit that overwrote, the daemon attempts one truncating checkpoint of the Kernel store's write-ahead log; where it is held back or does not run, the earlier text can remain in the store's file or in its log until a truncating checkpoint succeeds, which the daemon tries again at a maintenance pass, about every 30 seconds while it runs, unless that pass ended ahead of the try, or its artifact walk failed or counted a failed candidate; the answer does not say so. An overwrite also leaves what Section 7.16 puts outside an erase. The checkpoint waits for the store's writer until the later of the request's deadline and five seconds behind the commit, and then, holding the writer, up to five seconds for a reader or a lock, so the answer can come about ten seconds behind the deadline. A matching page of `kernel.read` with `decisions_of` set to the domain serves the matching rows live at its snapshot for the route's principal; where memory is off it reads none unless `user_list` is `true` (Section 7.12).
 
 The members beside `op`, each of them required:
 

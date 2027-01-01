@@ -28,8 +28,8 @@ use support::eval_ledger::{
     observe_refusal, pack, packing_store, request, survivors,
 };
 use support::query_route::{
-    Fixture, GENERATION, QUERY, dense_limits, dense_reference, entry_ids, limits, query_vector,
-    request_budget, vector_for,
+    Fixture, GENERATION, NOW_MS, QUERY, dense_limits, dense_reference, entry_ids, limits,
+    query_vector, request_budget, vector_for,
 };
 
 const SUITE: &str = "crates/daemon/tests/eval_ledger.rs::";
@@ -84,6 +84,7 @@ fn drive(
         budget.shared(),
         query,
         dense,
+        NOW_MS,
         &mut before_phase,
     ) {
         Ok(admitted) => admitted,
@@ -782,6 +783,7 @@ fn tap_returns_leave_production_output_byte_equal() {
             budget.shared(),
             QUERY,
             DenseLane::Undeclared,
+            NOW_MS,
             |_| {},
         )
         .unwrap();

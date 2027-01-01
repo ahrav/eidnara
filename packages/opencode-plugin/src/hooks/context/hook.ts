@@ -2313,7 +2313,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             ? {
                   config: context_researcherConfig,
                   projectPath,
-                  resolveSessionDirectory: sessionDirectoryFor,
                   client: deps.client,
                   language: deps.config.language,
               }

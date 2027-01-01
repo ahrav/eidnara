@@ -350,6 +350,76 @@ describe("registerEidnaraTools", () => {
             }),
         ]);
     });
+
+    // Rejects a write that a script can make: it would follow the text of a tool that the script called with no answer of
+    // the model between them, and the daemon refuses a write in such an answer alone. Rejects as well a tool that the
+    // model is not shown, one of the two left to scripts, and a search that a script can no longer make.
+    it("leaves eidnara_memory and eidnara_note to the model, and eidnara_search to a script too", async () => {
+        const { kernel, transport, kernelClient } = fakeKernelResolver();
+        kernel.seedDecision({ object_id: CUT_ID, decision_kind: "PROJECT_RULES", summary: "quay" });
+        const notes: unknown[] = [];
+        const note = async (request: unknown) => notes.push(request) && "Saved session note #1.";
+        const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-script-"));
+        const register: ExtensionFactory = (pi) =>
+            registerEidnaraTools(pi, {
+                ...baseOptions,
+                kernelClient,
+                rustToolBackends: { note },
+                isLoading: true,
+            });
+        const written = ["eidnara_memory", "eidnara_note"];
+        const harness = await createTestAgentSession({
+            cwd,
+            extensionFactories: [register, createCodemodeExtension()],
+            tools: ["codemode", "eidnara_search", ...written],
+        });
+        const calls = [
+            ["eidnara_search", { query: "quay" }],
+            ["eidnara_memory", { action: "create", category: "PROJECT_RULES", content: "A pier." }],
+            ["eidnara_note", { action: "write", content: "A pier." }],
+        ] as const;
+        const code = `for (const [name, args] of ${JSON.stringify(calls)}) {
+            try { text(name + " answered " + (await tools[name](args))); }
+            catch { text(name + " is no tool of a script"); }
+        }`;
+        const commits = () => transport.calls.filter(({ method }) => method === "kernel.commit");
+        /** The tools that the model is shown, and the result of each call of one answer of its own that makes `made`. */
+        const answered = async (made: ReturnType<typeof fauxToolCall>[]) => {
+            let declared: string[] = [];
+            harness.respond([
+                (context) => {
+                    declared = getCurrentTools(context.messages).map(({ name }) => name);
+                    return fauxAssistantMessage(made, { stopReason: "toolUse" });
+                },
+            ]);
+            await harness.session.prompt("Go on.");
+            const results = harness.requests.at(-1)?.messages.slice(-made.length) ?? [];
+            const texts = (results as { content: { text: string }[] }[]).map(({ content }) =>
+                content.map(({ text }) => text).join(""),
+            );
+            return { declared, texts };
+        };
+        try {
+            const script = await answered([fauxToolCall("codemode", { code })]);
+            expect(script.declared).toEqual(expect.arrayContaining(written));
+            expect(script.texts[0]).toContain("eidnara_search answered ");
+            expect(script.texts[0]).toContain(`id=${CUT_ID}`);
+            for (const name of written)
+                expect(script.texts[0]).toContain(`${name} is no tool of a script`);
+            expect([commits(), notes]).toEqual([[], []]);
+
+            const [, ...writes] = calls;
+            const own = await answered(writes.map(([name, args]) => fauxToolCall(name, args)));
+            expect(own.texts).toEqual([
+                expect.stringContaining('"outcome":"applied"'),
+                "Saved session note #1.",
+            ]);
+            expect([commits().length, notes.length]).toEqual([1, 1]);
+        } finally {
+            await harness.dispose();
+            rmSync(cwd, { recursive: true, force: true });
+        }
+    });
 });
 
 describe("todowrite beside another extension's tool of that name", () => {

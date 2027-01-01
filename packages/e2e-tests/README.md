@@ -386,8 +386,9 @@ Environment:
   `tests/retention-scan.test.ts` with a search index that the daemon builds over that payload's embedding model.
   In them a tool that the user's `retention.transient_tools` lists returns a made-up value, which the model's
   first answer repeats and no later text. A search of every file, name and SQLite cell below the session's
-  directory, and of what the programs printed, has to find it in the harness's own files alone, and with the tool
-  unlisted in the stores that `HELD` in `src/retention-report.ts` names. `bun scripts/run-retention-scan.ts` runs
+  directory, and of what the programs printed, in the forms that the run lists, has to find it in the harness's
+  own files alone, and with the tool unlisted in the stores that `HELD` in `src/retention-report.ts` names.
+  `bun scripts/run-retention-scan.ts` runs
   the sessions of the second file there by one command, and behind them those of the first where a payload is built,
   and prints each place that it finds. Its header says what `TMPDIR` has to be. Where the temporary directory
   is none for a session (a data root below it would pass 82 bytes, or a directory at or above it is open to
@@ -641,6 +642,8 @@ a harness file of another release than the pinned one, and with labels, threshol
 an `--out` that is not below `/tmp` or the home directory; it launches each arm in the sandbox and on the production search
 route. Without `--kind` it runs the same cells as a trial and writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
+It also needs a second system user, named in `PORTABLE_ISOLATION_OTHER_USER`, that this user reaches by `sudo -n -u`:
+without it probe 5.17 of the isolation set does not run, its case is short and the run has no gate object.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a

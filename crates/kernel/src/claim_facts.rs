@@ -33,9 +33,13 @@ use super::source_descriptor::{
 };
 use super::source_hold::Descriptors;
 use super::source_identity::{Occurrence, OccurrenceClass, encode_preserving_span};
-use super::{KernelError, KernelStore, map_sqlite};
+use super::{CachedSql, KernelError, KernelStore, StoredDecision, map_sqlite};
 
 pub const MAX_CLAIM_OBJECT_ID_BYTES: usize = 512;
+
+/// The longest stored decision payload whose summary is read. A commit admits at most 512 KiB for each text and name of a
+/// payload, which JSON writes in at most six times the bytes, so it stores none that is longer.
+const MAX_DECISION_PAYLOAD_BYTES: i64 = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClaimFactBounds {
@@ -155,6 +159,10 @@ pub struct ClaimFacts {
     pub excluded_representations: Vec<ExcludedRepresentation>,
     pub causality: CausalClass,
     pub causal_record: Option<CausalRecord>,
+    /// The summary of a `REJECTED_APPROACH` decision of any domain, so a caller can judge the expiry it names; only a
+    /// memory expires, so the caller asks the object's domain too. A judgement for one project fills it for the objects
+    /// it permits; `None` for every other decision and from every other read.
+    pub rejected_approach_summary: Option<String>,
 }
 
 /// The registry row, decision row, own admission row, and served standing of a
@@ -643,7 +651,35 @@ fn load_claim(
         excluded_representations,
         causality,
         causal_record,
+        rejected_approach_summary: None,
     })
+}
+
+/// Fills [`ClaimFacts::rejected_approach_summary`] of a rejected approach. A stored payload over
+/// [`MAX_DECISION_PAYLOAD_BYTES`], which is checked before it is read, and one that does not decode are corruption.
+pub(crate) fn load_rejected_approach_summary(
+    tx: &Transaction<'_>,
+    claim: &mut ClaimFacts,
+) -> Result<(), KernelError> {
+    if claim.decision.decision_kind != "REJECTED_APPROACH" {
+        return Ok(());
+    }
+    let summary = tx
+        .query_row_cached(
+            "SELECT CASE WHEN length(decision_payload)<=?2 THEN decision_payload END
+             FROM decisions WHERE object_id=?1",
+            params![claim.object.object_id, MAX_DECISION_PAYLOAD_BYTES],
+            |row| {
+                let stored = row
+                    .get_ref(0)?
+                    .as_blob_or_null()?
+                    .map(StoredDecision::decode);
+                Ok(stored.and_then(|stored| Some(stored.ok()?.summary.into_owned())))
+            },
+        )
+        .map_err(map_sqlite)?;
+    claim.rejected_approach_summary = Some(summary.ok_or(KernelError::CorruptCanonicalRow)?);
+    Ok(())
 }
 
 /// The decision row, own admission row, and served standing of a registry
