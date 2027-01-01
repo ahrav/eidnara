@@ -129,7 +129,7 @@ holds that rule's row. 80 memories at the end say that every change replaced its
 | a, room stated | 16,384 | 32 | 482,116 | 16 | 80 |
 
 So the cheapest cut, the build's own order (`b`), leaves a piece no stored row and loses every correction; keeping
-every row (`a`) loses none and costs three to four times the bytes of `c`; the half (`c`) lost 2 of 16 at 32,768 and
+every row (`a`) loses none and costs 3.1 times the bytes of `c` at 32,768 and 2.0 times at 16,384; the half (`c`) lost 2 of 16 at 32,768 and
 none at 16,384. The made-up rules share whole phrases, which ranks other rows ahead of a correction's own; a real
 store may rank them better or worse. Where the first 16 parts each state a stored rule again, word for word, the store
 held 80 memories at the end on every build, form and room: the build itself keeps such a repeat from becoming a second
