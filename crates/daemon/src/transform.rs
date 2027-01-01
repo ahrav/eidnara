@@ -4414,6 +4414,10 @@ fn apply_additive_only(
             blocks.extend(run);
             remaining = rest;
         }
+        // One of the daemon's own that comes back is none of the host's, and a fresh one stands ahead.
+        if message.mid.starts_with(RESERVED_ID_PREFIX) {
+            continue;
+        }
         messages.push(ServedMessage::from_message_reusing(
             message.ck.clone(),
             Some(blocks.as_slice()),
