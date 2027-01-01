@@ -729,11 +729,11 @@ describe("doctor OpenCode conflict repair", () => {
             spyOn(log, "warn").mockImplementation((message) => void warnings.push(message)),
             spyOn(log, "message").mockImplementation((message) => void summaries.push(message)),
         ];
-        const run = async () => {
+        const run = async (dir = cwd) => {
             warnings.length = 0;
             summaries.length = 0;
-            const code = await runDoctor({ cwd });
-            const named = warnings.filter((warning) => warning === line);
+            const code = await runDoctor({ cwd: dir });
+            const named = warnings.filter((warning) => warning.includes("beside it"));
             return { code, named, warned: Number(summaries.join().match(/WARN (\d+)/)?.[1]) };
         };
         try {
@@ -742,6 +742,13 @@ describe("doctor OpenCode conflict repair", () => {
             expect(alone.warned).toBeGreaterThanOrEqual(0);
             writeJsonc(user.slice(0, -1), { memory: { auto_capture: false } });
             expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named ahead of the user's.
+            const own = join(cwd, "sub", ".eidnara", "eidnara.jsonc");
+            for (const made of [join(cwd, ".git"), join(own, "..")])
+                mkdirSync(made, { recursive: true });
+            for (const path of [own, own.slice(0, -1)]) writeJsonc(path, {});
+            const below = `WARN [config] ${own}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+            expect(await run(join(cwd, "sub"))).toMatchObject({ code: 0, named: [below, line] });
         } finally {
             for (const spy of spies) spy.mockRestore();
             restore();
