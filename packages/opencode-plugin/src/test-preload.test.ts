@@ -18,7 +18,7 @@ test("the preload points the OpenCode config dir at the same isolated root", () 
     const realConfigDir = join(homedir(), ".config", "opencode");
     expect(process.env.HOME).toBe(isolatedRoot);
     expect(existsSync(join(isolatedRoot, ".npm"))).toBe(existsSync(join(homedir(), ".npm")));
-    expect(`${process.env.CARGO_HOME} ${process.env.RUSTUP_HOME}`).not.toContain(isolatedRoot);
+    expect(`${process.env.CARGO_HOME},${process.env.RUSTUP_HOME}`).toMatch(/^\/(?!.*-xdg-).+,\/./);
 
     const { configDir } = getOpenCodeConfigPaths({ binary: "opencode" });
     expect(configDir.startsWith(isolatedRoot)).toBe(true);
