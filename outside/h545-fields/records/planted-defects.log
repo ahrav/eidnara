@@ -1,0 +1,29 @@
+== M1, a source that does not fit alone is kept in the piece's window:  1 file changed, 1 insertion(+), 1 deletion(-)
+-                if render_capture_prompt_with_existing(&alone, &[])?.len() <= bound {
++                if render_capture_prompt_with_existing(&alone, &[])?.len() <= usize::MAX {
+test tests::outside_h545_room_tests::a_room_of_zero_or_of_another_type_is_refused_ahead_of_any_lease ... ok
+test tests::outside_h545_room_tests::a_source_larger_than_the_room_waits_uncounted_and_the_ones_behind_it_have_their_turn ... FAILED
+test tests::outside_h545_room_tests::a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_sources_order ... ok
+thread 'tests::outside_h545_room_tests::a_source_larger_than_the_room_waits_uncounted_and_the_ones_behind_it_have_their_turn' (125418) panicked at crates/daemon/src/./outside_h545_room_tests.rs:140:5:
+assertion `left == right` failed
+  left: ["Rule 0 of the room test stands here. pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad p
+ right: ["Rule 0 of the room test stands here. pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad pad p
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 0.37s
+== M2, the room is not read into the bound:  1 file changed, 1 insertion(+), 1 deletion(-)
+-            (room.saturating_sub(system.len())).min(MAX_NATIVE_PROMPT_BYTES)
++            room.max(MAX_NATIVE_PROMPT_BYTES)
+test tests::outside_h545_room_tests::a_room_of_zero_or_of_another_type_is_refused_ahead_of_any_lease ... ok
+test tests::outside_h545_room_tests::a_source_larger_than_the_room_waits_uncounted_and_the_ones_behind_it_have_their_turn ... FAILED
+test tests::outside_h545_room_tests::a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_sources_order ... FAILED
+thread 'tests::outside_h545_room_tests::a_source_larger_than_the_room_waits_uncounted_and_the_ones_behind_it_have_their_turn' (126741) panicked at crates/daemon/src/./outside_h545_room_tests.rs:135:5:
+thread 'tests::outside_h545_room_tests::a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_sources_order' (126739) panicked at crates/daemon/src/./outside_h545_room_tests.rs:95:9:
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 0.26s
+== M3, a room of 0 is taken:  1 file changed, 1 insertion(+), 1 deletion(-)
+-            Some(room) => match room.as_u64().filter(|room| *room > 0) {
++            Some(room) => match room.as_u64() {
+test tests::outside_h545_room_tests::a_room_of_zero_or_of_another_type_is_refused_ahead_of_any_lease ... FAILED
+test tests::outside_h545_room_tests::a_source_larger_than_the_room_waits_uncounted_and_the_ones_behind_it_have_their_turn ... ok
+test tests::outside_h545_room_tests::a_claim_that_states_its_room_is_handed_pieces_that_fit_it_in_the_sources_order ... ok
+thread 'tests::outside_h545_room_tests::a_room_of_zero_or_of_another_type_is_refused_ahead_of_any_lease' (128740) panicked at crates/daemon/src/./outside_h545_room_tests.rs:177:9:
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 0.43s
+== the tree behind the three: 0 changed files

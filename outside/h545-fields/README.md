@@ -55,6 +55,10 @@ answers a drop with the smallest size there is, one part a piece.
   alone, followed to its end. Behind a round that ends with every waiting part paused, the daemon is stopped and
   started again, since the contract says that a start of the daemon ends such a rest.
 - `host/table.sh`: the table from the summaries.
+- `host/probe-room.ts`: what a build answers to a `work` that holds the prototype's member; `records/probe-room-tip.txt`
+  is the tip's answer, `{"request_id":"probe-3","refusal":"malformed_request"}`.
+- `host/planted-defects.sh`: three defects planted in the prototype one at a time, each run against the prototype's
+  daemon tests; `records/planted-defects.log` is what the tests said.
 - `records/table.md`: every cell, one line a run. `records/matrix/`: each run's summary, meter and log, and for four
   runs the lines sent and read. `records/loss/`: the four runs of the large part. `records/void/`: three first runs whose
   offers a daemon that still opened its store answered `unavailable`; the driver now sends such an offer again.
@@ -107,6 +111,18 @@ On `proto`, the seven small parts came as one piece of 13,346 bytes, the large p
 room of 16,384 (0 hand-outs, 0 counted failures), and it came as one piece of 20,495 bytes once the host stated a
 room of 32,768: 8 memories, 2 calls, 33,841 bytes.
 
+A room smaller than `system` (`records/loss/tip-loss-all-1.loss.log`, `proto-loss-all-1.loss.log`; the same eight
+parts, a room of 8,192 bytes, where `system` alone holds 11,043): on the tip every piece was over the room, 51
+`refused` were each answered `taken` (657,654 bytes handed out), and at its ninth each of the eight parts was given up:
+`workspace show` held 0 memories, the Find gave 0 results for every mark, and the daemon's log held eight lines
+"memory capture source abandoned: model_failed", 4 min 17 s behind the `offer` with two starts of the daemon. On
+`proto` no part was handed out under that room (eight rows with 0 hand-outs and 0 counted failures, `idle` to the
+host), and all eight came as one piece of 21,366 bytes once the host stated 32,768: 8 memories.
+
+The three planted defects (`records/planted-defects.log`): a source that does not fit alone kept in the piece's
+window, the room not read into the bound, and a room of 0 taken. Each failed at least one of the three tests of
+`crates/daemon/src/outside_h545_room_tests.rs`, and the tree was as committed behind them.
+
 ## Limits
 
 One machine and a scripted model: nothing here says how a real model's answers are read, and the bytes of stored
@@ -114,5 +130,6 @@ rows in a piece follow from what the script stored. The host counts bytes; a tok
 prototype bounds `system` and `prompt` and not `max_output_tokens`. It cuts by the build's own order, so under a small
 room a piece carries few stored rows or none, and what that does to duplicates among the stored memories was not
 measured (the form `a` keeps the rows and pays for it in calls). It looks at the first 32 sources that wait, so a
-queue whose first 32 sources each exceed the room hides the ones behind them. The optional statement readings were
+queue whose first 32 sources each exceed the room hides the ones behind them. It names no way for a host to learn
+that a build takes the member, and the tip refuses a `work` that holds it. The optional statement readings were
 off, as by default. The product's own integrations were not wired to state a room.

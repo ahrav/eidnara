@@ -1,0 +1,160 @@
+loss tip-loss-all-1: arm refused, room 8192, second room 0; 2027-01-01T15:52:42Z; program sha256 b169861268622c03625f81ee70d8d492a70612c5eb43c0be8695ecd546ec836a
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 1, 15:52:46Z
+-- 2027-01-01T15:52:46.860Z tip-loss-all-1: arm refused, room 8192; the large part is part 3 (7978 bytes, mark zqbcgx)
+offer of 8 parts -> accepted
+0.0 s: a piece of 8 (zqbcdx,zqbcex,zqbcfx,zqbcgx,zqbchx,zqbcix,zqbcjx,zqbckx), 21366 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 1 1 982 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 1 1 -68 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 1 1 -78 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 1 1 -88 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 1998 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 1988 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 1979 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 1970 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 1960 0 0 0 model_failed
+3.2 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 -124 0 0 0 model_failed
+3.2 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 -134 0 0 0 model_failed
+3.2 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 2 2 -144 0 0 0 model_failed
+3.3 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 3 3 3998 21599998 0 0 model_failed
+3.3 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 3 3 3988 21599988 0 0 model_failed
+3.3 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 3 3 3979 21599979 0 0 model_failed
+3.3 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 3 3 3969 21599969 0 0 model_failed
+3.3 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 3 3 3960 21599960 0 0 model_failed
+round ended with every waiting part paused: 0 calls (0 bytes in), 17 refusals (219218 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  f3360758 286 3 3 3916 21599916 0 0 model_failed
+  332cb70f 283 3 3 3927 21599927 0 0 model_failed
+  89de0e04 283 3 3 3936 21599936 0 0 model_failed
+  e60ed2f1 7978 3 3 3946 21599946 0 0 model_failed
+  be299ac5 297 3 3 3956 21599956 0 0 model_failed
+  da20f8d1 271 3 3 3965 21599965 0 0 model_failed
+  dc7077c9 277 3 3 3975 21599975 0 0 model_failed
+  a3223d92 275 3 3 3984 21599984 0 0 model_failed
+-- every part that waits is paused: the daemon is stopped and started again, 15:52:50Z
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 2, 15:52:50Z
+-- 2027-01-01T15:52:50.827Z tip-loss-all-1: arm refused, room 8192; the large part is part 3 (7978 bytes, mark zqbcgx)
+3.4 s: a piece of 8 (zqbcdx,zqbcex,zqbcfx,zqbcgx,zqbchx,zqbcix,zqbcjx,zqbckx), 21366 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 4 4 7982 0 0 0 model_failed
+11.4 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 4 4 -64 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 4 4 -75 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 4 4 -85 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 15998 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 15989 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 15979 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 15970 0 0 0 model_failed
+11.5 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 15961 0 0 0 model_failed
+27.6 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 -121 0 0 0 model_failed
+27.6 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 -133 0 0 0 model_failed
+27.6 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 5 5 -143 0 0 0 model_failed
+27.6 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 6 6 31998 21599998 0 0 model_failed
+27.6 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 6 6 31988 21599988 0 0 model_failed
+27.6 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 6 6 31978 21599978 0 0 model_failed
+27.7 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 6 6 31968 21599968 0 0 model_failed
+27.7 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 6 6 31958 21599958 0 0 model_failed
+round ended with every waiting part paused: 0 calls (0 bytes in), 17 refusals (219218 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  f3360758 286 6 6 31909 21599909 0 0 model_failed
+  332cb70f 283 6 6 31922 21599922 0 0 model_failed
+  89de0e04 283 6 6 31933 21599933 0 0 model_failed
+  e60ed2f1 7978 6 6 31944 21599944 0 0 model_failed
+  be299ac5 297 6 6 31954 21599954 0 0 model_failed
+  da20f8d1 271 6 6 31964 21599964 0 0 model_failed
+  dc7077c9 277 6 6 31974 21599974 0 0 model_failed
+  a3223d92 275 6 6 31983 21599983 0 0 model_failed
+-- every part that waits is paused: the daemon is stopped and started again, 15:53:18Z
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 3, 15:53:19Z
+-- 2027-01-01T15:53:19.138Z tip-loss-all-1: arm refused, room 8192; the large part is part 3 (7978 bytes, mark zqbcgx)
+31.4 s: a piece of 8 (zqbcdx,zqbcex,zqbcfx,zqbcgx,zqbchx,zqbcix,zqbcjx,zqbckx), 21366 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 7 7 63982 0 0 0 model_failed
+95.6 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 7 7 -265 0 0 0 model_failed
+95.6 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 7 7 -276 0 0 0 model_failed
+95.6 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 7 7 -286 0 0 0 model_failed
+95.7 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 127998 0 0 0 model_failed
+95.7 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 127988 0 0 0 model_failed
+95.7 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 127978 0 0 0 model_failed
+95.7 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 127969 0 0 0 model_failed
+95.7 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 127960 0 0 0 model_failed
+223.9 s: a piece of 1 (zqbcdx), 11408 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 -232 0 0 0 model_failed
+223.9 s: a piece of 1 (zqbcex), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 -242 0 0 0 model_failed
+223.9 s: a piece of 1 (zqbcfx), 11405 bytes: refused -> taken
+  the large part's row: e60ed2f1 7978 8 8 -253 0 0 0 model_failed
+223.9 s: a piece of 1 (zqbcgx), 19100 bytes: refused -> taken
+  the large part's row: e60ed2f1 0 9 9 127998 0 0 1 model_failed
+223.9 s: a piece of 1 (zqbchx), 11419 bytes: refused -> taken
+  the large part's row: e60ed2f1 0 9 9 127987 0 0 1 model_failed
+223.9 s: a piece of 1 (zqbcix), 11393 bytes: refused -> taken
+  the large part's row: e60ed2f1 0 9 9 127977 0 0 1 model_failed
+223.9 s: a piece of 1 (zqbcjx), 11399 bytes: refused -> taken
+  the large part's row: e60ed2f1 0 9 9 127967 0 0 1 model_failed
+224.0 s: a piece of 1 (zqbckx), 11397 bytes: refused -> taken
+  the large part's row: e60ed2f1 0 9 9 127957 0 0 1 model_failed
+round ended with nothing waiting: 0 calls (0 bytes in), 17 refusals (219218 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  f3360758 0 9 9 127915 0 0 1 model_failed
+  332cb70f 0 9 9 127926 0 0 1 model_failed
+  89de0e04 0 9 9 127936 0 0 1 model_failed
+  e60ed2f1 0 9 9 127947 0 0 1 model_failed
+  be299ac5 0 9 9 127957 0 0 1 model_failed
+  da20f8d1 0 9 9 127968 0 0 1 model_failed
+  dc7077c9 0 9 9 127978 0 0 1 model_failed
+  a3223d92 0 9 9 127987 0 0 1 model_failed
+== the end, 15:57:03Z; the last round ended with status 0
+workspace show -> {"memories":0,"kept_for_one_person":0,"state":"open"}
+the reader's Find by each part's mark, results: part 0 (zqbcdx): 0; part 1 (zqbcex): 0; part 2 (zqbcfx): 0; part 3 (zqbcgx): 0; part 4 (zqbchx): 0; part 5 (zqbcix): 0; part 6 (zqbcjx): 0; part 7 (zqbckx): 0
+the daemon's log, its lines that name a source given up or a capture failure:
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+  2027-01-01T15:57:03Z daemon: memory capture source abandoned: model_failed
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu

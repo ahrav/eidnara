@@ -1,0 +1,4 @@
+offer -> {"request_id":"probe-2","outcome":"accepted"}
+work {"room_bytes":16384} -> {"request_id":"probe-3","refusal":"malformed_request"}
+work {} -> {"request_id":"probe-4","outcome":"work","work_id":"1aeaf9819c9bbddcc60f4c68cead2621","max_output_tokens":8192,"lease_ms":180000}
+result cancelled -> {"request_id":"probe-5","outcome":"taken"}
