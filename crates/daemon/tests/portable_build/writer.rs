@@ -21,7 +21,7 @@ fn run(program: &Path, data_root: &Path, args: &[&str]) -> (i32, Vec<Value>, Vec
     let mut command = Command::new(program);
     command
         .args(args)
-        .args([BIN, "gateway"])
+        .args(["--", BIN, "gateway"])
         .env_clear()
         .env("XDG_DATA_HOME", data_root);
     let (code, mut printed, mut said) = ended(command);
@@ -167,6 +167,7 @@ fn played_to(
     let mut command = Command::new(program);
     command
         .args(args)
+        .arg("--")
         .args(scripted(&log, &answers))
         .stdout(printer);
     let (code, printed, said) = ended(command);
@@ -384,7 +385,8 @@ fn the_reference_writer_follows_changed_three_times_and_no_more() {
 
 /// A refused Bind is printed and ends with 1, a gateway that does not start or that ends ahead of the Bind's answer is said,
 /// and a command line that states no act, an act without one of its parts, a revision that is no number, a text outside
-/// UTF-8 or no gateway ends with 2 and starts nothing.
+/// UTF-8, a gateway with no `--` ahead of it or no gateway ends with 2 and starts nothing. Rejects an example that writes the
+/// gateway's own launcher as the text that the command line left out.
 #[test]
 fn the_reference_writer_ends_with_1_unbound_and_with_2_for_a_usage_error() {
     let build = Build::new();
@@ -395,7 +397,7 @@ fn the_reference_writer_ends_with_1_unbound_and_with_2_for_a_usage_error() {
         (1, vec![json!({"refusal": "daemon_unreachable"})], vec![])
     );
     let mut nowhere = Command::new(&program);
-    nowhere.args(["ws", "read", "k-1", "1", "/nowhere/at-all"]);
+    nowhere.args(["ws", "read", "k-1", "1", "--", "/nowhere/at-all"]);
     let (code, printed, said) = ended(nowhere);
     assert_eq!((code, printed), (1, vec![]));
     assert!(
@@ -408,23 +410,22 @@ fn the_reference_writer_ends_with_1_unbound_and_with_2_for_a_usage_error() {
         unbound.said,
         ["reference_writer: the Bind got no usable answer"]
     );
-    for args in [
+    let starts = "echo started >&2";
+    #[rustfmt::skip]
+    let refused = [
         &["ws"][..],
-        &["ws", "find", "k-1", "1", "sh", "-c", "echo started >&2"],
-        &["ws", "read", "k-1", "one", "sh", "-c", "echo started >&2"],
-        &[
-            "ws",
-            "read",
-            "k-\u{ff}",
-            "1",
-            "sh",
-            "-c",
-            "echo started >&2",
-        ],
+        &["ws", "find", "k-1", "1", "--", "sh", "-c", starts],
+        &["ws", "read", "k-1", "one", "--", "sh", "-c", starts],
+        &["ws", "read", "k-\u{ff}", "1", "--", "sh", "-c", starts],
+        &["ws", "read", "k-1", "1", "sh", "-c", starts],
+        // A launcher ahead of the gateway would take the place of the text that is not there.
+        &["ws", "put", "a-lamp", "FACT", "a velvet harbor", "--", "env", "sh", "-c", starts],
+        &["ws", "correct", "a-lamp", "k-1", "1", "FACT", "a velvet harbor", "--", "env", "sh", "-c", starts],
         &["ws", "read", "k-1", "1"],
         &["ws", "put", "a-lamp", "FACT", "a velvet harbor"],
         &["--existing-project", "/quay"],
-    ] {
+    ];
+    for args in refused {
         let mut command = Command::new(&program);
         // U+00FF stands for the byte of that number, which is no UTF-8.
         command.args(args.iter().map(|arg| match arg.strip_suffix('\u{ff}') {
