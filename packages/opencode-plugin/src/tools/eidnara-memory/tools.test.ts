@@ -827,6 +827,24 @@ describe("eidnara_memory on a named file's id", () => {
     });
 });
 
+describe("eidnara_memory and a category that is none of its own", () => {
+    // A `write` of the portable contract takes any text as a category. Rejects a revise that inherits such a one.
+    test("revise refuses the record until the call states one of the tool's categories", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "a made-up kind", summary: "A." });
+        const tool = harness(kernel);
+        const args = { action: "revise", objectId: "mem_a", content: "A, revised." };
+        expect(await tool.execute(args, "call-inherits")).toStartWith(
+            "Error: unknown claim category: a made-up kind (expected one of ",
+        );
+        expect(tool.transport.methods()).not.toContain("kernel.commit");
+        const stated = { ...args, category: "CONSTRAINTS" };
+        expect(parseJson<CommitJson>(await tool.execute(stated, "call-states")).outcome).toBe(
+            "applied",
+        );
+    });
+});
+
 describe("eidnara_memory merge category and sensitivity fences", () => {
     test("merge rejects a duplicated target naming the id, before any read or commit", async () => {
         const kernel = new FakeKernel();

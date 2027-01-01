@@ -170,7 +170,7 @@ pub(super) fn commits(daemon: &Daemon) -> i64 {
 }
 
 /// The stored actors of the commits that `write`s made, in their order.
-fn actors(daemon: &Daemon) -> Vec<String> {
+pub(super) fn actors(daemon: &Daemon) -> Vec<String> {
     let store = store(daemon);
     let of_writes =
         "SELECT actor FROM commit_log WHERE cause = 'portable_write' ORDER BY commit_seq";
@@ -598,7 +598,11 @@ async fn a_binding_that_lists_no_read_is_told_changed_and_missing() {
 
 /// The first pass of a session of the harness `pi` that starts now at the workspace's root, as its plugin asks for it:
 /// its whole answer, and the memory's block in it.
-async fn first_pass(daemon: &Daemon, session: &str, principal: Option<&str>) -> (String, String) {
+pub(super) async fn first_pass(
+    daemon: &Daemon,
+    session: &str,
+    principal: Option<&str>,
+) -> (String, String) {
     let route = named_route(daemon, "pi", session, principal).await;
     let asked = json!([{"kind": {"type": "text", "text": "what holds here?"}}]);
     let pass = json!({

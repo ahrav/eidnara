@@ -1,6 +1,6 @@
 //! The gateway's tool mode, `gateway --tools`, as a process over the fixture daemon: its listing, what a call can and
 //! cannot name, the launches that do not bind, each arm of the protocol, what the log and the results hold, and each
-//! answer word beside a plain gateway's answer. The refusal of the reserved path, which no process shows at will, and
+//! answer word of a Find and a Read beside a plain gateway's answer; `tool_writes.rs` has the third tool's calls. The refusal of the reserved path, which no process shows at will, and
 //! the failures of the input and the output run through the library. `scripted.rs` holds what a call asks of the daemon,
 //! and `portable_gateway_ended.rs` the servers that a signal ended.
 
@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use portable_contract::{
     KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, WORD_BYTES,
+    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, WORD_BYTES, WRITE_CATEGORY_BYTES, WRITE_ID_BYTES,
 };
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
@@ -29,6 +29,14 @@ fn launch(workspace: &str) -> String {
     bind("launch", workspace)["bind"].to_string()
 }
 
+/// `<bind>` for `workspace` with what the third tool asks of it: version 2 and the word `write`.
+pub(super) fn writing_launch(workspace: &str) -> Value {
+    let mut bind = bind("launch", workspace)["bind"].take();
+    bind["versions"] = json!([1, 2]);
+    bind["operations"] = json!(["find", "read", "write"]);
+    bind
+}
+
 /// A tool server on `daemon` bound to `workspace`, started once only the test's own connection is held.
 async fn server(daemon: &Daemon, workspace: &str) -> Process {
     started(daemon, &["--tools", &launch(workspace)]).await
@@ -39,7 +47,7 @@ fn request(id: impl Into<Value>, method: &str, params: Value) -> Value {
 }
 
 /// A call as a line, with `arguments` as the text it is given.
-fn call(id: u64, tool: &str, arguments: &str) -> String {
+pub(super) fn call(id: u64, tool: &str, arguments: &str) -> String {
     format!(
         r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments}}}}}"#
     )
@@ -69,7 +77,7 @@ fn called(id: u64, asked: &Value) -> String {
 }
 
 /// Sends `line` and returns the reply's result.
-fn result(server: &mut Process, line: &str) -> Value {
+pub(super) fn result(server: &mut Process, line: &str) -> Value {
     server.send(line.as_bytes());
     let mut reply = server.answer();
     assert!(reply["error"].is_null(), "{reply}");
@@ -84,7 +92,7 @@ fn notes(log: &str) -> Vec<Value> {
 }
 
 /// The outcome of each `answered` line of `log`, the launch's first.
-fn outcomes(log: &str) -> Vec<String> {
+pub(super) fn outcomes(log: &str) -> Vec<String> {
     notes(log)
         .iter()
         .filter(|note| note["event"] == "answered")
@@ -102,9 +110,12 @@ fn session(mut server: Process, lines: &[String]) -> (Vec<String>, String) {
     (replies, log)
 }
 
-/// `tools/list` is the listing that `README.md` holds, member for member, and each bound a description states is the
-/// contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
-/// of the contract. A third tool, a drifted schema, a bound written by hand that the constant left behind or two
+/// `tools/list` is the listing that `README.md` holds, member for member, under a launch that binds `write`, and its first two
+/// tools under one that does not: one that lacks the word, one that offers version 1 alone beside it, and one whose
+/// binding does not list `memory`. There a call of `memory_write` is a call of an unknown tool. The write tool has no
+/// `readOnlyHint`, and its description holds the two ruled sentences on what becomes of a written record. Each bound a
+/// description states is the contract crate's constant. What a label asks stands in each description in short, and in full in the label's own row
+/// of the contract. A constant list, a list that follows the launch's words and not the binding, a drifted schema, a bound written by hand that the constant left behind or two
 /// labels' words exchanged in both copies fails.
 #[tokio::test]
 async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
@@ -113,15 +124,80 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
         .expect("the listing");
     let (listing, _) = listing.split_once("```").expect("the listing's end");
     let listing: Value = serde_json::from_str(listing).expect("the listing is JSON");
+    let range = |(fewest, most): (usize, usize)| format!("{fewest} to {most} bytes");
 
     let daemon = Daemon::start().await;
-    let mut server = server(&daemon, "ws-listing").await;
-    let listed = result(
-        &mut server,
-        &request(1, "tools/list", json!({})).to_string(),
-    );
+    let writing = writing_launch("ws-listing");
+    let with = |member: &str, value: Value| {
+        let mut bind = writing.clone();
+        bind[member] = value;
+        bind
+    };
+    let list = request(1, "tools/list", json!({})).to_string();
+    for bind in [
+        with("operations", json!(["find", "read"])),
+        with("versions", json!([1])),
+        with("sources", json!(["host_references"])),
+    ] {
+        let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+        let two = json!({"tools": [listing[0], listing[1]]});
+        assert_eq!(result(&mut server, &list), two, "{bind}");
+        server.send(call(2, "memory_write", "{}").as_bytes());
+        let unknown = json!({"code": -32602, "message": "Unknown tool"});
+        assert_eq!(server.answer()["error"], unknown, "{bind}");
+        let (status, _, log) = server.finish();
+        assert_eq!((status, outcomes(&log)), (0, vec!["bound".to_owned()]));
+    }
+    let mut server = started(&daemon, &["--tools", &writing.to_string()]).await;
+    let listed = result(&mut server, &list);
     assert_eq!(listed, json!({"tools": listing}));
     assert_eq!(server.finish().0, 0);
+
+    let write = &listed["tools"][2];
+    assert!(write.get("annotations").is_none(), "{write}");
+    let writes = write["description"].as_str().expect("a description");
+    for says in [
+        "A record written with this tool is found by a search of memory; it is not placed in a session's memory without a \
+         search. Pi and OpenCode give their sessions, without a search, what a user typed there; this tool writes nothing \
+         of that kind.",
+        "This tool is not read-only.",
+        "a call repeated under its `write_id` has no further effect",
+    ] {
+        assert!(writes.contains(says), "{says}: {writes}");
+    }
+    let forms = &write["inputSchema"]["properties"];
+    for (form, member, bound) in [
+        ("put", "/category", range(WRITE_CATEGORY_BYTES)),
+        (
+            "correct",
+            "",
+            format!("at most {MAX_WRITE_CONTENT_BYTES} bytes together"),
+        ),
+    ] {
+        let place = match member {
+            "" => "/properties/content/description".to_owned(),
+            _ => format!("/properties/content/properties{member}/description"),
+        };
+        let described = forms[form].pointer(&place).and_then(Value::as_str);
+        let described = described
+            .expect("a description")
+            .replace("131,072", "131072");
+        assert!(described.contains(&bound), "{form}: {bound}: {described}");
+    }
+    let named = forms["write_id"]["description"].as_str();
+    assert!(named.is_some_and(|text| text.contains(&range(WRITE_ID_BYTES))));
+    for (member, bound) in [
+        ("key", range(KEY_BYTES)),
+        ("revision", format!(", 0 to {MAX_REVISION}.")),
+    ] {
+        for form in ["correct", "retire"] {
+            let described = forms[form]["properties"][member]["description"].as_str();
+            assert!(
+                described.is_some_and(|text| text.contains(&bound)),
+                "{form}"
+            );
+        }
+    }
 
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
@@ -164,7 +240,6 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             .expect("a description")
             .replace("4,096", "4096")
     };
-    let range = |(fewest, most): (usize, usize)| format!("{fewest} to {most} bytes");
     for (tool, name, bound) in [
         (0, "query", format!("at most {MAX_QUERY_BYTES} bytes")),
         (
@@ -780,7 +855,7 @@ fn tool_mode_section() -> &'static str {
 }
 
 /// Whether `text` holds a run of exactly 64 hexadecimal digits, the form of a handle.
-fn holds_a_handle(text: &str) -> bool {
+pub(super) fn holds_a_handle(text: &str) -> bool {
     text.split(|letter: char| !letter.is_ascii_hexdigit())
         .any(|run| run.len() == 64)
 }
@@ -1163,7 +1238,7 @@ async fn a_rule_about_an_act_is_found_by_the_acts_word_and_by_a_part_of_a_word()
 }
 
 /// The third column of `word`'s row in the contract's table "The caller's action for each word".
-fn action(word: &str) -> &'static str {
+pub(super) fn action(word: &str) -> &'static str {
     let (_, table) = CONTRACT
         .split_once("\n## The caller's action for each word\n")
         .expect("the contract's table");
@@ -1205,12 +1280,12 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     that is searched. This server reads the one workspace that its launch named.";
 
 /// The sentence of a refused call: what was wrong, and the act.
-fn refused_for(broken: &str) -> String {
+pub(super) fn refused_for(broken: &str) -> String {
     format!("{broken} Fix the call; the same call is refused again.")
 }
 
 /// The result of a refused call whose answer is `line`.
-fn refusal(line: &str, broken: &str) -> Value {
+pub(super) fn refusal(line: &str, broken: &str) -> Value {
     let answer: Value = serde_json::from_str(line).expect("an answer");
     let texts = [line, &refused_for(broken)].map(|text| json!({"type": "text", "text": text}));
     json!({"content": texts, "structuredContent": answer, "isError": true})
@@ -1401,7 +1476,7 @@ fn answered(line: &str, behind: &[String]) -> Value {
 /// server's own count. The result holds the plain gateway's line, byte for byte, then a block for each of `behind`, that
 /// line's JSON as `structuredContent` and nothing else, but for `isError` where the answer is `malformed_request`.
 /// Returns the plain gateway's line.
-fn compared(
+pub(super) fn compared(
     plain: &mut Process,
     server: &mut Process,
     id: u64,
@@ -1942,8 +2017,8 @@ async fn a_call_that_the_launch_withheld_is_denied() {
 }
 
 /// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
-/// off finds nothing and reads `missing`, also where memory is on ahead of its first call, and a new server with the same
-/// launch serves the memory. A mode that opened its route again at a call would follow the switch.
+/// off finds nothing, reads `missing` and answers a `write` `denied`, also where memory is on ahead of its first call, and a
+/// new server with the same launch serves the memory and writes to it. A mode that opened its route again at a call would follow the switch.
 #[tokio::test]
 async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let daemon = Daemon::start().await;
@@ -1960,7 +2035,7 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         r#"{"memory": {"enabled": false}}"#,
     )
     .await;
-    let mut bind = bind("launch", "ws-switched")["bind"].take();
+    let mut bind = writing_launch("ws-switched");
     bind["directory"] = json!(project);
     bind["existing_project"] = json!(true);
     let launch = ["--tools", &bind.to_string()];
@@ -1972,21 +2047,30 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     let mut on = Process::start(daemon.fixture.root(), &launch);
     assert_eq!(result(&mut on, &ping), json!({}));
     let answers = |server: &mut Process| {
-        let lines = [find_call(1, "lantern"), read_call(2, &kept["object_id"], 1)];
+        let content = json!({"category": "FACT", "summary": "a lantern hangs", "rationale": ""});
+        let write = json!({"source": "memory", "write_id": "a-lamp", "put": {"content": content}});
+        let lines = [
+            find_call(1, "lantern"),
+            read_call(2, &kept["object_id"], 1),
+            call(3, "memory_write", &write.to_string()),
+        ];
         lines.map(|line| result(server, &line))
     };
-    let [found, read] = answers(&mut off);
+    let [found, read, wrote] = answers(&mut off);
+    assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
     assert_eq!(found, nothing_found());
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
-    let [found, read] = answers(&mut on);
+    let [found, read, wrote] = answers(&mut on);
+    assert_eq!(wrote["structuredContent"]["outcome"], "written", "{wrote}");
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
 }
 
-/// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell.
-async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<Value> {
+/// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell,
+/// and how many tools that server lists.
+async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> (Vec<Value>, usize) {
     let programs = Path::new(env!("CARGO_BIN_EXE_eidnara-host")).parent();
     let mut command = std::process::Command::new("/bin/sh");
     command
@@ -2001,13 +2085,18 @@ async fn keys_through_a_shell(daemon: &Daemon, line: &str, query: &str) -> Vec<V
     assert_eq!(answer["sources"][0]["outcome"], "complete", "{found}");
     let results = answer["results"].as_array().expect("results");
     let keys = results.iter().map(|it| it["key"].clone()).collect();
+    let listed = result(
+        &mut server,
+        &request(2, "tools/list", json!({})).to_string(),
+    );
     assert_eq!(server.finish().0, 0);
-    keys
+    (keys, listed["tools"].as_array().expect("tools").len())
 }
 
 /// O1.5: the README's two launches as its text gives them, each line run by a shell with nothing changed but the
 /// placeholder, on a daemon that holds one memory a plugin's route wrote for a checkout. The one that names the checkout
-/// finds the memory, and the other, which is the same launch without the two members, finds nothing. A README whose
+/// finds the memory and lists the write tool, and the other, which is the same launch without the two members, version 2 and
+/// `write`, finds nothing and lists the two that read. A README whose
 /// launch still binds a workspace of its own fails, and so does a gateway that ignores the mapping.
 #[tokio::test]
 async fn the_readmes_mapped_launch_reads_the_projects_memory() {
@@ -2025,19 +2114,26 @@ async fn the_readmes_mapped_launch_reads_the_projects_memory() {
     let mut others = members(mapped);
     assert_eq!(others.remove("directory"), Some(json!("<project root>")));
     assert_eq!(others.remove("existing_project"), Some(json!(true)));
+    for (member, reads, writes) in [
+        ("versions", json!([1]), json!([1, 2])),
+        (
+            "operations",
+            json!(["find", "read"]),
+            json!(["find", "read", "write"]),
+        ),
+    ] {
+        assert_eq!(others.insert(member.to_owned(), reads), Some(writes));
+    }
     assert_eq!(members(alone), others);
 
     let daemon = Daemon::start().await;
     let project = checkout(&daemon, "mapped");
     daemon.plugin_put(&project, "mem-mapped").await;
     let mapped = mapped.replace("<project root>", project.to_str().expect("a UTF-8 path"));
-    let nothing: [Value; 0] = [];
-    assert_eq!(
-        keys_through_a_shell(&daemon, alone, "plugin").await,
-        nothing
-    );
-    let keys = keys_through_a_shell(&daemon, &mapped, "plugin").await;
-    assert_eq!(keys, ["mem-mapped"]);
+    let of_alone = keys_through_a_shell(&daemon, alone, "plugin").await;
+    assert_eq!(of_alone, (vec![], 2));
+    let of_mapped = keys_through_a_shell(&daemon, &mapped, "plugin").await;
+    assert_eq!(of_mapped, (vec![json!("mem-mapped")], 3));
 }
 
 /// A project's path written into a quoted launch by the README's rule, each `'` as `\u0027`, each `"` as `\"` and each
@@ -2057,6 +2153,6 @@ async fn a_path_written_by_the_readmes_rule_maps_its_own_project() {
     let line = format!(
         r#"eidnara-host gateway --tools '{bind},"directory":"{path}","existing_project":true}}'"#
     );
-    let keys = keys_through_a_shell(&daemon, &line, "plugin").await;
+    let (keys, _) = keys_through_a_shell(&daemon, &line, "plugin").await;
     assert_eq!(keys, ["mem-quoted"]);
 }
