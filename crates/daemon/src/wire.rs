@@ -140,12 +140,15 @@ pub struct FlatBlock {
     /// `content_hash` stores the SHA-256 of the serialized block bytes so consumers can detect content changes.
     #[serde(skip_serializing)]
     pub content_hash: [u8; 32],
-    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
+    /// The result of a transient tool of the route, one that brings what such a result held, or a block of a transient answer or of a harness's own summary ([`crate::transient`]). A row keeps [`Self::kept_digest`] in the place of `content_hash`, and [`Self::kept`] in that of a text, or [`Self::line_without_output`].
     #[serde(skip_serializing)]
     pub(crate) transient: bool,
     /// The block without the lines of such a result that it repeats, where it repeats one: what a reader keeps of it. Its stored identity is a word of its own.
     #[serde(skip_serializing)]
     pub(crate) cut: Option<Box<WireBlock>>,
+    /// Whether the block is transient as one of a harness's own summary. Its role does not say so: Pi's stands under the user's.
+    #[serde(skip_serializing)]
+    of_a_withheld_summary: bool,
     pub synthetic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
@@ -233,7 +236,7 @@ impl FlatBlock {
         }
     }
 
-    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer stands for all of them, by their size alone.
+    /// The text of a text block as the summarizer and the boundary are shown it beside `message`, all blocks of its message. A transient shell line keeps what stands around its output. The first text of a transient answer, or of a harness's own summary that is withheld, stands for all of them, by their size alone.
     pub(crate) fn shown_text<'t>(
         &'t self,
         message: impl IntoIterator<Item = &'t FlatBlock>,
@@ -253,7 +256,11 @@ impl FlatBlock {
             return Cow::Borrowed("");
         }
         let bytes: usize = texts.map(|block| block.text().len()).sum();
-        Cow::Owned(format!("[answer withheld; bytes={bytes}]"))
+        let what = match self.of_a_withheld_summary {
+            true => "harness summary",
+            false => "answer",
+        };
+        Cow::Owned(format!("[{what} withheld; bytes={bytes}]"))
     }
 
     /// True for a block of a message its codec marked as a host's own summary. The chunk builder,
@@ -492,6 +499,7 @@ fn project_messages_from_state<'a>(
             let cuts = cuts.and_then(|cuts| cuts.get(&index));
             flat.cut = cuts.map(|cuts| Box::new(block_without(cuts, &flat.wire)));
             let word = cuts.map(|_| REPEATS.to_owned());
+            flat.of_a_withheld_summary = ingress.answers.is_a_summary(&msg.mid);
             if !flat.synthetic {
                 identities.push(BlockIdentity {
                     kind_tag: flat.kind_tag.clone(),
@@ -692,6 +700,7 @@ fn flatten_block(
         content_hash,
         transient: false,
         cut: None,
+        of_a_withheld_summary: false,
         synthetic: msg.ck.meta.synthetic,
         tool_call_id,
         output_kind,

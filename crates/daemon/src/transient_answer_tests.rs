@@ -192,7 +192,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         assert_eq!(answers.waits_behind, waits_behind, "{case}");
         if let Some(at) = shown.iter().position(|shown| *shown == "bare") {
             assert!(answers.include(&messages[at].mid), "{case}");
-            let (cut, count) = answers.cut_from(native.clone(), &tools);
+            let (cut, count) = answers.cut_from(native.clone(), SerializerProfile::Pi, &tools);
             assert_eq!(
                 (&cut[at]["message"]["content"], count),
                 (&Value::Null, 1),
@@ -1535,16 +1535,17 @@ async fn a_reset_withholds_no_answer_but_the_one_that_waits() {
     // An earlier summary of the harness's own can stand at the front ever since.
     let older = [&compacted[..2], &whole[1..4]].concat();
     let older_undone = [&older[..3], &[("m6", "ask")]].concat();
-    // Where each pass was capped the session never had the first message of the array.
+    // Where each pass was capped the session never had the first message of the array. Of what is expected to be withheld,
+    // `m4` is the answer that waits, and `c1` is OpenCode's own summary, which is withheld by its row wherever it stands.
     let (turn, long) = (&whole[..4], [(&whole[..3], true), (&whole, false)]);
     for (was_capped, before, windows, expected) in [
         (false, turn, &long[..], &["m4"][..]),
         (true, turn, &long, &["m4"]),
         (false, turn, &[(&undone, false)], &[]),
         (true, turn, &[(&undone, false)], &[]),
-        (false, turn, &[(&compacted, false)], &["m4"]),
-        (true, turn, &[(&compacted, false)], &["m4"]),
-        (false, &older, &[(&older_undone, false)], &[]),
+        (false, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (true, turn, &[(&compacted, false)], &["c1", "m4"]),
+        (false, &older, &[(&older_undone, false)], &["c1"]),
     ] {
         let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
         let passed = async |shown: &[(&str, &str)], is_capped: bool| {
@@ -2235,9 +2236,9 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     let (holds, held_it) = std::sync::mpsc::channel();
     let (let_go, waits) = std::sync::mpsc::channel::<()>();
     let holder = std::thread::spawn({
-        let recomps = Arc::clone(&handler.recomp_sessions);
+        let reattached = Arc::clone(&handler.reattaching_sessions);
         move || {
-            let _recomps = recomps.lock().unwrap();
+            let _reattached = reattached.lock().unwrap();
             holds.send(()).unwrap();
             // Ends where the test lets go, and where it fails and drops its end.
             let _ = waits.recv();
@@ -2940,6 +2941,40 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
     assert!(shown.contains("] / TC: todowrite / TC: bash / "), "{shown}");
     for text in [VALUE, REMINDED, TODO, COMMAND] {
         assert!(!shown.contains(text), "{text}: {shown}");
+    }
+}
+
+/// A kept output of a shell line is counted without its mark, and what a reminder takes from the whole line is counted for neither
+/// site.
+#[test]
+fn the_boundary_counts_a_kept_shell_line_without_its_mark() {
+    for (command, output, line) in [
+        (
+            "cat a",
+            "Use \"four\".",
+            "[1] U: Ran `cat a` ``` Use \"four\". ```",
+        ),
+        (
+            "grep '<system-reminder>' a",
+            "b</system-reminder>c",
+            "[1] U: Ran `grep 'c ```",
+        ),
+    ] {
+        let row = json!({ "id": "a", "message": {
+            "role": "bashExecution", "command": command, "output": output, "timestamp": 1,
+        } });
+        let messages = codec::pi::decode_pi_rows(&[Arc::new(row)])
+            .unwrap()
+            .messages;
+        let request = req(SESSION, "cfg0", messages);
+        let projection = transform::window_projection(&request)
+            .project(transient::TransientTools::none())
+            .unwrap();
+        let cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = cached_boundary_messages(&request, &projection, &cache, false);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 0, None, 1e9);
+        assert_eq!(estimate.formatted_blocks, [line]);
+        assert_eq!(estimate.tokens, tokenizer::estimate_tokens(line) as f64);
     }
 }
 

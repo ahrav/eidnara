@@ -173,6 +173,15 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// Whether `row` is a summary that Pi made itself, of a compaction or of a branch.
+pub(super) fn is_own_summary(row: &Value) -> bool {
+    let role = row.pointer("/message/role").and_then(Value::as_str);
+    matches!(
+        role.and_then(PiRole::parse),
+        Some(PiRole::BranchSummary | PiRole::CompactionSummary)
+    )
+}
+
 /// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
 /// where it names none, as behind a timeout or an abort, each that a notice in its text names.
 pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
@@ -239,6 +248,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        for block in &mut content {
+            block.is_added = role.is_synthetic_entry();
+        }
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =
             mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))

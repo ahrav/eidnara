@@ -6,6 +6,7 @@ use super::transient_tests::{
     opencode_row, opencode_turn, pi_row, pi_turn, settled,
 };
 use super::*;
+use crate::healing::SerializerProfile;
 use memory_store::TagRow;
 
 /// These runs have a session of their own: a test of the tree arms a failure for the next pass of `ses`.
@@ -442,7 +443,12 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
         }
         let (_, answers, _) = first_walk(harness, &rows);
         let window = rows.iter().cloned().map(Arc::new).collect();
-        let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
+        let profile = if harness == "pi" {
+            SerializerProfile::Pi
+        } else {
+            SerializerProfile::OpencodeAiSdk
+        };
+        let (kept, _) = answers.cut_from(window, profile, &listed(&[VAULT]));
         let (kept, rows) = (json!(kept), json!(rows));
         let (says, answer) = match harness {
             "pi" => ("/4/message/content/0/text", "/5"),
@@ -516,6 +522,7 @@ fn walked(
         looked,
         &waits,
         &|| history,
+        Default::default(),
     );
     let window = wire::MessageProjection::new(&messages).with_answers(&answers);
     let window = window.project(&tools).unwrap();
@@ -790,7 +797,7 @@ fn a_cut_source_keeps_what_its_parts_are_known_by() {
     rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
     let (_, answers, _) = first_walk("opencode", &rows);
     let window = rows.into_iter().map(Arc::new).collect();
-    let (kept, _) = answers.cut_from(window, &listed(&[VAULT]));
+    let (kept, _) = answers.cut_from(window, SerializerProfile::OpencodeAiSdk, &listed(&[VAULT]));
     let parts = |row: usize, part: usize| &kept[row]["parts"][part];
     assert_eq!(parts(3, 1)["text"], MARK);
     assert_eq!(
