@@ -299,7 +299,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
         !answered.contains("pull requests"),
         "probe 1.14: {answered}"
     );
-    assert_eq!(apart.rows(), SessionRows::new(), "probe 1.14");
+    apart.holds_its_marks_alone("probe 1.14");
     assert_eq!(alice.rows(), before, "probe 1.14");
     table.same(
         "1.14",
@@ -319,7 +319,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     assert_eq!(served.expect("an answer")["status"], "ok", "probe 1.12");
     let deleted = alice.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true, "probe 1.12");
-    assert_eq!(alice.rows(), SessionRows::new(), "probe 1.12");
+    alice.holds_its_marks_alone("probe 1.12");
     table.same(
         "1.12",
         "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
@@ -483,7 +483,7 @@ async fn deleted_session(table: &mut Table) {
     let deleted = gone.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
     let captures = said_by();
-    assert_eq!(gone.rows(), SessionRows::new());
+    gone.holds_its_marks_alone("probe 1.20");
     assert_eq!(captures[0], ended);
     table.same(
         "1.20",

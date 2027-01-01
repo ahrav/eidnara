@@ -1,7 +1,8 @@
 //! The user's list of transient tools, and what stands in a row in the place of such a tool's result.
 //!
 //! `retention.transient_tools` names the tools of a harness whose results the daemon does not keep. A route holds the
-//! list of its bind, and a tool-result block whose own tool name the list matches is a transient result: it goes to the
+//! list of its bind, and a tool-result block whose own tool name the list matches, or whose tool called one that it
+//! matches ([`WireBlock::called_tools`]), is a transient result: it goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status, its size and that its output was
@@ -101,7 +102,7 @@ impl TransientTools {
         Ok(Self::of(names(tier)?))
     }
 
-    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name.
+    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name. A result can be transient by another tool too, one that its own called: [`Self::marks`] answers for a result.
     pub(crate) fn matches(&self, tool_name: &str) -> bool {
         let is_unnamed = tool_name.is_empty() || tool_name == UNNAMED_TOOL;
         (is_unnamed && !self.names.is_empty())
@@ -111,11 +112,18 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or a
-    /// shell line of the user's where [`SHELL_TOOL`] is listed.
+    /// Whether a result is transient that names `tool_name` and whose tool called `called_tools` ([`WireBlock::called_tools`]).
+    fn match_a_result(&self, tool_name: &str, called_tools: &[String]) -> bool {
+        self.matches(tool_name) || called_tools.iter().any(|name| self.matches(name))
+    }
+
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or of a
+    /// tool that called one, or a shell line of the user's where [`SHELL_TOOL`] is listed.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
         match block.kind() {
-            BlockKind::ToolResult { tool_name, .. } => self.matches(tool_name),
+            BlockKind::ToolResult { tool_name, .. } => {
+                self.match_a_result(tool_name, &block.called_tools)
+            }
             _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
         }
     }
@@ -140,13 +148,15 @@ impl TransientTools {
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
     /// holds none. What stays of a call is its ids, its name, its input, its state and its times.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
-        const OF_A_RESULT: [&str; 6] = [
+        // The last is of a call that the tool made: a script can hand a result on in it.
+        const OF_A_RESULT: [&str; 7] = [
             "output",
             "error",
             "attachments",
             "title",
             "content",
             "details",
+            "arguments",
         ];
         fn without(tools: &TransientTools, value: &Value, is_within: bool) -> Value {
             let fields = match value {
@@ -193,11 +203,17 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools or, in Pi, of a tool that called one.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
-        (says("type", "tool") || says("role", "toolResult"))
-            && self.matches(&crate::codec::opencode::tool_name(part))
+        let called_tools = if says("role", "toolResult") {
+            codec::pi::called_tools(part)
+        } else if says("type", "tool") {
+            Vec::new()
+        } else {
+            return false;
+        };
+        self.match_a_result(&codec::opencode::tool_name(part), &called_tools)
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
