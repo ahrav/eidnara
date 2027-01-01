@@ -789,21 +789,25 @@ pub fn main(args: &[OsString]) -> ExitCode {
     }
     let findings = check(&trace_files(&paths));
     let mut broken = 0;
+    // The report goes out in one write, whose failure is the reader's: a reader that takes the first rows and leaves ends
+    // nothing here.
+    let mut report = String::new();
     for (rule, _) in RULES {
         let tally = &findings.rules[rule];
         broken += tally.broken.len();
-        println!(
-            "{label}\t{rule}\tinstances {}\tbroken {}",
+        report += &format!(
+            "{label}\t{rule}\tinstances {}\tbroken {}\n",
             tally.instances,
             tally.broken.len()
         );
         for place in tally.broken.iter().take(show) {
-            println!("{label}\t    {place}");
+            report += &format!("{label}\t    {place}\n");
         }
     }
     for (what, count) in &findings.counts {
-        println!("{label}\t  count\t{what}\t{count}");
+        report += &format!("{label}\t  count\t{what}\t{count}\n");
     }
+    let _ = std::io::Write::write_all(&mut std::io::stdout().lock(), report.as_bytes());
     if broken == 0 {
         ExitCode::SUCCESS
     } else {
