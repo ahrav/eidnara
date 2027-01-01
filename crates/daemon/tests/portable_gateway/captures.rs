@@ -12,7 +12,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::reach::{Bound, Workspaces, bind_of};
+use super::reach::{Bound, HOST, Workspaces, bind_of};
 use super::scripted::{json_lines, read_request};
 use super::{ScriptedHost, handle_of};
 
@@ -42,6 +42,24 @@ pub(super) fn work() -> Value {
 
 pub(super) fn result_of(work_id: &str, output: &str) -> Value {
     json!({"result": {"work_id": work_id, "output": output}})
+}
+
+/// A `result` that hands back this outcome in the place of an output.
+pub(super) fn outcome_of(work_id: &str, outcome: &str) -> Value {
+    json!({"result": {"work_id": work_id, "outcome": outcome}})
+}
+
+/// An `offer` of one part of this author for each of `sources`, which names it, or none where the text is empty.
+fn offer_from(by: &str, sources: &[&str]) -> Value {
+    let part = |(n, source): (usize, &&str)| {
+        let id = format!("a-marked-part-{n}");
+        let mut part = json!({"id": id, "by": by, "text": "a marked harbor"});
+        if !source.is_empty() {
+            part["source"] = json!(source);
+        }
+        part
+    };
+    json!({"offer": {"parts": sources.iter().enumerate().map(part).collect::<Vec<_>>()}})
 }
 
 /// The log of a serving, each line's one duration taken out once it is a number.
@@ -222,7 +240,9 @@ async fn an_offer_is_one_step_that_holds_its_parts_of_the_user_and_of_the_assist
 
 /// What the daemon says of each step, and a step that gave no answer, as an outcome of the contract. The work's answer
 /// holds the lease's token, the daemon's two texts and its bound of the output, 180,000 ms, and none of the daemon's
-/// counts. A step that failed is `unavailable` whether or not it can have taken effect, and marks the gateway lost only
+/// counts. The daemon's `pending` behind an outcome says that the lease is over, and behind an output that it may still
+/// settle it; one that it marks as dropped, since an earlier `result` under the lease is still being settled, is
+/// `unavailable` behind either. A step that failed is `unavailable` whether or not it can have taken effect, and marks the gateway lost only
 /// where its connection or Bind's own route ended.
 #[tokio::test]
 async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
@@ -265,6 +285,23 @@ async fn each_word_of_the_daemon_is_one_outcome_of_the_contract() {
         (work(), Err(CallFailed::Answered), unavailable),
         (result(), Err(CallFailed::InvalidParams), unavailable),
     ];
+    let mut cases = cases.to_vec();
+    let dropped = || Ok(json!({"state": "pending", "settling": true}));
+    cases.push((result(), dropped(), unavailable));
+    for outcome in ["refused", "cancelled", "failed"] {
+        cases.push((outcome_of(LEASE, outcome), dropped(), unavailable));
+        for (word, answer) in [
+            ("pending", "taken"),
+            ("processed", "taken"),
+            ("stale", "expired"),
+            ("disabled", "denied"),
+            ("store_failed", unavailable),
+            ("unavailable", unavailable),
+            ("ready", unavailable),
+        ] {
+            cases.push((outcome_of(LEASE, outcome), state(word), answer));
+        }
+    }
     let double = Workspaces::default();
     let mut bound = capturing(&double).await;
     for (form, answer, word) in cases {
@@ -311,6 +348,8 @@ async fn a_work_id_that_is_no_lease_token_is_expired_with_no_call() {
         &LEASE.replace("01", "é"),
     ] {
         let answer = answered(&bound, result_of(work_id, "an output")).await;
+        assert_eq!(answer["outcome"], "expired", "{work_id}");
+        let answer = answered(&bound, outcome_of(work_id, "failed")).await;
         assert_eq!(answer["outcome"], "expired", "{work_id}");
     }
     assert_eq!(double.store().steps, []);
@@ -421,6 +460,10 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     };
     let id = "part-c728660afb8e42404134a49e1c35c9203816ce7f8c2224240aa1c253ca4f9800";
     let message = json!({"id": id, "role": "user", "text": "delta", "created_at_ms": 1_000_000});
+    let without_output = |error: &str| {
+        let step = json!({"unattended": true, "lease": LEASE, "error": error});
+        body("memory.capture.submit", step)
+    };
     let cases = [
         (
             offer_of(&[("a-kite", "user", "delta")]),
@@ -437,6 +480,12 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
                 json!({"unattended": true, "lease": LEASE, "output": "an output"}),
             ),
         ),
+        (outcome_of(LEASE, "refused"), without_output("model_failed")),
+        (outcome_of(LEASE, "cancelled"), without_output("cancelled")),
+        (
+            outcome_of(LEASE, "failed"),
+            without_output("provider_unavailable"),
+        ),
     ];
     for (form, sent) in cases {
         host.script.requests.lock().unwrap().clear();
@@ -446,9 +495,83 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
     assert_eq!(host.opens().len(), 1);
 }
 
+/// The source of each part decides an `offer` from the binding and the name alone, with no call, also where its budget is
+/// spent and where the part is one of `tool`, of which nothing would be queued: an alias, mapped or not, or a source that
+/// Bind did not list is `denied`, beside one of the host's records too and in either order, and else one of the host's
+/// records or references is refused. On a binding of the host's records alone, which has no `capture`, it is `denied`. The log holds the
+/// word alone. A part that names `memory`
+/// is handed to the daemon as one that names no source, in the same bytes, which is the control of the calls.
+#[tokio::test]
+async fn the_source_of_a_part_is_decided_with_no_call() {
+    let double = Workspaces::default();
+    let words = ["capture", "infer"].map(str::to_owned);
+    let mut bind = bind_of("ws-own", &["notes", "team", "host_references"]);
+    bind.operations.extend(words);
+    let mut listing = Bound::new(&double, &bind).await;
+    let reached = listing.reach(&[("notes", "w-notes")]).await;
+    assert_eq!(reached, json!({"outcome": "reached"}));
+    bind.sources = vec!["memory".to_owned()];
+    let plain = Bound::new(&double, &bind).await;
+    bind.sources = vec![HOST.to_owned()];
+    let hosted = Bound::new(&double, &bind).await;
+    let mut bounds = [listing, plain, hosted];
+    let denied = json!({"request_id": "c-1", "outcome": "denied"});
+    let refused = json!({"request_id": "c-1", "refusal": "unsupported_use"});
+    let before = double.store().seam_calls;
+    for (tick, by) in [(0, "user"), (0, "tool"), (5_000, "assistant")] {
+        // Behind each look at the clock the tick has passed, so at 5,000 ms the budget is spent by the check ahead of a call.
+        double.store().tick = Duration::from_millis(tick);
+        if tick > 0 {
+            let kept = answered(&bounds[0], offer_from(by, &["memory"])).await;
+            assert_eq!(kept["outcome"], "unavailable");
+        }
+        for (place, sources, answer) in [
+            (0, &["host_records"][..], &refused),
+            (0, &["host_references"], &refused),
+            (0, &["", "memory", "host_records"], &refused),
+            (0, &["notes"], &denied),
+            (0, &["team"], &denied),
+            (0, &["south"], &denied),
+            (0, &["memory", "notes"], &denied),
+            (0, &["host_records", "notes"], &denied),
+            (0, &["team", "host_records"], &denied),
+            (1, &["host_records"], &denied),
+            (2, &["host_records"], &denied),
+        ] {
+            let bound = &mut bounds[place];
+            let offer = capture_of(&bound.handle, offer_from(by, sources));
+            let input = format!("{}\n", json!({ "capture": offer }));
+            let (mut output, mut log) = (Vec::new(), Vec::new());
+            let served = serve(&mut bound.gateway, input.as_bytes(), &mut output, &mut log).await;
+            assert_eq!(served.unwrap(), Served::Ended);
+            assert_eq!(
+                json_lines(output),
+                std::slice::from_ref(answer),
+                "{sources:?}"
+            );
+            let word = answer["outcome"].as_str().unwrap_or("unsupported_use");
+            let log = timeless(&mut json_lines(log));
+            assert_eq!(log, noted([word]), "{sources:?}");
+        }
+    }
+    assert_eq!(double.store().seam_calls, before);
+
+    double.store().tick = Duration::ZERO;
+    double.store().elapsed = Duration::ZERO;
+    let mut steps = Vec::new();
+    for source in ["", "memory"] {
+        let accepted = Ok(json!({"state": "accepted"}));
+        double.store().step_answers.push_back(accepted);
+        let answer = answered(&bounds[0], offer_from("user", &[source])).await;
+        assert_eq!(answer["outcome"], "accepted");
+        steps.push(double.store().steps.pop());
+    }
+    assert!(steps[0].is_some());
+    assert_eq!(steps[0], steps[1]);
+}
+
 /// A `capture` that the contract refuses leaves its fault in the log and nothing of its part or its lease: neither an id, nor
-/// a word that is no author, nor a text. A `result` with an `outcome` and a part with a `source` are refused so at this
-/// build, on a binding that is served a `capture`, with no call.
+/// a word that is no author, no source or no outcome, nor a text, on a binding that is served a `capture`, with no call.
 #[tokio::test]
 async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
     let double = Workspaces::default();
@@ -456,8 +579,8 @@ async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
     let before = double.store().seam_calls;
     let part = |by: &str| json!({"id": "a-marked-kite", "by": by, "text": "a marked harbor"});
     let mut sourced = part("user");
-    sourced["source"] = json!("a_marked_source");
-    let outcome = json!({"work_id": "a-marked-lease", "outcome": "refused"});
+    sourced["source"] = json!("a-marked-source");
+    let outcome = json!({"work_id": "a-marked-lease", "outcome": "a-marked-outcome"});
     let cases = [
         (
             json!({"offer": {"parts": [part("a-marked-author")]}}),
@@ -465,11 +588,11 @@ async fn a_refused_capture_leaves_its_fault_and_nothing_of_a_part_in_the_log() {
         ),
         (
             json!({"offer": {"parts": [sourced]}}),
-            json!({"what": "unknown_member"}),
+            json!({"what": "out_of_range", "member": "offer"}),
         ),
         (
             json!({ "result": outcome }),
-            json!({"what": "unknown_member"}),
+            json!({"what": "out_of_range", "member": "result"}),
         ),
     ];
     for (form, fault) in cases {
