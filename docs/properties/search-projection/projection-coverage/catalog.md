@@ -221,7 +221,7 @@ bytes before projection and jobs after commit.
 Confidence: medium - [evidence](evidence/projection-raw-tools-exact-and-lexical.md).
 The plan promises exact retention; current codecs expose structured values
 rather than a retrieval byte contract.
-Existing check: `crates/daemon/src/codec/mod.rs:59-94,184-219` compares JSON
+Existing check: `crates/daemon/src/codec/mod.rs#opencode_golden_round_trips_wire_projected_parts_and_is_deterministic` and `crates/daemon/src/codec/mod.rs#pi_golden_round_trips_every_row_and_is_deterministic` compare JSON
 values, status unaudited; none for stored raw buffers or lexical-only job absence.
 Impact: Search evidence can differ from the original output or silently expand
 dense cost and exposure.

@@ -1421,6 +1421,7 @@ session writes the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
 and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
 and of each withheld report of a subagent, and, since #2423, of each result of a listed tool itself,
+and, since #2361, of each of the harness's own summaries among its messages (`crates/daemon/src/transient.rs#in_window`),
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
 `crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,
 `crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_whatever_the_list_names`,

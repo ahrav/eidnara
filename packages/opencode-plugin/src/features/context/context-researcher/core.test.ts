@@ -44,6 +44,11 @@ describe("augmentationBlock", () => {
             "&lt;\u0085/\u0001context_researcher-augmentation>",
         ],
         [
+            "the first and the last control character of both ranges, on either side of the slash",
+            "<\u0000\u001f\u007f\u009f/\u0000\u001f\u007f\u009fcontext_researcher-augmentation>",
+            "&lt;\u0000\u001f\u007f\u009f/\u0000\u001f\u007f\u009fcontext_researcher-augmentation>",
+        ],
+        [
             "what the daemon's fold takes out from between its parts",
             "<<System-Reminder>x</\u017fystem-reminder>/context_<!-- OMO_INTERNAL_INITIATOR -->researcher-augmentation>",
             "<&lt;System-Reminder>x&lt;/\u017fystem-reminder>/context_&lt;!-- OMO_INTERNAL_INITIATOR -->researcher-augmentation>",
@@ -57,6 +62,18 @@ describe("augmentationBlock", () => {
         expect(augmentationBlock(found)).toBe(
             `<context_researcher-augmentation>\n${LINE}\n${inside}\n</context_researcher-augmentation>`,
         );
+    });
+
+    // A name goes on with a letter, a digit or one of `_ : . -`. The fold shows a control character behind it as a space.
+    it("escapes its own tag whatever ends its name, the text's end too, and leaves a name that goes on", () => {
+        const ends = Array.from({ length: 0x80 }, (_, code) => String.fromCharCode(code));
+        for (const end of ["", ...ends]) {
+            const found = `</context_researcher-augmentation${end}`;
+            const inside = /^[A-Za-z0-9_:.-]$/.test(end) ? found : `&lt;${found.slice(1)}`;
+            expect(augmentationBlock(found)).toBe(
+                `<context_researcher-augmentation>\n${LINE}\n${inside}\n</context_researcher-augmentation>`,
+            );
+        }
     });
 
     it("leaves every other text as it is", () => {

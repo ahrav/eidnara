@@ -15,7 +15,9 @@
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
 //! what a transient one held: that of a later call whose arguments name the file that the harness's row of a transient result
 //! ahead of it in the window names as that of the whole, and the report of a subagent whose session still waits for the
-//! answer to one.
+//! answer to one. So is, while a tool is listed or the list cannot be read, and in a session that has withheld something, each
+//! summary that the harness made itself: it can repeat a result, and nothing tells whether it does or whether one of these
+//! tools ran.
 //!
 //! What a pass has withheld stays so whatever the list names later, by the fixed word in its stored identity, once the
 //! session's state says that a pass has withheld something ([`ModuleMeta::has_withheld`]). A word that stands for want of a
@@ -30,6 +32,7 @@ use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
 use serde_json::Value;
 
 use crate::codec;
+use crate::healing::SerializerProfile;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
@@ -256,13 +259,15 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) is_reset: bool,
 }
 
-/// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
+/// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, whether or not the list names its own tool.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
     /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a call that it repeats ([`repeats_its_call`]), a shell line of the user's that is a transient result, and a result that brings what a transient one held.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
     /// The calls whose results bring what a transient one held, or were withheld under an earlier list, by the id of the message that holds the result and the result's index there. One that repeats an answer's call is not among them.
     bringing: Arc<BTreeMap<String, BTreeMap<usize, String>>>,
+    /// The ids of the summaries that the harness made itself, also of one that its codec leaves out of the messages. Each block of one is withheld, whichever indexes `blocks` has of it.
+    summaries: Arc<BTreeSet<String>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -282,7 +287,7 @@ struct Unread {
 }
 
 impl TransientAnswers {
-    /// [`Self::walk`] where no subagent's session waits.
+    /// [`Self::walk`] where no subagent's session waits and no row is a harness's own summary.
     #[cfg(test)]
     pub(crate) fn of(
         messages: &[Arc<IngressMessage>],
@@ -291,12 +296,22 @@ impl TransientAnswers {
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
     ) -> Self {
-        Self::walk(messages, native, tools, known, last, &|_| false, None)
+        Self::walk(
+            messages,
+            native,
+            tools,
+            known,
+            last,
+            &|_| false,
+            None,
+            BTreeSet::new(),
+        )
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window. `summaries` are the ids of the harness's own, each of which is withheld whole, under each list that the walk is given.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         messages: &[Arc<IngressMessage>],
         native: &[Arc<Value>],
@@ -305,6 +320,7 @@ impl TransientAnswers {
         last: LastWindow<'_>,
         waits: &dyn Fn(&str) -> bool,
         read: Option<&TransientTools>,
+        summaries: BTreeSet<String>,
     ) -> Self {
         let ids = |is: &dyn Fn(&Value) -> bool| -> BTreeSet<String> {
             let rows = native.iter().filter(|row| is(row));
@@ -334,7 +350,9 @@ impl TransientAnswers {
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
-            let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
+            // A summary is told by its row alone: the word that a pass has stored of its blocks says nothing of a result in it.
+            let stored = (known.get(&message.mid)).filter(|_| !summaries.contains(&message.mid));
+            let stored = stored.map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
             step += usize::from(std::mem::take(&mut has_ended));
@@ -516,20 +534,26 @@ impl TransientAnswers {
         let has_a_mark = known.values().flatten().any(|block| block.unread_list);
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
+        for mid in &summaries {
+            blocks.entry(mid.clone()).or_default();
+        }
+        let unread = (tools.is_unread() || has_a_mark && read.is_none()).then(|| {
+            let (read, stored) = (tools.as_read(), known.clone());
+            let (part, summaries) = (Some(&read), summaries.clone());
+            let staying = Self::walk(messages, native, tools, known, last, waits, part, summaries);
+            Arc::new(Unread {
+                read,
+                staying,
+                stored,
+            })
+        });
         Self {
             blocks: Arc::new(blocks),
             bringing: Arc::new(bringing),
+            summaries: Arc::new(summaries),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
-            unread: (tools.is_unread() || has_a_mark && read.is_none()).then(|| {
-                let (read, stored) = (tools.as_read(), known.clone());
-                let staying = Self::walk(messages, native, tools, known, last, waits, Some(&read));
-                Arc::new(Unread {
-                    read,
-                    staying,
-                    stored,
-                })
-            }),
+            unread,
         }
     }
 
@@ -561,12 +585,16 @@ impl TransientAnswers {
         }
     }
 
-    /// The answers in the window of `request`, by what `store` holds of its session.
+    /// The answers in the window of `request`, by what `store` holds of its session, and the harness's own summaries in it. A session that has withheld nothing on a route that lists no tool has neither, whoever asks.
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
     ) -> Result<Self, MemoryStoreError> {
+        let tools = &request.transient_tools;
+        if tools.is_empty() && !meta.has_withheld {
+            return Ok(Self::default());
+        }
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let mids: Vec<_> = mids.collect();
         let mut known = store.load_block_identities(&request.session_id, &mids)?;
@@ -592,41 +620,47 @@ impl TransientAnswers {
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
         let native = request.native_messages.as_deref().unwrap_or_default();
-        let tools = &request.transient_tools;
         // A state that cannot be read counts as one that waits.
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
         // Each walk of the pass is told the same of one session.
         let asked = std::cell::RefCell::new(BTreeMap::new());
         let waits =
             |id: &str| *(asked.borrow_mut().entry(id.to_owned())).or_insert_with(|| waits(id));
-        let messages = &request.messages;
+        let profile = SerializerProfile::parse(&request.serializer_profile);
+        let summaries = native.iter().filter_map(|row| {
+            let profile = profile.filter(|profile| codec::is_harness_summary(*profile, row))?;
+            Some(codec::native_id(profile, row, tools)?.into_owned())
+        });
+        let (summaries, messages) = (summaries.collect(), &request.messages);
         Ok(Self::walk(
-            messages, native, tools, &known, last, &waits, None,
+            messages, native, tools, &known, last, &waits, None, summaries,
         ))
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold something withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
+    /// The rows of `window`, OpenCode's or Pi's, without the harness's own summaries and without what the model said in the answers, and how many rows hold something else that is withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
+        profile: SerializerProfile,
         tools: &TransientTools,
     ) -> (Vec<Arc<Value>>, usize) {
         let mut answers = 0;
         if self.is_empty() {
             return (window, answers);
         }
+        let id_of = |row: &Value| Some(codec::native_id(profile, row, tools)?.into_owned());
+        window.retain(|row| !id_of(row).is_some_and(|id| self.is_a_summary(&id)));
         // No unit comes of a result of Pi's that goes with its call or brings what a transient one held. A row of Pi holds one
         // result alone, so it goes whole, with the list that a to-do result keeps in its `details`, and is counted here alone.
         let all = window.len();
         window.retain(|row| {
             row.pointer("/message/role") != Some(&Value::from("toolResult"))
                 || row.get("parts").is_some()
-                || !row_id(row, tools).is_some_and(|id| self.include(&id))
+                || !id_of(row).is_some_and(|id| self.include(&id))
         });
         answers += all - window.len();
         for row in &mut window {
-            let mid = row_id(row, tools).filter(|mid| self.include(mid));
-            let Some(mid) = mid.map(Cow::into_owned) else {
+            let Some(mid) = id_of(row).filter(|mid| self.include(mid)) else {
                 continue;
             };
             // No source is made of a shell line of Pi, so none is left out. A row with parts is OpenCode's, whatever else it
@@ -689,7 +723,8 @@ impl TransientAnswers {
         };
         let calls = self.bringing.values().flat_map(BTreeMap::values);
         let ids = self.bringing.keys().chain(calls.clone());
-        3 * ARC_ALLOCATION_OVERHEAD_BYTES
+        let mids = self.not_ended.iter().chain(&*self.summaries);
+        4 * ARC_ALLOCATION_OVERHEAD_BYTES
             + self.unread.as_ref().map_or(0, of_unread)
             + btree_map_allocation_bytes::<String, BTreeMap<usize, String>>(self.bringing.len())
             + btree_map_allocation_bytes::<usize, String>(calls.count())
@@ -697,7 +732,8 @@ impl TransientAnswers {
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
             + self.blocks.iter().map(of_message).sum::<usize>()
             + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
-            + self.not_ended.iter().map(String::capacity).sum::<usize>()
+            + btree_map_allocation_bytes::<String, ()>(self.summaries.len())
+            + mids.map(String::capacity).sum::<usize>()
             + self.waits_behind.as_ref().map_or(0, String::capacity)
     }
 
@@ -713,18 +749,26 @@ impl TransientAnswers {
 
     /// Whether the block at `index` of the message `mid` is withheld.
     pub(crate) fn hold(&self, mid: &str, index: usize) -> bool {
-        (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
+        self.is_a_summary(mid)
+            || (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether something of the message `mid` is withheld here, or it is an answer without a block.
+    /// Whether the message `mid` is a summary that the harness made itself and that this window withholds.
+    pub(crate) fn is_a_summary(&self, mid: &str) -> bool {
+        self.summaries.contains(mid)
+    }
+
+    /// Whether something of the message `mid` is withheld here, or it is an answer without a block or a harness's own summary.
     pub(crate) fn include(&self, mid: &str) -> bool {
         self.blocks.contains_key(mid)
     }
 
-    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line. One in which nothing is withheld but a result that brings what a transient one held is none.
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line or a harness's own summary that is withheld. One in which nothing is withheld but a result that brings what a transient one held is none.
     pub(crate) fn is_an_answer(&self, mid: &str) -> bool {
         let bringing = self.bringing.get(mid).map_or(0, BTreeMap::len);
-        (self.blocks.get(mid)).is_some_and(|blocks| blocks.is_empty() || blocks.len() > bringing)
+        self.is_a_summary(mid)
+            || (self.blocks.get(mid))
+                .is_some_and(|blocks| blocks.is_empty() || blocks.len() > bringing)
     }
 
     /// Whether the message `mid` can still come to hold an answer.

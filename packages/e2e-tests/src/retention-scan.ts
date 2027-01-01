@@ -40,6 +40,7 @@ export const UNSEEN: readonly string[] = [
     "of a deleted or replaced row, a deflated text or a text split across pages",
     "a value that two names spell together",
     "a digest that a separator splits in a cell or in a file's bytes",
+    "what a program writes outside the session's directory",
 ];
 
 const SQLITE_HEADER = Buffer.from("SQLite format 3\0");
@@ -132,6 +133,12 @@ function needlesOf(value: string, texts: readonly string[]): Needle[] {
                 addDigest(algorithm, written, `, ${algorithm} of a text${name}`, true);
     return needles;
 }
+
+/** The forms that a scan searches for, as a place names them. A run prints them beside `UNSEEN`. */
+export const FORMS: readonly string[] = [
+    // A value that JSON spells otherwise, so that no form of it has the bytes of another.
+    ...new Set(needlesOf('""', []).map(({ form }) => form)),
+];
 
 const LARGE = 16 * 1024 * 1024;
 /**
