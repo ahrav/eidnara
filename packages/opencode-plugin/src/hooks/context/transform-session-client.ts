@@ -665,8 +665,7 @@ function cutMemory(source: TransformPassSource, values: unknown[], lengths: numb
     const cut = isWhole && text ? source.withTextAhead?.(values[at], text) : undefined;
     if (!isWhole || (text !== "" && cut === undefined)) return false;
     values.splice(at, 1, ...(text === "" ? [] : [cut]));
-    const less = canonicalJsonLength(m0) - canonicalJsonLength(text);
-    lengths.splice(at, 1, ...(text === "" ? [] : [lengths[at] - less]));
+    lengths.splice(at, 1, ...(text === "" ? [] : [canonicalJsonLength(cut)]));
     return true;
 }
 
