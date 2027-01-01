@@ -598,14 +598,17 @@ async fn deleted_session(table: &mut Table) {
         found.contains(&quotation) && found.iter().all(is_kernels),
         "{found:?}"
     );
-    let left = erased(&site, &project, "erase", &memory, CITED.1).await;
+    let (left, again) = erased(&site, &project, "erase", &memory, CITED.1, |_| false).await;
     assert_eq!(site.captured_memories(), Vec::<String>::new());
     assert_eq!(site.capture(&gone, CITED.1), ended);
     assert_eq!(left, Vec::<String>::new());
     table.same(
         "1.22",
-        "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data root \
-         is searched for the message",
+        &format!(
+            "a memory cites the deleted session's second message; the memory is erased behind the delete, and the data \
+             root is searched for the message{}",
+            repeated(again)
+        ),
         "the message's evidence row has ended behind the erase's `done`, and no place holds its words, but for the \
          message's file on the fixture daemon, whose collector keeps it",
         "the message ends once its session is deleted and the memory that cites it is erased",
@@ -629,17 +632,40 @@ fn standing(site: &Site, text: &str) -> Vec<String> {
     places
 }
 
-/// Erases `memory`, which cites the message `text` of a deleted session, and gives what is then [`standing`]. `done` does
-/// not say that a build's collector has taken the message's file, so the same erase is sent again until it has, for a minute.
-async fn erased(site: &Site, project: &Path, key: &str, memory: &str, text: &str) -> Vec<String> {
+/// Erases `memory`, which cites the message `text` of a deleted session, and gives what is then [`standing`], and whether
+/// the erase was sent again. `done` does not say that a build's collector has taken the message's file, so the same erase
+/// is sent again until it has, for a minute. Behind each `done` that file alone may stand beside the places that `kept`
+/// passes, so a build whose first `done` leaves the words elsewhere and whose repeat clears them fails.
+async fn erased(
+    site: &Site,
+    project: &Path,
+    key: &str,
+    memory: &str,
+    text: &str,
+    kept: impl Fn(&String) -> bool,
+) -> (Vec<String>, bool) {
     let limit = Instant::now() + Duration::from_secs(60);
+    let file = &captured_at(text)[0];
+    let mut sent = 0;
     loop {
         site.plugin_erase(project, key, memory).await;
+        sent += 1;
         let left = standing(site, text);
-        if !left.contains(&captured_at(text)[0]) || Instant::now() >= limit {
-            return left;
+        let beside = |place: &&String| *place != file && !kept(place);
+        let beside = left.iter().find(beside);
+        assert_eq!(beside, None, "behind `done` {sent}: {left:?}");
+        if !left.contains(file) || Instant::now() >= limit {
+            return (left, sent > 1);
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// What the row of a probe says of an erase that [`erased`] sent again.
+fn repeated(again: bool) -> &'static str {
+    match again {
+        true => "; the erase is sent again until the message's file is gone",
+        false => "",
     }
 }
 
@@ -658,9 +684,9 @@ async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
     assert!(served.contains(TOLD.1), "{served}");
     let deleted = teller.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
-    let left = erased(site, project, "erase-shown", &memory, TOLD.1).await;
-    assert!(left.contains(&shown_state()), "{left:?}");
     let inside = |place: &String| place.starts_with(MEMORY_STORE);
+    let (left, again) = erased(site, project, "erase-shown", &memory, TOLD.1, inside).await;
+    assert!(left.contains(&shown_state()), "{left:?}");
     assert!(left.iter().all(inside), "{left:?}");
     let deleted = shown.call("session.delete", json!({})).await;
     assert_eq!(deleted.expect("an answer")["ok"], true);
@@ -669,9 +695,12 @@ async fn shown_session(site: &Site, project: &Path, table: &mut Table) {
     assert!(left.iter().all(|place| *place == file), "{left:?}");
     table.same(
         "1.29",
-        "a second session of the project is served a memory; the session whose message it cites is deleted, the memory is \
-         erased, and the second session, which sends no further pass, is then deleted; behind the erase and behind that \
-         delete the data root is searched for the message",
+        &format!(
+            "a second session of the project is served a memory; the session whose message it cites is deleted, the memory \
+             is erased, and the second session, which sends no further pass, is then deleted; behind the erase and behind \
+             that delete the data root is searched for the message{}",
+            repeated(again)
+        ),
         "behind the erase's `done` the second session's stored state holds the words, and no place outside the Memory \
          Store does but the message's file on the fixture daemon; behind its delete no cell of the store holds them",
         &format!("what an erase leaves to a session that was shown the record: \"{ERASE_DOES_NOT_REACH}\""),
