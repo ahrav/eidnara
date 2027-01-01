@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use eval_core::{
-    ReportedRun, ScoreRefused, parse_comparison_labels, parse_comparison_manifest,
+    ReportRefused, ReportedRun, ScoreRefused, parse_comparison_labels, parse_comparison_manifest,
     parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
     parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
 };
@@ -97,7 +97,17 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
             .then(|| read(&faults, parse_fault_registry))
             .transpose()?,
     });
-    let reported = reported.map_err(|error| refused(run, format!("{error} beside {scores:?}")))?;
+    let reported = reported.map_err(|error| {
+        let said = match error {
+            ReportRefused::Isolation { case, daemon } => {
+                let daemon = json!(daemon);
+                let daemon = daemon.as_str().unwrap_or_default();
+                format!("two records of case {case} on the {daemon} daemon")
+            }
+            _ => format!("{error} beside {scores:?}"),
+        };
+        refused(run, said)
+    })?;
     // Both names are held free whatever the run allows: an earlier gate object would stand beside a
     // report that has none.
     let unwritten = |(path, kind): (PathBuf, io::ErrorKind)| refused(&path, kind);
@@ -122,7 +132,7 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
 
 #[cfg(test)]
 mod tests {
-    use eval_core::{CellDisagreement, ReportRefused};
+    use eval_core::CellDisagreement;
 
     use super::*;
 
@@ -311,6 +321,21 @@ mod tests {
         let fault = ReportRefused::Manifest { member };
         assert_eq!(refused, format!("{run:?}: {fault} beside {scores:?}"));
         assert!(!out.exists());
+        fs::write(&manifest, text).unwrap();
+        // The scores have no part in a second record of one case and daemon.
+        let isolation = run.join("isolation");
+        fs::create_dir(&isolation).unwrap();
+        for (case, daemon) in [(2, "build"), (1, "fixture")] {
+            let record = stored.join(format!("isolation/case-{case}-{daemon}.json"));
+            let copies = ["one.json", "other.json"].map(|name| isolation.join(name));
+            for copy in &copies {
+                fs::copy(&record, copy).unwrap();
+            }
+            let refused = report_into(&run, &out).unwrap_err().to_string();
+            let twice = format!("two records of case {case} on the {daemon} daemon");
+            assert_eq!(refused, format!("{run:?}: {twice}"));
+            assert!(!out.exists());
+        }
     }
 
     #[test]

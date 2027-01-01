@@ -152,7 +152,10 @@ pub enum ReportRefused {
     /// Two records of one cell cannot be compared, as `score_comparison` holds.
     Cell(CellDisagreement),
     /// Two records are of this case on one daemon.
-    Isolation { case: usize },
+    Isolation {
+        case: usize,
+        daemon: IsolationDaemon,
+    },
 }
 
 debug_display!(ReportRefused);
@@ -305,8 +308,9 @@ fn read_case<'a>(
     let mut held: Vec<_> = records.iter().filter(|at| at.case == case).collect();
     held.sort_by_key(|at| at.daemon);
     let daemons: Vec<IsolationDaemon> = held.iter().map(|at| at.daemon).collect();
-    if daemons.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(ReportRefused::Isolation { case });
+    if let Some(twice) = daemons.windows(2).find(|pair| pair[0] == pair[1]) {
+        let daemon = twice[0];
+        return Err(ReportRefused::Isolation { case, daemon });
     }
     let mut probes: BTreeMap<&str, Option<&ProbeReport>> = BTreeMap::new();
     for (place, record) in held.iter().enumerate() {

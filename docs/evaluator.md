@@ -5013,7 +5013,8 @@ report and, for a run of record, the gate's report object, from the run's direct
 and its scores alone. The directory holds `records/` with the manifest and the
 records, `isolation/` with the isolation target's case records, and
 `fault-cases.tsv`, a copy of the fault registry; the last two may be absent. The
-step reads no file of a checkout and refuses a file that stands in `--out`.
+step reads no file of a checkout, refuses a file that stands in `--out`, and refuses
+two records of one case on one daemon by the case and the daemon.
 
 The report (`report.md`) says what the run was, from the manifest's members, and
 prints "not stated" for one that the manifest lacks. A manifest that states a host

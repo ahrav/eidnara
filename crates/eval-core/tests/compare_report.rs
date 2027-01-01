@@ -831,7 +831,13 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         ReportRefused::Scores { member: "workflow" }
     );
     let again = |run: &mut ReportedRun| run.isolation.push(run.isolation[2].clone());
-    assert_eq!(refused(again), ReportRefused::Isolation { case: 2 });
+    let daemon = IsolationDaemon::Build;
+    let refusal = ReportRefused::Isolation { case: 2, daemon };
+    assert_eq!(refused(again), refusal);
+    let again = |run: &mut ReportedRun| run.isolation.push(run.isolation[1].clone());
+    let daemon = IsolationDaemon::Fixture;
+    let refusal = ReportRefused::Isolation { case: 1, daemon };
+    assert_eq!(refused(again), refusal);
 }
 
 /// Rejects a report that puts each miss of an arm without Eidnara at capture: the harness alone did
