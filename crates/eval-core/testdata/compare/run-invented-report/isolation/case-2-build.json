@@ -1,1 +1,1 @@
-{"case":2,"daemon":"build","probes":{"2.1":{"registered":"unauthorized_disclosure"},"2.2":{"registered":"unauthorized_disclosure"}}}
+{"case":2,"daemon":"build","probes":{"2.1":{"registered":"unauthorized_disclosure"},"2.2":{"registered":"unauthorized_disclosure"}},"retention_looks":{}}

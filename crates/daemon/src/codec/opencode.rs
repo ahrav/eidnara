@@ -135,8 +135,8 @@ fn is_left_out(message: &Value) -> bool {
 
 /// The id of a line that OpenCode wrote for the model in the user's place, such as the one that says
 /// the user ran a command: a user message whose parts are all synthetic text. A message with no
-/// `info.id` is none, whatever id stands beside its parts, since Eidnara's own synthetic messages
-/// reach OpenCode without one.
+/// `info.id` is none, whatever id stands beside its parts, and neither is one with the reserved
+/// prefix, under which Eidnara's own synthetic messages reach OpenCode.
 pub(crate) fn host_line_id(message: &Value) -> Option<&str> {
     let info = message.get("info")?;
     let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
@@ -310,6 +310,7 @@ fn decode_rows<'a, E>(
                         .unwrap_or_default();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    block.is_added = crate::harness_sources::is_added_text(part);
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -488,9 +489,9 @@ pub(crate) fn encode_opencode_shared<M: Borrow<WireMessage>>(
     encode_opencode_impl(messages, sidecar, session_id, true, mutation_exempt_mids)
 }
 
-/// One encoded output message: a pair rendered as one tool part, a fresh message with no
-/// retained envelope, or one message to encode against its retained metadata, which depends on
-/// that message alone.
+/// One encoded output message: one rendered in order, which is a pair as one tool part or a message
+/// of the daemon's own, whose id counts its repeats; a fresh message with no retained envelope; or one
+/// message to encode against its retained metadata. The last two depend on that message alone.
 enum EncodeUnit<'a> {
     Rendered(MessageV2Json),
     Fresh(&'a WireMessage),
@@ -506,6 +507,7 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
     mutation_exempt_mids: &[&str],
 ) -> Vec<Arc<MessageV2Json>> {
     let mut units = Vec::with_capacity(messages.len());
+    let mut own_ids = HashMap::new();
     let mut index = 0;
     // `looked_up` caches metadata for the message at `index` from the preceding iteration.
     let mut looked_up = None;
@@ -521,10 +523,9 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
         if let Some(next) = next {
             if let Some(part) = render_synthetic_todo_pair(msg, next) {
                 let info = synthetic_message_info(msg, session_id);
-                units.push(EncodeUnit::Rendered(json!({
-                    "info": info,
-                    "parts": [part],
-                })));
+                let mut message = json!({ "info": info, "parts": [part] });
+                stamp_own_message(&mut message, &mut own_ids);
+                units.push(EncodeUnit::Rendered(message));
                 index += 2;
                 continue;
             }
@@ -543,6 +544,11 @@ fn encode_opencode_impl<M: Borrow<WireMessage>>(
         }
         units.push(match meta {
             Some(meta) => EncodeUnit::Retained(msg, meta),
+            None if msg.meta.synthetic && msg.role == "user" => {
+                let mut message = encode_new_message(msg, session_id);
+                stamp_own_message(&mut message, &mut own_ids);
+                EncodeUnit::Rendered(message)
+            }
             None => EncodeUnit::Fresh(msg),
         });
         index += 1;
@@ -1249,14 +1255,24 @@ fn synthetic_message_info(msg: &WireMessage, session_id: Option<&str>) -> Value 
             "sessionID",
             Value::String(session_id.to_string()),
         );
-    } else {
-        let id =
-            msg.meta.harness_id.clone().unwrap_or_else(|| {
-                format!("opencode-{}", stable_hash_prefix(&json!(msg.role), 12))
-            });
-        set_value(&mut info, "id", Value::String(id));
     }
     info
+}
+
+/// Gives a message of the daemon's own an id and a creation time, since a plugin behind Eidnara can
+/// take out one that lacks either. The id is of the role and the parts alone, so it is equal in each
+/// pass while they are, and a repeat within one answer takes a number behind it.
+fn stamp_own_message(message: &mut Value, own_ids: &mut HashMap<String, usize>) {
+    let shown = json!([message["info"]["role"], message["parts"]]);
+    let mut id = format!("{RESERVED_ID_PREFIX}{}", stable_hash_prefix(&shown, 24));
+    let occurrence = own_ids.entry(id.clone()).or_default();
+    *occurrence += 1;
+    if *occurrence > 1 {
+        id = format!("{id}:{occurrence}");
+    }
+    let info = &mut message["info"];
+    set_value(info, "id", Value::String(id));
+    set_value(info, "time", json!({ "created": SYNTHETIC_TIMESTAMP }));
 }
 
 fn encode_new_message(msg: &WireMessage, session_id: Option<&str>) -> Value {
@@ -1293,8 +1309,6 @@ fn encode_new_message(msg: &WireMessage, session_id: Option<&str>) -> Value {
                 "sessionID",
                 Value::String(session_id.to_string()),
             );
-        } else {
-            set_value(&mut info, "id", Value::String(id));
         }
         info
     } else {
@@ -1958,10 +1972,10 @@ pub(crate) mod tests {
     }
 
     /// A line stands directly before the message that follows it, and leaves with that message.
-    /// Eidnara's own first messages, which have no id, stay in front.
+    /// Eidnara's own first messages, whose ids the window does not hold, stay in front.
     #[test]
     fn a_line_goes_back_before_the_message_that_follows_it() {
-        let own = Arc::new(json!({"info": {"role": "user"},
+        let own = Arc::new(json!({"info": {"id": "eidnara_m0", "role": "user"},
             "parts": [{"type": "text", "text": "m0", "synthetic": true}]}));
         let (u1, a1, u2) = (
             text("u1", "user"),
@@ -1996,7 +2010,8 @@ pub(crate) mod tests {
     #[test]
     fn a_line_at_the_end_keeps_its_place_once_a_message_follows_it() {
         let part = json!({"type": "tool", "text": "todo", "syntheticTodoMarker": true});
-        let todo = Arc::new(json!({"info": {"role": "assistant"}, "parts": [part]}));
+        let info = json!({"id": "eidnara_todo", "role": "assistant"});
+        let todo = Arc::new(json!({"info": info, "parts": [part]}));
         let (u1, a1, u2) = (
             text("u1", "user"),
             text("a1", "assistant"),
@@ -2046,7 +2061,7 @@ pub(crate) mod tests {
                 changed(&|row| row["parts"].as_array_mut().unwrap().push(tool.clone())),
             ),
             (
-                "a message of Eidnara's own",
+                "a message without an id",
                 changed(&|row| {
                     row["info"].as_object_mut().unwrap().remove("id");
                 }),
@@ -2059,7 +2074,7 @@ pub(crate) mod tests {
                     row["role"] = info["role"].clone();
                 }),
             ),
-            ("a reserved id", line("eidnara_m0")),
+            ("a message of Eidnara's own", line("eidnara_m0")),
             (
                 "an assistant's synthetic text",
                 changed(&|row| row["info"]["role"] = json!("assistant")),

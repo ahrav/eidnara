@@ -146,6 +146,8 @@ export function createEidnaraNoteTool(
         label: "Eidnara: Notes",
         description: EIDNARA_NOTE_DESCRIPTION,
         parameters: ParamsSchema,
+        // No script calls it, for the reason that stands at this line of `eidnara_memory`.
+        exposure: "model-only",
         async execute(toolCallId, rawParams: EidnaraNoteParams, signal, _onUpdate, ctx) {
             const args = unwrapImitatedReducedArgs(
                 rawParams as EidnaraNoteArgs,

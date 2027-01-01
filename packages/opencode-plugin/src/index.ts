@@ -15,10 +15,12 @@ import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/sche
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
 import { stopHandledCommand } from "./hooks/context/command-handler";
+import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    recordSession,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
@@ -39,6 +41,7 @@ import {
     showTuiToast,
     type TuiToast,
 } from "./hooks/context/send-session-notification";
+import { deletionRoots } from "./hooks/context/session-directory";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -76,7 +79,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -565,12 +568,28 @@ const server: Plugin = async (ctx) => {
     };
 
     liveInstances += 1;
+    /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
+     * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
+     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
+     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
+     * is a checkout: it can have been stored while the file allowed it. */
+    const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
+        const session = type === "session.deleted" ? getEventSession(properties) : null;
+        // The hook hears no deletion that names no session.
+        if (!session?.id) return;
+        const named = new Map<string, string>();
+        const deps = { directory: ctx.directory, withHome: true, namedDirectoryBySession: named };
+        recordSession(deps, session.id, session);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
+    };
     return {
         tool: tools,
         dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
+                    if (!pluginConfig.enabled || !eidnara) noteDeleted(input.event);
                     await eidnara?.event?.(input);
                 },
             },

@@ -67,15 +67,18 @@ export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): s
 }
 
 /**
- * The rows of the section on rules in that block, each without the handle ahead of it. A rule counts there alone and
- * whole: under work in progress, or named beside another row, it would no longer hold.
+ * The rows of the section on rules in that block, each without the handle ahead of it and the minute that stands behind
+ * the handle where the block lists a file. A rule counts there alone and whole: under work in progress, or named beside
+ * another row, it would no longer hold.
  */
 export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
         memoryBlock(request),
     )?.[1];
     // A row goes on in the lines below it that are indented.
-    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+: /, ""));
+    return (section ?? "")
+        .split(/\n(?! )/)
+        .map((row) => row.replace(/^\S+?(?: \[([\d-]{10}T[\d:]{5}Z|at an unknown time)\])?: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";

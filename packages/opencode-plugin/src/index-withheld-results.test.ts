@@ -195,7 +195,9 @@ test.each([
         const write = async () => {
             const callID = `call-${calls++}`;
             const context = { sessionID: "ses-names", directory, callID };
-            const memory = { action: "create", category: "CONSTRAINTS", content: "Keep it lit." };
+            // The same words again are no second memory, and then no commit.
+            const content = `Keep lamp ${calls} lit.`;
+            const memory = { action: "create", category: "CONSTRAINTS", content };
             await tools.eidnara_memory?.execute(memory, context);
             await tools.eidnara_note?.execute({ action: "write", content: "made" }, context);
             return written.splice(0);

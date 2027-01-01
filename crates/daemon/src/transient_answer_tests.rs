@@ -2228,9 +2228,9 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
     let (holds, held_it) = std::sync::mpsc::channel();
     let (let_go, waits) = std::sync::mpsc::channel::<()>();
     let holder = std::thread::spawn({
-        let recomps = Arc::clone(&handler.recomp_sessions);
+        let reattached = Arc::clone(&handler.reattaching_sessions);
         move || {
-            let _recomps = recomps.lock().unwrap();
+            let _reattached = reattached.lock().unwrap();
             holds.send(()).unwrap();
             // Ends where the test lets go, and where it fails and drops its end.
             let _ = waits.recv();
@@ -2938,6 +2938,40 @@ fn the_boundary_counts_an_answer_by_what_is_shown_of_it() {
     assert!(shown.contains("] / TC: todowrite / TC: bash / "), "{shown}");
     for text in [VALUE, REMINDED, TODO, COMMAND] {
         assert!(!shown.contains(text), "{text}: {shown}");
+    }
+}
+
+/// A kept output of a shell line is counted without its mark, and what a reminder takes from the whole line is counted for neither
+/// site.
+#[test]
+fn the_boundary_counts_a_kept_shell_line_without_its_mark() {
+    for (command, output, line) in [
+        (
+            "cat a",
+            "Use \"four\".",
+            "[1] U: Ran `cat a` ``` Use \"four\". ```",
+        ),
+        (
+            "grep '<system-reminder>' a",
+            "b</system-reminder>c",
+            "[1] U: Ran `grep 'c ```",
+        ),
+    ] {
+        let row = json!({ "id": "a", "message": {
+            "role": "bashExecution", "command": command, "output": output, "timestamp": 1,
+        } });
+        let messages = codec::pi::decode_pi_rows(&[Arc::new(row)])
+            .unwrap()
+            .messages;
+        let request = req(SESSION, "cfg0", messages);
+        let projection = transform::window_projection(&request)
+            .project(transient::TransientTools::none())
+            .unwrap();
+        let cache = Mutex::new(BoundaryTokenCache::new(BOUNDARY_TOKEN_CACHE_BUDGET_BYTES));
+        let counted = cached_boundary_messages(&request, &projection, &cache, false);
+        let estimate = boundary::chunked_message_estimate(&counted.messages, 0, None, 1e9);
+        assert_eq!(estimate.formatted_blocks, [line]);
+        assert_eq!(estimate.tokens, tokenizer::estimate_tokens(line) as f64);
     }
 }
 

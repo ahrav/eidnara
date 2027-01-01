@@ -808,11 +808,12 @@ describe("Pi context handler under createAgentSession", () => {
                 parameters: Type.Object({}),
                 execute: async () => ({ content: [{ type: "text", text: "a lantern hums" }] }),
             });
-        const memory = { action: "create", category: "CONSTRAINTS", content: "Keep it lit." };
-        const writes = () =>
+        // The same words again are no second memory, and then no commit.
+        const memory = { action: "create", category: "CONSTRAINTS" };
+        const writes = (content: string) =>
             fauxAssistantMessage(
                 [
-                    fauxToolCall("eidnara_memory", memory),
+                    fauxToolCall("eidnara_memory", { ...memory, content }),
                     fauxToolCall("eidnara_note", { action: "write", content: "made" }),
                 ],
                 { stopReason: "toolUse" },
@@ -825,8 +826,8 @@ describe("Pi context handler under createAgentSession", () => {
             });
             harness.respond([
                 fauxAssistantMessage(fauxToolCall("vault", {}), { stopReason: "toolUse" }),
-                writes(),
-                writes(),
+                writes("Keep it lit."),
+                writes("Keep it dry."),
                 fauxAssistantMessage("done"),
             ]);
             await harness.session.prompt("look");

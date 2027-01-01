@@ -75,7 +75,7 @@ import {
     answerSession,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { deleteDaemonSession } from "../../shared/session-deletions";
+import { deleteDaemonSession, noteDeletion } from "../../shared/session-deletions";
 import { TimeoutError } from "../../shared/with-timeout";
 import {
     CAPTURE_OFF_FILES,
@@ -271,11 +271,11 @@ function recipeResponse(
     };
 }
 
-/** The block as the daemon serves it: a message with no id, and a synthetic part. */
-function memoryBlock(sessionId: string) {
+/** The block as the daemon serves it: a synthetic part, under an id of the daemon's, or without one as an earlier build does. */
+function memoryBlock(sessionId: string, hasId = true) {
     const text = "<project-memory>\nRule a.\n</project-memory>";
     return {
-        info: { role: "user", sessionID: sessionId },
+        info: { ...(hasId ? { id: "eidnara_m0" } : {}), role: "user", sessionID: sessionId },
         parts: [{ type: "text", text, synthetic: true }],
     };
 }
@@ -8901,7 +8901,10 @@ describe("eidnara hook", () => {
             }
             const { native_messages: window } = body as { native_messages: unknown[] };
             const parts = [{ type: "text", text: "m".repeat(10_000) }];
-            return recipeResponse(body, [{ info: { role: "user" }, parts }, ...window]);
+            return recipeResponse(body, [
+                { info: { id: "eidnara_m0", role: "user" }, parts },
+                ...window,
+            ]);
         });
         const hook = requireHook(
             createEidnaraHook(
@@ -9201,7 +9204,9 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ sessionId, body }) => {
                 if (answer === "fails") throw new Error("the store is locked");
                 const { native_messages: window } = body as { native_messages: MessageLike[] };
-                const history = structuredClone(memoryBlock(sessionId));
+                // The other session is served as by a daemon of an earlier build.
+                const block = memoryBlock(sessionId, sessionId === "ses-one");
+                const history = structuredClone(block);
                 for (const part of history.parts)
                     part.text =
                         "<session-history>\n## 1-1 · A title\nIt began.\n</session-history>";
@@ -9215,7 +9220,7 @@ describe("eidnara hook", () => {
                 const project_memory = { kind: "canonical" };
                 if (answer === "no memories")
                     return recipeResponse(body, window, { project_memory });
-                const output = [memoryBlock(sessionId), ...window];
+                const output = [block, ...window];
                 if (answer === "served") return recipeResponse(body, output, { project_memory });
                 const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
                 return recipeResponse(body, output.slice(0, 1), { boundary, project_memory });
@@ -9591,15 +9596,17 @@ describe("eidnara hook", () => {
         };
         const disconnects: (() => void)[] = [];
         try {
-            for (const [sessionID, length, info, isWhole] of [
-                ["ses-short", 10, { role: "user" }, true],
-                ["ses-long", 60_000, { role: "user" }, false],
-                ["ses-refused", 10, refused, false],
+            for (const [sessionID, length, info, isWhole, idAhead] of [
+                ["ses-short", 10, { role: "user" }, true, { id: "eidnara_m0" }],
+                ["ses-long", 60_000, { role: "user" }, false, { id: "eidnara_m0" }],
+                // A daemon of an earlier build gives its message no id.
+                ["ses-long-before", 60_000, { role: "user" }, false, {}],
+                ["ses-refused", 10, refused, false, { id: "eidnara_m0" }],
                 // Another start of OpenCode, in the same session.
-                ["ses-refused", 10, refused, false],
+                ["ses-refused", 10, refused, false, { id: "eidnara_m0" }],
             ] as const) {
                 const ahead = {
-                    info: { role: "user", sessionID },
+                    info: { ...idAhead, role: "user", sessionID },
                     parts: [{ type: "text", text: "<REDACTED:secret>", synthetic: true }],
                 };
                 const fake = createFakeModuleClient(({ method, body }) => {
@@ -9609,7 +9616,7 @@ describe("eidnara hook", () => {
                     const boundary = { mid, sequence: 1 };
                     const parts = [{ type: "text", text: "§3§ go on\nwith it" }];
                     const kept = { ...window.at(-1), parts };
-                    return recipeResponse(body, [ahead, kept], { boundary });
+                    return recipeResponse(body, [structuredClone(ahead), kept], { boundary });
                 });
                 const client = createClientMock();
                 const hook = requireHook(
@@ -9695,7 +9702,7 @@ describe("eidnara hook", () => {
             const { native_messages: window } = body as { native_messages: MessageLike[] };
             const boundary = { mid: window[0]?.info?.id, sequence: 1 };
             const parts = [{ type: "text", text: history, synthetic: true }];
-            const ahead = { info: { role: "user", sessionID }, parts };
+            const ahead = { info: { id: "eidnara_m0", role: "user", sessionID }, parts };
             return recipeResponse(body, [ahead, window.at(-1)], { boundary });
         });
         const client = createClientMock();
@@ -9763,7 +9770,7 @@ describe("eidnara hook", () => {
             const { native_messages: window } = body as { native_messages: MessageLike[] };
             const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
             const parts = [{ type: "text", text: "<REDACTED:secret>", synthetic: true }];
-            const ahead = { info: { role: "user", sessionID }, parts };
+            const ahead = { info: { id: "eidnara_m0", role: "user", sessionID }, parts };
             return recipeResponse(body, [ahead, window.at(-1)], { boundary });
         });
         const client = createClientMock();
@@ -9820,7 +9827,7 @@ describe("eidnara hook", () => {
             const { native_messages: window } = body as { native_messages: MessageLike[] };
             const boundary = { mid: window.at(-1)?.info?.id, sequence: 1 };
             const parts = [{ type: "text", text: "the summaries", synthetic: true }];
-            const ahead = { info: { role: "user", sessionID }, parts };
+            const ahead = { info: { id: "eidnara_m0", role: "user", sessionID }, parts };
             return recipeResponse(body, [ahead, window.at(-1)], { boundary });
         });
         const hook = requireHook(
@@ -9952,7 +9959,10 @@ describe("eidnara hook", () => {
             row("m-next", { role: "user", model }, long),
         ];
         const later = { messages: [...messages, row("m-later", { role: "user", model }, "stop")] };
-        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const front = {
+            info: { id: "eidnara_m0", role: "user" },
+            parts: [{ type: "text", text: "the block" }],
+        };
         let next: Promise<void> | undefined;
         const fake = createFakeModuleClient(({ method, body }) => {
             if (method === "session.status") {
@@ -9966,7 +9976,7 @@ describe("eidnara hook", () => {
             }
             if (method !== "transform") return { ok: true };
             const { native_messages: window } = body as { native_messages: unknown[] };
-            return recipeResponse(body, [front, ...window], {
+            return recipeResponse(body, [structuredClone(front), ...window], {
                 history_summarizer: { fired: false, no_fire: next ? "trigger_false" : "busy" },
             });
         });
@@ -9988,12 +9998,15 @@ describe("eidnara hook", () => {
     it("serves the prompt behind a stopped one from the daemon", async () => {
         useTempDataHome("hook-stopped-pass-");
         const sessionID = "ses-stopped-pass";
-        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const front = {
+            info: { id: "eidnara_m0", role: "user" },
+            parts: [{ type: "text", text: "the block" }],
+        };
         const fake = createFakeModuleClient(({ method, body, signal }) => {
             if (method !== "transform") return { ok: true };
             const { native_messages: window } = body as { native_messages: unknown[] };
             const passes = fake.calls.filter((call) => call.method === "transform").length;
-            if (passes > 1) return recipeResponse(body, [front, ...window]);
+            if (passes > 1) return recipeResponse(body, [structuredClone(front), ...window]);
             // The transport ends a call at its signal, whatever the daemon is at.
             return new Promise((_, reject) =>
                 signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
@@ -10690,7 +10703,10 @@ describe("eidnara hook", () => {
         useTempDataHome("hook-growth-");
         const model = { providerID: "eidnara-test", modelID: "long-window" };
         spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
-        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const front = {
+            info: { id: "eidnara_m0", role: "user" },
+            parts: [{ type: "text", text: "the block" }],
+        };
         const fake = createFakeModuleClient(({ body }) => {
             const { native_messages: window } = body as { native_messages: unknown[] };
             return recipeResponse(body, [front, ...window], extra);
@@ -12886,7 +12902,7 @@ describe("eidnara hook", () => {
         })) as never;
         const block = memoryBlock(sessionId);
         const fake = createFakeModuleClient(({ body }) => {
-            const recipe = recipeResponse(body, [block]);
+            const recipe = recipeResponse(body, [structuredClone(block)]);
             return {
                 ...recipe,
                 operations: [
@@ -12922,7 +12938,7 @@ describe("eidnara hook", () => {
         })) as never;
         const block = memoryBlock(sessionId);
         const fake = createFakeModuleClient(({ body }) => {
-            const recipe = recipeResponse(body, [block]);
+            const recipe = recipeResponse(body, [structuredClone(block)]);
             const kept = { op: "keep", source: "input", start: 0, count: 1 };
             const operations = [...(recipe.operations as unknown[]), kept];
             const no_fire = folds === "OpenCode" ? "native_authority" : "subagent_session";
@@ -12959,7 +12975,7 @@ describe("eidnara hook", () => {
     });
     /** What the daemon puts ahead of a session that it takes for the user's own. */
     const ownHead = (sessionId: string) => ({
-        info: { role: "user", sessionID: sessionId },
+        info: { id: "eidnara_m0", role: "user", sessionID: sessionId },
         parts: [{ type: "text", text: "the user's profile", synthetic: true }],
     });
 
@@ -12975,7 +12991,7 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ body }) => {
                 if (!fails)
                     return recipeResponse(body, [
-                        head,
+                        structuredClone(head),
                         ...(body as { native_messages: unknown[] }).native_messages,
                     ]);
                 if (failure === "a busy daemon")
@@ -14263,7 +14279,12 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ body }) => {
                 const { preview } = body as { preview?: boolean };
                 const state = preview ? "waiting" : "dropped";
-                return { state, count: 2, elsewhere: 0, ...(preview ? { through: "1-0000" } : {}) };
+                return {
+                    state,
+                    count: 2,
+                    elsewhere: 0,
+                    ...(preview ? { through: "1-0000" } : { since: 0 }),
+                };
             });
             const client = createClientMock();
             client.session.get = mock(first) as never;
@@ -14619,6 +14640,53 @@ describe("eidnara hook", () => {
             `/eidnara-aug: Off\n\nContextResearcher is off, since ${cause} in the settings it was started with. ` +
                 "To use /eidnara-aug, change that in eidnara.jsonc and restart your harness.",
         );
+    });
+
+    it.each([
+        ["reads", ["/named"], ["/named"]],
+        ["fails to read, and names it to a later request", ["fails", "/named"], []],
+        ["reads as another session's", ["other"], []],
+    ] as const)("/eidnara-aug asks a researcher in no directory but the one that OpenCode names, which it %s", async (_how, answers, researched) => {
+        useTempDataHome("hook-aug-directory-");
+        __sessionDirectoryTest.setRetryDelayMs(0);
+        const sessionID = "ses-aug-directory";
+        const client = createClientMock();
+        const left = [...answers];
+        client.session.get = mock(async () => {
+            const answer = left.shift();
+            if (answer === "fails") throw new Error("the read failed");
+            return {
+                data:
+                    answer === "other"
+                        ? hostSession("ses-other", "/other")
+                        : hostSession(sessionID, answer),
+            };
+        }) as never;
+        const create = mock(async (_input: { query: { directory: string } }) => ({ data: {} }));
+        Object.assign(client.session, { create });
+        const config = {
+            protected_tags: 3,
+            cache_ttl: "5m",
+            context_researcher: { timeout_ms: 1_000 },
+        };
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, directory: "/launch", config })),
+        );
+        // One command for each read: the second one's read names the directory, behind the one that failed.
+        for (const _read of answers)
+            await expectSentinel(
+                hook["command.execute.before"](
+                    { command: "eidnara-aug", sessionID, arguments: "Which port?" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+                "eidnara-aug",
+            );
+        expect(client.session.get).toHaveBeenCalledTimes(answers.length);
+        expect(create.mock.calls.map(([{ query }]) => query.directory)).toEqual([...researched]);
+        const sent = (client.session.promptAsync as ReturnType<typeof mock>).mock.calls;
+        expect(
+            sent.map(([{ body }]) => body.parts.map((part: { text: string }) => part.text)),
+        ).toEqual(answers.map(() => ["Which port?"]));
     });
 
     it.each([
@@ -15537,6 +15605,19 @@ describe("rust-mode guidance fetch", () => {
                     "session.delete ses-newer",
                     "memory.capture.next ses-next",
                 ]);
+            });
+
+            // Rejects a note of a plugin that was off which the next start does not take for its own, and so drains first.
+            it("is sent ahead of the first drain of its project where a plugin that was off noted it", async () => {
+                const { home, turnEnds, sent, noted } = laterProcess({ store: "managed-default" });
+                mkdirSync(join(home, "eidnara", "context"), { recursive: true });
+                noteDeletion("managed-default", "ses-gone", new Set([join(home, "repo")]));
+                expect(noted()).toBe(1);
+                await turnEnds("ses-next");
+                const asked = sent();
+                expect(asked[0]).toBe("session.delete ses-gone");
+                expect(asked).toContain("memory.capture.next ses-next");
+                expect(noted()).toBe(0);
             });
 
             // Rejects a queued drain that asks for no deletion at its turn, and one that takes its session's opening with it.
