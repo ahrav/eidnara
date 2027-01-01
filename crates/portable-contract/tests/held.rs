@@ -1794,28 +1794,34 @@ fn a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway
 
 /// An answer to a `write` that takes its record from the binding, a `missing` or the `written` of a `retire`, withdraws what
 /// is held of the request's key, and every other answer leaves it: the record stands then, or nothing is known of it, and
-/// the next Find decides. The `write` names revision 5, and what goes is held at revision 4. What is held of another key
-/// and of the key in another source stays at each. Rejects a client that goes on giving the text of a record that it has
-/// just retired, also where it asks for the revision too, one that drops what it holds at every `write`, one that drops the
-/// whole source, and one that drops the key in every source.
+/// the next Find decides. The `write` names the revision held, or a later one. What is held of another key and of the key in
+/// another source stays at each. Rejects a client that goes on giving the text of a record that it has just retired, at the
+/// revision that it names or at an earlier one, one that drops what it holds at every `write`, one that drops the whole
+/// source, and one that drops the key in every source.
 #[test]
 fn a_write_withdraws_what_is_held_of_the_record_that_it_takes_from_the_binding_alone() {
     let content_form = json!({"category": "FACT", "summary": "port 9", "rationale": ""});
-    let correct = json!({"correct": {"key": "k-1", "revision": 5, "content": content_form}});
-    let retire = json!({"retire": {"key": "k-1", "revision": 5}});
     let put = json!({"put": {"content": content_form}});
+    let correct =
+        |at: u64| json!({"correct": {"key": "k-1", "revision": at, "content": content_form}});
+    let retire = |at: u64| json!({"retire": {"key": "k-1", "revision": at}});
+    let refer = json!({"refer": {"key": "k-1", "revision": 4, "order": 1, "fields": []}});
     let pair = |outcome: &str, revision: u64| json!({"outcome": outcome, "key": "k-1", "revision": revision});
     let word = |outcome: &str| json!({"outcome": outcome});
     for (form, answer, stands) in [
-        (&retire, pair("written", 5), false),
-        (&retire, word("missing"), false),
-        (&correct, word("missing"), false),
-        (&retire, pair("changed", 6), true),
-        (&retire, word("denied"), true),
-        (&retire, word("unavailable"), true),
-        (&retire, json!({"refusal": "record_protected"}), true),
-        (&correct, pair("written", 6), true),
-        (&put, pair("written", 1), true),
+        (retire(4), pair("written", 4), false),
+        (retire(5), pair("written", 5), false),
+        (retire(4), word("missing"), false),
+        (retire(5), word("missing"), false),
+        (correct(4), word("missing"), false),
+        (correct(5), word("missing"), false),
+        (refer, word("missing"), false),
+        (retire(4), pair("changed", 5), true),
+        (retire(4), word("denied"), true),
+        (retire(4), word("unavailable"), true),
+        (retire(4), json!({"refusal": "record_protected"}), true),
+        (correct(4), pair("written", 5), true),
+        (put, pair("written", 1), true),
     ] {
         let others = [
             result("memory", "k-2", 1, None),

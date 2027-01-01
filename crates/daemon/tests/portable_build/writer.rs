@@ -245,8 +245,8 @@ fn the_reference_writer_follows_changed_three_times_and_no_more() {
     assert_eq!(pairs, [first.clone(), named.clone(), first, named]);
 }
 
-/// An act without one of its arguments, an unknown act, a revision that is no number and an act with no gateway behind it
-/// are usage errors, status 2, and start no gateway, which would leave a file.
+/// A `put` with too few arguments, a `retire` without its revision, an unknown act, a revision that is no number and an act
+/// with no gateway behind it are usage errors, status 2, and start no gateway, which would leave a file.
 #[test]
 fn the_reference_writer_refuses_what_it_does_not_take() {
     let program = example("reference_writer");

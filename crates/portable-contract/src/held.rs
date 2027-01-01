@@ -17,7 +17,8 @@ const MAX_HELD_BYTES: usize = 8 * 1024 * 1024;
 /// that names the same three. It is no `content` answer of a Read: it does not say that the pair is still current.
 ///
 /// It stands for the binding's life alone, so a host keeps none of it past the next Bind, a `missing` for its key, the
-/// `written` of a `retire` of it, a Read's or a Find's `denied` for its source, an `end` of its source or of the binding, or the gateway's end. It carries no scope: a host
+/// `written` of a `retire` of it, a Read's or a Find's
+/// `denied` for its source, an `end` of its source or of the binding, or the gateway's end. It carries no scope: a host
 /// shares it no further than the binding. Its `Debug` form holds the memory's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldContent {
