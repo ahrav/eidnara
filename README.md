@@ -2310,8 +2310,12 @@ remove it.
 
 To compare a harness alone with the same harness and Eidnara on your own machine, run the comparison that
 `packages/e2e-tests/README.md` describes under "Eidnara on/off evaluation":
-`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. The figures below
-are of an earlier evaluator and were not measured by that comparison.
+`bun run --cwd packages/e2e-tests eval:ab --help` says what it needs and `--plan` how large a run is. Its report gives
+correctness, stale answers, latency, calls and tokens, and one line for each miss of an arm with Eidnara. The comparison
+of memory means, under "A comparison of record" in the same file (`bun run --cwd packages/e2e-tests eval:compare --help`),
+also scores missed evidence, duplicate actions and index upkeep, and counts each miss by the stage that lost it, from
+capture to the final action; `docs/evaluator.md` says under "Comparison of memory means" what each figure counts. The
+figures below are of an earlier evaluator and were not measured by `eval:ab`.
 
 Measured on public coding-agent histories, replayed through the real Pi agent loop, with a build of 2 December 2026 and
 Pi 0.80.2. Eidnara has changed since, and the figures were not measured again on this release:

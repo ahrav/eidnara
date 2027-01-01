@@ -601,7 +601,8 @@ and seed and starts nothing. Run reports stay outside the repository.
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
 `records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
-are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off. `docs/evaluator.md` says
+under "Comparison of memory means" what each file holds, what each score counts and how a miss is counted by its stage.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty.
