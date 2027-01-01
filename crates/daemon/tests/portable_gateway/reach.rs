@@ -1511,8 +1511,9 @@ async fn a_reach_that_meets_or_causes_the_end_of_the_connection_ends_the_gateway
 }
 
 /// The line loop answers each `reach`, and its log names the answer's word, why a well-formed one is malformed and the
-/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the
-/// least report among the sources it searched, an alias's among them, and as `denied` where it searched none.
+/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the least report
+/// among the sources that it asks for and the binding serves, an alias's among them, and as `denied` where the binding
+/// serves none of those.
 #[tokio::test]
 async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     let double = Workspaces::default();
@@ -1641,14 +1642,18 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         if let Some(at_bind) = at_bind {
             switch_memory(&daemon, &project, tier, at_bind).await;
         }
-        let mut gateway = daemon.gateway().with_clock(start);
+        let mut gateway = daemon.unhurried().with_clock(start);
         let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team"])).await);
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
         let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
-        let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
+        let look = wire.read(
+            &route,
+            Rows::Objects { ids, as_of },
+            Duration::from_secs(60),
+        );
         let look = decoded(&look.await.unwrap());
         assert_eq!(
             look["known_as_of"],

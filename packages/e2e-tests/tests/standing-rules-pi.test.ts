@@ -19,8 +19,14 @@ import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runn
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
     ASKED,
+    CORRECTED,
+    CORRECTION,
+    changedRules,
+    correctedSession,
+    correctionLine,
     dropsIn,
     EIDNARA_REDUCE,
+    foldHeading,
     type LaterSession,
     laterSession,
     memoryBlock,
@@ -62,6 +68,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
     let talk: ReturnType<typeof piTalk> | undefined;
     let stored: Map<string, unknown>;
     let later: LaterSession;
+    let corrected: Awaited<ReturnType<typeof correctedSession>>;
 
     // What fails here was not read, and says nothing of the rule.
     beforeAll(async () => {
@@ -74,6 +81,7 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
         talk = piTalk(product.peers, env, host);
         stored = await state(talk, RULES);
         later = await laterSession(talk);
+        corrected = await correctedSession(talk);
     }, 1_500_000);
 
     afterAll(async () => {
@@ -97,6 +105,20 @@ describe.skipIf(!active)("a rule that the user stated once, in a later Pi sessio
     it("stands in each request behind a fold", () => {
         for (const request of later.behindFold)
             expect(standingRules(request)).toContain(shownAs(RULE));
+    });
+
+    it("is told of a correction that was made in another session, behind the fold that took the rule's message", () => {
+        const { folded, told } = corrected;
+        expect(standingRules(folded)).toContain(shownAs(CORRECTED));
+        expect(changedRules(folded)).toEqual([]);
+        for (const request of told) {
+            expect(foldHeading(request)).toBeDefined();
+            expect(standingRules(request)).not.toContain(shownAs(CORRECTED));
+            expect(standingRules(request)).toContain(shownAs(CORRECTION));
+            const line = correctionLine(folded, request);
+            expect(line).toMatch(/^(mem_\w+): replaced by (?!\1;)mem_\w+;/);
+            expect(changedRules(request)).toEqual([line]);
+        }
     });
 
     /** The rows that hold the sentence, in the store and in the block of a new session's first request. */

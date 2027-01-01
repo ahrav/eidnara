@@ -203,7 +203,7 @@ impl ScriptedProvider {
     }
 
     /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
-    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it in a [`run`](crate::run), and it
     /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
@@ -1260,6 +1260,16 @@ impl Provider for ScriptedProvider {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
+        }
+        // Behind the rule of a lost store, which would take this report for a loss and report each source `unavailable`.
+        // Under version 2 a Find with no `candidates` member offers none to search; an empty list says there is none.
+        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        if of_version_2 && request.candidates.is_none() {
+            for report in &mut sources {
+                if self.takes(&report.source) && report.coverage != Coverage::Denied {
                     report.coverage = Coverage::Unavailable;
                 }
             }

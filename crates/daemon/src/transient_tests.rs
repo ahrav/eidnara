@@ -39,6 +39,8 @@ pub(super) struct Turn {
     results: Vec<&'static str>,
     /// What a harness keeps of a result beside its text.
     beside: Vec<&'static str>,
+    /// The ids of the messages in which the model answers a shell line of the person's own.
+    answers: Vec<&'static str>,
     /// A later exchange of the user and the assistant, by its number.
     pub(super) later: fn(u64) -> [Value; 2],
 }
@@ -114,8 +116,8 @@ pub(super) fn pi_turn() -> Turn {
         member: "native_messages",
         rows,
         shown: [
-            "vault(make coins); error; bytes=43",
-            "vault; completed; bytes=39",
+            "vault(make coins); error; bytes=43; output withheld",
+            "vault; completed; bytes=39; output withheld",
         ],
         results: vec![
             "error: amber lantern folds seven quiet maps",
@@ -124,6 +126,7 @@ pub(super) fn pi_turn() -> Turn {
             "granite whistle borrows a slow umbrella",
         ],
         beside: vec!["hollow comet paints the winter ladder"],
+        answers: vec![],
         later: |number| {
             let [asks, answers] = later_ids(number);
             let filler = "word ".repeat(800);
@@ -192,8 +195,8 @@ pub(super) fn opencode_turn() -> Turn {
         member: "native_messages",
         rows,
         shown: [
-            "vault(make coins); completed; bytes=36",
-            "mcp__made__ledger(make coins); error; bytes=41",
+            "vault(make coins); completed; bytes=36; output withheld",
+            "mcp__made__ledger(make coins); error; bytes=41; output withheld",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",
@@ -204,6 +207,7 @@ pub(super) fn opencode_turn() -> Turn {
             "hollow comet paints the winter ladder",
             "dmVsdmV0b3JjaGFyZGNvdW50c25pbmU=",
         ],
+        answers: vec![],
         later: |number| {
             let [asks, answers] = later_ids(number);
             let filler = "word ".repeat(800);
@@ -286,8 +290,8 @@ fn owned_turn() -> Turn {
         member: "messages",
         rows,
         shown: [
-            "vault(make coins); completed; bytes=47",
-            "mcp__made__ledger; error; bytes=52",
+            "vault(make coins); completed; bytes=47; output withheld",
+            "mcp__made__ledger; error; bytes=52; output withheld",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",
@@ -295,6 +299,7 @@ fn owned_turn() -> Turn {
             "granite whistle borrows a slow umbrella",
         ],
         beside: vec!["tin sparrows mend the evening clock"],
+        answers: vec![],
         later: |number| {
             let filler = "word ".repeat(800);
             let [asks, answers] = later_ids(number);
@@ -342,12 +347,19 @@ impl Turn {
         decoded.into_iter().map(Arc::new).collect()
     }
 
-    /// The SHA-256 of each result block's canonical bytes.
+    /// The SHA-256 of the canonical bytes of each result block, of each shell line and of each block of an answer to one.
     fn digests(&self) -> Vec<Vec<u8>> {
         let messages = self.messages();
-        let blocks = messages.iter().flat_map(|message| message.ck.content());
+        let blocks = messages.iter().flat_map(|message| {
+            let is_answer = self.answers.iter().any(|mid| *mid == message.mid);
+            let blocks = message.ck.content().iter();
+            blocks.filter(move |block| {
+                is_answer
+                    || matches!(block.kind(), BlockKind::ToolResult { .. })
+                    || block.shell_output.is_some()
+            })
+        });
         blocks
-            .filter(|block| matches!(block.kind(), BlockKind::ToolResult { .. }))
             .map(|block| {
                 let sorted = serde_json::to_value(block).unwrap();
                 sha2::Sha256::digest(serde_json::to_vec(&sorted).unwrap()).to_vec()
@@ -422,7 +434,7 @@ pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSe
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.
-fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
+pub(crate) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     use rusqlite::types::ValueRef;
     use std::io::Read;
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
@@ -566,6 +578,8 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 1).await;
     wait_for_idle(&store).await;
+    // Source capture takes one pass of a session at a time.
+    settled(&handler).await;
     source_capture_tests::pass(&handler, turn.request(41, 48_000)).await;
     settled(&handler).await;
     assert!(!store.load_history_segments(SESSION).unwrap().is_empty());
@@ -1227,7 +1241,7 @@ fn the_boundary_is_shown_the_status_and_the_size_of_a_transient_result() {
             &TransientTools::default(),
             "amber lantern folds seven quiet maps",
         ),
-        (&vault, "completed; bytes=36"),
+        (&vault, "completed; bytes=36; output withheld"),
     ] {
         let projection = transform::window_projection(&window)
             .project(tools)
@@ -1251,7 +1265,7 @@ fn the_boundary_is_shown_the_status_and_the_size_of_a_transient_result() {
 #[tokio::test]
 async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
     let words = "amber lantern folds seven quiet maps";
-    for tools in [listed(&[VAULT]), listed(&[])] {
+    for tools in [listed(&[VAULT]), listed(&[]), TransientTools::every()] {
         let is_listed = tools.matches(VAULT);
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, project) =
@@ -1295,6 +1309,196 @@ async fn a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool() {
         let prompts = producer.prompts.lock().unwrap().concat();
         assert_eq!(prompts.contains(words), !is_listed, "{prompts}");
         assert!(prompts.contains("; completed; bytes=36"), "{prompts}");
+        let is_said = prompts.contains("; completed; bytes=36; output withheld");
+        assert_eq!(is_said, is_listed, "{prompts}");
+    }
+}
+
+/// Each form of a wrapup's answer counts the results that it withheld among the messages that it compacted, and says
+/// nothing at none. The numbers are those of the turns that hold a listed result, which the model answers; the twentieth
+/// stands behind all that is compacted, and in the failed rows the fifteenth stands behind the one round that ran. A count
+/// over the session, or up to where the wrapup meant to go, has these too; one that begins at the window's front has the
+/// earlier ones again in the second wrapup; one of messages takes two results for one; one of all results has the one of
+/// a tool that is not listed; one of all marked blocks has the answers; one that goes by the list alone misses the
+/// result of a `question` call inside an answer; and one of results by their kind misses a shell line that the person ran
+/// in Pi, whose output is withheld where the list takes `bash` and nowhere else.
+/// The messages without a number are such as a harness plays back unmarked: they count among the messages, as they did, and
+/// hold no result that the wrapup compacted.
+#[tokio::test]
+async fn a_wrapup_says_how_many_results_it_withheld() {
+    use history_summarizer_producer::{HistorySummarizerCallFailure, HistorySummarizerSendOutcome};
+    let two = "; 2 tool results were withheld from the summary";
+    let one = "; 1 tool result was withheld from the summary";
+    let next = "takes effect on your next message";
+    let stopped = "wrapup stopped permanently";
+    let list = &[VAULT][..];
+    let (gone, fails) = (Some("host.unknown_module"), Some("host.made_up"));
+    // The code is that with which each start behind the first round fails.
+    for (names, turns, beside, code, disposition, withheld, ends) in [
+        (
+            list,
+            &[1, 16][..],
+            "at the end",
+            None,
+            "completed",
+            two,
+            next,
+        ),
+        (list, &[1], "", None, "completed", one, next),
+        (list, &[1], "a question", None, "completed", two, next),
+        (list, &[1], "a second result", None, "completed", two, next),
+        (list, &[1], "a kept result", None, "completed", one, next),
+        (list, &[1], "a synthetic pair", None, "completed", one, next),
+        (&["bash"], &[], "a shell line", None, "completed", one, next),
+        (
+            &[VAULT, "bash"],
+            &[1],
+            "a shell line",
+            None,
+            "completed",
+            two,
+            next,
+        ),
+        (list, &[1], "a shell line", None, "completed", one, next),
+        (list, &[], "an unnumbered pair", None, "completed", "", next),
+        (list, &[], "", None, "completed", "", next),
+        (&[], &[1, 2], "", None, "completed", "", next),
+        (list, &[1, 2, 15], "", gone, "failed", two, stopped),
+        (list, &[1, 2, 15], "", fails, "retryable", two, next),
+    ] {
+        let case = format!("{names:?} {turns:?} {beside} {disposition}");
+        let tools = listed(names);
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        *handler.unknown_module_retry_delay.lock().unwrap() = Some(Duration::ZERO);
+        let mut bound = binding(project.to_str().unwrap(), SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+
+        let mut messages = wrapup_messages(80, 800);
+        for number in turns.iter().chain(&[20]) {
+            let turn = made_window(*number, "amber lantern folds seven quiet maps").messages;
+            for message in turn {
+                let at = message.ordinal as usize - 1;
+                messages[at] = Arc::unwrap_or_clone(message);
+            }
+        }
+        // Puts calls and their results, by id and tool, into two messages that follow each other.
+        let mut put = |at: usize, calls: &[(&str, &str)], is_synthetic: bool| {
+            let call = |(id, name): &(&str, &str)| json!({ "kind": { "type": "tool_call", "id": id, "name": name, "input": {} } });
+            let result = |(id, name): &(&str, &str)| {
+                json!({ "kind": { "type": "tool_result", "id": id, "tool_name": name,
+                "output": { "kind": { "type": "text", "text": "the third" } } } })
+            };
+            let calling: Vec<_> = calls.iter().map(call).collect();
+            let answering: Vec<_> = calls.iter().map(result).collect();
+            for (at, role, content) in [(at, "assistant", calling), (at + 1, "tool", answering)] {
+                messages[at].ck =
+                    serde_json::from_value(json!({ "role": role, "content": content })).unwrap();
+                messages[at].ck.meta.synthetic = is_synthetic;
+            }
+        };
+        match beside {
+            // The model's answer to the first result is the fourth message.
+            "a question" => put(3, &[("q", "question")], false),
+            "a second result" => put(1, &[("c1", VAULT), ("c2", VAULT)], false),
+            "a kept result" => put(1, &[("c1", VAULT), ("c2", "bash")], false),
+            "a synthetic pair" => put(32, &[("s", VAULT)], true),
+            "a shell line" | "" => {}
+            // One message, as OpenCode's codec makes of a call and its result: two with one number are no window.
+            "an unnumbered pair" => {
+                let said = json!({ "kind": { "type": "text", "text": "the third" } });
+                let pair = json!([
+                    { "kind": { "type": "tool_call", "id": "s", "name": VAULT, "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "s", "tool_name": VAULT, "output": said } },
+                ]);
+                let unnumbered = json!({ "mid": "z", "ordinal": 0, "ck": { "role": "assistant", "content": pair } });
+                messages.insert(0, serde_json::from_value(unnumbered).unwrap());
+            }
+            "at the end" => put(58, &[("e", VAULT)], false),
+            other => panic!("no such row: {other}"),
+        }
+        cache_wrapup_messages(&handler, messages);
+        // The request and the identities as a pass over the window under this list leaves them.
+        let window = {
+            let mut snapshots = handler.transform_snapshots.lock().unwrap();
+            let Some(TransformSnapshot::Ready { request, .. }) = snapshots.entries.get_mut(SESSION)
+            else {
+                panic!("a wrapup has a window");
+            };
+            let request = Arc::make_mut(request);
+            // The thirty-first message, as Pi's codec gives the row: no JSON holds the codec's mark of the output. The
+            // model's answer to the line is the next message.
+            if beside == "a shell line" {
+                let line = json!({ "role": "bashExecution", "command": "ls", "output": "the third",
+                    "exitCode": 0, "cancelled": false, "truncated": false, "timestamp": AT_MS });
+                let rows = [Arc::new(pi_row("b", line))];
+                let mut line = codec::pi::decode_pi_rows(&rows).unwrap().messages;
+                Arc::make_mut(&mut request.messages[30]).ck = line.remove(0).ck;
+            }
+            let last = crate::transient::LastWindow::default();
+            request.transient_answers =
+                TransientAnswers::of(&request.messages, &[], &tools, &BTreeMap::new(), last);
+            request.transient_tools = tools.clone();
+            transform::window_projection(request).project(&tools)
+        };
+        store.upsert_block_identities_for_test(SESSION, window.unwrap().identity_by_mid);
+        if let Some(code) = code {
+            let state = Arc::clone(&producer);
+            let fail_the_next = move || {
+                let failure = || {
+                    let terminal = HistorySummarizerSendOutcome::Terminal;
+                    let failure = HistorySummarizerCallFailure::untagged(terminal, code, "made");
+                    Err(HistorySummarizerProducerError::Call(failure))
+                };
+                (state.start_errors.lock().unwrap()).extend([failure(), failure()]);
+            };
+            *producer.on_await_output.lock().unwrap() = Some(Box::new(fail_the_next));
+        }
+        let wrapup = async |asked: Value| {
+            let body = tool_body(handler.dispatch_value(test_route(7), asked).await);
+            let segments = store.load_history_segments(SESSION).unwrap();
+            let end = segments.last().map_or(0, |segment| segment.end_message);
+            (body, end, segments.len())
+        };
+
+        let asked = json!({ "method": "session.wrapup", "session_id": SESSION });
+        let (body, end, segments) = wrapup(asked.clone()).await;
+        assert_eq!(body["disposition"], disposition, "{case}: {body}");
+        // The last message ahead of the watermark, or of the one round that ran.
+        assert_eq!(end == 60, code.is_none(), "{case}: {end}");
+        let compacted = match beside {
+            "a synthetic pair" => end - 2,
+            "an unnumbered pair" => end + 1,
+            _ => end,
+        };
+        let begins =
+            format!("compacted {compacted} messages into {segments} history_segments{withheld}; ");
+        let said = body["summary"].as_str().unwrap();
+        let rest = said
+            .strip_prefix(&begins)
+            .unwrap_or_else(|| panic!("{case}: {said}"));
+        // Only an answer that asks for another try says more, which is why.
+        assert_eq!(rest == ends, disposition != "retryable", "{case}: {said}");
+        assert!(
+            rest.ends_with(ends) && !rest.contains("withheld"),
+            "{case}: {said}"
+        );
+        if beside == "at the end" {
+            let mut again = asked;
+            again["keep"] = json!(1);
+            let (body, last, all) = wrapup(again).await;
+            let (compacted, segments) = (last - end, all - segments);
+            assert!(last >= 64, "{case}: {last}");
+            assert_eq!(
+                body["summary"],
+                format!(
+                    "compacted {compacted} messages into {segments} history_segments{one}; {next}"
+                ),
+                "{case}"
+            );
+        }
     }
 }
 
@@ -1532,6 +1736,53 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     }
 }
 
+/// A row of OpenCode is read by its parts, whatever it holds beside them. Where the row of an answer, and each part in
+/// it, also says the role that Pi gives a shell line, source capture publishes and counts what it does without that: the
+/// answer's text is no source where `vault` is listed, and a part of a tool off the list is one where `bash` is. A pass
+/// over each row with such a member keeps the answer's text; a cut of each object that says the role loses the parts.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn source_capture_reads_a_row_of_opencode_by_its_parts() {
+    let answered = |says_pis_role: bool| {
+        let mut turn = opencode_turn();
+        let call = json!([{ "type": "step-start" }, { "type": "tool", "callID": "c0", "tool": VAULT, "state": {
+            "status": "completed", "title": "", "input": {}, "metadata": {}, "output": "made",
+            "time": { "start": now_ms() - 4, "end": now_ms() - 3 } } }]);
+        turn.rows
+            .insert(1, opencode_row("a0", "assistant", AT_MS, call));
+        if says_pis_role {
+            turn.rows[2]["message"] = json!({ "role": "bashExecution" });
+            for part in turn.rows[2]["parts"].as_array_mut().unwrap() {
+                part["role"] = json!("bashExecution");
+            }
+        }
+        turn
+    };
+    // Both texts with the four calls; and the user's one text, since the assistant's is the answer to `c0`.
+    for (tools, texts, spans) in [("bash", 2, Some(4)), (VAULT, 1, None)] {
+        let mut seen = Vec::new();
+        for says_pis_role in [false, true] {
+            let turn = answered(says_pis_role);
+            let (handler, _store, _dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(listed(&[tools]));
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            settled(&handler).await;
+            let counts = counts_in_host_status(&handler).await;
+            let left_out = counts["transient_source_capture"].clone();
+            assert_eq!(counts["adapter_refused"], 0, "{tools}: {counts}");
+            seen.push((left_out, published(&handler)));
+        }
+        assert_eq!(seen[0].1.0, texts, "{tools}: {seen:?}");
+        assert!(
+            spans.is_none_or(|spans| seen[0].1.1 == spans),
+            "{tools}: {seen:?}"
+        );
+        assert_eq!(seen[1], seen[0], "{tools}");
+    }
+}
+
 /// The failed command of a listed tool is no fact, by the name that the result has and not the one of its call, and the
 /// count says so. A run of it that passes marks no earlier fact resolved, while the tool is listed. Nor does it under
 /// another list, since its call stands in what was withheld as the answer to the first run. Without a list both are read as any other's.
@@ -1659,6 +1910,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         let big = json!("a".repeat(size));
         // Each place where a harness keeps something of a result.
         match turn.profile {
+            SerializerProfile::Pi if rows[2]["message"]["role"] == "bashExecution" => {
+                rows[2]["message"]["output"] = big;
+            }
             SerializerProfile::Pi => {
                 rows[2]["message"]["content"][0]["text"] = big.clone();
                 rows[2]["message"]["details"] = json!({ "diff": big });
@@ -1685,8 +1939,9 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         });
         held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
     };
-    for turn in [pi_turn(), opencode_turn()] {
-        let tools = || listed(&[VAULT]);
+    let line = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    for (turn, tool) in [(pi_turn(), VAULT), (opencode_turn(), VAULT), (line, "bash")] {
+        let tools = || listed(&[tool]);
         let small = charged(&turn, 1, tools());
         assert!(small.is_some());
         assert_eq!(charged(&turn, 40 << 20, tools()), small);
@@ -1755,6 +2010,27 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
 const LOG_CHILD: &str = "EIDNARA_TRANSIENT_LOG_CHILD";
 const LOG_END: &str = "the last line of the child that leaves results out";
 
+/// What the child of the log's test sends beside [`pi_turn`]: a shell line of the person's own, and its answer. The words
+/// that begin and end each are needles of their own, so that a part of either in a line of the log is found.
+fn logged_shell_turn() -> Turn {
+    let mut turn = pi_shell_turn(
+        "ls",
+        "brass heron paints the quiet harbour",
+        "willow engine counts six pale drums",
+    );
+    turn.rows.drain(..2);
+    turn.rows[2]["id"] = json!("a9");
+    turn.answers = vec!["a9"];
+    let ends = [
+        "brass heron",
+        "quiet harbour",
+        "willow engine",
+        "pale drums",
+    ];
+    turn.beside.extend(ends);
+    turn
+}
+
 /// Two routes, each opened over the user's own file as the host opens one, with two passes each. The parent reads what
 /// the process writes to its log: one line a path for each route, which names the path, and nowhere a planted text or a
 /// digest of one. A guard that a route's copy of the configuration shares with the next one leaves the second silent.
@@ -1767,7 +2043,7 @@ async fn the_log_names_each_path_once_for_a_route() {
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("eidnara")).unwrap();
         let user = json!({
-            "retention": { "transient_tools": [VAULT, "mcp__made__*"] },
+            "retention": { "transient_tools": [VAULT, "mcp__made__*", "bash"] },
             "source_capture": { "enabled": true }, "memory": { "auto_capture": true },
             "history_summarizer": { "model": "made/up" },
         });
@@ -1781,8 +2057,10 @@ async fn the_log_names_each_path_once_for_a_route() {
             let identity = kernel_route_fixtures::route_identity(&project, "pi", SESSION);
             let bound = handler.bind(test_route(7), identity).await;
             assert!(matches!(bound, BindOutcome::Accept));
+            let mut turn = pi_turn();
+            turn.rows.extend(logged_shell_turn().rows);
             for _ in 0..2 {
-                source_capture_tests::pass(&handler, pi_turn().request(0, 1_000)).await;
+                source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
                 settled(&handler).await;
             }
         }
@@ -1817,7 +2095,8 @@ async fn the_log_names_each_path_once_for_a_route() {
     }
     assert!(child.wait().unwrap().success(), "{lines:#?}");
     let log = lines.join("\n");
-    for (needle, bytes) in pi_turn().needles() {
+    let needles = [pi_turn(), logged_shell_turn()].map(|turn| turn.needles());
+    for (needle, bytes) in needles.into_iter().flatten() {
         let is_there = memchr::memmem::find(log.as_bytes(), &bytes).is_some();
         assert!(!is_there, "{needle}: {log}");
     }
@@ -1842,5 +2121,644 @@ async fn the_log_names_each_path_once_for_a_route() {
             format!("daemon: left out a transient tool's result or the answer to one: {path}");
         let told = lines.iter().filter(|told| told.ends_with(&line)).count();
         assert_eq!(told, 2, "{path}: {log}");
+    }
+}
+
+/// A turn of Pi in which the person runs `command` with `!`, which says `output`, asks on, and is answered with `answer`.
+fn pi_shell_turn(command: &str, output: &'static str, answer: &'static str) -> Turn {
+    let said = |id: &str, at_ms: u64, text: &str| {
+        pi_row(
+            id,
+            json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + at_ms,
+                "content": [{ "type": "text", "text": text }] }),
+        )
+    };
+    let asked = |id: &str, at_ms: u64, text: &str| {
+        pi_row(
+            id,
+            json!({ "role": "user", "content": text, "timestamp": AT_MS + at_ms }),
+        )
+    };
+    let line = json!({ "role": "bashExecution", "command": command, "output": output, "exitCode": 2,
+        "cancelled": false, "truncated": false, "timestamp": AT_MS + 2 });
+    // The size is the output's own, in bytes; a line that gave none has Pi's words in its place.
+    let size = match output.len() {
+        0 => "(no output)",
+        bytes => format!("[output withheld; bytes={bytes}]").leak(),
+    };
+    Turn {
+        rows: vec![
+            asked("u1", 0, "count the coins"),
+            said("a1", 1, "Run it yourself."),
+            pi_row("b1", line),
+            asked("u2", 3, "go on"),
+            said("a2", 4, answer),
+        ],
+        shown: [size, "Command exited with code 2"],
+        results: vec![output],
+        beside: vec![answer],
+        answers: vec!["a2"],
+        ..pi_turn()
+    }
+}
+
+/// A shell line that the person runs with `!` in Pi is a row of its own with the command and its output in one text, and
+/// names no tool. Where the list takes `bash`, by its name, by its beginning or since it cannot be read, that output and the
+/// answer behind it are found nowhere below the data home behind a pass, a fold and one more pass. The stored line and the
+/// summarizer's hold the command and how it ended, and the model gets the bytes that it gets with no list. A rule that
+/// compares the entries with the word misses the second list and the third; one that takes the line for a result without
+/// a name takes the last one too. The words that begin and end the output and the answer are needles of their own, and so
+/// is the digest of the answer's block, so that a part of either, or the answer's identity, is found too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
+    let [output, answer] = [
+        "granite whistle borrows a slow umbrella",
+        "velvet orchard counts nine pale ferries",
+    ];
+    let ends = [
+        "granite whistle",
+        "slow umbrella",
+        "velvet orchard",
+        "pale ferries",
+    ];
+    let mut turn = pi_shell_turn("make coins", output, answer);
+    turn.beside.extend(ends);
+    let native = |kept: &Kept| {
+        let served: Value = serde_json::from_str(&kept.served).unwrap();
+        served["native_messages"].clone()
+    };
+    let plain = keep(&turn, TransientTools::default()).await;
+    let line =
+        |output: &str| format!("Ran `make coins` ``` {output} ``` Command exited with code 2");
+    let sent = json!(format!("```\n{output}\n```\n\nCommand exited with code 2")).to_string();
+    assert!(
+        plain.served.contains(sent.trim_matches('"')),
+        "{}",
+        plain.served
+    );
+    for tools in [listed(&["bash"]), listed(&["ba*"]), TransientTools::every()] {
+        let kept = keep(&turn, tools.clone()).await;
+        assert_eq!(kept.found, BTreeSet::new(), "{tools:?}");
+        assert_eq!(native(&kept), native(&plain), "{tools:?}");
+        let shown = line("[output withheld; bytes=39]");
+        assert!(kept.prompts.contains(&shown), "{tools:?}: {}", kept.prompts);
+        let words = output.split(' ').chain(answer.split(' '));
+        for word in words.filter(|word| word.len() > 5) {
+            assert!(
+                !kept.prompts.contains(word),
+                "{tools:?}: {word}: {}",
+                kept.prompts
+            );
+        }
+        for shown in turn.shown {
+            let place = format!("data/eidnara/context/store.db:tags.source_bytes: {shown}");
+            assert!(
+                kept.sized[0].contains(&place),
+                "{tools:?}: {:?}",
+                kept.sized
+            );
+        }
+        // Each pass leaves the answer out of source capture. The line was no source, so it is no skip either.
+        assert_eq!(kept.counts["transient_source_capture"], 3, "{tools:?}");
+        assert_eq!(kept.counts["adapter_refused"], 3, "{tools:?}");
+    }
+    let other = keep(&turn, listed(&[VAULT])).await;
+    for kept in [&plain, &other] {
+        assert_eq!(native(kept), native(&plain));
+        assert!(kept.prompts.contains(&line(output)), "{}", kept.prompts);
+        for text in [output, answer].into_iter().chain(ends) {
+            let place = format!("data/eidnara/context/store.db:tags.source_bytes: {text:?}");
+            assert!(kept.found.contains(&place), "{:#?}", kept.found);
+        }
+        // The line's block and the answer's.
+        for block in [0, 1] {
+            let digest = format!(
+                "data/eidnara/context/store.db:block_identities.identities: the hex digest of block {block}"
+            );
+            assert!(kept.found.contains(&digest), "{:#?}", kept.found);
+        }
+        assert_eq!(kept.counts["transient_source_capture"], 0);
+        assert_eq!(kept.counts["adapter_refused"], 3);
+    }
+}
+
+/// What the summarizer and the store have of a transient shell line, behind a fold. A line without an output says so in
+/// Pi's words and has no mark. A command of two lines that holds a secret stands masked in the row, with its line breaks,
+/// and on one line in the summarizer's text, each with the output's size in its place. A mark at an empty output, a row
+/// that skips the store's scan, a row made from the summarizer's line, and a line that is cleaned of what a host puts into
+/// the user's words fail here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transient_shell_line_is_masked_in_its_row_and_folded_for_the_summarizer() {
+    let output = "granite whistle borrows a slow umbrella";
+    // Made at run time, so that no line of this file holds a name and a value together.
+    let secret = ["password", "hunter-two\nmake coins"].join("=");
+    for (command, output, row, line) in [
+        (
+            "true",
+            "",
+            "Ran `true`\n(no output)\n\nCommand exited with code 2",
+            "Ran `true` (no output) Command exited with code 2",
+        ),
+        (
+            secret.as_str(),
+            output,
+            "Ran `password=<REDACTED:password>\nmake coins`\n```\n[output withheld; bytes=39]\n```\n\nCommand exited with code 2",
+            " make coins` ``` [output withheld; bytes=39] ``` Command exited with code 2",
+        ),
+        (
+            "echo '<system-reminder>count</system-reminder>'",
+            output,
+            "Ran `echo '<system-reminder>count</system-reminder>'`\n```\n[output withheld; bytes=39]\n```\n\nCommand exited with code 2",
+            "Ran `echo '<system-reminder>count</system-reminder>'` ``` [output withheld; bytes=39] ``` Command",
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) = handler_with_store_and_kernel(
+            Arc::clone(&producer),
+            keeping(TransientTools::default()),
+        )
+        .await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(listed(&["bash"]));
+        handler.bind_route(test_route(7), bound);
+        let turn = pi_shell_turn(command, output, "I go on.");
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        wait_for_idle(&store).await;
+        settled(&handler).await;
+        let tags = store.load_tags_for_session(SESSION).unwrap();
+        let tag = tags.iter().find(|tag| tag.block_id == "b1#0").unwrap();
+        assert_eq!(std::str::from_utf8(&tag.source_bytes).unwrap(), row);
+        let prompts = producer.prompts.lock().unwrap().concat();
+        assert!(prompts.contains(line), "{prompts}");
+        assert_eq!(prompts.contains("[output withheld"), !output.is_empty());
+        assert!(output.is_empty() || !prompts.contains(output), "{prompts}");
+    }
+}
+
+/// No row holds a byte of what the line said, or a digest that goes by the order of its words: a line and an answer of
+/// the same words in another order leave the same store, also behind a pass that had the first ones. What a row has of
+/// the output is its size in bytes, and the tag's count of tokens is of the whole line, as that of a transient result is.
+/// A pass run again
+/// writes the same tags and identities. The place of the output is where Pi put it, also
+/// where the command holds the same word, and a line that gave none says so. The identities of the line and of the answer
+/// hold the fixed word. With another tool listed the row is Pi's text whole.
+#[test]
+fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
+    let window = |turn: Turn| {
+        let mut request = crate::transform::tests::req(SESSION, "cfg0", vec![]);
+        request.messages = turn.messages().into_iter().collect();
+        (request.serializer_profile, request.tool_present) = ("pi".to_owned(), true);
+        request
+    };
+    let [first, other] = ["seven amber maps", "amber seven maps"]
+        .map(|words| window(pi_shell_turn("ls", words, words)));
+    let bash = listed(&["bash"]);
+    let once = rows_behind(&[&first], &bash);
+    assert_eq!(rows_behind(&[&other], &bash), once);
+    let words = once.iter().filter(|(cell, text)| {
+        cell == "block_identities.identities" && text.contains(r#""byte_fingerprint":"transient""#)
+    });
+    assert_eq!(words.count(), 2);
+    let twice = rows_behind(&[&first, &first], &bash);
+    assert_eq!(rows_behind(&[&first, &other], &bash), twice);
+    let of_blocks = |rows: &[(String, String)]| -> Vec<(String, String)> {
+        let is_of_one = |(cell, _): &&(String, String)| {
+            cell.starts_with("tags.") || cell.starts_with("block_identities.")
+        };
+        rows.iter().filter(is_of_one).cloned().collect()
+    };
+    assert_eq!(of_blocks(&twice), of_blocks(&once));
+    let vault = listed(&[VAULT]);
+    assert_ne!(
+        rows_behind(&[&first], &vault),
+        rows_behind(&[&other], &vault)
+    );
+    assert_eq!(
+        rows_behind(&[&first], &vault),
+        rows_behind(&[&first], &listed(&[]))
+    );
+
+    let texts_behind = |window: &TransformRequest, tools: &TransientTools| {
+        let rows = rows_behind(&[window], tools).into_iter();
+        let texts = rows.filter(|(cell, _)| cell == "tags.source_bytes");
+        texts.skip(2).map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    for (command, output, whole, withheld) in [
+        (
+            "echo done",
+            "done",
+            "Ran `echo done`\n```\ndone\n```\n\nCommand exited with code 2",
+            "Ran `echo done`\n```\n[output withheld; bytes=4]\n```\n\nCommand exited with code 2",
+        ),
+        (
+            "cat größe",
+            "drei Körbe",
+            "Ran `cat größe`\n```\ndrei Körbe\n```\n\nCommand exited with code 2",
+            "Ran `cat größe`\n```\n[output withheld; bytes=11]\n```\n\nCommand exited with code 2",
+        ),
+        (
+            "true",
+            "",
+            "Ran `true`\n(no output)\n\nCommand exited with code 2",
+            "Ran `true`\n(no output)\n\nCommand exited with code 2",
+        ),
+    ] {
+        let window = window(pi_shell_turn(command, output, "I go on."));
+        for (tools, line, answer) in [(&bash, withheld, ""), (&vault, whole, "I go on.")] {
+            let texts = texts_behind(&window, tools);
+            assert_eq!(texts, [line, "go on", answer], "{command}: {tools:?}");
+        }
+    }
+    // A line that the person runs with `!!` goes to no model, so nothing of it is kept and nothing answers it.
+    let mut unsent = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    unsent.rows[2]["message"]["excludeFromContext"] = json!(true);
+    let unsent = window(unsent);
+    for tools in [&bash, &vault] {
+        assert_eq!(texts_behind(&unsent, tools), ["go on", "I go on."]);
+    }
+}
+
+/// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
+/// answer behind it stays withheld while any tool is listed. The line alone goes by the list: the word of a line and of an
+/// answer are one, so each other message under an id that holds it is withheld, whatever its role. A rule that reads the
+/// word under an assistant's message alone keeps an answer that comes again under another role.
+#[test]
+fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
+    let messages = pi_shell_turn("ls", "seven amber maps", "I go on.").messages();
+    let words = ["b1", "a2"].map(|mid| {
+        let word = memory_store::BlockIdentity {
+            kind_tag: "text".to_owned(),
+            byte_fingerprint: TRANSIENT_DIGEST.to_owned(),
+        };
+        (mid.to_owned(), vec![word])
+    });
+    let answers = |tools: &TransientTools| {
+        let last = crate::transient::LastWindow::default();
+        TransientAnswers::of(&messages, &[], tools, &BTreeMap::from(words.clone()), last)
+    };
+    assert_eq!(
+        answers(&listed(&["bash"])).mids().collect::<Vec<_>>(),
+        ["a2", "b1"]
+    );
+    // The answer comes again under the user's role, in a window that the line has left.
+    let mut replayed = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    replayed.rows[4]["message"] =
+        json!({ "role": "user", "content": "I go on.", "timestamp": AT_MS + 4 });
+    replayed.rows.remove(2);
+    let (replayed, known) = (replayed.messages(), BTreeMap::from(words.clone()));
+    let last = crate::transient::LastWindow::default();
+    let replayed = TransientAnswers::of(&replayed, &[], &listed(&[VAULT]), &known, last);
+    assert_eq!(replayed.mids().collect::<Vec<_>>(), ["a2"]);
+    // What stands under the line's id and is no line is withheld by the word, as an answer is.
+    let mut typed = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    typed.rows[2]["message"] = json!({ "role": "user", "content": "a rule", "timestamp": AT_MS });
+    let (typed, known) = (typed.messages(), BTreeMap::from(words.clone()));
+    let last = crate::transient::LastWindow::default();
+    let typed = TransientAnswers::of(&typed, &[], &listed(&["bash"]), &known, last);
+    assert_eq!(typed.mids().collect::<Vec<_>>(), ["a2", "b1"]);
+    assert_eq!(
+        answers(&listed(&[VAULT])).mids().collect::<Vec<_>>(),
+        ["a2"]
+    );
+}
+
+/// The answer behind the line, in each form that Pi can give it, is withheld whole and ends the wait, and it is known again
+/// by the row that a pass has stored of it once the line has left the window.
+#[test]
+fn each_form_of_an_answer_behind_a_transient_shell_line_is_withheld() {
+    let text = json!({ "type": "text", "text": "I go on." });
+    let marked = json!([text, { "type": "step-start" }, text]);
+    for (content, blocks) in [
+        (json!("I go on."), 0),
+        (json!([]), 0),
+        (json!([text]), 1),
+        (marked, 3),
+    ] {
+        let mut turn = pi_shell_turn("ls", "seven amber maps", "");
+        turn.rows[4]["message"]["content"] = content.clone();
+        let mut known = BTreeMap::new();
+        // With the line, and without it.
+        for from in [2, 3] {
+            let rows: Vec<_> = turn.rows[from..].iter().cloned().map(Arc::new).collect();
+            let messages = codec::pi::derive_pi_window(&rows).unwrap();
+            let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+            let bash = listed(&["bash"]);
+            let last = crate::transient::LastWindow::default();
+            let answers = TransientAnswers::of(&messages, &rows, &bash, &known, last);
+            assert!(answers.include("a2"), "{content}");
+            assert!(
+                (0..blocks).all(|index| answers.hold("a2", index)),
+                "{content}"
+            );
+            assert_eq!(answers.waits_behind, None, "{content}");
+            let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
+            known = projection.project(&bash).unwrap().identity_by_mid;
+        }
+    }
+}
+
+/// While the newest committed window ends on such a line, or on what the person said behind it, a note and a memory are
+/// refused, as behind a result. The model's answer lets them through. A mark that the list knows and the walk does not
+/// refuses none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
+    let (handler, _store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&["bash"]))).await;
+    let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    bound.config = keeping(listed(&["bash"]));
+    handler.bind_route(test_route(7), bound);
+    let mut turn = pi_shell_turn("make coins", "nine", "I go on.");
+    let mut silent = turn.rows[4].clone();
+    silent["message"]["content"] = json!([]);
+    // Behind the answer another line, and an answer that says nothing.
+    (turn.rows).extend([turn.rows[2].clone(), silent]);
+    (turn.rows[5]["id"], turn.rows[6]["id"]) = (json!("b2"), json!("a3"));
+    for (shown, is_refused) in [
+        (2, false),
+        (3, true),
+        (4, true),
+        (5, false),
+        (6, true),
+        (7, false),
+    ] {
+        let mut request = turn.request(0, 1_000);
+        request["native_messages"] = json!(turn.rows[..shown]);
+        source_capture_tests::pass(&handler, request).await;
+        let refuses = writes_are_refused(&handler, &project, &shown.to_string()).await;
+        assert_eq!(refuses, is_refused, "{shown}");
+    }
+}
+
+/// Whether a memory and a note that the assistant writes on route 7, the memory under `key`, are refused for a transient
+/// result that waits for its answer. Both are, each in its own words, or both are taken.
+async fn writes_are_refused(handler: &Handler, project: &Path, key: &str) -> bool {
+    let operation = json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{key}"),
+        "object_id": format!("mem-{key}"), "domain_id": "memory", "decision_kind": "CONSTRAINTS",
+        "payload": { "summary": format!("keep {key} coins"), "rationale": "" }, "source_id": "eidnara_memory", "source_revision": 1 } });
+    let commit = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+        "intent": { "producer": "plugin", "operation_key": key, "actor": "assistant", "cause": "made",
+            "request_digest": sha256_hex(operation.to_string().as_bytes()) },
+        "tokens": [], "operations": [operation], "source_kind": "assistant" });
+    let memory = tool_body(handler.dispatch_value(test_route(7), commit).await);
+    let refusal =
+        json!({ "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" });
+    let is_refused = memory["state"] == refusal;
+    let is_taken = memory["state"]["kind"] == "available";
+    assert_eq!(is_taken, !is_refused, "{key}: {memory}");
+    let note = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
+    let note = tool_body(handler.dispatch_value(test_route(7), note).await);
+    assert_eq!(note["isError"], is_refused, "{key}: {note}");
+    let says_why = note
+        .to_string()
+        .contains("unsupported_retention (note_write)");
+    assert_eq!(says_why, is_refused, "{key}: {note}");
+    is_refused
+}
+
+/// A row of OpenCode or Pi has ended its step by what its own harness says of it, whatever it holds of the other's. A row
+/// with parts is OpenCode's: the completed answer behind a listed result is the answer also where it holds a message
+/// whose stop reason is Pi's word for a step that the person broke off. A row with a message and no parts is Pi's: its
+/// answer is one also where it holds an `info` as OpenCode writes of a step whose process ended. The wait ends with the
+/// answer, so a note and a memory are taken once it has come, and the model's next step is kept. A read of Pi's stop
+/// reason, or of OpenCode's `info`, in each row leaves the wait open, refuses both and withholds the next step too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_ends_the_wait_whatever_its_row_holds_of_the_other_harness() {
+    let vault = listed(&[VAULT]);
+    let of_pi = json!({ "stopReason": "aborted" });
+    let of_opencode = json!({ "role": "assistant", "time": { "created": AT_MS } });
+    let cases: [(fn() -> Turn, _, _); 2] = [
+        (opencode_turn, "message", of_pi),
+        (pi_turn, "info", of_opencode),
+    ];
+    for (turn, member, beside) in cases {
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(vault.clone())).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn().harness, SESSION);
+        bound.config = keeping(vault.clone());
+        handler.bind_route(test_route(7), bound);
+        // The window ends on the result, on its answer `la1`, and on the model's next step `la2`: which of the two hold
+        // something withheld, and whether a write is refused.
+        let mut seen = Vec::new();
+        for behind in [0, 1, 3] {
+            let mut turn = turn();
+            let ([_, mut answer], [asks, next]) = ((turn.later)(1), (turn.later)(2));
+            answer[member] = beside.clone();
+            let shown = turn.rows.len() + behind;
+            turn.rows.extend([answer, asks, next]);
+            turn.rows.truncate(shown);
+            let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
+            let last = crate::transient::LastWindow::default();
+            let answers =
+                TransientAnswers::of(&turn.messages(), &rows, &vault, &BTreeMap::new(), last);
+            let withheld = answers.mids().filter(|mid| mid.starts_with("la"));
+            let withheld: Vec<_> = withheld.map(str::to_owned).collect();
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            let refuses = writes_are_refused(&handler, &project, &behind.to_string()).await;
+            seen.push((behind, withheld, refuses));
+        }
+        let answer = vec!["la1".to_owned()];
+        let expected = [
+            (0, vec![], true),
+            (1, answer.clone(), false),
+            (3, answer, false),
+        ];
+        assert_eq!(seen, expected, "{member}");
+    }
+}
+
+/// A line that comes in under the numbers of a stored fold is one that no run has read. A pass of a switched session leaves
+/// it unknown, and the next one removes the fold and serves the line, whether the list takes `bash` or not. A line that
+/// is kept known, as an answer is, stands under the fold's numbers unseen, and neither the model nor the summarizer gets
+/// it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transient_shell_line_under_the_numbers_of_a_fold_is_served() {
+    let asked = |id: &str| {
+        pi_row(
+            id,
+            json!({ "role": "user", "content": id, "timestamp": AT_MS }),
+        )
+    };
+    let line = pi_shell_turn("ls", "seven amber maps", "")
+        .rows
+        .swap_remove(2);
+    let request = |rows: &[Value], boundary: Value| {
+        let mut request = pi_turn().request(0, 1_000);
+        (request["native_messages"], request["boundary"]) = (json!(rows), boundary);
+        request
+    };
+    for tools in [listed(&[VAULT]), listed(&["bash"])] {
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(TransientTools::default())).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+        let folds = [
+            stored_comp(1, 1, 2, "m2", "one"),
+            stored_comp(2, 3, 4, "m4", "two"),
+        ];
+        store.replace_history_segments(SESSION, &folds).unwrap();
+        let whole = ["m1", "m2", "m3", "m4", "m5"].map(asked);
+        source_capture_tests::pass(&handler, request(&whole, Value::Null)).await;
+        // As if this daemon had published the two folds, whose messages the pass has recorded.
+        let mut loaded = store.load(SESSION).unwrap();
+        loaded.meta.history_identity_runs = vec![(1, 2)];
+        store
+            .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+        let moved = [asked("m2"), line.clone(), asked("m4"), asked("m5")];
+        let mut switched = request(&moved, json!({ "mid": "m2", "sequence": 1 }));
+        for (member, value) in [
+            ("lineage_switched", json!(true)),
+            ("descent_edge_id", json!(1)),
+            ("prior_conversation_key", json!("prior")),
+            ("prior_epoch", json!(1)),
+            ("new_epoch", json!(2)),
+            ("constituents", json!([["prior", SESSION, 2]])),
+        ] {
+            switched[member] = value;
+        }
+        let waits = source_capture_tests::pass(&handler, switched).await;
+        assert_eq!(store.load_history_segments(SESSION).unwrap().len(), 2);
+        let known = store.all_block_identities_for_test(SESSION);
+        assert!(!known.contains_key("b1"), "{tools:?}: {known:?}");
+        let served =
+            source_capture_tests::pass(&handler, request(&moved, waits["boundary"].clone())).await;
+        assert!(
+            served.to_string().contains("seven amber maps"),
+            "{tools:?}: {served}"
+        );
+        assert_eq!(
+            store.load_history_segments(SESSION).unwrap().len(),
+            1,
+            "{tools:?}"
+        );
+    }
+}
+
+/// Of the native rows that source capture is handed, the answers are cut and counted and a shell line is not. A to-do result
+/// that a caller sends without its `content` keeps no list in its `details` either.
+#[test]
+fn the_cut_for_source_capture_counts_no_shell_line() {
+    let bash = listed(&["bash"]);
+    let mut turn = pi_shell_turn("ls", "seven amber maps", "I go on.");
+    let call = json!({ "type": "toolCall", "id": "t1", "name": "todowrite", "arguments": { "todos": [] } });
+    turn.rows[4]["message"]["content"] = json!([call]);
+    turn.rows.push(pi_row(
+        "r2",
+        json!({ "role": "toolResult", "toolCallId": "t1", "toolName": "todowrite", "isError": false,
+            "details": { "todos": ["amber"] }, "timestamp": AT_MS + 5 }),
+    ));
+    let rows: Vec<_> = turn.rows.iter().cloned().map(Arc::new).collect();
+    let last = crate::transient::LastWindow::default();
+    let answers = TransientAnswers::of(&turn.messages(), &rows, &bash, &BTreeMap::new(), last);
+    let (cut, left_out) = answers.cut_from(rows.clone(), &bash);
+    assert_eq!(left_out, 2);
+    assert_eq!(cut[2], rows[2]);
+    assert_eq!(cut[4]["message"]["content"], json!([]));
+    assert_eq!(cut[5]["message"]["details"], Value::Null);
+}
+
+/// What source capture is handed loses the output of Pi's own row of a shell line where the list takes `bash`, and of no
+/// other thing that says Pi's word for such a row: a part of OpenCode keeps what a tool off the list said, alone and
+/// beside a part of `bash`.
+#[test]
+fn the_cut_of_a_shell_lines_output_is_for_pis_own_row() {
+    let bash = listed(&["bash"]);
+    let line = pi_shell_turn("ls", "seven amber maps", "I go on.")
+        .rows
+        .remove(2);
+    let cut = bash.without_results(&line).unwrap();
+    assert_eq!(cut["message"]["command"], "ls");
+    assert_eq!(cut["message"].get("output"), None);
+    assert_eq!([&cut["id"], &cut["type"]], ["b1", "message"]);
+    assert_eq!(listed(&[VAULT]).without_results(&line), None);
+    let part = |tool: &str| {
+        let state = json!({ "status": "completed", "input": {}, "output": "seven amber maps" });
+        json!({ "type": "tool", "tool": tool, "callID": tool, "role": "bashExecution", "state": state })
+    };
+    let alone = opencode_row("a2", "assistant", AT_MS, json!([part("read")]));
+    assert_eq!(bash.without_results(&alone), None);
+    let beside = opencode_row(
+        "a3",
+        "assistant",
+        AT_MS,
+        json!([part("bash"), part("read")]),
+    );
+    let cut = bash.without_results(&beside).unwrap();
+    assert_eq!(cut["parts"][0]["state"].get("output"), None);
+    assert_eq!(cut["parts"][1], beside["parts"][1]);
+    // A row without an id is named by a hash of what it holds: the role takes nothing out of that either.
+    let unnamed = |output: &str| {
+        let mut row = alone.clone();
+        row["info"].as_object_mut().unwrap().remove("id");
+        row["parts"][0]["state"]["output"] = json!(output);
+        row
+    };
+    let name = |output: &str, tools: &TransientTools| {
+        codec::opencode::message_key(&unnamed(output), tools).into_owned()
+    };
+    assert_eq!(name("amber", &bash), name("amber", &listed(&[])));
+    assert_ne!(name("amber", &bash), name("other", &bash));
+}
+
+/// A row with parts is OpenCode's, whatever it holds beside them. The answer behind a listed result is withheld, cut and
+/// counted also where its row holds a member named as Pi names a shell line, with an id beside it as a row of Pi has one
+/// or without, and where it holds a message as Pi's answer without a block has one. A pass over each row with Pi's
+/// role, an id read as Pi's, and a row taken for a bare answer each keep the answer's text.
+#[test]
+fn an_answer_of_opencode_is_cut_whatever_its_row_holds_beside_its_parts() {
+    let vault = listed(&[VAULT]);
+    let line = json!({ "role": "bashExecution" });
+    let bare = json!({ "role": "assistant", "content": "I go on." });
+    for (message, has_an_id) in [(&line, true), (&line, false), (&bare, true)] {
+        let case = format!("{message} {has_an_id}");
+        let state = json!({ "status": "completed", "input": {}, "output": "made",
+            "time": { "start": AT_MS, "end": AT_MS } });
+        let call = json!([{ "type": "tool", "callID": "c0", "tool": VAULT, "state": state }]);
+        let said =
+            json!([{ "type": "step-start" }, { "type": "text", "text": "seven amber maps" }]);
+        let mut answer = opencode_row("a2", "assistant", AT_MS + 9, said);
+        answer["message"] = message.clone();
+        if has_an_id {
+            answer["id"] = json!("a2");
+        }
+        let rows = [opencode_row("a1", "assistant", AT_MS, call), answer];
+        let messages = codec::decode_opencode(&rows).messages;
+        let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+        let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let last = crate::transient::LastWindow::default();
+        let answers = TransientAnswers::of(&messages, &rows, &vault, &BTreeMap::new(), last);
+        assert!(answers.hold("a2", 1), "{case}");
+        let (cut, left_out) = answers.cut_from(rows, &vault);
+        assert_eq!(left_out, 1, "{case}");
+        assert_eq!(cut[1]["parts"], json!([]), "{case}");
+    }
+}
+
+/// A session that Pi folds stores an identity for the line and for the answer behind it, each with the fixed word, and for
+/// nothing else, and a pass run again leaves them as they stand. With another tool listed it stores none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line() {
+    let bash: &[&str] = &["a2", "b1"];
+    for (tools, stored) in [(listed(&["bash"]), bash), (listed(&[VAULT]), &[])] {
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(TransientTools::default())).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(tools);
+        bound.config.model_chain.clear();
+        handler.bind_route(test_route(7), bound);
+        let turn = pi_shell_turn("ls", "seven amber maps", "I go on.");
+        for _ in 0..2 {
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            assert_eq!(store.load(SESSION).unwrap().meta.eidnara_folds, Some(false));
+            let identities = store.all_block_identities_for_test(SESSION);
+            assert_eq!(identities.keys().collect::<Vec<_>>(), stored);
+            for blocks in identities.values() {
+                assert_eq!(blocks.len(), 1);
+                assert_eq!(blocks[0].byte_fingerprint, TRANSIENT_DIGEST);
+            }
+        }
     }
 }

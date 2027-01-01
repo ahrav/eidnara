@@ -393,12 +393,17 @@ repository.
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
   request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
   Where the target is stored as the user's statement and a capture queue of the project still holds the row of its
-  message, the acceptance compares that row with the row of the message under extraction, by their order of arrival, and
-  takes no replacement of a statement that arrived later. Where the two statements share a content word, the earlier one
+  message, the acceptance asks which of the two messages the user typed later, by the time that the harness gave each
+  where the daemon holds both, they are of two sessions and of different seconds, and no clock was set back between
+  them; an edit of the rule's message that arrived behind the other statement keeps the rule the later one, and by their
+  order of arrival in every other case, and takes no replacement of a later statement. Where the two statements share a
+  content word, the earlier one
   is kept for explicit search alone, and the list says that it was typed before the rule while that rule stands; where
   they share none, the earlier one is stored as any other. Where the queue holds no such row (its rows are pruned and
-  swept), the ordinary replacement checks apply. A plan that waits with this record is refused by an earlier build, as
-  one with `beside` is (D81). Points (b) and (c) read as they were changed on 2026-12-22. Since the change of
+  swept), the time in the rule's record decides where it has one and no other row shows a clock set back, and the
+  ordinary replacement checks apply in every other case. A waiting plan that names such a rule under `typed_before`
+  is refused by an earlier build, as one with `beside` is (D81). Points (b) and (c) read as they were changed on
+  2026-12-22. Since the change of
   2026-12-30 (#2200) the lookup drops the lead of an agent's report or a relayed text for every row that is not
   approved, so the rule on the lead holds for a match with an approved row, and the exception for a reason in prose
   holds behind a lead as well.
@@ -1542,7 +1547,11 @@ repository.
 ### D78. A message that the model had before stays in the request, or under a summary
 
 - State: in force from 2026-12-25. It takes back the cold import of a long session from its newest messages.
-- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." So the
+- Choice: the bound is "a message that the model had before is in the request behind it, or under a summary." The
+  message that the user typed last is in the request as well where a summary covers it, unless it is a command or a
+  template sent at a terminal, or in Pi the prompt of a run without a terminal, is longer than the part that the
+  summarizer keeps, or holds a tool's result, or is followed by a message of the user's that holds a file or a picture
+  and no text, or stands ahead of the window and its text, as it is now, is not stored whole with its tags. So the
   window of a session starts at its first message, or at the last summary's end, and never at a message that a plugin
   picks. It ends at the daemon's cap of 800 blocks, and what stands behind it goes out as the harness made it. Each
   fold moves the next window on, until one reaches the newest message. The message that a summary ends on does not count
@@ -1557,7 +1566,8 @@ repository.
   the messages stay, so the model reads the new text. It is the same with what an earlier pass had made of the part of a
   message that is edited, be it dropped, shortened or cleaned: that goes, and a later pass decides about the new text. A
   tool's output that was dropped with its call stays out with it, whatever it is edited to. Under a summary that is in
-  use an edit is not seen. It is in use from the first answer of the daemon that holds it, also where that answer was
+  use an edit is not seen. The message that the summary ends on is an exception where it is the one typed last. It is in
+  use from the first answer of the daemon that holds it, also where that answer was
   lost on its way and no request had it. The newest answer of a turn is compared once with what an earlier pass had
   taken as settled, and an edit behind that is not seen either. The plugin measures a window on from the size of the
   last one, and anew where a message of that one was edited. A run of the summarizer that fails takes nothing out of the
@@ -1642,6 +1652,7 @@ repository.
   `a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request` in `crates/daemon/src/transform.rs`.
   For what an edit of the array does, the table of `crates/daemon/src/transform/fold_cells.rs`, which holds each state
   of the stored summaries against each kind of request.
+  `crates/daemon/src/transform/latest_words.rs` holds the rule on the message typed last.
 
 ### D79. A request that would pass the model's limit waits for a running summary
 
@@ -1667,7 +1678,9 @@ repository.
   with the turn as well. At the end of a run Pi waits for the capture, up to 15 seconds where the daemon is slow. From
   the moment the run is stopped it waits three seconds at most, and the capture goes on by itself. As it quits it waits
   three seconds at most, for all that the daemon still has to answer together, and a start of the daemon goes on by
-  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds.
+  itself. A quit in the middle of an answer stops the run first, and both waits together take the three seconds. Where
+  that start is the first under its data root and still copies the daemon's files, the quit waits up to three seconds
+  more, and in a terminal one, since Pi ends its process five seconds behind a lost terminal.
   OpenCode's report of the end of a turn names the session alone, so it counts for a
   prompt only where OpenCode has reported that prompt's message ahead of it. Without a run there is no wait. A request
   waits once, not once for each try, and where the time ran out no request waits again until a fold has moved the
@@ -1846,8 +1859,8 @@ repository.
   says to close a terminal. A wait for a summary (D79) that follows in the same request has what is left of the 90
   seconds, and a request that has waited for a summary does not wait for the daemon. The end of the turn ends the wait,
   as in D79. After a wait in vain no request of the session waits until a pass was applied. While a request waits, the
-  look for the boundary has the five seconds of a call and not the one second that it has otherwise, and each try asks
-  for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
+  look for the boundary has the five seconds of a call and not the shorter time that a pass has otherwise, and each try
+  asks for the daemon without waiting out the time between two tries of the transport. That time does not grow by these
   tries. A pass that was sent and got no answer can have been done all the same, and the daemon can follow a run of the
   summarizer since. The next try sends its pass all the same and does not wait for that run: its summary is stored by the
   fences of the store, also behind a later pass. That of a wrapup is not, and every pass ends it, the lost one as well as
@@ -2367,7 +2380,8 @@ alone. Since the gateway serves version 2, that section says that the build's se
 
 What binds from here: each release that holds version 2's words holds its cases, and the release that first serves
 version 2 names those cases in its manifest, or the ruling ahead of its tag says why not. This is one recorded
-exception and no precedent.
+exception and no precedent. The entry on the product's tags below gives that ruling for them, behind the five tags that
+serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
@@ -2745,9 +2759,10 @@ exception and no precedent.
 
 - State: in force with the pull request that adds this entry.
 - Choice: a session's block leaves out what was captured from its own messages. Where Eidnara composes m0 behind a
-  summary, it asks the Kernel once which lasting statements of this session come from a message that the request does
-  not send behind that summary. Those have a line in the block. The pass knows the answer at that moment and at no
-  other: the end of the summaries that go into this very m0 is in hand, and so are the messages that go out behind it.
+  summary, it asks the Kernel once which lasting statements of this session come from a message that does not stand in
+  the window behind the message that the summary ends on. Those have a line in the block. The pass knows the answer at
+  that moment and at no other: the end of the summaries that go into this very m0 is in hand, and so are the messages
+  that go out behind it.
 - Reason: every other session of the project was shown the rule, and the one in which it was said was not. There it
   was gone with its message, unless the summary happened to repeat it. And the summarizer is asked to leave standing
   rules out of a summary.
@@ -2815,6 +2830,11 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+- Changed by the pull request that adds this line: the ids of statements that had a line and have since been replaced,
+  marked stale, disputed or taken out stay beside m0 too, up to the bound of the block's section that tells of them, and
+  a pass asks what became of those. Two sentences of this entry change with it: a later pass reads the kept ids and asks
+  for the head of each changed one, and a pass of a session with none in its block asks nothing only where it keeps no
+  changed id either.
 
 ### D133. Pi's plugin notes where a session's file is, and what is stored goes on a typed yes once it is gone
 
@@ -2910,3 +2930,125 @@ exception and no precedent.
   `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.
+
+### D135. What the portable memory interface campaign decided behind its first release, as of its cycle 83
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 83 on 2026-12-30, with `main` at
+  48b334984. The campaign runs on; the next entry of this kind is D136, which takes the place of the sentence on a
+  message that capture refuses (#2560).
+- Choice, beyond D24:
+  - **Version 2 grows beside version 1.** A build of `main` serves both. The pinned build and each case file that
+    release 1 published keep their bytes; the release's file has gained its `install` member and entries for cases
+    that the pinned build does not serve.
+    Most of what only a build of `main` serves stands in a section of its own in the contract; Bind and Deployment hold
+    further differences from the pinned build.
+  - **What was captured under a person's name is found and read under that name alone,** and through the gateway by a
+    version 2 binding of that name: a version 1 binding is served none of it. What was captured with no name set
+    belongs to the project, and any of its sessions, named or not, can be given it. A message that capture refuses,
+    because its session is captured under another name or under none, can still be captured under that one later
+    (#2560, open at this close). An operator's export of the workspace can hold both; what an export leaves out stands
+    in the README.
+  - **A host's own records stay the host's.** On `main`, outside the gateway's tool mode, Eidnara ranks what the host
+    sends with a question and keeps none of it.
+    For a source that may be pointed at and not kept, the contract has it hold a pointer with what the host permits, and
+    has the host show a reader no result of it before the host's own fetch of the record has passed for that reader.
+  - **What a user lists as not to be kept is taken out ahead of a store and of a summarizer's request,** and is not
+    cleaned up behind. The README names what this version still keeps of it.
+  - **Whether a feature earns its place as a default is to be decided by a comparison** with the harness alone and with
+    a plain lookup, whose thresholds are set ahead of the first run that counts. No such run stands at this close: the
+    defaults of today were set without one.
+- Reason: each is a choice between two forms that the code would both allow. Of the second, for what was captured under
+  a name, and of the third and fourth, the one that is taken would rather leave out a memory that somebody could have
+  used than show one to a reader that it is not for. The first is taken so that a client written against release 1
+  goes on unchanged. The fifth is taken so that a default rests on a measured benefit and not on a belief.
+- What was tried and dropped: a run of the comparison that was started on 2026-12-31 was ended and is no run of record,
+  since its arm for Pi could take a failed attempt for a turn's answer. The cure is a change of that program, and the
+  run is made anew behind it.
+- Evidence: `docs/portable-contract.md`; the parent specifications #1324 and #2032, and beside them #1622 (identity and
+  isolation), #2021 (retention classes), #2433 (a source that keeps a pointer) and #2027 (the comparison), each
+  open at this close; the isolation target `crates/daemon/tests/portable_isolation/`; the tests
+  `a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others` and
+  `a_wrapup_shows_the_summarizer_no_text_of_a_listed_tool` of the daemon; `docs/evaluator.md`; #2568 for a first change
+  of that arm, behind which it still took the first end of a turn.
+
+### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
+
+- State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
+  decead2c2. The campaign runs on.
+- Choice, beyond D24 and D135:
+  - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
+    By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
+    measurements left with #2552. An ignored test that reads a clock and ends in a verdict, on the time or on what the
+    product did, is no such test and stays. Among these,
+    `crates/kernel/tests/kernel_backup.rs#threshold_size_restore_rto` asserts a bound on the time that the restore of a
+    store of 1 GiB or more takes, and
+    `crates/daemon/src/lib.rs#a_lookup_held_on_a_second_project_keeps_the_store_from_no_other_caller` that every other
+    caller is served within eight seconds beside a lookup that is held, and the four ignored tests of
+    `crates/daemon/tests/portable_gateway_hung_project.rs` hold another workspace's Find or Bind to a bound of time
+    while one project does not answer. The ignored tests of `crates/daemon/tests/fold_faults.rs` drive a fault for
+    minutes, and several print the seconds that a run took: each asserts what the product did, that no typed message and
+    no answer of the model is lost or that the session ends as the fault asks.
+    `crates/daemon/tests/fold_faults.rs#a_model_child_that_never_answers` also asserts that the run ends within 800
+    seconds. `crates/daemon/tests/fold_faults.rs#passes_under_answers_of_no_text` is one of them; it prints how many
+    model calls there were and does not assert that one met the fault. One test stays by its name here:
+    `crates/daemon/src/lib.rs#replay_module_request_dump` replays the requests of a directory that whoever runs it
+    names, prints times, and ends at once where no directory is named.
+  - **What a person types under one name, in a session that is captured under another name or under none, is captured
+    under neither while the record of its refusal stands,** also once the earlier name is set again. The record holds
+    none of the text; it stands for at least 30 days, and a delete of the session can take it earlier. While it stands,
+    no capture queue of the project takes the same message of that session again. A message is the same by its text as
+    capture stores it, so an edit outside a masked secret is a new message to capture. A fragment that still waits for
+    its class leaves no record.
+  - **A project's own file can take the project out of the memory review and can never put it in.** Of the two files
+    only the user's turns the review of stored memories on; a review of a set of facts waits for the record of the one
+    who runs the daemon and for neither file. A project's no is a pause: a session review that is under way goes on, and
+    what is said behind the no, in a session that keeps its text, can be reviewed once the no is taken out.
+  - **A newer plan supersedes the plan that it names, as a corrected rule does,** where the Kernel accepts the newer
+    plan's approval. A further plan that it names is retired with no successor where it is of the first one's category,
+    and stays live where it is of another. A remark that the work is finished, and a newer plan whose approval the
+    Kernel refuses, end the older plan instead, which then stays in explicit search as ended.
+  - **An approval that cites evidence supports nothing once a project that its scope names has given the same bytes a
+    sensitivity above `normal`.** The scope names a project by an exact value or as one of a set; a scope that covers
+    its projects by a range is not asked, and the approval stands. The sensitivity is asked when a memory is served or
+    admitted, and the ingest that raised it writes nothing on the approval. What any other project gives the bytes
+    changes nothing. Whether a provider may be sent the bytes is a second part of their class, and this rule does not
+    ask it.
+  - **A delete of a session cancels the model's run on its summary where this process holds that run, and leaving the
+    session does not.** For a run that this process began, the delete waits for its end for a bounded time and goes on
+    without it; where the runner gives no answer, the log says so. A run that an earlier process began is cancelled
+    without a wait where this process follows it again and its runner has connected, and is not cancelled where no route
+    has taken it up again. Escape, closing the session and quitting the harness end the wait alone.
+- Reason: a test with no verdict fails on no defect, and nobody reads its figure. A capture under the earlier name would
+  keep one person's words as another's, so capture leaves the refused message out instead. A project's file comes with a
+  checkout that others can write, so it may narrow what the user allowed and not widen it. An older plan that read as
+  ended stood in search beside the newer plan of the same work. The class of the bytes can change again, so it is asked
+  at each reading; a mark written on the approval would have to be taken back. The summary of a session that somebody
+  left serves its next opening, and that of a deleted session would be stored nowhere.
+- What D135 names as the cure of the comparison's arm for Pi is on `main` with #2595: the arm records the last end of a
+  run ahead of Pi's word that the run has settled, and no longer the first.
+- Evidence, by choice. The clock: #1322, #2552 and the tests named. The refused message (#2560), with Section 7.9 of
+  `docs/host-wire-protocol.md`:
+  `crates/daemon/src/principal_capture_tests.rs#what_was_refused_for_its_name_is_not_captured_once_the_earlier_name_is_back`
+  and `crates/memory-store/src/memory_capture.rs#an_edit_of_a_refused_message_holds_no_typed_time`. The review (#2206):
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_projects_no_keeps_that_project_alone_out_of_a_pass`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#a_session_review_that_is_under_way_goes_on_behind_a_projects_no`,
+  `crates/daemon/src/memory_reviewer_switch_tests.rs#the_switched_pass_leaves_a_fact_set_job_for_the_owners_record` and
+  `crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`. The plan
+  (#2325): `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_retires_a_further_plan_it_names` and
+  `crates/daemon/src/memory_auto_delivery_tests.rs#a_newer_plan_whose_approval_is_denied_ends_the_plans_it_names`. The
+  approval (#2606): `crates/kernel/tests/kernel_admission.rs#an_approval_over_evidence_tightened_since_grants_nothing`.
+  The summary's run (#2143): `crates/daemon/src/lib.rs#a_session_delete_cancels_the_run_of_a_start_under_way`,
+  `crates/daemon/src/lib.rs#a_withdrawn_pass_ends_no_run_that_it_began` and
+  `crates/daemon/src/lib.rs#a_route_that_closes_without_a_delete_ends_no_run`.
+
+### D137. The product's releases that bind version 2 of the portable contract name none of its cases, since they are no contract releases
+
+- State: in force from the day it lands.
+- Choice: a contract release is a tag that publishes a version of the portable contract with its manifest, of which
+  `contract-release-1` is the only one. A product release, a tag `eidnara-<date>`, is none. It may bind version 2, which
+  is a draft by name until a contract release publishes it, and its manifest names the pinned build of release 1 and that
+  build's versions alone.
+- Reason: the text and the cases of a draft can change between two product releases, so a manifest that named them could
+  name another version 2 at each.
+- What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
+- Evidence: the release check.
