@@ -124,6 +124,8 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
+    unreadBeside?: string;
 }
 
 function failedLoad(
@@ -153,8 +155,9 @@ function loadConfigFileDetailed(
 ): LoadedConfigFileDetailed | null {
     let rawText: string;
     let refusals: string[];
+    let unreadBeside: string | undefined;
     try {
-        ({ rawText, rejections: refusals } = readTierFile(configPath, source));
+        ({ rawText, rejections: refusals, unreadBeside } = readTierFile(configPath, source));
     } catch (error) {
         const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
         if (isMissingTier(error, configPath)) return beside;
@@ -166,7 +169,7 @@ function loadConfigFileDetailed(
         );
         return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
-    return loadConfigTextDetailed(configPath, rawText, source, refusals);
+    return loadConfigTextDetailed(configPath, rawText, source, refusals, unreadBeside);
 }
 
 function loadConfigTextDetailed(
@@ -174,6 +177,7 @@ function loadConfigTextDetailed(
     rawText: string,
     source: "user" | "project",
     refusals: readonly string[] = [],
+    unreadBeside?: string,
 ): LoadedConfigFileDetailed {
     const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
@@ -215,6 +219,7 @@ function loadConfigTextDetailed(
             writtenText: rawText,
             tokensSubstituted: source === "user",
             unread: screen.unread,
+            unreadBeside: screen.unread ? undefined : unreadBeside,
             config,
             warnings: [
                 ...substitutionWarnings,
@@ -593,7 +598,7 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
  * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
  * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
- * does on such a route.
+ * does on such a route. The next names an unread `eidnara.json` beside it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
@@ -602,10 +607,12 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
     if (left !== undefined) {
         const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
+        const unreadBeside = loadConfigFileDetailed(left, "project")?.unreadBeside;
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
         loaded.config.configWarnings = [
             warning,
+            ...(unreadBeside ? [`[config] ${unreadBeside}`] : []),
             ...refused.map((w) => `[config] ${w}`),
             ...(loaded.config.configWarnings ?? []),
         ];
@@ -729,6 +736,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     ];
     allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
 
+    for (const file of [projectLoaded, userLoaded])
+        if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 

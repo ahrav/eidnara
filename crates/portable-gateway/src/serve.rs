@@ -32,8 +32,7 @@ pub enum Served {
 }
 
 /// What a party of this build says of a daemon of another one, as the log does once. It names no path and holds nothing of a request.
-pub const ANOTHER_BUILD: &str =
-    "the daemon under this data root is of another build: stop it and start this build's";
+pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another build: close every harness of that build, stop it and start this build's";
 
 /// Serves `gateway` on `input` and `output` until the input ends or the daemon is lost.
 ///

@@ -130,6 +130,8 @@ interface LoadedConfigFile extends ConfigKeySource {
     unreadTransientTools?: string;
     /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
     unreadPath?: string;
+    /** The line of {@link readTierFile} on the `eidnara.json` beside a file that gives an object as it is written. */
+    unreadBeside?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
@@ -170,6 +172,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: rawText,
             tokensSubstituted: scope === "user",
             unread: screen.unread,
+            unreadBeside: screen.unread ? undefined : read.unreadBeside,
             scope,
             config,
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
@@ -655,6 +658,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             (warning) => `[merged config] ${warning}`,
         ),
     );
+    for (const { scope, unreadBeside } of loadedFiles)
+        if (unreadBeside) warnings.unshift(`[${scope} config] ${unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);

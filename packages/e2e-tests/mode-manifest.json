@@ -294,6 +294,22 @@
             ]
         },
         {
+            "path": "tests/off-is-not-read-later-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what a person types while their own configuration file says no, in an OpenCode session that a new server goes on with once the file says yes, against the direct-host fixture that reads the same file: behind enabled false at the top and behind memory.auto_capture false the capture queue holds the second line and its answer alone, and with yes from the start both lines and both answers",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/off-is-not-read-later-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the same walk as off-is-not-read-later-opencode in the Pi process with the built extension, where a new process goes on with the session by its file",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",

@@ -2996,7 +2996,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
 });
 
 describe("eidnara_memory on an install whose user file names a person", () => {
-    /** The test's own directory. Each install takes a directory of its own in it for its session, so no test reads a path that another program of the host can hold. */
+    /** The test's own directory. Each install takes a directory of its own in it for its session; the search for a checkout above it still looks at the shared temporary directory, and no assertion rests on that. */
     let scratch = "";
     beforeEach(() => {
         scratch = mkdtempSync(join(tmpdir(), "eidnara-memory-person-"));
