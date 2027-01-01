@@ -171,9 +171,9 @@ fn turn_memory_off(scene: &Scene) {
 /// Has the operator's command erase `record` of the caller's workspace, and takes its first answer. That stands
 /// behind the commit that overwrites and retires the record's rows, so from there on nobody may be shown the record.
 /// It is `done`, or `pending` where the daemon's pass over what it publishes of a record is still to come: a
-/// published file may then stand. No answer of the gateway asks one. Its two reads of the daemon, `Wire::read` and
-/// `Wire::chain` in `crates/portable-gateway/src/route.rs`, ask `kernel.read` for decisions and `kernel.chain` for
-/// the revisions of a decision.
+/// published file may then stand. No answer to a Find or a Read asks one. The two calls that these make to the daemon,
+/// `Wire::read` and `Wire::chain` in `crates/portable-gateway/src/route.rs`, ask `kernel.read` for decisions and
+/// `kernel.chain` for the revisions of a decision.
 fn erase(scene: &Scene, record: &Record) {
     let args = ["--workspace", WORKSPACE, "--key", &record.key];
     let args = [&args[..], &["--operator", "operator"]].concat();
