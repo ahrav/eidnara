@@ -534,8 +534,9 @@ repository.
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
-  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
-  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  the user gave to the host's question tool is a tool result. An agent's drop of it is refused, as the drop of the
+  user's text is; the selection by age and at an emergency can still take it, although only the user could give it
+  again. A drop an earlier version froze
   stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
   covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
   includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
@@ -2846,8 +2847,11 @@ serve versions 1 and 2 already.
 
 - State: in force with the pull request that adds this entry.
 - Choice: at the end of a turn the plugin notes the session's id, the project and the path of Pi's file, as Pi has it
-  and behind its links, in one small file for each such place. `/eidnara-forget` shows the sessions of the project
-  whose file is gone from each noted place, and sends `session.delete` for one of them behind a typed yes.
+  and behind its links, and the name that the session goes by, where it has one, in one small file for each such place.
+  `/eidnara-forget` shows the sessions of the project whose file is gone from each noted place, and sends
+  `session.delete` for one of them behind a typed yes. A session that goes by a name passes over what another name noted
+  in this project where its own name noted the same session too, and is shown no such session where it did not; a note
+  with no name counts for everybody.
 - Reason: Pi removes the file of a deleted session and tells no extension. The daemon cannot make the list: it knows no
   file of Pi's. And an id that is missing from one directory says nothing, since Pi has a directory for each folder that
   it was started in, and `--session-dir` and `--session` name others.
@@ -2857,7 +2861,8 @@ serve versions 1 and 2 already.
   `--session-id`, and those of OpenCode (`packages/schema/src/session-id.ts` of 1.19.6, line 5) and of the gateway
   (`crates/portable-gateway/src/identity.rs#internal_session`) begin so.
 - Where the user's configuration names the daemon, the command deletes nothing: data folders that share a daemon do not
-  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole.
+  see each other's notes. A list that they share was turned down, since it would be one more store to keep whole. Nor
+  does it where the run could not read the user's file, since it cannot know whose sessions to show.
 - The call waits for its lane, for the daemon and for its route behind the yes. So the transport asks the command in the
   moment ahead of each send whether the files are still gone and the notes are the same. A no sends nothing.
 - Never by itself: a file that was moved, and one on a disk that is not mounted, look like one that was deleted, and each
@@ -2865,10 +2870,10 @@ serve versions 1 and 2 already.
 - A claim would hand what waits of such a session to a model before the command can be typed. So with a screen and no
   named daemon, what claims first in an opening, its timer, a prompt, a run or a compaction, looks first. Behind an
   untold one it says so and claims nothing, and nothing is read until a prompt has come behind that notice; that prompt
-  marks the sessions told of where a summarizer model is named. A run that an extension starts with a message of its
-  own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes the mark with the notes, and so
-  does an opening or a turn's end of a session that has its file again (#1324, the cases of a session that was deleted
-  in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
+  marks the sessions told of, for the name it goes by, where a summarizer model is named. A run that an extension starts
+  with a message of its own (type `custom`) is no prompt; one from `pi.sendUserMessage` counts. A yes takes that
+  name's mark with the notes, and so does an opening or a turn's end of a session that has its file again (#1324, the
+  cases of a session that was deleted in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
 - Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
   then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
   it again.

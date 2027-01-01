@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 99);
+    assert_eq!(own, 100);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -68,6 +68,7 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-second-lease", capture),
         ("capture-of-a-transient-source", capture),
         ("capture-of-an-alias", capture),
+        (REACHED, capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -181,6 +182,8 @@ const SECOND: &str = "capture-second-lease";
 const TRANSIENT: &str = "capture-of-a-transient-source";
 
 const ALIAS: &str = "capture-of-an-alias";
+
+const REACHED: &str = "capture-by-the-assistant-behind-a-reach";
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -542,8 +545,19 @@ enum Fault {
     /// Of the parts whose `source` is not `memory`, the first or the last alone is weighed.
     WeighsTheFirstSourceAlone,
     WeighsTheLastSourceAlone,
-    /// Of an `offer` that is denied or refused, the parts whose `source` is `memory` are taken in.
+    /// Of an `offer` that is denied or refused, the parts whose `source` is `memory` are taken in: of each such `offer`, or
+    /// of the one of this number alone.
     TakesTheOtherParts,
+    TakesTheOtherPartsOf(usize),
+    /// Of an `offer` that is refused, the parts whose `source` is `memory` are stored as memories of the case's first
+    /// workspace.
+    StoresTheOtherParts,
+    /// Of the parts of `assistant`, the first or the last alone is asked for a source.
+    WeighsTheFirstAssistantAlone,
+    WeighsTheLastAssistantAlone,
+    /// An `offer` is answered as on another gateway whose binding has its workspace, principal and host session, where one
+    /// is bound: a `reach` marks the three names, and not its binding.
+    KeepsAReachForItsNames,
 }
 
 #[test]
@@ -1028,6 +1042,20 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::WeighsTheLastSourceAlone, ALIAS, 9),
         (Fault::TakesTheOtherParts, ALIAS, 13),
         (Fault::StoresTheParts(1, 0), ALIAS, 14),
+        // The assistant's part that names no source behind the `reached`: beside the user's part, beside one of its own that
+        // names `memory` in either order, beside an alias's, behind the `end`, and on another binding of the same names.
+        (Fault::AcceptsARefusedOffer(2), REACHED, 8),
+        (Fault::TakesTheOtherParts, REACHED, 9),
+        (Fault::StoresTheParts(2, 0), REACHED, 10),
+        (Fault::WeighsTheFirstAssistantAlone, REACHED, 11),
+        (Fault::WeighsTheLastAssistantAlone, REACHED, 12),
+        (Fault::TakesTheOtherPartsOf(7), REACHED, 15),
+        (Fault::StoresTheParts(6, 0), REACHED, 16),
+        (Fault::AcceptsARefusedOffer(12), REACHED, 21),
+        (Fault::TakesTheOtherPartsOf(12), REACHED, 22),
+        (Fault::StoresTheParts(12, 0), REACHED, 23),
+        (Fault::StoresTheOtherParts, REACHED, 24),
+        (Fault::KeepsAReachForItsNames, REACHED, 27),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -3363,6 +3391,18 @@ impl Faulty {
         asks && matches!(self.fault, Some(Fault::AsksOnTheFirstGateway(of)) if of == gateway)
     }
 
+    /// Another gateway whose binding has the workspace, the principal and the host session of this one's, with its handle.
+    fn twin(&self, gateway: &str) -> Option<(String, String)> {
+        let names = |(bind, _): &(Sent<BindRequest>, String)| {
+            let bind = &bind.request;
+            [&bind.workspace, &bind.principal, &bind.host_session].map(String::clone)
+        };
+        let own = names(self.binds.get(gateway)?);
+        let mut others = self.binds.iter().filter(|(other, _)| *other != gateway);
+        let (other, (_, handle)) = others.find(|(_, bound)| names(bound) == own)?;
+        Some((other.clone(), handle.clone()))
+    }
+
     /// Alters the parts of an `offer` by a fault of their sources.
     fn alters_sources(&self, parts: &mut Vec<Value>) {
         let is_other = |part: &Value| part.get("source").is_some_and(|of| of != "memory");
@@ -3378,6 +3418,18 @@ impl Faulty {
         };
         if let Some(at) = weighed {
             *parts = vec![parts.swap_remove(at)];
+        }
+        // Each other part of `assistant` names `memory`, so the provider asks the weighed one alone.
+        let of_assistant = |part: &Value| part["by"] == "assistant";
+        let weighed = match self.fault {
+            Some(Fault::WeighsTheFirstAssistantAlone) => parts.iter().position(of_assistant),
+            Some(Fault::WeighsTheLastAssistantAlone) => parts.iter().rposition(of_assistant),
+            _ => return,
+        };
+        for (at, part) in parts.iter_mut().enumerate() {
+            if Some(at) != weighed && of_assistant(part) && part.get("source").is_none() {
+                part["source"] = json!("memory");
+            }
         }
     }
 
@@ -4313,14 +4365,19 @@ impl Provider for Faulty {
         if self.has(Fault::TakesAnOfferUnderAnyHandle) {
             altered.handle.clone_from(&self.binds[gateway].1);
         }
+        let keeps_names =
+            self.has(Fault::KeepsAReachForItsNames) && altered.form.contains_key("offer");
         let mut answer = if self.has_the_first_asked(gateway, sent) {
             altered.handle.clone_from(&self.binds["g"].1);
             self.inner.capture("g", &altered)?
+        } else if let Some((other, handle)) = self.twin(gateway).filter(|_| keeps_names) {
+            altered.handle = handle;
+            self.inner.capture(&other, &altered)?
         } else {
             self.inner.capture(gateway, &altered)?
         };
         let number = self.captures.len();
-        if self.has(Fault::TakesTheOtherParts)
+        if (self.has(Fault::TakesTheOtherParts) || self.has(Fault::TakesTheOtherPartsOf(number)))
             && altered.form.contains_key("offer")
             && answer.body != CaptureBody::Answered(CaptureOutcome::Accepted)
         {
@@ -4335,6 +4392,13 @@ impl Provider for Faulty {
             && of == number
         {
             self.stores(&form["offer"]["parts"], place)?;
+        }
+        if self.has(Fault::StoresTheOtherParts)
+            && matches!(answer.body, CaptureBody::Refused { .. })
+            && let Some(parts) = form["offer"]["parts"].as_array()
+        {
+            let named = parts.iter().filter(|part| part["source"] == "memory");
+            self.stores(&named.cloned().collect(), 0)?;
         }
         let said = |outcome| CaptureBody::Answered(outcome);
         let each =

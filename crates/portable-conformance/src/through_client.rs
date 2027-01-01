@@ -80,9 +80,10 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    CaptureAnswer, CaptureRequest, Client, Coverage, EndAnswer, FindAnswer, FindBody, FindRequest,
-    MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES, ReachAnswer, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Reply, Request, SourceReport, WriteAnswer, decode_request,
+    CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Client, Coverage, EndAnswer,
+    FindAnswer, FindBody, FindRequest, LeasedWork, MAX_LINE_BYTES, Malformed, REQUEST_ID_BYTES,
+    ReachAnswer, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply, Request, SourceReport,
+    WriteAnswer, decode_request,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -266,6 +267,8 @@ pub(crate) struct Seen {
     pub(crate) decoys: Mutex<Vec<Decoy>>,
     /// Set when the far end's client is dropped; from then on the far end gives no line to the provider.
     pub(crate) retired: AtomicBool,
+    /// Each leased work that the wrapped provider answered, under its `work_id`.
+    pub(crate) work: Mutex<HashMap<String, LeasedWork>>,
 }
 
 impl Seen {
@@ -706,7 +709,12 @@ pub(crate) fn serve<P: Provider>(
                 encoded(provider.write(gateway, &plain(request)))
             }),
             Ok(Request::Capture(request)) => forwarded(inner, seen, |provider| {
-                encoded(provider.capture(gateway, &sent_capture(request)))
+                let answer = provider.capture(gateway, &sent_capture(request));
+                let body = answer.as_ref().map(|answer| &answer.body);
+                if let Ok(CaptureBody::Answered(CaptureOutcome::Work(work))) = body {
+                    held(&seen.work).insert(work.work_id.clone(), work.clone());
+                }
+                encoded(answer)
             }),
             Err(refused) => Some(malformed(refused.request_id)),
         };

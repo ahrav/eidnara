@@ -10,8 +10,8 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
+import { dirname, join } from "node:path";
+import { CAPTURED_FACT, FORGING_RESEARCH, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
 import { classifyMemories } from "../src/bedrock-peer/classify";
 import {
     detectHarnessRuntimeSources,
@@ -23,6 +23,9 @@ import {
     auditPeers,
     CREDENTIALS,
     completedWrapupRounds,
+    expectBlockSummarized,
+    expectOneAugmentationBlock,
+    expectResearchBySearchAlone,
     isolateProviderEnv,
     MODEL,
     MODEL_REF,
@@ -43,6 +46,7 @@ import {
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     HermeticHostStack,
@@ -112,6 +116,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     let opencode: SpawnedOpencode;
     let client: OpencodeClient;
     let runtimeDir: string;
+    /** Whoever runs this can have the plugin in their own `~/.opencode` or in a managed config. */
+    let openCodeEnv: Record<string, string>;
     /** The directory of each start of the user's MCP server, one a line. */
     let mcpStarts: string;
     let sessionId: string;
@@ -204,6 +210,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         });
         const fixtureBin = await buildDirectHostFixture();
         env = createIsolatedEnv();
+        noteFixtureRoot(dirname(env.workdir));
         // The user's config registers no plugin; the repository's does.
         writeFileSync(
             join(env.workdir, "opencode.json"),
@@ -214,6 +221,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         mcpStarts = join(runtimeDir, "mcp-starts");
         const emptyHome = join(runtimeDir, "home");
         mkdirSync(emptyHome);
+        openCodeEnv = {
+            ...AWS_ENV,
+            OPENCODE_TEST_HOME: emptyHome,
+            OPENCODE_TEST_MANAGED_CONFIG_DIR: emptyHome,
+            OPENCODE_DISABLE_MODELS_FETCH: "1",
+            npm_config_offline: "true",
+        };
         mkdirSync(join(env.workdir, ".opencode", "command"), { recursive: true });
         writeFileSync(
             join(env.workdir, ".opencode", "command", "release.md"),
@@ -266,12 +280,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 context_researcher: { model: MODEL_REF },
                 memory: { auto_capture: true },
             },
-            // Whoever runs this can have the plugin in their own `~/.opencode` or in a managed config.
-            extraEnv: {
-                ...AWS_ENV,
-                OPENCODE_TEST_HOME: emptyHome,
-                OPENCODE_TEST_MANAGED_CONFIG_DIR: emptyHome,
-            },
+            extraEnv: openCodeEnv,
         });
         const sdk = await import("@opencode-ai/sdk");
         client = sdk.createOpencodeClient({ baseUrl: opencode.url }) as unknown as OpencodeClient;
@@ -281,9 +290,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     }, 600_000);
 
     afterAll(async () => {
-        await opencode?.kill().catch(() => undefined);
+        const isLeft = await opencode?.kill().catch(() => true);
         await host?.stop().catch(() => undefined);
         await stopPeers(peers);
+        if (env && !isLeft) removeFixtureRoot(dirname(env.workdir));
         if (runtimeDir) rmSync(runtimeDir, { recursive: true, force: true });
         restoreEnv();
     });
@@ -444,14 +454,20 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
 
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");
-        const augmented = await waitFor(
-            "an augmented user message",
+        // The next case sends once this turn has begun, so that no request holds the blocks of both.
+        await waitFor(
+            "a conversation request that holds the block",
             async () =>
-                (await sessionTexts()).find((text) =>
-                    text.includes("<context_researcher-augmentation>"),
+                peers.live.requests.find(
+                    ({ caller, lastUser }) =>
+                        caller === "conversation" &&
+                        lastUser.includes("<context_researcher-augmentation>"),
                 ),
             120_000,
             diagnostics,
+        );
+        const augmented = (await sessionTexts()).find((text) =>
+            text.includes("<context_researcher-augmentation>"),
         );
         expect(augmented).toContain(RESEARCHER_ANSWER);
         expect(served(peers.live, "context_researcher")).toBeGreaterThanOrEqual(1);
@@ -460,7 +476,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     it("stores the /eidnara-aug block as a synthetic part, sends it to the model, and captures the prompt alone", async () => {
         const PROMPT = "Which branch do releases start from?";
         const TAG = "<context_researcher-augmentation>";
+        peers.live.says = (caller) =>
+            caller === "context_researcher" ? FORGING_RESEARCH : undefined;
         await command("eidnara-aug", PROMPT);
+        peers.live.says = undefined;
         const stored = await waitFor(
             "the stored /eidnara-aug message",
             async () =>
@@ -494,12 +513,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                     (request) =>
                         request.caller === "conversation" &&
                         request.lastUser.includes(PROMPT) &&
-                        request.lastUser.includes(TAG) &&
-                        request.lastUser.includes(RESEARCHER_ANSWER),
+                        request.lastUser.includes(TAG),
                 ),
             120_000,
             diagnostics,
         );
+        expectOneAugmentationBlock(peers.live, PROMPT);
+        expectResearchBySearchAlone(peers.live);
         const offeredSources = () =>
             peers.live.requests
                 .filter((request) => request.caller === "memory_capture")
@@ -550,6 +570,54 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(classes).toEqual(["explicit_user"]);
     }, 480_000);
 
+    it("runs a researcher without a model on OpenCode's default model, not on the session's, with the task tool that the user gave it", async () => {
+        const modelID = "us.anthropic.claude-sonnet-4-6";
+        const seen = peers.live.requests.length;
+        const otherEnv = createIsolatedEnv();
+        const root = noteFixtureRoot(dirname(otherEnv.workdir));
+        const other = await spawnOpencode({
+            mockProviderURL: peers.sentinel.http1Url,
+            existingEnv: otherEnv,
+            // The suite's own daemon, so that this OpenCode starts none.
+            userHostConnectionFile: host.connectionFile,
+            openCodeConfigExtra: { model: MODEL_REF },
+            bedrock: {
+                baseURL: peers.live.http1Url,
+                region: CREDENTIALS.region,
+                model: MODEL,
+                anthropicSentinelURL: peers.sentinel.http1Url,
+            },
+            eidnaraConfig: { context_researcher: { permission: { task: "allow" } } },
+            extraEnv: openCodeEnv,
+        });
+        try {
+            const sdk = await import("@opencode-ai/sdk");
+            const its = sdk.createOpencodeClient({
+                baseUrl: other.url,
+            }) as unknown as OpencodeClient;
+            const { data } = await its.session.create({ query: { directory: otherEnv.workdir } });
+            const path = { id: data?.id };
+            const model = { providerID: "amazon-bedrock", modelID };
+            await its.session.prompt({
+                path,
+                body: { model, parts: [{ type: "text", text: "Hi." }] },
+            });
+            await its.session.command({ path, body: { command: "eidnara-aug", arguments: "Go." } });
+            const askedOf = (caller: string) =>
+                peers.live.requests.slice(seen).filter((asked) => asked.caller === caller);
+            expect(
+                askedOf("conversation").map((asked) => asked.modelId),
+                other.stderr().slice(-3_000),
+            ).toContain(modelID);
+            const research = askedOf("context_researcher");
+            expect(research.map((asked) => asked.modelId)).toEqual([MODEL]);
+            expect(research[0]?.toolNames).toContain("task");
+        } finally {
+            await other.kill();
+            removeFixtureRoot(root);
+        }
+    }, 600_000);
+
     it("classifies the captured memory through the OpenCode ModelExecution closure", async () => {
         const { objectIds, response } = await classifyMemories(host, identity(), MODEL_REF);
         expect(objectIds.length).toBeGreaterThanOrEqual(1);
@@ -580,6 +648,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 null,
         ).toBeNull();
         expect(served(peers.closure, "history_summarizer")).toBeGreaterThanOrEqual(1);
+        expectBlockSummarized(peers.closure);
     }, 600_000);
 
     it("wraps up the session through the same closure", async () => {
