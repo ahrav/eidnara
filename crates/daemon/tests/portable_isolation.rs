@@ -29,7 +29,7 @@
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
 //! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
 //! or says that a deployment gets that answer or what every build answers; that of
-//! 1.29 says where a text stays. An answer that a unit of #1622 changes stays
+//! 1.29 and 1.30 says where a text stays. An answer that a unit of #1622 changes stays
 //! registered, also where the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. Its verdict reads `ruled` in the table and in the case's record. A registered probe has
