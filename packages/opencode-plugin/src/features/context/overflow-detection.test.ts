@@ -28,19 +28,20 @@ describe("overflow-detection / extractErrorMessage", () => {
     });
 
     test("serializes an object without recognized text fields within the scan cap", () => {
-        // A decoded body far larger than the cap must not be serialized in full.
-        const huge = {
-            status: 400,
-            data: { rows: Array.from({ length: 200_000 }, (_, i) => ({ i })) },
-        };
-        const started = performance.now();
-        const text = extractErrorMessage(huge);
-        const elapsed = performance.now() - started;
+        // A decoded body far larger than the cap must not be serialized in full: a row is read when it is written.
+        let reads = 0;
+        const rows = Array.from({ length: 200_000 }, (_, i) => ({
+            get i() {
+                reads += 1;
+                return i;
+            },
+        }));
+        const text = extractErrorMessage({ status: 400, data: { rows } });
 
         expect(text.startsWith('{"status":400,"data":{"rows":[{"i":0},')).toBe(true);
         expect(text.length).toBeLessThanOrEqual(MAX_SCAN_CHARS + 1);
         expect(text.endsWith("…")).toBe(true);
-        expect(elapsed).toBeLessThan(50);
+        expect(reads).toBeLessThan(1_000);
     });
 
     test("serializes small objects, cycles, and bigint without throwing", () => {

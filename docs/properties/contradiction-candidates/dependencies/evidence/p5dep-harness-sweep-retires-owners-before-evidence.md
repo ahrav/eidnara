@@ -6,10 +6,13 @@ HEAD `3a3b916b7`. Surface S6.
 
 Plan R4: a P5 sweep "drops rows ... whose descriptor is retired". P4 C6/C7:
 `dispute` requires live evidence; a retired descriptor's evidence makes the
-confirm `not_found`. `crates/kernel/src/schema.rs:136`: `harness_capture`
+confirm `not_found`. The comment over `evidence_meta` in
+`crates/kernel/src/schema.rs#COMPONENTS`: `harness_capture`
 rows carry a finite `retain_until` (30 days) and "each has a Kernel
 maintenance sweep that retires its expired, unpinned rows, owners first and
-evidence second, and keeps evidence another live row cites." Lenses:
+evidence second, and keeps evidence another live row cites." Since #2507 the
+comment names the rows that no MemoryReviewer hold pins, in the place of the
+unpinned ones. Lenses:
 lifecycle transitions; data integrity; C12; L1.
 
 ## Evidence trail
@@ -29,22 +32,22 @@ lifecycle transitions; data integrity; C12; L1.
   "harness-capture-expiry", cause: "harness capture retention expired",
   captures_per_commit: 64 }`. `SOURCE_DESCRIPTOR_KIND = "source_descriptor"`
   (`crates/kernel/src/source_descriptor.rs:30`).
-- `local_file.rs:240-247` `expire_harness_captures(now)` doc and body.
-- `local_file.rs:250-310` `expire_captures`: candidates under a reader
-  (`:255-258`); per page under the writer: first capture via
+- `crates/kernel/src/local_file.rs#expire_harness_captures` doc and body.
+- `crates/kernel/src/local_file.rs#expire_captures`: candidates under a reader; per page under the writer: first capture via
   `retire_expired_capture` (recheck or `Conflict`), later captures via
-  `still_expired` (skip if pinned) then `retire_capture` and a reserved
-  receipt (`:272-284`); outcome handling: replayed receipt -> drop first;
+  `still_expired` (skip if a MemoryReviewer hold pins it) then `retire_capture` and a reserved
+  receipt; outcome handling: replayed receipt -> drop first;
   Ok -> drain page; `NotFound|Conflict|InvalidInput` -> remove the refused
-  index and loop (`:304-306`); other errors propagate.
-- `local_file.rs:453-464` `retire_expired_capture`; `:467-484`
-  `still_expired` (reads `EXPIRED_UNPINNED_SQL`); `:487-501`
-  `retire_capture`: `for observation in live_capture_observations(owner_kind,
+  index and loop; other errors propagate.
+- `crates/kernel/src/local_file.rs#retire_expired_capture`;
+  `crates/kernel/src/local_file.rs#still_expired` (reads
+  `EXPIRED_UNPINNED_SQL`); `crates/kernel/src/local_file.rs#retire_capture`: `for observation in live_capture_observations(owner_kind,
   evidence_id) { retire_capture_observation }` then `if cited_elsewhere {
   "retained" } else { retire_evidence; "retired" }`.
-- `local_file.rs:514-522` `EXPIRED_UNPINNED_SQL`: class match, live,
-  `retain_until <= now`, no live unexpired pin.
-- `local_file.rs:524-565` `expired_captures` and its SQL: live evidence
+- `crates/kernel/src/local_file.rs#EXPIRED_UNPINNED_SQL`: class match, live,
+  `retain_until <= now`, no live unexpired MemoryReviewer hold. A pin of any
+  other kind, a `source_hold` or a `backup` among them, keeps no row since #2507.
+- `crates/kernel/src/local_file.rs#expired_captures` and its SQL: live evidence
   object, and either a live owner observation exists or the evidence is not
   cited; `ORDER BY e.retain_until, e.evidence_id LIMIT 64`.
 - `crates/kernel/src/slice/write.rs:582-590` `retire_capture_observation` ->
@@ -58,11 +61,13 @@ lifecycle transitions; data integrity; C12; L1.
   `SAMPLE_RETRY_INTERVAL` 5 s when a pass advanced (`:16-18`); spawned at
   `crates/daemon/src/lib.rs:4004-4013` once the store is installed, with the
   Kernel joining "only while it is ready" (`:4003`).
-- Tests: `local_file.rs:797`
-  `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`; `:895`
-  `a_refused_harness_capture_rolls_back_alone_inside_its_page_commit`; `:710`,
-  `:728` receipt tests; `:1138` candidate cost; `lifecycle.rs:704`
-  `the_maintenance_slice_expires_harness_captures_and_reports_progress`.
+- Tests: `crates/kernel/src/local_file.rs#a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept`;
+  `crates/kernel/src/local_file.rs#a_refused_harness_capture_rolls_back_alone_inside_its_page_commit`;
+  `crates/kernel/src/local_file.rs#a_caller_cannot_seat_a_receipt_the_expiry_would_replay` and
+  `crates/kernel/src/local_file.rs#a_replayed_expiry_receipt_is_not_counted_as_a_retirement`,
+  receipt tests;
+  `crates/kernel/src/local_file.rs#expiry_candidate_cost_does_not_grow_with_retired_history`;
+  `crates/daemon/src/memory_reviewer/lifecycle.rs#the_maintenance_slice_expires_harness_captures_and_reports_progress`.
 
 ## Failure scenario
 
@@ -78,11 +83,12 @@ record).
 
 ## Timing windows and dependencies
 
-Candidate selection under a reader, retirement under the writer; a pin or
-citation added in between is seen by the writer recheck. Pages of 64; the
+Candidate selection under a reader, retirement under the writer; a
+MemoryReviewer hold or citation added in between is seen by the writer recheck. Pages of 64; the
 loop interval decides latency to retirement: with `pending_ahead` expired
-captures older than a given one, retirement takes about
-`ceil(pending_ahead / 64)` advancing passes at 5 s each.
+captures ahead of a given one in the sweep's order, and while no hold changes and
+none of them is refused, retirement takes
+`floor(pending_ahead / 64) + 1` advancing passes at about 5 s each.
 
 ## What a test must construct
 
@@ -91,7 +97,8 @@ captures older than a given one, retirement takes about
   with `now` advanced); assert descriptor and evidence
   `invalidated_commit_seq` equal the sweep commit.
 - 65 expired captures; assert one call retires 64 and the next retires 1.
-- One capture pinned between selection and recheck (existing).
+- One capture that a MemoryReviewer hold pins between selection and recheck
+  (existing).
 
 ## Investigation log
 

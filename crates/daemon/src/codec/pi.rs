@@ -233,6 +233,9 @@ fn decode_rows(rows: &[Arc<Value>]) -> Result<DecodedHarnessMessages, PiDecline>
         content
             .iter_mut()
             .for_each(|block| block.not_typed = not_typed);
+        for block in &mut content {
+            block.is_added = role.is_synthetic_entry();
+        }
         // A `typedLine` that capture refuses names no line, and neither does one that the first text block does not begin with.
         if let Ok(Some(line)) =
             mark.and_then(|marked| crate::harness_sources::pi_typed_line(row, marked))

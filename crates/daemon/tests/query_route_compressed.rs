@@ -24,7 +24,7 @@ use retrieval::eligibility::Authority;
 use retrieval::fusion::{Lane, RawScore};
 use storage::StoreError;
 use support::query_route::{
-    Fixture, GENERATION, QUERY, dense_limits, dense_reference, generation, limits,
+    Fixture, GENERATION, NOW_MS, QUERY, dense_limits, dense_reference, generation, limits,
     projection_identity, query_vector, request_budget, vector_for,
 };
 use support::vector_reads::{acquire_view, held};
@@ -160,6 +160,7 @@ fn run_phased(
             generation_id: GENERATION,
             producer: &producer,
         },
+        NOW_MS,
         before_phase,
     )
 }

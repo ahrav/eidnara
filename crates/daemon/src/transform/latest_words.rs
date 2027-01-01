@@ -494,7 +494,10 @@ fn the_words_go_out_as_a_message_of_the_daemons_own() {
             let content = json!([{ "type": "text", "text": WORDS }]);
             assert_eq!(carried["message"]["content"], content);
         } else {
-            let info = json!({ "role": "user", "sessionID": SESSION });
+            let id = carried["info"]["id"].as_str().unwrap();
+            assert!(id.starts_with("eidnara_"), "{id}");
+            let time = json!({ "created": 0 });
+            let info = json!({ "id": id, "role": "user", "sessionID": SESSION, "time": time });
             assert_eq!(carried["info"], info);
             let parts = json!([{ "type": "text", "text": WORDS, "synthetic": true }]);
             assert_eq!(carried["parts"], parts);

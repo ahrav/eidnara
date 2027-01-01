@@ -159,6 +159,7 @@ fn source_has_no_envelope_tree_or_replay_entry() {
             "kind: BlockKind,",
             "pub provider_extras: ProviderExtras,",
             "pub not_typed: bool,",
+            "pub is_added: bool,",
             "pub typed_line_bytes: usize,",
             "pub called_tools: Box<[String]>,",
             "pub shell_output: Option<Box<std::ops::Range<usize>>>,",
