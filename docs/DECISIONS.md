@@ -2866,9 +2866,9 @@ serve versions 1 and 2 already.
   question says so.
 - An opening would hand what waits of such a session to a model before the command can be typed. So one with a screen,
   and with no named daemon, reads nothing that waits and says so, until a prompt has come behind such a notice. That
-  prompt marks the sessions told of, and a run that an extension starts is none. A yes takes the mark with the notes,
-  and a turn's end in a session that has its file again takes it too (#1324, the cases of a session that was
-  deleted in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
+  prompt marks the sessions told of, for the name it goes by, and a run that an extension starts is none. A yes takes
+  the mark with the notes, and a turn's end in a session that has its file again takes it too (#1324, the cases of a
+  session that was deleted in Pi in `packages/pi-plugin/src/index-session-release.test.ts`).
 - Rejected: to note a deletion that the daemon did not take and to send it again later, as OpenCode's. Nobody looks by
   then, and the session can be back in use. The user sits at the command, so he hears whether it is confirmed, and can run
   it again.

@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
+import { shownPersonName } from "@eidnara/opencode/shared/named-person";
 import { goneSessions, noteFile, toldFile } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
@@ -19,6 +20,13 @@ type Deps = Pick<RegisterEidnaraMemoryMarkDeps, "drawsEntries" | "lifetimes" | "
     /** Whether the user's configuration names the daemon. */
     isNamedDaemon: boolean;
 };
+
+/**
+ * What a deletion leaves where names are in use: the daemon takes the waiting messages of other names only where it can
+ * prove the session, and its answer does not say whether it did.
+ */
+const reach = (name: string | undefined): string =>
+    `\n\nThis was done under ${name === undefined ? "no name" : `the name ${shownPersonName({ name })}`}. A message of it that still waits to be read for memory under another name can be left.`;
 
 /** The session that `line` stands for, what a yes takes of it and what it leaves. */
 const question = (line: string, sessionId: string): string =>
@@ -71,7 +79,8 @@ async function forget(
             outcome = `Left alone: ${line}\n\n${NOT_ASKED}`;
             return false;
         });
-        outcome = `Deleted: ${line}`;
+        const isNamed = [name, ...places.map((place) => place.name)].some((one) => one);
+        outcome = `Deleted: ${line}${isNamed ? reach(name) : ""}`;
         if (isAsShown()) {
             for (const place of places) rmSync(noteFile(place), { force: true });
             rmSync(toldFile(sessionId, name), { force: true });

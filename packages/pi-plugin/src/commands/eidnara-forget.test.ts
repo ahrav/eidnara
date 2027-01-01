@@ -306,6 +306,9 @@ describe("/eidnara-forget", () => {
 
     describe("where two people of one data home each go by a name", () => {
         const as = (name?: string) => forgetting(undefined, false, name);
+        /** The daemon says yes also where it took the waiting messages of the asking name and of none alone. */
+        const under = (by: string) =>
+            `\n\nThis was done under ${by}. A message of it that still waits to be read for memory under another name can be left.`;
         const numbered = (...places: Place[]) =>
             places.map(({ sessionFile }, at) => `${at + 1}. ${sessionFile}`);
 
@@ -322,10 +325,19 @@ describe("/eidnara-forget", () => {
             expect((await as("otto").run()).listed).toEqual(numbered(nobodys, his));
             expect((await as().run()).listed).toEqual(numbered(nobodys, his, hers));
 
+            for (const name of ["mira", "otto"])
+                noteGoneTold(project, "open-now", name, ["nobodys"]);
             const { run, sent } = as("mira");
-            expect((await run({ at: 0 })).told).toBe(`${HEAD}Deleted: 1. ${sessionFile}`);
+            expect((await run({ at: 0 })).told).toBe(
+                `${HEAD}Deleted: 1. ${sessionFile}${under("the name mira")}`,
+            );
+            expect((await as().run({ at: 0 })).told).toBe(
+                `${HEAD}Deleted: 1. ${his.sessionFile}${under("no name")}`,
+            );
             expect(sent).toEqual([["nobodys", project]]);
             expect(existsSync(noteFile(nobodys))).toBe(false);
+            const marks = ["mira", "otto"].map((name) => existsSync(toldFile("nobodys", name)));
+            expect(marks).toEqual([false, true]);
         });
 
         // Pi takes any id by `--session-id`. Rejects a look at each file of the id, whoever noted it.
@@ -341,7 +353,7 @@ describe("/eidnara-forget", () => {
             const { run, sent } = as("mira");
             const { asked, told } = await run();
             expect(named(asked)).toBe(own.sessionFile);
-            expect(told).toBe(`${HEAD}Deleted: 1. ${own.sessionFile}`);
+            expect(told).toBe(`${HEAD}Deleted: 1. ${own.sessionFile}${under("the name mira")}`);
             expect(sent).toEqual([["standup", project]]);
             expect([own, other].map((place) => existsSync(noteFile(place)))).toEqual([false, true]);
         });
@@ -587,6 +599,11 @@ describe("the note of where Pi keeps a session", () => {
         for (const id of ids) gone(id);
         writeFileSync(fileIn(sessions, "back"), "{}\n");
         noteGoneTold(project, "open-now", undefined, ["back", "told"]);
+        expect(marked()).toEqual(["told"]);
+        // Another name has a queue and a mark of its own, which a turn's end under that name takes.
+        noteGoneTold(project, "open-now", "mira", ["told"]);
+        opened("told", { name: "mira" });
+        expect(existsSync(toldFile("told", "mira"))).toBe(false);
         expect(marked()).toEqual(["told"]);
         // Pi has the file of the marked one again and ends a turn in it.
         opened("told");
