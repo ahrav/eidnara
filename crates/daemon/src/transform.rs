@@ -8929,10 +8929,7 @@ fn first_applied_pending_command_ids(
 fn refuses_agent_drop(block: &FlatBlock, questions: &HashSet<&str>) -> bool {
     match block.wire.kind() {
         wire::BlockKind::Text { .. } => block.role != "assistant",
-        wire::BlockKind::ToolCall { .. } | wire::BlockKind::ToolResult { .. } => {
-            questions.contains(exchange_id(block))
-        }
-        _ => false,
+        _ => questions.contains(exchange_id(block)),
     }
 }
 
@@ -13597,7 +13594,8 @@ fn preserve_transition_consumed_marker(
 }
 
 /// The one id of a call and its result. A provider can give one call id to two exchanges of a window, so
-/// that id names neither alone. A result whose call is not in the window has its own.
+/// that id names neither alone. Two calls of one message under one call id share this one too, and stay or
+/// go together. A result whose call is not in the window has its own.
 fn exchange_id(block: &FlatBlock) -> &str {
     block.arc_id.as_deref().unwrap_or(block.id())
 }
@@ -13865,7 +13863,9 @@ fn enforce_unique_tool_use_ids<'a>(
     drop_later_tool_uses(slots, &duplicates)
 }
 
-/// A tool result leaves with its call only when the call's message keeps no other block.
+/// A tool result leaves with its call: a result that the provider finds no call for is refused. It stands ahead of the next
+/// message that holds a call. Where that message holds an earlier call under the id, the earlier results are those of the
+/// calls that stay.
 fn drop_later_tool_uses<'a>(
     slots: Vec<ServedSlot<'a>>,
     duplicates: &[(String, usize, usize)],
@@ -13874,28 +13874,32 @@ fn drop_later_tool_uses<'a>(
         .iter()
         .map(|(_, message_index, block_index)| (*message_index, *block_index))
         .collect::<HashSet<_>>();
-    for (id, message_index, _) in duplicates {
-        let owner_becomes_empty = slots[*message_index]
-            .content()
-            .iter()
-            .enumerate()
-            .all(|(block_index, _)| remove_positions.contains(&(*message_index, block_index)));
-        if !owner_becomes_empty {
-            continue;
-        }
-        if let Some(result) = slots.get(message_index + 1) {
+    for (id, message_index, block_index) in duplicates {
+        let call_id = |block: &WireBlock| match block.kind() {
+            wire::BlockKind::ToolCall { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        let ahead = slots[*message_index].content()[..*block_index].iter();
+        let mut kept = ahead.filter_map(call_id).filter(|own| own == id).count();
+        for (at, result) in slots.iter().enumerate().skip(*message_index) {
+            if at > *message_index && result.content().iter().find_map(call_id).is_some() {
+                break;
+            }
             for (block_index, block) in result.content().iter().enumerate() {
                 if matches!(
                     block.kind(),
                     wire::BlockKind::ToolResult { id: result_id, .. } if result_id == id
                 ) {
-                    remove_positions.insert((message_index + 1, block_index));
+                    if kept == 0 {
+                        remove_positions.insert((at, block_index));
+                    }
+                    kept = kept.saturating_sub(1);
                 }
             }
         }
     }
 
-    // Each removal position names a duplicate's message or the message after it, both in `slots`.
+    // Each removal position names a duplicate's message or one behind it, both in `slots`.
     let mut loses_a_block = vec![false; slots.len()];
     for (message_index, _) in &remove_positions {
         loses_a_block[*message_index] = true;
@@ -28068,6 +28072,7 @@ pub(crate) mod tests {
         expected.remove(8);
         expected[7] = message("result-beside-text", "tool", vec![text("trailer")]);
         expected.remove(6);
+        expected.remove(3);
         expected[2] = message("call-beside-text", "assistant", vec![text("note")]);
         for slots in [ready(window.clone()), rendered(window)] {
             let duplicates = duplicate_tool_use_locations(&slots);
@@ -32801,6 +32806,12 @@ pub(crate) mod tests {
     /// the answer along with the old result and fails here.
     #[test]
     fn an_agent_drop_of_an_old_result_leaves_an_answer_under_the_same_call_id() {
+        for later in ["question", "grep"] {
+            one_later_exchange_under_the_id(later);
+        }
+    }
+
+    fn one_later_exchange_under_the_id(name: &str) {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let mut messages = Vec::from(answered_call("same", "looked", ["read"; 2], "old output"));
@@ -32821,9 +32832,7 @@ pub(crate) mod tests {
             .unwrap();
         assert!(!pass("cfg1", Vec::new()).contains("old output"));
 
-        let mut later = answered_call("same", "answer", ["question"; 2], "wallaby-1013");
-        later[0].mid = "ask".to_string();
-        later[0].ck.meta.harness_id = Some("ask".to_string());
+        let later = under_one_id("ask", [name; 2], "wallaby-1013");
         let served = pass(
             "cfg1",
             [Vec::from(later), vec![item("last", 0, "go on")]].concat(),
@@ -32836,6 +32845,147 @@ pub(crate) mod tests {
             served.contains("wallaby-1013"),
             "the typed answer is served"
         );
+        assert!(
+            !served.contains(r#""name":"read""#),
+            "its call went with it"
+        );
+        assert!(served.contains(&format!(r#""name":"{name}""#)), "{name}");
+    }
+
+    fn under_one_id(mid: &str, names: [&str; 2], text: &str) -> [IngressMessage; 2] {
+        let [mut asked, answered] = answered_call("same", &format!("{mid}-result"), names, text);
+        asked.mid = mid.to_string();
+        asked.ck.meta.harness_id = Some(mid.to_string());
+        [asked, answered]
+    }
+
+    /// Either half can name the tool, and another exchange can have the same call id. A daemon that goes by the call's id
+    /// refuses the drop of each of these, and one that goes by the named half alone leaves out the call of `odd`.
+    #[test]
+    fn an_agent_drop_of_a_question_is_told_by_its_exchange_alone() {
+        let mut messages = Vec::new();
+        for (mid, names) in [
+            ("look", ["read", "read"]),
+            ("ask", ["question", "question"]),
+            ("odd", ["tool", "question"]),
+            ("list", ["tool", "read"]),
+        ] {
+            messages.extend(under_one_id(mid, names, "text"));
+        }
+        for (ordinal, message) in (1..).zip(&mut messages) {
+            message.ordinal = ordinal;
+        }
+        let projection = project_messages(&req("split", "cfg0", messages).messages).unwrap();
+        let queued = projection
+            .blocks
+            .iter()
+            .zip(1..)
+            .map(|(block, id)| PendingAgentDrop {
+                id,
+                target_id: block.id.clone(),
+                queued_at_ms: 1,
+                command_id: None,
+                command_first_applied_at_ms: None,
+            });
+        let (refused, _) = split_user_text_drops(queued.collect(), &projection);
+        let refused: Vec<_> = refused.iter().map(|drop| drop.target_id.as_str()).collect();
+        assert_eq!(refused, ["ask#0", "ask-result#0", "odd#0", "odd-result#0"]);
+    }
+
+    /// The calls and results that each block's own letter names, a call in lower case and its result in upper case; `-` is a
+    /// text, and `.` stands for a block that the guard takes out. The guard sees what a drop has left of the exchanges under
+    /// one id. A provider refuses a result without its call, so a guard that leaves one fails here, and so does one that
+    /// takes out the result of the call that stays or changes a window with no id twice.
+    #[test]
+    fn an_agent_drop_of_one_of_three_exchanges_leaves_no_result_without_its_call() {
+        for (window, left) in [
+            (&["a", "A", "-a", "A"][..], &["a", "A", "-.", "."][..]),
+            (&["a", "A", "-ab", "B", "A"], &["a", "A", "-.b", "B", "."]),
+            (
+                &["a", "A", "a", "A-", "a", "A"],
+                &["a", "A", ".", ".-", ".", "."],
+            ),
+            (&["a", "A", "-", "aA"], &["a", "A", "-", ".."]),
+            (&["aa", "A", "A"], &["a.", "A", "."]),
+            (&["aAa-A"], &["aA.-."]),
+            (
+                &["a", "A", "b", "B-", "-c", "C"],
+                &["a", "A", "b", "B-", "-c", "C"],
+            ),
+        ] {
+            let message = |(at, letters): (usize, &&str)| {
+                let block = |(index, letter): (usize, char)| {
+                    let text = format!("text {at} {index}");
+                    let id = letter.to_lowercase().to_string();
+                    Some(wire::WireBlock::bare(match letter {
+                        '.' => return None,
+                        '-' => wire::BlockKind::Text { text },
+                        'A'..='Z' => wire::BlockKind::ToolResult {
+                            id,
+                            tool_name: "read".to_string(),
+                            output: wire::ToolOutput::bare(wire::OutputKind::Text { text }),
+                            provider_executed: false,
+                        },
+                        _ => wire::BlockKind::ToolCall {
+                            id,
+                            name: "read".to_string(),
+                            input: json!({ "path": text }),
+                            provider_executed: false,
+                        },
+                    }))
+                };
+                let content: Vec<_> = letters.chars().enumerate().filter_map(block).collect();
+                let (extras, meta) = (wire::ProviderExtras::new(), wire::HarnessMeta::default());
+                WireMessage::from_parts("assistant", content, None, extras, meta)
+            };
+            let slots = |letters: &[&str]| -> Vec<ServedSlot<'static>> {
+                let messages = letters.iter().enumerate().map(message);
+                let held = messages.filter(|message| !message.content().is_empty());
+                held.map(|message| ServedSlot::Rendered(message, None))
+                    .collect()
+            };
+            let served = |slots: Vec<ServedSlot<'_>>| -> Vec<Vec<u8>> {
+                let served = slots.into_iter().map(ServedSlot::into_served);
+                served
+                    .map(|message| message.canonical_bytes().to_vec())
+                    .collect()
+            };
+            let duplicates = duplicate_tool_use_locations(&slots(window));
+            let healed = served(drop_later_tool_uses(slots(window), &duplicates));
+            assert_eq!(healed, served(slots(left)), "{window:?}");
+        }
+    }
+
+    /// Pi's own rows, whose results name no tool. A daemon that goes by the result's name alone drops the answer and fails
+    /// here, and so does one that refuses each result without a name.
+    #[test]
+    fn an_agent_drop_of_an_answer_that_names_no_tool_is_refused() {
+        let mut rows = Vec::new();
+        for (name, text) in [("question", "wallaby-1013"), ("read", "old output")] {
+            rows.push(json!({ "id": name, "message": { "role": "assistant", "usage": {}, "stopReason": "toolUse", "timestamp": 1,
+                "content": [{ "type": "toolCall", "id": name, "name": name, "arguments": {} }] } }));
+            rows.push(json!({ "id": text, "message": { "role": "toolResult", "toolCallId": name, "isError": false, "timestamp": 1,
+                "content": [{ "type": "text", "text": text }] } }));
+        }
+        rows.extend((1..=21).map(|n| {
+            json!({ "id": format!("m{n}"), "message": { "role": "user", "content": "text", "timestamp": 1 } })
+        }));
+        let rows: Vec<_> = rows.into_iter().map(Arc::new).collect();
+        let messages = crate::codec::pi::decode_pi_rows(&rows).unwrap().messages;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let pass = |cfg: &str| {
+            let mut request = profile_req(SerializerProfile::Pi, "unnamed", cfg, messages.clone());
+            request.tool_present = true;
+            serde_json::to_string(run(&store, &request, &spine()).messages()).unwrap()
+        };
+        pass("cfg0");
+        pass("cfg0");
+        let targets = ["wallaby-1013#0", "old output#0"].map(str::to_string);
+        (store.append_pending_agent_drops("unnamed", &targets, 1)).unwrap();
+        let served = pass("cfg1");
+        assert!(served.contains("wallaby-1013") && !served.contains("old output"));
+        assert!((store.load_pending_agent_drops("unnamed").unwrap()).is_empty());
     }
 
     #[test]
