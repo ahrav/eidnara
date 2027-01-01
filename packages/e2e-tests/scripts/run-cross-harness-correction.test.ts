@@ -72,7 +72,10 @@ afterEach(() => {
 
 const OK = `echo '{"ok":true}'`;
 
-/** A directory with a payload whose launcher starts, restarts and stops nothing, and notes each start of itself. */
+/**
+ * A directory with a payload whose launcher starts, restarts and stops nothing, and notes each start of itself. It writes
+ * a daemon's id as the daemon does: a list of numbers.
+ */
 function payloadIn({ keepsAt, stop = OK, restart = OK }: Fault = {}) {
     const world = mkdtempSync(join(realpathSync(tmpdir()), "xw-"));
     roots.push(world);
@@ -93,7 +96,7 @@ echo "$*" >> '${join(world, "starts")}'
 count=$(grep -c ^restart '${join(world, "starts")}')
 [ "$1 $count" = "restart ${keepsAt ?? "none"}" ] || {
     mkdir -p "$(dirname "${connection}")"
-    echo "{\\"daemon_id\\":\\"$$\\"}" > "${connection}"
+    echo "{\\"daemon_id\\":[$(($$ / 256)),$(($$ % 256))]}" > "${connection}"
 }
 [ "$1" = restart ] && { ${restart}; exit; }
 ${OK}
@@ -634,7 +637,7 @@ it("restarts the payload's daemon by the payload of its start, on the data root 
     const before = daemon();
     writeFileSync(join(data, "record"), "one record");
     host.restart();
-    expect(daemon()).not.toBe(before);
+    expect(daemon()).not.toEqual(before);
     expect(readFileSync(join(data, "record"), "utf8")).toBe("one record");
     const starts = () => readFileSync(join(world, "starts"), "utf8").trimEnd().split("\n");
     // The digest of `{}`, by `printf '{}' | sha256sum`.

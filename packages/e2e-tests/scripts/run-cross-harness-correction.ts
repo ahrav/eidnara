@@ -395,7 +395,8 @@ async function walk(plan: Plan, parts: Parts, env: IsolatedEnv, step: Step): Pro
     const restart = async (): Promise<string> => {
         const before = daemonOf(host);
         host.restart();
-        if (daemonOf(host) === before) throw new Error("the daemon was not restarted");
+        if (isDeepStrictEqual(daemonOf(host), before))
+            throw new Error("the daemon was not restarted");
         await expectStored([pair]);
         return `one record stands, at revision ${pair.revision}`;
     };
