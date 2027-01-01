@@ -35,13 +35,14 @@ const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trit
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
 /// What the scan of one Find read: its pages, those of them that say rows follow and hold none, the rows it was
-/// served, and behind its first page the pages it asked for whole and the times it started again. It counts a scan that
+/// served, the count `ranked_at_most` of its first page, and behind that page the pages it asked for whole and the times it started again. It counts a scan that
 /// sends an ask, for the best rows or for whole pages, and stays zero with
 /// [`Asked::EveryRow`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Read {
     pub(super) pages: (usize, usize),
     pub(super) rows: usize,
+    first_at_most: Option<u64>,
     again: (usize, usize),
 }
 
@@ -125,6 +126,9 @@ impl Seam for Arm<'_> {
             let rows = page["rows"].as_array().unwrap().len();
             let mut read = self.read.lock().unwrap();
             read.pages.0 += 1;
+            if read.pages.0 == 1 {
+                read.first_at_most = page["ranked_at_most"].as_u64();
+            }
             read.pages.1 += usize::from(page["truncated"] == true && rows == 0);
             read.rows += rows;
             return Ok(body);
@@ -464,7 +468,7 @@ async fn two_walks(daemon: &Daemon, newest: impl Fn(usize) -> Value) {
 /// Takes the admission of each of the memories `ids` of `ws-alpha`, so that the surface hides it and a page's walk
 /// keeps it where it holds a term. The daemon admits each memory it takes in, so the rows are taken from the store
 /// itself.
-fn take_admissions(daemon: &Daemon, ids: impl Iterator<Item = String>) {
+pub(super) fn take_admissions(daemon: &Daemon, ids: impl Iterator<Item = String>) {
     let mut store = rusqlite::Connection::open(daemon.kernel_file()).unwrap();
     let taking = store.transaction().unwrap();
     for id in ids {
@@ -492,12 +496,13 @@ async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
     let daemon = Daemon::start().await;
     two_walks_with_hidden_candidates(&daemon).await;
     let expected = ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound());
-    for (asker, pages) in [
-        (Asker::bound(&daemon, false, 60).await, (2, 0)),
-        (Asker::ranked(&daemon, 60).await, (5, 0)),
+    for (asker, pages, first_at_most) in [
+        (Asker::bound(&daemon, false, 60).await, (2, 0), None),
+        (Asker::ranked(&daemon, 60).await, (5, 0), Some(60)),
     ] {
         let (found, read) = asker.find("halfterm rareterm", 2).await;
         assert_eq!((found, read.pages), (expected.clone(), pages));
+        assert_eq!(read.first_at_most, first_at_most);
     }
 }
 
@@ -566,7 +571,7 @@ async fn a_scan_that_starts_again_reads_the_snapshot_of_its_first_pass() {
         during,
         ranked_as(&["alpha-old-19", "alpha-new-00"], scan_bound())
     );
-    assert_eq!(read.pages, (5, 0));
+    assert_eq!((read.pages, read.first_at_most), ((5, 0), Some(60)));
     let (behind, _) = asker.find(both, 2).await;
     assert_eq!(
         behind,

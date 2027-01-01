@@ -1772,3 +1772,44 @@ fn a_walk_leaves_untested_only_admitted_decisions_that_no_surface_serves_at_its_
     let reached = [served_again, hidden_later, both_at_once, unadmitted];
     assert!(reached.iter().all(|count| *count > 0), "{reached:?}");
 }
+
+/// A walk judges a decision by the one admission that the served read takes for its newest own, and by nothing else that
+/// hides it. `folded` has an older admission of the class `secret`, for which no surface serves it: the walk tests it and
+/// keeps it, which one that asks what the surfaces serve does not. `tied` has two admissions of one commit, of which the
+/// one of the lesser id hides it and was inserted last: a surface serves it, and a walk that takes the row inserted last
+/// leaves it out. The kernel writes the ids of a commit in order, so that row is written by hand.
+#[test]
+fn a_walk_judges_by_the_admission_of_the_greatest_id_and_by_no_older_one() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_no_decision(root.path(), false);
+    let specs = ["folded", "tied"].map(|id| under_scope_a(id, "the needle", id.to_string()));
+    let written = commit(&store, "written", |envelope| {
+        for spec in &specs {
+            envelope.insert_decision(spec.clone())?;
+            envelope.record_admission(judged(&spec.object_id, EventKind::Other, None))?;
+        }
+        Ok(())
+    });
+    let tip = commit(&store, "newer", |envelope| {
+        envelope.record_admission(judged("folded", EventKind::MarkStale, None))?;
+        Ok(())
+    });
+    let by_hand = connection(root.path());
+    let secret = "UPDATE admission_decisions SET sensitivity_class='secret'
+         WHERE subject_object_id='folded' AND commit_seq=?1";
+    assert_eq!(by_hand.execute(secret, [written]), Ok(1));
+    let hiding = "CREATE TEMP TABLE copied AS SELECT * FROM admission_decisions WHERE subject_object_id='tied';
+         UPDATE copied SET admission_decision_id='!',visibility='audit_only';
+         INSERT INTO admission_decisions SELECT * FROM copied";
+    by_hand.execute_batch(hiding).unwrap();
+
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert_eq!(handed, specs.each_ref().map(stored_text));
+    let both = ["folded", "tied"].map(|id| (written, id.to_string()));
+    assert_eq!(ids(&found), both);
+    let rows = store.visible_as_of(Surface::ExplicitSearch, tip).unwrap();
+    let served: Vec<_> = (rows.rows.into_iter())
+        .map(|row| row.object.object_id)
+        .collect();
+    assert_eq!(served, ["tied"]);
+}

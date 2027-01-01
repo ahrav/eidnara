@@ -4067,8 +4067,8 @@ struct CommitTests<'a, 't> {
 impl CommitTests<'_, '_> {
     /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
     /// keeps. One whose own newest admission hides it on every surface is none, and its payload is not tested, so that
-    /// the time of a walk does not follow what it holds. `read` is its payload where the listing read it with the row;
-    /// any other is read here by its row.
+    /// the time of a walk does not follow whether it holds a term of the query; its length still counts. `read` is its
+    /// payload where the listing read it with the row; any other is read here by its row.
     fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
         // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
         // takes few, so the walk asks it here, before each decision it tests.
