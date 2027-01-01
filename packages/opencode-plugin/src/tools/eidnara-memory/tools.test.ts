@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    jest,
+    setSystemTime,
+    spyOn,
+    test,
+} from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,12 +25,14 @@ import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { createEidnaraSearchTools } from "../eidnara-search/tools";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
     EIDNARA_MEMORY_DEFAULT_ACTIONS,
     type EidnaraMemoryAction,
+    type EidnaraMemoryToolDeps,
     eidnaraMemoryActions,
 } from "./types";
 
@@ -3087,7 +3098,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
 });
 
 describe("eidnara_memory under a permission rule of OpenCode", () => {
-    /** The tool with every action admitted, in a context whose `ask` records each question and then answers it. */
+    /** The tool with every action admitted unless `deps` says otherwise, in a context whose `ask` records each question and then answers it. */
     function asking(
         answer: () => void = () => {},
         resolveSessionDirectory: (
@@ -3095,6 +3106,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             directory?: string,
             isRead?: boolean,
         ) => Promise<string> = async () => ROOT,
+        deps: Partial<EidnaraMemoryToolDeps> = {},
     ) {
         const { kernel, kernelClient, transport } = harness();
         const roots: string[] = [];
@@ -3109,6 +3121,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             resolveProjectPath: () => PROJECT,
             resolveSessionDirectory,
             allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+            ...deps,
         }).eidnara_memory;
         const ask = async (question: unknown) => {
             asked.push(question);
@@ -3116,11 +3129,18 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             sentWhileOpen.push(transport.calls.length);
             answer();
         };
-        const execute = (args: Record<string, unknown>, callID?: string, abort?: AbortSignal) =>
+        /** `context` stands in the place of the agent and of the `ask` that a call is handed. */
+        const execute = (
+            args: Record<string, unknown>,
+            callID?: string,
+            abort?: AbortSignal,
+            context: { agent?: string; ask?: (question: unknown) => unknown } = {},
+        ) =>
             definition.execute(args as never, {
                 ...({ sessionID: SESSION, directory: ROOT, callID, agent: "primary" } as never),
                 abort,
                 ask,
+                ...context,
             }) as Promise<string>;
         return { execute, asked, sentWhileOpen, roots, transport, kernel };
     }
@@ -3196,14 +3216,77 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         expect(tool.transport.calls).toHaveLength(0);
     });
 
+    test("a write whose call is aborted while its question stands open sends nothing", async () => {
+        const call = new AbortController();
+        const tool = asking(() => call.abort());
+        expect(
+            await tool.execute(createArgs("Aborted late."), "call-ask-abort-late", call.signal),
+        ).toBe("Error: The memory request was cancelled before it completed.");
+        expect(tool.asked).toEqual([question("create")]);
+        expect(tool.transport.calls).toHaveLength(0);
+    });
+
+    test("a question that stands open for a day holds its write, and the answer then lets it go on", async () => {
+        const tool = asking();
+        const asked: unknown[] = [];
+        const answer = Promise.withResolvers<void>();
+        const ask = (question: unknown) => {
+            asked.push(question);
+            return answer.promise;
+        };
+        await onStoppedClock({ jest, spyOn }, async (advance) => {
+            const written = tool.execute(createArgs("Left open."), "call-ask-open", undefined, {
+                ask,
+            });
+            let isSettled = false;
+            const settle = () => {
+                isSettled = true;
+            };
+            written.then(settle, settle);
+            for (let hour = 0; hour < 24; hour += 1) {
+                advance(3_600_000);
+                for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+            }
+            expect(asked).toEqual([question("create")]);
+            expect(isSettled).toBe(false);
+            expect(tool.transport.calls).toHaveLength(0);
+            answer.resolve();
+            expect(parseJson<CommitJson>(await written).outcome).toBe("applied");
+        });
+    });
+
+    test("a context whose ask returns no promise writes unasked", async () => {
+        const tool = asking();
+        const text = await tool.execute(
+            createArgs("Not asked."),
+            "call-ask-no-promise",
+            undefined,
+            {
+                ask: () => ({ _tag: "Effect" }),
+            },
+        );
+        expect(parseJson<CommitJson>(text).outcome).toBe("applied");
+    });
+
+    test("a write of a subagent is asked for as the primary agent's is", async () => {
+        const tool = asking();
+        await tool.execute(createArgs("From a subagent."), "call-ask-subagent", undefined, {
+            agent: "general",
+        });
+        expect(tool.asked).toEqual([question("create")]);
+    });
+
     test("each write is asked for under its own action, with the ids that it reads and no word of its text", async () => {
         const objectId = "mem_a";
         const objectIds = ["mem_a", "mem_b"];
+        // An id that the action does not act on.
+        const stray = ["mem_stray"];
         for (const [args, expected] of [
             [
                 {
                     action: "create",
                     objectId: "mem_stray",
+                    objectIds: stray,
                     category: "REJECTED_APPROACH",
                     antiMemory: {
                         trigger: "Choosing a cache backend",
@@ -3217,19 +3300,31 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
                 {
                     action: "revise",
                     objectId,
+                    objectIds: stray,
                     content: "A2.",
                     reason: "Reworded.",
                     evidence: "Run.",
                 },
                 question("revise", { objectId }),
             ],
-            [reduced({ action: "archive", objectId }), question("archive", { objectId })],
+            [
+                reduced({ action: "archive", objectId, objectIds: stray }),
+                question("archive", { objectId }),
+            ],
             [
                 { action: "merge", objectIds, objectId: "mem_stray", content: "A and B." },
                 question("merge", { objectIds }),
             ],
             [
-                { action: "dispute", objectId, event: "mark_disputed", evidenceId: "ev-1" },
+                {
+                    action: "dispute",
+                    objectId,
+                    objectIds: stray,
+                    event: "mark_disputed",
+                    evidenceId: "ev-1",
+                    path: "src/cache.ts",
+                    gitObjectId: "0123456789abcdef0123456789abcdef01234567",
+                },
                 question("dispute", { objectId }),
             ],
         ] as const) {
@@ -3257,8 +3352,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
     });
 
     test("a write that the tool itself refuses is asked for nothing", async () => {
-        const tool = asking();
-        for (const [args, callID, error] of [
+        for (const [args, callID, error, context, deps] of [
             [{ action: "approve" }, "call-ask-approve", "human-host-owned"],
             [
                 { action: "create", category: "ARCHITECTURE" },
@@ -3266,10 +3360,40 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
                 "create requires non-empty content",
             ],
             [createArgs("No call id."), undefined, "requires a stable tool-call identity"],
+            [
+                createArgs("From the researcher."),
+                "call-ask-researcher",
+                "not available to the context_researcher agent",
+                { agent: CONTEXT_RESEARCHER_AGENT },
+            ],
+            [
+                { action: "archive", objectId: "mem_a" },
+                "call-ask-unadmitted",
+                "Action 'archive' is not allowed in this context",
+                {},
+                { allowedActions: ["create"] },
+            ],
+            [
+                createArgs("No project."),
+                "call-ask-no-project",
+                "Could not resolve project identity",
+                {},
+                { resolveProjectPath: () => undefined },
+            ],
         ] as const) {
-            expect(await tool.execute(args, callID)).toContain(error);
+            const tool = asking(undefined, undefined, deps as Partial<EidnaraMemoryToolDeps>);
+            expect(await tool.execute(args, callID, undefined, context)).toContain(error);
+            expect(tool.asked).toEqual([]);
+            expect(tool.transport.calls).toHaveLength(0);
         }
-        expect(tool.asked).toEqual([]);
+    });
+
+    test("a write that the checks shared with Pi refuse is asked for first, and sends nothing", async () => {
+        const tool = asking();
+        expect(await tool.execute({ action: "archive" }, "call-ask-no-target")).toBe(
+            "Error: 'objectId' is required when action is 'archive'",
+        );
+        expect(tool.asked).toEqual([question("archive")]);
         expect(tool.transport.calls).toHaveLength(0);
     });
 
