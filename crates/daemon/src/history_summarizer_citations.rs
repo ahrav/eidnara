@@ -328,7 +328,8 @@ pub(crate) fn proved_lines(
 /// to be a whole `Lifted` line of that `p1`, with or without its bullet, on a
 /// claim whose value is the user's words in the span it cites
 /// ([`FrozenAlias::user_text`]). A claim failing a rule before the anchor is
-/// dropped. Each
+/// dropped, and so is a claim whose offered anchor reads as a `Lifted` line
+/// and is not kept: the claim of a refused lift names no value of its key. Each
 /// segment then keeps the last claim per key and the first
 /// [`CLAIMS_PER_SEGMENT`] of those, in emitted order; a claim's position is
 /// its index. Returns the claims per segment, aligned with `segments`, and the
@@ -357,6 +358,15 @@ pub fn check_claim_set(
                     && cited.is_the_users_words()
                     && crate::history_open_items::is_lifted_line_of(p1, anchor))
         });
+        // A claim that offers a `Lifted` line and does not keep it is the claim of a refused lift,
+        // and it is dropped whole. Kept without its anchor, it would name the words it cites, a
+        // tool's output among them, as the live value of the constraint's key in the update block,
+        // under the sentence that the later statement is current.
+        let offers_a_lift =
+            (candidate.anchor.as_deref()).is_some_and(crate::history_open_items::is_lifted_line);
+        if offers_a_lift && anchor.is_none() {
+            continue;
+        }
         let claims = &mut per_segment[index];
         // The last claim for a key wins: an earlier one leaves the order.
         claims.retain(|claim| claim.key != candidate.key);

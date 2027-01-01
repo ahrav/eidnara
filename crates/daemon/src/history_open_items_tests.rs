@@ -536,6 +536,16 @@ fn set_claim(chunk: &HistorySummarizerChunk) -> String {
     )
 }
 
+/// Whether `claims`, the claims one fold stored, hold the lift's claim with its anchor. A lift
+/// that takes effect stores that claim alone, and a refused lift stores none.
+fn kept_lift(claims: &[memory_store::Claim]) -> bool {
+    let kept: Vec<_> = (claims.iter())
+        .map(|claim| (claim.value.as_str(), claim.anchor.is_some()))
+        .collect();
+    assert!(kept.is_empty() || kept == [(LIFT, true)], "{kept:?}");
+    !kept.is_empty()
+}
+
 /// The first two folds of [`constraint_session`]: the constraint, then unrelated work.
 fn constraint_then_other_work(messages: &[IngressMessage]) -> Vec<StoredHistorySegment> {
     let first_chunk = chunk_of(messages, 1, 3);
@@ -644,7 +654,8 @@ fn a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message() {
         );
         let rows = fold(&mut stored, &text, &chunk);
         (
-            rows[0].claims[0].anchor.clone(),
+            // A refused lift stores no claim, so it has no anchor either.
+            (rows[0].claims.first()).and_then(|claim| claim.anchor.clone()),
             open_lines(&rendered_tiers(&stored)[0][0]).len(),
         )
     };
@@ -746,12 +757,7 @@ fn a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing() 
         );
         let rows = fold(&mut stored, &text, &chunk);
         let presented = &chunk.aliases.aliases[0].presented;
-        assert_eq!(rows[0].claims[0].value, LIFT, "{presented}");
-        assert_eq!(
-            rows[0].claims[0].anchor.is_some(),
-            lifts,
-            "{mid} {presented}"
-        );
+        assert_eq!(kept_lift(&rows[0].claims), lifts, "{mid} {presented}");
         let standing = if lifts { vec![] } else { vec![CONSTRAINT_LINE] };
         assert_eq!(
             open_lines(&rendered_tiers(&stored)[0][0]),
@@ -936,8 +942,7 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
         );
         let rows = fold(&mut stored, &text, &chunk);
         let shown = format!("case {at}: {start}-{end} of {}", part.presented);
-        assert_eq!(rows[0].claims[0].value, LIFT, "{shown}");
-        assert_eq!(rows[0].claims[0].anchor.is_some(), lifts, "{shown}");
+        assert_eq!(kept_lift(&rows[0].claims), lifts, "{shown}");
         let standing = if lifts { vec![] } else { vec![CONSTRAINT_LINE] };
         assert_eq!(
             open_lines(&rendered_tiers(&stored)[0][0]),
@@ -1422,10 +1427,10 @@ fn lifts_by_citing(messages: &[IngressMessage], ordinal: u64) -> bool {
         7,
     );
     let rows = fold(&mut stored, &text, &chunk);
-    assert_eq!(rows[0].claims[0].value, LIFT);
     let history = rendered_tiers(&stored);
     let open = open_lines(&history[0][0]);
     assert!(open.is_empty() || open == [CONSTRAINT_LINE], "{open:?}");
+    assert_eq!(kept_lift(&rows[0].claims), open.is_empty());
     open.is_empty()
 }
 
@@ -1894,7 +1899,8 @@ async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Valu
     let stored = store.load_history_segments("ses").unwrap();
     let (_, words) = LIFTED_LINE.split_once(" (").unwrap();
     assert!(stored[1].p1.as_deref().unwrap().contains(words));
-    assert_eq!(stored[1].claims[0].ordinal, 3, "{stored:?}");
+    let cited: Vec<i64> = stored[1].claims.iter().map(|claim| claim.ordinal).collect();
+    assert!(cited.is_empty() || cited == [3], "{stored:?}");
     composed_baseline(&store)
 }
 
@@ -1979,8 +1985,12 @@ async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
         );
         wait_for_idle(&store).await;
         let stored = store.load_history_segments("ses").unwrap();
-        assert_eq!(stored[0].claims[0].value, LIFT, "{stored:?}");
-        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor, "{profile:?}");
+        assert_eq!(kept_lift(&stored[0].claims), anchor.is_some(), "{stored:?}");
+        let kept = stored[0]
+            .claims
+            .first()
+            .and_then(|claim| claim.anchor.as_deref());
+        assert_eq!(kept, anchor, "{profile:?}");
     }
 }
 

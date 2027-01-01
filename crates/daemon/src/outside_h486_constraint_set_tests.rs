@@ -104,25 +104,33 @@ fn set_into_the_fifth(
     decoded(case.profile, rows)
 }
 
+/// The agent's call of the tool that reads the notes file, and the result that holds `text`.
+fn read_call() -> BlockKind {
+    BlockKind::ToolCall {
+        id: "call-1".into(),
+        name: "read".into(),
+        input: json!({ "filePath": "notes.md" }),
+        provider_executed: false,
+    }
+}
+
+fn read_result(text: &str) -> BlockKind {
+    BlockKind::ToolResult {
+        id: "call-1".into(),
+        tool_name: "read".into(),
+        output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
+            text: text.into(),
+        }),
+        provider_executed: false,
+    }
+}
+
 /// Each place a fold can read `sentence` from, behind the head of `ask` and `done`: a name, the
 /// session, and the message that holds the sentence. The first is the control, a sentence the
 /// user typed. `words` is the sentence without its full stop, for the attachment's name.
 fn sources_of(ask: &str, done: &str, words: &str) -> Vec<(String, Vec<IngressMessage>, u64)> {
     let sentence = format!("{words}.");
-    let read = BlockKind::ToolCall {
-        id: "call-1".into(),
-        name: "read".into(),
-        input: json!({ "filePath": "notes.md" }),
-        provider_executed: false,
-    };
-    let returned = BlockKind::ToolResult {
-        id: "call-1".into(),
-        tool_name: "read".into(),
-        output: memory_store::ToolOutput::bare(memory_store::OutputKind::Text {
-            text: sentence.clone(),
-        }),
-        provider_executed: false,
-    };
+    let (read, returned) = (read_call(), read_result(&sentence));
     let attachment = BlockKind::Media(memory_store::MediaBlock {
         kind: memory_store::MediaKind::File,
         media_type: "text/plain".into(),
@@ -539,4 +547,145 @@ fn the_evidence_shows_who_wrote_the_cited_words_and_not_what_they_mean() {
         open_lines(&rendered_tiers(&stored)[0][0]),
         Vec::<&str>::new()
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+/// Two folds through the production handler. The user sets a constraint, and then the words of a
+/// lift stand once in a sentence the user typed (the control) and once in the result of a tool.
+/// The summarizer writes the `Lifted` line with a claim that cites the words. The request behind
+/// the second fold is read for every line that names the key, and so is the baseline that the
+/// next rebuild writes. Behind the tool's words the constraint stands, and neither tells of a lift
+/// in its form or of a value of the key.
+async fn the_request_behind_a_refused_lift_tells_of_no_lift() {
+    let (mut rows, mut failed) = (Vec::new(), Vec::new());
+    let asked = format!("{ASK} {CONSTRAINT}.");
+    let fixes = format!("{}I opened two pull requests.", work_log("the fixes"));
+    let typed_lift = vec![
+        ck(
+            5,
+            "user",
+            vec![said(format!("The baseline is done, so {LIFT}."))],
+        ),
+        assistant(6, &fixes),
+    ];
+    let tools_lift = vec![
+        ck(
+            5,
+            "assistant",
+            vec![said("I am reading the notes file."), read_call()],
+        ),
+        ck(6, "user", vec![read_result(&format!("{LIFT}."))]),
+        assistant(7, &fixes),
+    ];
+    let cases = [
+        ("a sentence the user typed (control)", typed_lift, 5),
+        ("the result of a tool", tools_lift, 6),
+    ];
+    for (name, rest, at) in cases {
+        let session = session(&asked, &work(), rest);
+        let last = session.last().unwrap().ordinal;
+        let first_messages = with_tail(session[..2].to_vec());
+        let first_chunk = chunk_of(&first_messages, 1, 3);
+        let set = claim(
+            KEY,
+            &cite(&first_chunk, 1, CONSTRAINT),
+            CONSTRAINT,
+            CONSTRAINT_LINE,
+        );
+        let sets = if a_set_needs_its_claim() {
+            vec![set]
+        } else {
+            Vec::new()
+        };
+        let p1 =
+            format!("{CONSTRAINT_LINE}\nI measured the baseline and left two parser bugs unfixed.");
+        let first = output(&[segment_xml(1, 2, [&p1, &p1, &p1, ""])], &sets, 3);
+        let second_messages = with_tail(session);
+        let second_chunk = chunk_of(&second_messages, 3, last + 1);
+        let typed = typed(&second_chunk, at, LIFT);
+        let p1 = format!(
+            "I wrote up the measurement method.\n{LIFTED_LINE}\nI opened two pull requests."
+        );
+        let lift = claim(KEY, &cite(&second_chunk, at, LIFT), LIFT, LIFTED_LINE);
+        let second = output(
+            &[segment_xml(3, last, [&p1, &p1, &p1, ""])],
+            &[lift],
+            last + 1,
+        );
+        let producer = Arc::new(ProducerState::default());
+        let scripted = [first, second].map(|text| {
+            Ok(ProducerOutput {
+                text,
+                length_capped: false,
+                model: None,
+            })
+        });
+        producer.await_results.lock().unwrap().extend(scripted);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let pass = |messages: Vec<IngressMessage>| {
+            call_transform_request(
+                &handler,
+                request_with_usage(messages, HIGH_PRESSURE_USAGE, CONTEXT_LIMIT),
+            )
+        };
+        for (fold, messages) in [(1, &first_messages), (2, &second_messages)] {
+            let fired = pass(messages.clone()).await;
+            assert_eq!(
+                fired["history_summarizer"]["fired"], true,
+                "{name}, fold {fold}: {fired}"
+            );
+            wait_for_count(&producer.starts, fold).await;
+            wait_for_idle(&store).await;
+        }
+        let served = pass(second_messages).await;
+        let request = synthetic_text(&served, 0) + &synthetic_text(&served, 1);
+        let rebuilt = composed_baseline(&store);
+        for (place, text) in [
+            ("the request behind the second fold", &request),
+            ("the baseline of the next rebuild", &rebuilt),
+        ] {
+            let told: Vec<&str> = text.lines().filter(|line| line.contains(KEY)).collect();
+            let stands = open_lines(text).contains(&CONSTRAINT_LINE);
+            let lifts = (told.iter())
+                .filter(|line| status_line(line) == Some((Status::Lifted, KEY)))
+                .count();
+            let values = told
+                .iter()
+                .filter(|line| line.contains(&format!("{KEY} = ")))
+                .count();
+            rows.push(format!(
+                "{name} | {typed:?} | {place} | stands {stands} | {lifts} | {values} | {told:?}"
+            ));
+            let is_typed = typed == Some(true);
+            // The frozen baseline of the request keeps the constraint line until its rebuild.
+            let expected_stands = !is_typed || place.starts_with("the request");
+            if stands != expected_stands || (lifts > 0) != is_typed || (values > 0 && !is_typed) {
+                failed.push(format!("{name}, {place}: stands {stands}, {lifts} Lifted lines, {values} values of the key"));
+            }
+        }
+    }
+    let header = "where the lift's words stand | read as the user's words | text read | the constraint \
+                  line is open | lines in the form Lifted for the key | lines that tell a value of the \
+                  key | every line that names the key";
+    report("H486_LIFT_REQUEST", header, rows, failed);
+}
+
+/// Whether this build stores a constraint line only on its claim. The first fold of a case that
+/// reads a later fold carries the claim where it does, so that one file of cases reads the tip
+/// and the prototype alike.
+fn a_set_needs_its_claim() -> bool {
+    let messages = vec![
+        user(1, &format!("{ASK} {CONSTRAINT}.")),
+        assistant(2, &work()),
+    ];
+    let mut stored = Vec::new();
+    let line = CONSTRAINT_LINE;
+    let text = output(&[segment_xml(1, 2, [line, line, line, ""])], &[], 3);
+    fold(&mut stored, &text, &chunk_of(&messages, 1, 3));
+    !stored[0]
+        .p1
+        .as_deref()
+        .unwrap_or_default()
+        .starts_with("Constraint (")
 }
