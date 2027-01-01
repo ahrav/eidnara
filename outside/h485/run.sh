@@ -24,3 +24,12 @@ do
   H485_INDEX= H485_CASES=$PWD/outside/h485/$probe ./target/debug/examples/h485_table > "$out/$probe.txt" 2>&1 || true
   grep -v "	fixtures" "$out/$probe.txt"
 done
+# What a host is answered behind a restart, on the provider that kept its references and on the one that dropped them.
+for trial in published ref-disposable
+do
+  value=$trial
+  [ "$trial" = published ] && value=
+  H485_INDEX=$value H485_CASES=$PWD/outside/h485/cases-lost-copy ./target/debug/examples/h485_table \
+    | grep "	h485-cases	" > "$out/cases-lost-copy.$trial.tsv"
+  cat "$out/cases-lost-copy.$trial.tsv"
+done
