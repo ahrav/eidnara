@@ -28,6 +28,8 @@ mod data_root;
 mod gateway_process;
 #[path = "portable_build/host_records.rs"]
 mod host_records;
+#[path = "portable_build/host_references.rs"]
+mod host_references;
 #[path = "portable_build/resumed.rs"]
 mod resumed;
 #[path = "portable_gateway/resumed_task.rs"]
@@ -375,9 +377,13 @@ fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files()
 /// The test provider marks the pair that a statement names, on this run's daemon alone. It refuses, each ahead of a
 /// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory, of a
 /// principal's own and behind its own stop, and it dials no socket that a publication names outside the root; the control
-/// is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key alone, one that asks no
+/// is a hide of the corrected pair, which is filed: behind it the store's log holds one commit of a plugin's more than
+/// behind the seeds. The provider hands a restart on, and the daemon behind it denies a caution of the hidden memory, which
+/// the provider takes for no filed mark. Rejects a provider that marks by the key alone, one that asks no
 /// guard, whose error behind the stop is a failed connect's, one that sends such a memory to another root or principal,
-/// whose error is the daemon's, and one that dials where a copied publication leads.
+/// whose error is the daemon's, one that dials where a copied publication leads, one that sends an event a second time
+/// under a further request id, one that answers yes to a restart and starts no daemon, and one that takes any available
+/// answer for a filed mark.
 #[test]
 fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     let build = Build::new();
@@ -412,6 +418,18 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     };
     let latest = provider.seed(&correct).expect("a correction");
     let latest = latest.expect("a pair");
+    // The commits of a plugin's in the log of the kernel's store: a seed is one, and so is each event that reaches it.
+    let commits = || {
+        let store = "eidnara/context/kernel/kernel.sqlite";
+        let store = build.data_root().join(store);
+        let read_only = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let store = rusqlite::Connection::open_with_flags(store, read_only);
+        let store = store.expect("the kernel's store opens");
+        let count = "SELECT COUNT(*) FROM commit_log WHERE producer = 'plugin'";
+        let count = store.query_row(count, [], |row| row.get::<_, i64>(0));
+        count.expect("the store's log")
+    };
+    let seeded = commits();
     let hide = |Stored { key, revision }: &Stored| Statement::Hide {
         key: key.clone(),
         revision: *revision,
@@ -453,6 +471,28 @@ fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
     let said = dialed.expect_err("another root").0;
     assert!(said.contains("discovery_rejected"), "{said}");
     assert_eq!(provider.seed(&hide(&latest)), Ok(None));
+    // No refusal above reached the store, and the hide is filed once.
+    assert_eq!(commits(), seeded + 1, "the hide alone is a commit");
+    // The provider hands a restart on, so another daemon serves the root behind it.
+    let serving = || {
+        let publication = std::fs::read(&publication).expect("the publication");
+        serde_json::from_slice::<Value>(&publication).expect("its JSON")["daemon_id"].clone()
+    };
+    let served = serving();
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("a restart");
+    assert_ne!(serving(), served, "the restart left the daemon of before");
+    // There the hidden memory takes no caution: the daemon answers that event as available and denies it, and the memory
+    // stays contradicted, which is no filed mark.
+    let denied = Statement::Caution {
+        key: latest.key.clone(),
+        revision: latest.revision,
+        caution: Caution::Outdated,
+    };
+    let said = provider.seed(&denied).expect_err("a denied mark").0;
+    let stays_hidden = said.starts_with("mark_stale") && said.contains("contradicted");
+    assert!(stays_hidden, "{said}");
     provider.stop().expect("the daemon stops");
     let said = provider.seed(&hide(&latest)).expect_err("a stop").0;
     assert!(said.contains("no daemon of this run"), "{said}");
@@ -3377,7 +3417,11 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 order: 1,
                 fields: vec![],
             };
-            let pair = RetireForm { key, revision };
+            let pair = RetireForm {
+                key,
+                revision,
+                order: None,
+            };
             let form = match is_refer {
                 true => WriteForm::Refer(refer),
                 false => WriteForm::Retire(pair),
@@ -4388,7 +4432,7 @@ fn every_reach_case_passes_on_a_real_build() {
 }
 
 /// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `select`,
-/// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
+/// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();

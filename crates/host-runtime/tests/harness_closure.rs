@@ -10,9 +10,10 @@ use host_runtime::harness_closure::{
     HarnessClosureStore, NodeKind, STALE_TEMP_AFTER, manifest_digest, validate_manifest,
 };
 use host_runtime::model_execution::backend::{
-    BackendEvent, BackendRequest, BackendTerminal, EventSink, Harness, LlmExecutionBackend,
-    SinkStatus,
+    BackendEvent, BackendRequest, BackendTerminal, ErrorClass, EventSink, Harness,
+    LlmExecutionBackend, SinkStatus, is_provider_answer,
 };
+use host_runtime::model_execution::bedrock::{BedrockEndpoint, BedrockSettings};
 use host_runtime::model_execution::config::MAX_PI_PROVIDER_EXTENSIONS;
 use host_runtime::model_execution::opencode::{OpenCodeBackend, OpenCodeRuntime};
 use host_runtime::model_execution::pi::{PI_CHILD_RUNTIME_ENV, PiBackend, PiRuntimeDescriptor};
@@ -1509,9 +1510,9 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
     )
     .expect("decode Pi closure manifest");
 
-    let (base_url, peer) = provider_peer();
     let root = tempfile::tempdir().expect("peer test root");
     let case_file = root.path().join("case");
+    let (base_url, peer) = provider_peer(case_file.clone());
     let extension_root = root.path().join("extension");
     std::fs::create_dir(&extension_root).expect("extension root");
     let extension = PEER_EXTENSION
@@ -1577,12 +1578,23 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
             closure,
         },
         EnvSnapshot::capture_from(
-            ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"]
-                .map(|name| (OsString::from(name), OsString::from("peer-key"))),
+            [
+                "ANTHROPIC_API_KEY",
+                "AWS_ACCESS_KEY_ID",
+                "AWS_REGION",
+                "AWS_SECRET_ACCESS_KEY",
+                "GEMINI_API_KEY",
+                "OPENAI_API_KEY",
+            ]
+            .map(|name| (OsString::from(name), OsString::from("peer-key"))),
         )
         .expect("credential snapshot"),
         StateRoot::resolve(Some(state.path())).expect("model execution state root"),
-    );
+    )
+    .with_bedrock(BedrockSettings {
+        endpoint: Some(BedrockEndpoint::try_from(base_url).expect("endpoint")),
+        force_http1: true,
+    });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1613,7 +1625,14 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
     };
     // Each sent case: the request target's prefix, then the body paths of the bound and the temperature.
     // The catalog of each qualified Pi release lists the OpenAI model under `openai`.
-    let sent: [(&str, &str, &str, &str, [&str; 2]); 6] = [
+    let sent: [(&str, &str, &str, &str, [&str; 2]); 7] = [
+        (
+            "plain",
+            "amazon-bedrock",
+            BEDROCK_MODEL,
+            "/model/",
+            ["/inferenceConfig/maxTokens", "/inferenceConfig/temperature"],
+        ),
         (
             "plain",
             "google",
@@ -1686,7 +1705,14 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
     .map(|(case, provider, model)| (case, run(case, provider, model)))
     .collect();
     for (case, provider, target, [bound, temperature], (terminal, requests)) in &sent {
+        // Rejects a child whose own Pi retry is on, which sends a 503 four times, a Bedrock child whose AWS client
+        // makes its three attempts, and a run that the host's deadline ended.
         assert_eq!(requests.len(), 1, "{case} {provider}: {terminal:?}");
+        assert!(
+            matches!(terminal, BackendTerminal::Failed(error)
+                if error.class == ErrorClass::Transient && is_provider_answer(&error.message)),
+            "{case} {provider}: {terminal:?}"
+        );
         let (path, body) = &requests[0];
         assert!(path.starts_with(target), "{case} {provider}: {path}");
         let body: serde_json::Value = serde_json::from_str(body).expect("JSON request body");
@@ -1710,6 +1736,15 @@ fn child_runs_the_closure_hook_at_a_provider_peer() {
             "{case}: {terminal:?}"
         );
     }
+    // The AWS client would sign and send this one again as well. With one attempt the run ends there, and its message
+    // names the clock.
+    let (terminal, requests) = run("wrong-clock", "amazon-bedrock", BEDROCK_MODEL);
+    assert_eq!(requests.len(), 1, "{terminal:?}");
+    assert!(
+        matches!(&terminal, BackendTerminal::Failed(error)
+            if error.message.contains("check the clock of this computer")),
+        "{terminal:?}"
+    );
     // Each qualified Pi release lists `gpt-5.3-codex` and no `gpt-5.3`, and would use the one for the other.
     let (terminal, requests) = run("plain", "openai", "gpt-5.3");
     assert!(requests.is_empty(), "another model got {requests:?}");
@@ -1772,9 +1807,10 @@ export default function (pi) {
 type PeerLog = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
 
 /// A local provider endpoint that records each request's target and body of up to 1 MiB, and answers each with an
-/// HTTP 400 error, which ends a Pi print run without a retry. A connection that sends nothing for 30 seconds is
-/// dropped.
-fn provider_peer() -> (String, PeerLog) {
+/// HTTP 503 error, which Pi and the AWS client send again unless they are told not to. While `case_file` holds
+/// `wrong-clock` it refuses the time of each signature, in Bedrock's words. A connection that sends nothing for 30
+/// seconds is dropped.
+fn provider_peer(case_file: PathBuf) -> (String, PeerLog) {
     use std::io::{BufRead, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind provider peer");
     let base_url = format!("http://{}", listener.local_addr().expect("peer address"));
@@ -1820,15 +1856,32 @@ fn provider_peer() -> (String, PeerLog) {
                 .lock()
                 .expect("peer log")
                 .push((target, String::from_utf8_lossy(&body).into_owned()));
-            let answer = r#"{"type":"error","error":{"type":"invalid_request_error","message":"peer refuses"}}"#;
+            let (status, error_type, answer) = if std::fs::read(&case_file)
+                .is_ok_and(|case| case == b"wrong-clock")
+            {
+                (
+                    "403 Forbidden",
+                    "InvalidSignatureException",
+                    r#"{"message":"Signature expired: the request's time is earlier than the peer's"}"#,
+                )
+            } else {
+                (
+                    "503 Service Unavailable",
+                    "ServiceUnavailableException",
+                    r#"{"type":"error","error":{"type":"overloaded_error","message":"peer refuses"},"message":"peer refuses"}"#,
+                )
+            };
             let _ = write!(
                 stream,
                 concat!(
-                    "HTTP/1.1 400 Bad Request\r\n",
+                    "HTTP/1.1 {}\r\n",
+                    "x-amzn-errortype: {}\r\n",
                     "content-type: application/json\r\n",
                     "content-length: {}\r\n",
                     "connection: close\r\n\r\n{}",
                 ),
+                status,
+                error_type,
                 answer.len(),
                 answer
             );

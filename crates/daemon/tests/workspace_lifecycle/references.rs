@@ -161,8 +161,8 @@ fn refer(key: &str, revision: i64, order: i64, fields: &[&str]) -> Value {
     json!({"op": "refer_reference", "key": key, "revision": revision, "order": order, "fields": fields})
 }
 
-fn retire(key: &str, revision: i64) -> Value {
-    json!({"op": "retire_reference", "key": key, "revision": revision})
+fn retire(key: &str, revision: i64, order: i64) -> Value {
+    json!({"op": "retire_reference", "key": key, "revision": revision, "order": order})
 }
 
 /// The members `reference` and `receipt` of the answer to `operation` on `route`, which holds nothing else that a caller
@@ -289,7 +289,7 @@ async fn a_retired_reference_leaves_its_order_and_no_word() {
     assert_eq!(checkpoints.load(SeqCst), 0, "nothing was overwritten");
     assert_stands(root, &words);
     assert_eq!(
-        told(&daemon, alice, "retire", retire(words[0], 3)).await,
+        told(&daemon, alice, "retire", retire(words[0], 3, 7)).await,
         gone(7)
     );
     assert_eq!(checkpoints.load(SeqCst), 1);
@@ -297,7 +297,7 @@ async fn a_retired_reference_leaves_its_order_and_no_word() {
     assert_eq!(revisions(root), (1, 0, 0));
     assert_eq!(told(&daemon, alice, "late", first).await, retired(7));
     // Nothing is left to overwrite.
-    let again = told(&daemon, alice, "again", retire(words[0], 3)).await;
+    let again = told(&daemon, alice, "again", retire(words[0], 3, 7)).await;
     assert_eq!(again, gone(7));
     assert_eq!(places(root, &words), BTreeSet::new());
     assert_eq!(checkpoints.load(SeqCst), 1);
@@ -344,7 +344,7 @@ async fn a_newer_reference_leaves_no_word_of_the_earlier_fields() {
     )
     .await;
     assert_eq!(state_reason(&again), Some("operation_key_reused"));
-    let end = retire("lanternquay", 4);
+    let end = retire("lanternquay", 4, 8);
     assert_eq!(told(&daemon, alice, "end", end.clone()).await, gone(8));
     told(
         &daemon,
@@ -359,8 +359,9 @@ async fn a_newer_reference_leaves_no_word_of_the_earlier_fields() {
 }
 
 /// Each answer of the two operations on one key, in order, with what the operation wrote: a hand-in takes effect above
-/// the row's order alone, one sent again is answered as the first, and every other answer says what stands. Rejects an
-/// order that is compared with the host's revision or not at all, and a retirement of any revision.
+/// the row's order alone, one sent again is answered as the first, a retirement takes out what was handed in at or below
+/// its order at any revision and raises no row's order, and every other answer says what stands. Rejects an order that is
+/// compared with the host's revision or not at all, and a retirement that compares the revision or raises the order.
 #[tokio::test]
 async fn each_operation_is_answered_by_what_stands() {
     let daemon = KernelDaemon::start().await;
@@ -368,7 +369,7 @@ async fn each_operation_is_answered_by_what_stands() {
     let missing = json!({"outcome": "missing"});
     let quay = |revision, order, field| refer("lanternquay", revision, order, &[field]);
     let steps = [
-        (retire("lanternquay", 1), missing.clone(), false),
+        (retire("lanternquay", 1, 9), missing.clone(), false),
         (quay(1, 5, "cobalt"), taken(1, 5), true),
         (quay(1, 5, "cobalt"), taken(1, 5), false),
         (quay(1, 5, "amber"), stands(1, 5), false),
@@ -377,14 +378,23 @@ async fn each_operation_is_answered_by_what_stands() {
         (quay(1, 4, "cobalt"), stands(1, 5), false),
         // A reader given back at an unchanged revision.
         (quay(1, 6, "cobalt"), taken(1, 6), true),
-        (retire("lanternquay", 2), stands(1, 6), false),
-        (retire("lanternquay", 1), gone(6), true),
-        (retire("lanternquay", 1), gone(6), false),
-        (retire("lanternquay", 9), gone(6), false),
+        // Below the order, as one that is sent again or lands late is, at the revision that stands and at another.
+        (retire("lanternquay", 1, 5), stands(1, 6), false),
+        (retire("lanternquay", 2, 5), stands(1, 6), false),
+        (retire("lanternquay", 1, 6), gone(6), true),
+        (retire("lanternquay", 1, 6), gone(6), false),
+        (retire("lanternquay", 1, 5), gone(6), false),
+        (retire("lanternquay", 9, 9), gone(6), false),
         (quay(1, 6, "cobalt"), retired(6), false),
         (quay(9, 5, "amber"), retired(6), false),
         (quay(1, 7, "cobalt"), taken(1, 7), true),
-        (retire("another", 1), missing, false),
+        (retire("lanternquay", 2, 7), gone(7), true),
+        (quay(1, 8, "cobalt"), taken(1, 8), true),
+        (retire("lanternquay", 1, 20), gone(8), true),
+        (quay(1, 9, "cobalt"), taken(1, 9), true),
+        (retire("lanternquay", 2, 20), gone(9), true),
+        (quay(1, 10, "cobalt"), taken(1, 10), true),
+        (retire("another", 1, 9), missing, false),
         (refer("another", 0, 0, &[]), taken(0, 0), true),
         (refer("another", 0, 0, &[]), taken(0, 0), false),
     ];
@@ -398,10 +408,10 @@ async fn each_operation_is_answered_by_what_stands() {
             "{step}: {sent}"
         );
     }
-    assert_eq!(revisions(root), (4, 2, 2));
+    assert_eq!(revisions(root), (7, 2, 2));
     // A long row: each hand-in finds the newest stored revision, and that one alone holds a text. The host's revision falls
     // meanwhile, and the order alone decides.
-    for order in 8..=40 {
+    for order in 11..=40 {
         let key = format!("long-{order}");
         let answer = told(&daemon, alice, &key, quay(50 - order, order, "cobalt")).await;
         assert_eq!(answer, taken(50 - order, order));
@@ -412,7 +422,7 @@ async fn each_operation_is_answered_by_what_stands() {
         stands(10, 40)
     );
     assert_eq!(
-        told(&daemon, alice, "end", retire("lanternquay", 10)).await,
+        told(&daemon, alice, "end", retire("lanternquay", 10, 40)).await,
         gone(40)
     );
     assert_eq!(revisions(root), (37, 1, 1));
@@ -499,7 +509,7 @@ async fn a_delete_takes_each_reference_and_leaves_its_order() {
     told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     told(&daemon, alice, "other", refer(words[2], 1, 2, &[])).await;
     assert_stands(root, &words);
-    told(&daemon, alice, "retire", retire("russethalyard", 1)).await;
+    told(&daemon, alice, "retire", retire("russethalyard", 1, 2)).await;
     assert_stands(root, &words[..2]);
     let deleted = send(&daemon, alice, "delete", delete()).await;
     assert_eq!(erased(&deleted), &done());
@@ -539,7 +549,7 @@ async fn a_route_of_an_archived_project_reads_no_reference() {
     assert_eq!(stood.len(), 1);
     send(&daemon, operator, "archive", set(true)).await;
     assert_eq!(served(&daemon, alice, "cobaltmooring").await, []);
-    for operation in [refer("lanternquay", 4, 8, &[]), retire("lanternquay", 3)] {
+    for operation in [refer("lanternquay", 4, 8, &[]), retire("lanternquay", 3, 7)] {
         let refused = send(&daemon, alice, "archived", operation).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"));
     }
@@ -642,15 +652,15 @@ async fn a_reference_is_its_principals_own() {
         );
     }
     let tip = daemon.tip();
-    for operation in [quay(8), retire("lanternquay", 3)] {
+    for operation in [quay(8), retire("lanternquay", 3, 7)] {
         assert_eq!(send(&daemon, none, "none", operation).await, invalid());
     }
     assert_eq!(daemon.tip(), tip);
-    let missing = told(&daemon, bob, "bob-retire", retire("lanternquay", 3)).await;
+    let missing = told(&daemon, bob, "bob-retire", retire("lanternquay", 3, 7)).await;
     assert_eq!(missing, json!({"outcome": "missing"}));
     assert_eq!(told(&daemon, bob, "bob", quay(1)).await, taken(3, 1));
     assert_eq!(
-        told(&daemon, bob, "bob-end", retire("lanternquay", 3)).await,
+        told(&daemon, bob, "bob-end", retire("lanternquay", 3, 1)).await,
         gone(1)
     );
     assert_eq!(served(&daemon, alice, "cobaltmooring").await.len(), 1);
@@ -688,7 +698,7 @@ async fn a_reference_that_the_store_would_mask_is_refused() {
     }
     assert_eq!(daemon.tip(), tip);
     // What an earlier build kept under such a key can still be retired.
-    let unknown = told(&daemon, alice, "retire", retire(&shown, 3)).await;
+    let unknown = told(&daemon, alice, "retire", retire(&shown, 3, 7)).await;
     assert_eq!(unknown, json!({"outcome": "missing"}));
     let refused = places(root, &[&secret, "cobaltmooring"]);
     assert_eq!(refused, BTreeSet::new());
@@ -727,26 +737,30 @@ async fn an_operation_out_of_its_bounds_or_beside_another_is_refused() {
         vec![refer("k", 1, 1, &[&half, &half, "f"])],
         vec![refer(&wide, 1, 1, &[])],
         vec![refer("k", 1, 1, &[&wide])],
-        vec![retire(&wide, 0)],
-        vec![retire("", 0)],
-        vec![retire(&past, 0)],
-        vec![retire("k", -1)],
-        vec![retire("k", MOST + 1)],
+        vec![retire(&wide, 0, 0)],
+        vec![retire("", 0, 0)],
+        vec![retire(&past, 0, 0)],
+        vec![retire("k", -1, 0)],
+        vec![retire("k", MOST + 1, 0)],
+        vec![retire("k", 0, -1)],
+        vec![retire("k", 0, MOST + 1)],
         vec![fits.clone(), fits.clone()],
-        vec![retire("k", 0), insert("own", "own")],
+        vec![retire("k", 0, 0), insert("own", "own")],
         vec![insert("own", "own"), fits.clone()],
-        vec![insert("own", "own"), retire("k", 0)],
+        vec![insert("own", "own"), retire("k", 0, 0)],
     ] {
         let request = commit_request(daemon.project(), "spent", "spent", operations.clone());
         let answer = daemon.call_on(alice, request).await;
         assert_eq!(answer, invalid(), "{operations:?}");
     }
-    for operation in [fits, retire("k", 0)] {
+    for operation in [fits, retire("k", 0, 0)] {
         let mut preview = commit_request(daemon.project(), "spent", "spent", vec![operation]);
         preview["preview"] = json!(true);
         assert_eq!(daemon.call_on(alice, preview).await, invalid());
     }
     assert_eq!(daemon.tip(), tip);
+    let end = told(&daemon, alice, "end", retire(&long, MOST, MOST)).await;
+    assert_eq!(end, gone(MOST));
 }
 
 /// A checkpoint that fails changes no answer: the earlier text then stands, here in the log alone, until the store's next
@@ -762,7 +776,7 @@ async fn a_checkpoint_that_fails_leaves_the_text_in_the_log_and_the_answer_as_it
     let checkpoints = count_checkpoints(&daemon, true);
     told(&daemon, alice, "refer", first.clone()).await;
     // The receipt alone answers so for a key with no row.
-    for operation in [retire(words[0], 3), retire("another", 9)] {
+    for operation in [retire(words[0], 3, 7), retire("another", 9, 7)] {
         assert_eq!(told(&daemon, alice, "retire", operation).await, gone(7));
         assert_eq!(checkpoints.load(SeqCst), 1);
     }
@@ -791,7 +805,7 @@ async fn a_deadline_that_passes_behind_the_commit_leaves_no_word() {
         std::thread::sleep(passed.saturating_duration_since(Instant::now()));
         None
     });
-    let operation = vec![retire(words[0], 3)];
+    let operation = vec![retire(words[0], 3, 7)];
     let mut request = commit_request(daemon.project(), "retire", "retire", operation);
     request["deadline_ms"] = json!(2_500);
     let answer = daemon.call_on(alice, request).await;
@@ -811,12 +825,12 @@ async fn a_commit_that_stands_behind_an_error_leaves_no_word() {
     told(&daemon, alice, "refer", refer(words[0], 3, 7, &[words[1]])).await;
     assert_stands(root, &words);
     store.fail_commit_record_writes_for_test(true);
-    let answer = send(&daemon, alice, "retire", retire(words[0], 3)).await;
+    let answer = send(&daemon, alice, "retire", retire(words[0], 3, 7)).await;
     assert_eq!(state_kind(&answer), "unavailable", "{answer}");
     assert_eq!(places(root, &words), BTreeSet::new());
     store.fail_commit_record_writes_for_test(false);
     let (checkpoints, tip) = (count_checkpoints(&daemon, false), daemon.tip());
-    let again = answered(&daemon, alice, "retire", retire(words[0], 3)).await;
+    let again = answered(&daemon, alice, "retire", retire(words[0], 3, 7)).await;
     assert_eq!(
         again,
         (gone(7), json!({"commit_seq": tip, "replayed": true}))
@@ -855,7 +869,7 @@ async fn a_text_that_another_build_left_in_a_retired_row_goes() {
     }
     let checkpoints = count_checkpoints(&daemon, false);
     assert_eq!(
-        told(&daemon, alice, "retire", retire("lanternquay", 3)).await,
+        told(&daemon, alice, "retire", retire("lanternquay", 3, 7)).await,
         gone(7)
     );
     let newer = refer("russethalyard", 3, 8, &["ambertiller"]);
@@ -878,11 +892,11 @@ async fn a_reference_is_its_projects_own() {
     for (key, operation, expected) in [
         (
             "retire",
-            retire("lanternquay", 3),
+            retire("lanternquay", 3, 7),
             json!({"outcome": "missing"}),
         ),
         ("refer", quay(1), taken(3, 1)),
-        ("end", retire("lanternquay", 3), gone(1)),
+        ("end", retire("lanternquay", 3, 1), gone(1)),
     ] {
         let request = commit_request(&elsewhere, key, key, vec![operation]);
         let answer = daemon.call_on(there, request).await;
@@ -905,13 +919,14 @@ async fn an_operation_of_another_shape_does_not_parse() {
     };
     let mut fewer = whole.clone();
     fewer.as_object_mut().unwrap().remove("fields");
+    let end = retire("lanternquay", 3, 8);
+    let mut unordered = end.clone();
+    unordered.as_object_mut().unwrap().remove("order");
     let tip = daemon.tip();
     for (what, operation) in [
         ("a further member", with(&whole, "label", json!(8))),
-        (
-            "an order of a retirement",
-            with(&retire("lanternquay", 3), "order", json!(8)),
-        ),
+        ("a retirement with no order", unordered),
+        ("a label of a retirement", with(&end, "label", json!(8))),
         ("no fields", fewer),
         ("a string", with(&whole, "order", json!("8"))),
         ("2^63", with(&whole, "order", json!(1_u64 << 63))),
@@ -993,7 +1008,7 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
     for operation in [
         first,
         refer("lanternquay", 4, 8, &[]),
-        retire("lanternquay", 3),
+        retire("lanternquay", 3, 7),
     ] {
         let refused = send(&daemon, plugin, "plugin", operation).await;
         assert_eq!(state_reason(&refused), Some("admission_policy"));
@@ -1014,7 +1029,7 @@ async fn where_memory_is_off_a_cli_route_alone_takes_the_operations() {
         assert_eq!(object_ids(&answer).len(), 1, "{answer}");
     }
     assert_eq!(
-        told(&daemon, cli, "retire", retire("lanternquay", 3)).await,
+        told(&daemon, cli, "retire", retire("lanternquay", 3, 7)).await,
         gone(7)
     );
 }
@@ -1052,7 +1067,8 @@ async fn a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_f
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
     let words = ["lanternquay", "cobaltmooring"];
-    let (reader, _) = overwritten_under_a_reader(&daemon, retire(words[0], 3), gone(7)).await;
+    let retirement = retire(words[0], 3, 7);
+    let (reader, _) = overwritten_under_a_reader(&daemon, retirement, gone(7)).await;
     let left = words.map(|word| (KERNEL_STORE.to_owned(), word.to_owned()));
     assert_eq!(places(root, &words), BTreeSet::from(left));
     drop(reader);
@@ -1068,7 +1084,7 @@ async fn a_reader_that_holds_the_checkpoint_back_leaves_the_text_in_the_stores_f
 #[tokio::test]
 async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_a_retired_reference() {
     let daemon = KernelDaemon::start().await;
-    let retirement = retire("lanternquay", 3);
+    let retirement = retire("lanternquay", 3, 7);
     let (reader, alice) = overwritten_under_a_reader(&daemon, retirement, gone(7)).await;
     drop(reader);
     daemon.store().run_staging_maintenance(0).unwrap();
@@ -1106,7 +1122,7 @@ async fn a_maintenance_pass_behind_the_reader_leaves_no_word_of_an_overwritten_f
 async fn a_pass_that_cannot_truncate_fails_nothing_and_leaves_the_truncation_owed() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
-    let retirement = retire("lanternquay", 3);
+    let retirement = retire("lanternquay", 3, 7);
     let (reader, _) = overwritten_under_a_reader(&daemon, retirement, gone(7)).await;
     let held_back = count_tries(&daemon, false);
     store.run_staging_maintenance(0).unwrap();
@@ -1138,7 +1154,7 @@ fn orphan(daemon: &KernelDaemon, bytes: &str) {
 async fn a_pass_whose_artifact_walk_fails_leaves_the_truncation_owed() {
     let daemon = KernelDaemon::start().await;
     let (root, store) = (daemon.data_home(), daemon.store());
-    let retirement = retire("lanternquay", 3);
+    let retirement = retire("lanternquay", 3, 7);
     drop(
         overwritten_under_a_reader(&daemon, retirement, gone(7))
             .await
@@ -1171,7 +1187,7 @@ async fn a_pass_whose_artifact_walk_fails_leaves_the_truncation_owed() {
 #[tokio::test]
 async fn a_store_that_opens_behind_an_unpaid_truncation_pays_at_its_first_pass() {
     let daemon = KernelDaemon::start().await;
-    let retirement = retire("lanternquay", 3);
+    let retirement = retire("lanternquay", 3, 7);
     let (reader, _) = overwritten_under_a_reader(&daemon, retirement, gone(7)).await;
     let data = daemon.shutdown_keeping_data().await;
     drop(reader);
@@ -1195,7 +1211,7 @@ async fn a_pass_that_owes_no_truncation_runs_no_checkpoint() {
     assert_eq!(checkpoints.load(SeqCst), 0);
     let first = refer("lanternquay", 3, 7, &["cobaltmooring"]);
     told(&daemon, alice, "refer", first).await;
-    told(&daemon, alice, "retire", retire("lanternquay", 3)).await;
+    told(&daemon, alice, "retire", retire("lanternquay", 3, 7)).await;
     assert_eq!(checkpoints.load(SeqCst), 1, "the request's own");
     store.run_staging_maintenance(0).unwrap();
     assert_eq!(checkpoints.load(SeqCst), 1);
@@ -1252,7 +1268,7 @@ async fn a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands() {
     for operation in [
         refer("artifact", 1, 0, &[]),
         refer("artifact", 1, 9, &[]),
-        retire("artifact", 1),
+        retire("artifact", 1, 9),
     ] {
         let refused = send(&daemon, alice, "refused", operation).await;
         assert_eq!(state_reason(&refused), Some("already_exists"));
@@ -1276,7 +1292,11 @@ async fn a_row_of_another_writer_under_a_derived_id_is_left_as_it_stands() {
             ended.unwrap();
         }
         let (tip, stood) = (daemon.tip(), payload(daemon.data_home(), &id));
-        for operation in [refer(key, 1, 0, &[]), refer(key, 1, 9, &[]), retire(key, 1)] {
+        for operation in [
+            refer(key, 1, 0, &[]),
+            refer(key, 1, 9, &[]),
+            retire(key, 1, 9),
+        ] {
             let refused = send(&daemon, alice, "refused", operation).await;
             assert_eq!(state_reason(&refused), Some("already_exists"), "{key}");
         }
@@ -1396,7 +1416,7 @@ async fn the_receipt_of_another_operation_answers_no_reference() {
     let written = send(&daemon, alice, "note", insert("note", "note")).await;
     assert_eq!(state_kind(&written), "available", "{written}");
     let tip = daemon.tip();
-    for operation in [refer("lanternquay", 3, 7, &[]), retire("lanternquay", 3)] {
+    for operation in [refer("lanternquay", 3, 7, &[]), retire("lanternquay", 3, 7)] {
         let refused = send(&daemon, alice, "note", operation).await;
         assert_eq!(state_reason(&refused), Some("operation_key_reused"));
     }
