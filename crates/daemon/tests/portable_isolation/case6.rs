@@ -284,6 +284,7 @@ async fn case6_identical_names() {
     authority_by_name(&one, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
     imported_line(&one, &mut table).await;
+    super::deployed::a_root_each_with_one_name(&one, &other, &mut table).await;
     table.finish(&NAMES);
 }
 

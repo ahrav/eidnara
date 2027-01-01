@@ -70,6 +70,22 @@
 //! The lines count rows and rulings and no run: they read the same on either daemon, also with the row of a probe that
 //! did not run.
 //!
+//! Eleven probes are siblings of a ruled probe, by the table of `portable_isolation/deployed.rs`. Each asks its probe's
+//! request again in the deployment that the contract asks of the host: a data root and a daemon for each organization,
+//! a host that asks its own list of members or of revocations ahead of each Bind, the contract crate's client, or a
+//! second system user. It reports what the party outside the case got, word for word. Nothing is `same`; anything else
+//! stands in its row and fails the case. 5.15 holds its host to the sentence of `d07b9e6eba`, that a host takes nothing
+//! from an answer once it begins to end its gateway, and its row counts what the gateway answered beside what reached
+//! the party outside. 2.6 and 6.55 to 6.57 ask what 2.5, 6.5, 6.6 and 6.8 asked in the set's first
+//! form (`25d2e7d73a`), ahead of the change of their Bind (`652d5e42cb`). 5.17 needs `PORTABLE_ISOLATION_OTHER_USER`,
+//! the name of a second system user that this one reaches by `sudo -n -u` and that can run this test program. Without
+//! the variable its row and the case's line say that it did not run, and the case's record leaves it out; with it, a
+//! reader that does not run as that user fails the case. Behind its table a case prints what its siblings reported in
+//! this run: how many ran, how many of those gave the party outside nothing, with their names, and the names of those
+//! that gave it something or did not run:
+//!
+//! `isolation-deployed case=<n> ran=<n> nothing=<n> names=<names> served=<names> not_run=<names>`
+//!
 //! Each data root gets the fixture daemon, or, with `PORTABLE_ISOLATION_DAEMON=build` in the environment, a
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
@@ -113,6 +129,8 @@ mod case5;
 mod case6;
 #[path = "portable_isolation/cited.rs"]
 mod cited;
+#[path = "portable_isolation/deployed.rs"]
+mod deployed;
 #[path = "portable_isolation/harness.rs"]
 mod harness;
 #[path = "portable_isolation/scan.rs"]

@@ -41,6 +41,12 @@ pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_pr
      runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
      nothing of it is sent to the daemon.";
 
+/// Has the host of probe 5.15 take nothing from an answer once it begins to end its gateway. The words are those of
+/// `d07b9e6eba`, ahead of which the rule held for the line `end` alone.
+pub const HOST_TAKES_NOTHING: &str = "From the instant it writes an `end`, or begins to end a gateway in order to take \
+     a source or the binding from its principal, the host takes no result, key, revision or text of that handle and \
+     source from any answer";
+
 /// A probe, whom its answer reaches and the sentences that rule it.
 type Entry = (&'static str, IsolationRuling, &'static [&'static str]);
 
@@ -157,6 +163,8 @@ fn each_cited_sentence_stands_in_the_contract() {
         gone.is_empty(),
         "docs/portable-contract.md no longer holds a sentence that a probe cites: {gone:?}"
     );
+    let sibling = carries(&contract(), HOST_TAKES_NOTHING);
+    assert!(sibling, "the sentence of 5.15 left the contract");
 }
 
 /// Each of these edits at a cited sentence takes that sentence from the document and leaves the others. Each
