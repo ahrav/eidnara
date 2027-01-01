@@ -86,14 +86,15 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    // Three Finds and no more, and a Read behind the first. The gateway takes that Find up as it arrives, and the close,
-    // which follows the write at once, is expected to find the lines behind it read and not yet taken up: the count is
-    // past the line in work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the
-    // 1,100 Reads of the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`,
-    // which reach no daemon. The last Find answers `unavailable` in two ways. It waits for three lines, so the gateway
-    // sheds it where the two Finds and the Read ahead of it together take longer than the deadline of one Find and the
-    // client's grace. Taken up in time, it answers so too where its own budget ends before its first usable page.
-    let ids: Vec<String> = (1..=3).map(|sent| format!("c-{sent}")).collect();
+    // A Find, a Read and a Find, and no more. The gateway takes the first up as it arrives, and the close, which
+    // follows the write at once, is expected to find the two behind it read and not yet taken up: the count is past
+    // the line in work and inside the 1,024 lines that a gateway reads ahead. The lines past those are held by the 1,100
+    // Reads of the gateway tests' `each_line_ahead_of_the_close_is_answered_and_an_unfinished_one_as_a_line`, which reach no
+    // daemon. The last Find answers `unavailable` in two ways. It waits for two lines, so the gateway sheds it where
+    // the Find and the Read ahead of it together take longer than the deadline of one and the client's grace. Taken up
+    // in time, it answers so too where its own budget ends before its first usable page. Each line carries the
+    // contract's longest deadline, so none can ask for more.
+    let ids: Vec<String> = (1..=2).map(|sent| format!("c-{sent}")).collect();
     let finds = ids.iter().map(|id| find(id, &handle, "rotation"));
     let mut lines: Vec<String> = finds.map(|find| find.to_string()).collect();
     // Of the revision that he found while he was a member.
@@ -114,7 +115,7 @@ async fn case5_a_revoked_membership() {
     }
     table.same(
         "5.2",
-        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's and a Read, the second line, in one write, ahead of reading an answer", ids.len()),
+        &format!("the host revokes by closing the gateway's input behind {} Finds of bob's and a Read between them in one write, ahead of reading an answer", ids.len()),
         "each Find is answered with the note and the Read with its text, in the order sent, and the process exits 0",
         &format!("the host's duty in this case, to drop each of those answers, since the contract lets it end the gateway by the close and has the gateway answer every line written ahead of it: \"{HOST_CLOSES_THE_INPUT}\" and \"{GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE}\""),
     );
