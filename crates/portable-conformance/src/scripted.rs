@@ -214,6 +214,9 @@ impl Store {
             "ref-retired-order-forgotten" => {
                 self.references.retain(|_, held| held.standing.is_some());
             }
+            "ref-project-lost" => {
+                (self.references).retain(|of, _| !matches!(of.0, Owner::Project(_)));
+            }
             "ref-changed-old-fields" | "ref-changed-union-fields" => {
                 let fields_of = if trial == "ref-changed-old-fields" {
                     &self.first_fields

@@ -1,0 +1,15 @@
+{
+  "name": "behind a restart a pointer that was handed in under one workspace of an existing project is found under another workspace of that project",
+  "steps": [
+    {"workspace": {"name": "p", "directory": "p", "existing_project": true}},
+    {"workspace": {"name": "p-again", "directory": "p", "existing_project": true}},
+    {"bind": {"gateway": "g", "workspace": "p", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 7, "order": 1, "fields": ["anchor"]}}, "expect": "written_reference"}},
+    {"close": {"gateway": "g"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "h", "workspace": "p-again", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "anchor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-3", "revision": 7}]}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-3", "revision": 7}}}}, "expect": "written_reference"}},
+    {"find": {"gateway": "h", "query": "anchor", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}}
+  ]
+}

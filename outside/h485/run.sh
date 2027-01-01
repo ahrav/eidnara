@@ -10,7 +10,7 @@ for trial in published \
   ref-disposable ref-disposable-orders-kept \
   ref-deleted-returns ref-retired-order-forgotten \
   ref-changed-old-fields ref-changed-union-fields ref-changed-old-revision \
-  ref-principal-forgotten ref-current \
+  ref-principal-forgotten ref-project-lost ref-current \
   rec-kept rec-kept-until-restart rec-old-fields-kept rec-old-fields-behind-restart \
   rec-stale-behind-restart rec-stale-when-behind
 do

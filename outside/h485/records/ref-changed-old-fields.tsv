@@ -1,5 +1,5 @@
 ref-changed-old-fields	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
 ref-changed-old-fields	fixtures-version-2	SUM	pass=83 fail=1 not_served=0 run_passed=false	-	-
 ref-changed-old-fields	fixtures-version-2	reference-handed-in-again.json	fail	29	the references are {}, not {("doc-1", 7)}
-ref-changed-old-fields	h485-cases	SUM	pass=2 fail=1 not_served=0 run_passed=false	-	-
+ref-changed-old-fields	h485-cases	SUM	pass=3 fail=1 not_served=0 run_passed=false	-	-
 ref-changed-old-fields	h485-cases	reference-changed-behind-a-restart.json	fail	9	the references are {("doc-1", 9)}, not {}

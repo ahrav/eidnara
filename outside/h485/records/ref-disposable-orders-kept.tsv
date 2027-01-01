@@ -1,6 +1,7 @@
 ref-disposable-orders-kept	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
 ref-disposable-orders-kept	fixtures-version-2	SUM	pass=83 fail=1 not_served=0 run_passed=false	-	-
 ref-disposable-orders-kept	fixtures-version-2	reference-handed-in-again.json	fail	29	the references are {}, not {("doc-1", 7)}
-ref-disposable-orders-kept	h485-cases	SUM	pass=1 fail=2 not_served=0 run_passed=false	-	-
+ref-disposable-orders-kept	h485-cases	SUM	pass=1 fail=3 not_served=0 run_passed=false	-	-
 ref-disposable-orders-kept	h485-cases	reference-changed-behind-a-restart.json	fail	10	the references are {}, not {("doc-1", 9)}
+ref-disposable-orders-kept	h485-cases	reference-of-a-project-behind-a-restart.json	fail	7	the references are {}, not {("doc-3", 7)}
 ref-disposable-orders-kept	h485-cases	reference-of-its-principal-behind-a-restart.json	fail	8	the references are {}, not {("doc-1", 7)}

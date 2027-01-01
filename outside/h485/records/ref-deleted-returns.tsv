@@ -1,4 +1,4 @@
 ref-deleted-returns	fixtures	SUM	pass=51 fail=0 not_served=0 run_passed=true	-	-
 ref-deleted-returns	fixtures-version-2	SUM	pass=83 fail=1 not_served=0 run_passed=false	-	-
 ref-deleted-returns	fixtures-version-2	reference-handed-in-again.json	fail	19	expected the `write` to answer Missing { equal_to: None }, it answers written
-ref-deleted-returns	h485-cases	SUM	pass=3 fail=0 not_served=0 run_passed=true	-	-
+ref-deleted-returns	h485-cases	SUM	pass=4 fail=0 not_served=0 run_passed=true	-	-
