@@ -1,0 +1,12 @@
+origin/main 479679e536 (read 01:50 UTC on 1 January 2027), the seat's seven cases on its product code:
+H486-DOOR cases=1134 kept_in_form=216 lowered=918 failed=1836
+test result: FAILED. 1 passed; 6 failed; 0 ignored; 0 measured; 5256 filtered out; finished in 0.38s
+
+the same tip with the prototype's five files, cargo test -p daemon --lib --locked history_open_items:
+H486-DOOR cases=1134 kept_in_form=216 lowered=918 failed=0
+test result: ok. 59 passed; 0 failed; 1 ignored; 0 measured; 5203 filtered out; finished in 0.63s
+
+cargo test -p daemon --lib --locked history_summarizer:
+test result: ok. 393 passed; 0 failed; 1 ignored; 0 measured; 4869 filtered out; finished in 6.35s
+
+cmp of the five tables with those of 103c6626f2: no difference, tip and prototype.
