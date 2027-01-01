@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { roomFault } from "../src/retention-sessions";
 import { requireNothingAbove } from "../src/rust-runner/data-root";
 import { RULE as DECISION, shownAs } from "../src/standing-rules";
 import {
@@ -630,26 +631,48 @@ describe("the typed walk", () => {
 describe("the typed walk's refusals", () => {
     /** The cases below want a path of 41 bytes at most. */
     const short = realpathSync(tmpdir()).length > 30 ? "/tmp" : realpathSync(tmpdir());
-
-    it("take the caller's repository out of the environment, and look above a relative path", () => {
-        const before = { ...process.env };
-        const base = realpathSync(mkdtempSync(join(short, "a-")));
+    /** Why a directory that a case makes there is none for the walk's own, or `undefined` where it is one. */
+    const unfit = (() => {
+        const probe = realpathSync(mkdtempSync(join(short, "a-")));
         try {
-            process.env.GIT_DIR = base;
-            enterOwn(base);
-            expect([process.env.GIT_DIR, process.env.TMPDIR]).toEqual([undefined, base]);
-            const room = join(base, "room");
-            mkdirSync(room);
-            const named = relative(process.cwd(), room);
-            requireNothingAbove(named);
-            writeFileSync(join(base, "AGENTS.md"), "");
-            expect(() => requireNothingAbove(named)).toThrow(`below ${join(base, "AGENTS.md")}`);
+            return roomFault(probe);
         } finally {
-            for (const name of ["GIT_DIR", "TMPDIR"]) delete process.env[name];
-            Object.assign(process.env, before);
-            rmSync(base, { recursive: true, force: true });
+            rmSync(probe, { recursive: true, force: true });
         }
-    });
+    })();
+
+    it.skipIf(unfit === undefined)(
+        "print why the case below skips, and fail where the run is a gate's own",
+        () => {
+            console.log(`[typed-walk] SKIPPED: no directory for the case: ${unfit}`);
+            expect(process.env.CI ? unfit : undefined).toBeUndefined();
+        },
+    );
+
+    it.skipIf(unfit !== undefined)(
+        "take the caller's repository out of the environment, and look above a relative path",
+        () => {
+            const before = { ...process.env };
+            const base = realpathSync(mkdtempSync(join(short, "a-")));
+            try {
+                process.env.GIT_DIR = base;
+                enterOwn(base);
+                expect([process.env.GIT_DIR, process.env.TMPDIR]).toEqual([undefined, base]);
+                const room = join(base, "room");
+                mkdirSync(room);
+                const named = relative(process.cwd(), room);
+                requireNothingAbove(named);
+                writeFileSync(join(base, "AGENTS.md"), "");
+                expect(() => requireNothingAbove(named)).toThrow(
+                    `below ${join(base, "AGENTS.md")}`,
+                );
+            } finally {
+                for (const name of ["GIT_DIR", "TMPDIR"]) delete process.env[name];
+                Object.assign(process.env, before);
+                rmSync(base, { recursive: true, force: true });
+            }
+        },
+    );
 
     /** Runs the script with programs on its path that only leave a mark, in a temporary directory of `length` bytes. */
     function start(length?: number, above?: string, mode = 0o700) {
