@@ -3206,6 +3206,8 @@ serve versions 1 and 2 already.
   moved the end and its answer was lost, the two hold different ends, so each write of that step is refused, also with no
   listed result anywhere. A reload of Pi loses what the plugin kept, so behind one a write is refused until a pass is
   answered. A session whose first request of all leaves unread names nothing, and its write is judged by the older rule.
+  Where OpenCode hands over a request whose session cannot be told, each session that the plugin keeps can be it, so the
+  writes of all of them are refused until a later request of each is read.
 - Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the five tests behind
   it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, which reads the
   same rows as the fourth of them, and
