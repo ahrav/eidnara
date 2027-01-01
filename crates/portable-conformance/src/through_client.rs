@@ -1140,6 +1140,14 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
         held(&self.inner).build_identity()
     }
 
+    fn program(&self) -> Option<String> {
+        held(&self.inner).program()
+    }
+
+    fn answered_in_place(&self) -> usize {
+        held(&self.inner).answered_in_place()
+    }
+
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
     }
