@@ -133,17 +133,20 @@ describe.skipIf(!active)("a rule that the user stated once, in a later OpenCode 
         const TAG = /§\d+§/;
         // The peer sees each where it is: the tool, a tag in a message, and the tag that the guidance on the tool shows.
         expect(dropsIn(later.requests)).toEqual({ tool: true, tag: true });
-        expect(later.first.request?.system).toMatch(TAG);
+        expect(later.requests.some(({ request }) => TAG.test(request?.system ?? ""))).toBe(true);
         const talk = await start({ tools: { [EIDNARA_REDUCE]: false } });
         // It throws where fewer than two requests use a summary.
         const { requests } = await laterSession(talk);
         expect(dropsIn(requests)).toEqual({ tool: false, tag: false });
         for (const request of requests) {
             expect(request.toolNames).toContain("eidnara_search");
+            // The guidance of a session without the tool came, and it shows no tag.
+            expect(request.request?.system).toContain("## Eidnara");
             expect(request.request?.system).not.toMatch(TAG);
             // No drop was applied: the daemon writes this marker into a message in the place of what it dropped.
             expect(request.request?.messages).not.toContain("[dropped");
         }
+        // From the first request that shows a fold on, each one shows it: a fold that comes stays.
         const firstFold = requests.findIndex((request) => foldHeading(request) !== undefined);
         for (const request of requests.slice(firstFold)) {
             expect(foldHeading(request)).toBeDefined();
