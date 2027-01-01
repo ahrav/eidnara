@@ -1200,7 +1200,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   where a value is out of its range. A gateway built from this checkout's source says more of a Find that it refused
   for a record among its `candidates`, on a line of any length: `member` is `candidates`, `entry` is the record's place
   in the list, counted from 0, and `of` is the record's member at fault where the record lacks it, holds it twice or
-  holds it out of its range. So `{"what":"out_of_range","member":"candidates","entry":317,"of":"key"}` is the key of
+  holds it out of its range, and `source` where the rule is `not_served` and the record names a source that takes no
+  candidates. So `{"what":"out_of_range","member":"candidates","entry":317,"of":"key"}` is the key of
   the 318th record, which is empty, over 512 bytes, or the key of an earlier record of the same source, and an `entry`
   of 1024 is the first record past the list's bound. The reference client refuses a request with a value out of its
   range itself and writes no line, so the gateway logs none: `Client::fault` gives its caller the same fault.

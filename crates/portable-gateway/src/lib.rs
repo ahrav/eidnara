@@ -630,16 +630,23 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
 }
 
 /// The ranges step of a Find's `candidates`: absent, or each entry names a source that takes candidates and the Find
-/// asks one that does.
-fn takes_candidates(version: u32, request: &FindRequest) -> bool {
+/// asks one that does. `Err` holds the place, counted from 0, of the first entry that names a source which takes none,
+/// and `None` where the Find asks no source that takes candidates, so that no entry is the one at fault.
+fn takes_candidates(version: u32, request: &FindRequest) -> Result<(), Option<usize>> {
     let Some(entries) = &request.candidates else {
-        return true;
+        return Ok(());
     };
     let served = capabilities(version);
     let takes = |source: &String| {
         (served.iter()).any(|capability| capability.candidates && capability.source == *source)
     };
-    request.sources.iter().any(takes) && entries.iter().all(|entry| takes(&entry.source))
+    if !request.sources.iter().any(takes) {
+        return Err(None);
+    }
+    match entries.iter().position(|entry| !takes(&entry.source)) {
+        Some(place) => Err(Some(place)),
+        None => Ok(()),
+    }
 }
 
 /// A gateway: one daemon, reached through the seam `D`, and at most one binding.
@@ -1162,6 +1169,18 @@ impl<D: Daemon> Gateway<D> {
         self.met.lost.load(Ordering::Relaxed)
     }
 
+    /// The version whose capabilities a Find's `candidates` are held to: the binding's, and where no binding is held
+    /// version 1's, since both versions list the same sources with `candidates`.
+    fn candidates_version(&self) -> u32 {
+        (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version)
+    }
+
+    /// The ranges step of `request`'s `candidates` under this gateway's binding, as [`takes_candidates`] gives it: the
+    /// step that [`Gateway::find`] refuses a Find at, and whose place the log names.
+    pub(crate) fn untaken_candidate(&self, request: &FindRequest) -> Result<(), Option<usize>> {
+        takes_candidates(self.candidates_version(), request)
+    }
+
     /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
     /// capabilities do not take is refused with `malformed_request`; an unknown handle, a Find before Bind and a
     /// binding that does not allow Find answer `denied` for every requested source; then each source the binding does
@@ -1226,9 +1245,8 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
-        // Where no binding is held version 1's list stands in: both versions list the same sources with `candidates`.
-        let version = (self.binding.as_ref()).map_or(CONTRACT_VERSION, |held| held.version);
-        if !takes_candidates(version, request) {
+        let version = self.candidates_version();
+        if takes_candidates(version, request).is_err() {
             return FindAnswer {
                 request_id,
                 body: FindBody::Refused {

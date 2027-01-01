@@ -73,7 +73,8 @@ pub const ANOTHER_BUILD: &str = "the daemon under this data root is of another b
 /// cause of two refusals, which holds no value of the request:
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
-///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
+///   this build does not take, `not_served` and that member, with the place and the `source` of the first entry that names
+///   a source which takes none where the Find asks one that does; for a well-formed `reach` that names one memory twice,
 ///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
 ///   `principal`.
 /// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
@@ -598,9 +599,14 @@ pub(crate) async fn answer<D: Daemon>(
         Ok(Request::Find(request)) => {
             let answer = gateway.find(&request, start(request.deadline_ms)).await;
             let (outcome, fault, counts) = match &answer.body {
-                // A decoded Find is refused for its `candidates` alone.
+                // A decoded Find is refused for its `candidates` alone: for the first entry whose source takes none,
+                // or, where it asks no source that takes candidates, for the member.
                 FindBody::Refused { refusal } => {
-                    (word(refusal), Some(Fault::CANDIDATES_NOT_SERVED), None)
+                    let fault = match gateway.untaken_candidate(&request) {
+                        Err(Some(place)) => Fault::candidate_not_served(place),
+                        _ => Fault::CANDIDATES_NOT_SERVED,
+                    };
+                    (word(refusal), Some(fault), None)
                 }
                 FindBody::Found { sources, results } => {
                     let counts = request.candidates.as_ref().map(|sent| Counts {
@@ -1482,7 +1488,8 @@ mod tests {
     }
 
     /// A Find refused for an entry of its `candidates` logs the list and the entry's place, counted from 0, also on a
-    /// line too long to be read twice, and the entry's member where the entry lacks it or holds it out of its range.
+    /// line too long to be read twice, and the entry's member where the entry lacks it, holds it out of its range or
+    /// names in it a source that takes no candidates.
     /// The answer stays the refusal alone. A gateway that logged the list alone, or the place on a short line only,
     /// fails here. (Prototype of the outside seat h521.)
     #[test]
@@ -1501,10 +1508,22 @@ mod tests {
             (r#"{"source":"memory","key":"k","fields":[]}"#, "missing_member", Some("revision")),
             (r#"{"source":"memory","key":"a","revision":2,"fields":[]}"#, "out_of_range", Some("key")),
         ];
+        // The sixth row is the provider's own fault: the entry is well formed and names a source that takes no
+        // candidates, beside one that does, in a Find that asks both.
+        let unserved = (
+            r#"{"source":"memory","key":"k","revision":1,"fields":[]}"#,
+            "not_served",
+            Some("source"),
+        );
+        let good_of = |source: &str| good.replace("memory", source);
         for padding in [0, 70_000] {
-            for (id, (entry, what, of)) in rows.iter().enumerate() {
+            for (id, (entry, what, of)) in rows.iter().chain([&unserved]).enumerate() {
                 let id = format!("p{id}");
-                let line = find(&id, &format!("{good},{entry}")) + &" ".repeat(padding);
+                let line = match *what {
+                    "not_served" => find(&id, &format!("{},{entry}", good_of("host_records")))
+                        .replace(r#"["memory"]"#, r#"["memory","host_records"]"#),
+                    _ => find(&id, &format!("{good},{entry}")),
+                } + &" ".repeat(padding);
                 let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
                 let served = ready(serve(&mut gateway, line.as_bytes(), &mut output, &mut log));
                 assert_eq!(served.unwrap(), Served::Ended);

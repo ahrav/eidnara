@@ -666,6 +666,13 @@ impl Fault {
     /// The fault of a Find whose `candidates` the build's capabilities do not take.
     pub const CANDIDATES_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("candidates"));
 
+    /// [`Fault::CANDIDATES_NOT_SERVED`] at the entry at `place`, counted from 0, whose `source` takes no candidates
+    /// in a Find that asks a source which does. A provider finds it behind the decoder, as it finds the rule.
+    #[must_use]
+    pub fn candidate_not_served(place: usize) -> Self {
+        Self::CANDIDATES_NOT_SERVED.at(Some(place), Some("source"))
+    }
+
     /// The fault of a `refer` in a tool caller's `write`, which the tool does not define. A `refer` of `memory` on a line of
     /// the contract is well formed and answers `denied`.
     pub const REFER_NOT_SERVED: Self = Self::of(Rule::NotServed, Some("refer"));
