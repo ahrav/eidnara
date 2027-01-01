@@ -9,8 +9,8 @@ import { checkNesting } from "./fold-authority";
 import { PROJECT_PRINCIPAL_IGNORED } from "./project-security";
 import { type ConfigKeySource, parseWrittenConfig, shownFilePath } from "./schema/eidnara";
 
-/** A name that has the form of a token: `$NAME`, `${NAME}`, `%NAME%`, `<name>`, or `{env…}` and `{file…}` in a spelling that no loader replaces. */
-const TOKEN_FORM = /^\$|^%[^%]+%$|^<[^<>@]*>$|\{\s*(?:env|file)\b/i;
+/** A name that has the form of a token: `${NAME}` or `%NAME%` anywhere in it, `$NAME` at its start, `<name>` as the whole of it, or `{env…}` and `{file…}` in a spelling that no loader replaces. */
+const TOKEN_FORM = /^\$|\$\{|%[^%]+%|^<[^<>@]*>$|\{\s*(?:env|file)\b/i;
 
 /** Whether the file at `path`, of which no setting is taken, holds a `principal` at its top; also `false` where it cannot be read or parsed. */
 function writesName(path: string): boolean {

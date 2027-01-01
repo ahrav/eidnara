@@ -35,6 +35,8 @@ test.each([
     "%NAME%",
     "<your name>",
     "{ file:x }",
+    "acme-${USER}",
+    "%USERNAME%-acme",
 ])("a_name_not_in_force_as_it_was_meant_stays_the_name_and_is_told: %s", (written) => {
     const { file, name, warnings } = loadNamed(written);
     expect(name).toBe(written);
@@ -45,7 +47,7 @@ test.each([
 
 test("a_name_not_in_force_is_not_said_of_a_name_that_stands", () => {
     process.env.EIDNARA_TEST_NAME = "$x";
-    const names = ["a$b", "50%", "{mirel}", "{environment}", "<alice@example.com>", "José"];
+    const names = ["a$b", "50%", "a<b>", "{mirel}", "{environment}", "<alice@example.com>", "José"];
     const loads = [...names, "{env:EIDNARA_TEST_NAME}"].map(loadNamed);
     delete process.env.EIDNARA_TEST_NAME;
     expect(loads.map(({ name }) => name)).toEqual([...names, "$x"]);
