@@ -473,7 +473,8 @@ pub(crate) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
                         let _ = flate2::read::DeflateDecoder::new(blob).read_to_end(&mut inflated);
                         look(&format!("{column} inflated"), &inflated);
                     }
-                    _ => {}
+                    ValueRef::Real(number) => look(column, number.to_string().as_bytes()),
+                    ValueRef::Null => {}
                 }
             }
         }

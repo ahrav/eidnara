@@ -657,6 +657,11 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
         let at = rows.iter().position(says).unwrap();
         let index = usize::from(harness == "opencode");
         let left = kept_of(&first, "m3", index)["text"].clone();
+        let reminder = "<system-reminder>made</system-reminder>";
+        assert_eq!(
+            left,
+            format!("{reminder}\nThe vault says: {MARK}.\n{BESIDE_SAID}")
+        );
         let stored = [tag_row(&format!("m3#{index}"), left.as_str().unwrap())];
         for (rows, looked, history, knows) in [
             (&rows[..], &*first.1.looked, &[][..], true),
@@ -740,10 +745,11 @@ fn a_short_edit_does_not_make_a_block_forget_its_cut() {
     let back = walked_anew("pi", &window(SAID)[3..], &short, &[]);
     assert_eq!(text_of(&back, "m3", 0), MARK);
     let mut empty = window("");
-    empty[3]["message"]["content"] = json!([]);
+    empty[4]["message"]["content"] = json!([]);
     let empty = walked_anew("pi", &empty[3..], &first, &[]);
     let back = walked_anew("pi", &window(SAID)[3..], &empty, &[]);
-    assert!(back.0[0].transient);
+    let block = back.0.iter().find(|block| block.id == "m3#0");
+    assert!(block.unwrap().transient);
 }
 
 /// A result tells of what stands behind it alone. One message of OpenCode's can hold a listed result between two texts. In the history each loses the lines of the results
@@ -774,6 +780,11 @@ fn a_cut_source_keeps_what_its_parts_are_known_by() {
     let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, format!("{SAID}\n{FAILED}")] }, { "says": "I did." },
         { "says": SAID, "call": [SAID, {}, "made"] }, { "call": ["bash", {}, FAILED], "error": true }]);
     let mut rows = rows_of("opencode", &turn).0;
+    // The listed result's own error is shown to nobody, and its lines count all the same.
+    let listed_one = &mut rows[1]["parts"][1]["state"];
+    listed_one["status"] = json!("error");
+    listed_one["error"] = json!(format!("{SAID}\n{FAILED}"));
+    listed_one["metadata"] = json!({ "interrupted": true, "output": "half" });
     rows[3]["parts"][1]["tool"] = json!("question");
     rows[3]["parts"][2]["callID"] = json!(SAID);
     rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
@@ -985,6 +996,15 @@ async fn an_offered_fragment_loses_the_line() {
             { "id": second, "role": "assistant", "text": tail, "lead": head }]);
         stage.offer(parts).await;
         // Pi's own window has queued the other message of that id.
+        let both =
+            json!({ "id": first, "role": "assistant", "text": format!("{SAID} and {READ}.") });
+        stage.offer(json!([both])).await;
+        assert!(
+            stage
+                .queued(&first)
+                .contains(&format!("{MARK} and {MARK}.")),
+            "{harness}"
+        );
         let (queued, part) = (stage.queued(&first), format!("{filler}{MARK}"));
         let is_cut = queued.contains(&part) && !queued.concat().contains(SAID);
         assert!(is_cut, "{harness}: {queued:?}");
@@ -1032,6 +1052,38 @@ async fn an_offered_fragment_loses_the_line() {
             "{harness}"
         );
     }
+}
+
+/// Pi's window queues an assistant's long text in parts. The text is looked through once for all of them, beside the few looks
+/// of the other readers, and a part of which the mark alone is left is not queued. A look for each part goes over it 64 times.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_long_text_is_looked_through_once_for_all_its_parts() {
+    let said = format!(
+        "{SAID}\n{}\n{}",
+        "word ".repeat(200_000),
+        "x".repeat(40_000)
+    );
+    let result = format!("{SAID}\n{}", "x".repeat(300));
+    let turn = json!([{ "types": "count" }, { "call": [VAULT, {}, result] }, { "says": "I did." },
+        { "says": said }, { "types": "stop" }]);
+    let rows = rows_of("pi", &turn).0;
+    let mut stage = Stage::open("pi").await;
+    stage.pass(&rows[..4], 0).await;
+    let scanned = || repeated_lines::SCANNED_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+    let before = scanned();
+    stage.pass(&rows, 0).await;
+    assert!(
+        scanned() - before < 12 * said.len(),
+        "{}",
+        scanned() - before
+    );
+    let queued = stage.queued(&crate::sha256_hex(b"m3"));
+    assert!(
+        queued.len() > 10 && queued[0].starts_with(MARK),
+        "{}",
+        queued.len()
+    );
+    assert!(!queued.contains(&MARK.to_owned()));
 }
 
 /// A file to which the harness saved a long result. Nothing tells whose result, where no result of the session named it.

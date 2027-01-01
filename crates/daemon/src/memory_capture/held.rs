@@ -14,7 +14,7 @@ use host_runtime::wire::ByteBudget;
 
 use super::*;
 use crate::harness_sources::QUESTION_ANSWER_ID;
-use crate::repeated_lines::{self, CUT_LINE, Cut, Cuts, Lines, MOST_BYTES, Reach};
+use crate::repeated_lines::{self, CUT_LINE, Cut, Cuts, Lines, Reach};
 use crate::tool_vocabulary::QUESTION_TOOL;
 
 /// The most that one route holds, in fragments and in the bytes of their texts and of what stands beside them.
@@ -39,24 +39,31 @@ pub(super) struct Offered {
 }
 
 impl Offered {
-    /// Queues the message, but for the words of it that what the passes have `shown` leaves out.
+    /// Queues the message, but for the words of it that what the passes have `shown` leaves out, and nothing where no other is left.
     pub(super) fn enqueue(
         &self,
         store: &MemoryStore,
         shown: &Shown,
-    ) -> Result<CaptureEnqueue, memory_store::MemoryStoreError> {
+    ) -> Result<Option<CaptureEnqueue>, memory_store::MemoryStoreError> {
         let cuts = keys_of(&self.message.id).filter_map(|key| shown.repeated.get(&key));
-        let cuts: Vec<&Cut> = cuts.flat_map(|cuts| cuts.values().flatten()).collect();
+        // A person's message can have the id of a part of an assistant's. Nothing is cut out of hers.
+        let is_hers = matches!(self.message.role, CaptureRole::User);
+        let cuts = cuts.filter(|_| !is_hers).flat_map(|cuts| cuts.values());
+        let cuts: Vec<&Cut> = cuts.flatten().collect();
         let (lead, text, tail) = (&self.beside.lead, &self.message.text, &self.beside.tail);
         let cut = (!cuts.is_empty()).then(|| {
             // A cut that goes on in the part can begin ahead of what stands beside it, where that is not all.
             let id = Some(self.message.id.as_str()).filter(|id| cite::is_hashed_source_id(id));
-            let ahead = id.and_then(|id| id.split_once(':')?.1.parse().ok());
+            // A number that is too large counts as the furthest.
+            let ahead = id.and_then(|id| id.split_once(':'));
+            let ahead = ahead.map(|(_, at)| at.parse().unwrap_or(usize::MAX));
+            let longest = cuts.iter().map(|(line, _)| line.len()).max();
             let furthest = cuts.iter().map(|(_, reach)| *reach).max();
             let hidden = match furthest.filter(|_| ahead.unwrap_or(0) > lead.len()) {
                 Some(Reach::TextsEnd) => Some(text.len()),
                 Some(reach)
-                    if !lead.contains('\n') && (lead.len() < MOST_BYTES || reach > Reach::Line) =>
+                    if !lead.contains('\n')
+                        && (Some(lead.len()) < longest || reach > Reach::Line) =>
                 {
                     Some(text.find('\n').unwrap_or(text.len()))
                 }
@@ -66,7 +73,10 @@ impl Offered {
             let at = lead.len() + hidden.unwrap_or(0)..whole.len() - tail.len();
             hidden.map_or("", |_| CUT_LINE).to_owned() + &Lines::of_cuts(cuts).cut(&whole, at)
         });
-        store.enqueue_memory_capture_fragment(
+        if cut.as_deref().is_some_and(|cut| cut.trim() == CUT_LINE) {
+            return Ok(None);
+        }
+        let enqueued = store.enqueue_memory_capture_fragment(
             CaptureSource {
                 project: &self.queue.project,
                 harness: &self.queue.harness,
@@ -81,7 +91,8 @@ impl Offered {
             BesideFragment { lead, tail },
             self.beside.said_at_ms,
             now_ms(),
-        )
+        );
+        enqueued.map(Some)
     }
 
     fn bytes(&self) -> usize {
@@ -393,7 +404,7 @@ impl HandlerCore {
                     let is_kept_out = (keeps_out.as_ref()).is_some_and(|keeps| keeps(said_at_ms));
                     let is_done = match is_read && !is_kept_out {
                         true => match fragment.enqueue(&store, &by) {
-                            Ok(CaptureEnqueue::Full) => return,
+                            Ok(Some(CaptureEnqueue::Full)) => return,
                             enqueued => enqueued.is_ok(),
                         },
                         false => true,

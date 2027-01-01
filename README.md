@@ -2456,7 +2456,7 @@ that part of the conversation, a later repeat is kept. What the agent says of a 
 other words is kept as any text is, and it can go into a summary or a memory. So is what a script keeps of a result with
 `store()` and prints in another form from a later script, which calls no listed tool: list `codemode` too where your
 scripts do that, the name under which every script runs: Eidnara then keeps no script's output. When Eidnara or your harness has started again since, and the result or the beginning of the conversation has left
-what Eidnara is shown, Eidnara leaves out the whole passage of the agent or the tool that held such a line, and never
+what Eidnara is shown, Eidnara leaves out the whole passage of the agent or the tool that held such a line. Behind such a start it does so also while the result still stands there, for what a call was given, for the agent's reasoning, for a result of several texts and where your harness folds the conversation itself. It never leaves out
 what you type as a message or into `question`; what you type into another tool that asks counts as that tool's result. A memory or a note that the model writes by a later call is stored as the call gave it. A to-do list whose call repeats such a line is left out. A to-do list that the agent writes in that first answer, and the result of a `question` that it asks there,
 are left out with the answer. Behind a fold the agent then does not have the list that your screen shows: ask it to write
 the list again. What you type into such a question is still read for memory as your own words, and with

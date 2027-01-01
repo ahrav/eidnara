@@ -1692,7 +1692,7 @@ pub struct TransformTimings {
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
 /// CK from its native window, a span inside `lane_gate_and_decode`'s bracket that the ledger
 /// reports apart from it; a CK profile derives nothing and reports `None`. Where a tool is listed as transient, that bracket
-/// also holds the look for repeated lines ([`crate::repeated_lines`]).
+/// also holds the look for repeated lines (`repeated_lines`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DaemonStageLedger {
     pub admit_us: u64,

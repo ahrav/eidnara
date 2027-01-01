@@ -187,8 +187,9 @@ pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
 
 /// The file that the record of `message` names as that of its whole output.
 pub(crate) fn recorded_copy(message: &Value) -> Option<&str> {
-    let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
-    members.find_map(|member| message.pointer(member)?.as_str())
+    let members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
+    let mut paths = members.filter_map(|member| message.pointer(member)?.as_str());
+    paths.find(|path| std::path::Path::new(path).is_absolute())
 }
 
 /// The file that `line` names where it is Pi's notice: `[Showing ... Full output: <path>]` of its shell tool, or

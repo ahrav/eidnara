@@ -1543,8 +1543,13 @@ fn find_signature(value: &Value) -> Option<String> {
 /// own, since a provider can give one id twice.
 fn tool_part<'m>(message: &'m Value, (call, nth): (&str, usize)) -> Option<&'m Value> {
     let parts = message.get("parts")?.as_array()?.iter();
+    // The codec makes a result of a part that has ended alone.
+    let has_ended = |part: &&Value| {
+        let status = tool_status(part);
+        part["type"] == "tool" && matches!(status.as_deref(), Some("completed" | "error"))
+    };
     let is_one = |part: &&Value| part.get("callID").and_then(Value::as_str) == Some(call);
-    parts.filter(is_one).nth(nth)
+    parts.filter(is_one).filter(has_ended).nth(nth)
 }
 
 /// The arguments of `call` in the row `message`.

@@ -44,6 +44,11 @@ type Place = (usize, Range<usize>, Reach);
 /// its message, its index and its texts, beside one of the listed results ahead of it, and no word of a line does.
 pub(crate) type Looked = HashMap<u64, (u64, Vec<Place>)>;
 
+/// How many bytes this process has looked through for a cut.
+#[cfg(test)]
+pub(crate) static SCANNED_BYTES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
 /// The key of these hashes, which no other process has.
 static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
@@ -56,7 +61,7 @@ pub(crate) struct Look<'w> {
     history: &'w dyn Fn() -> &'w [TagRow],
     pub(crate) found: Looked,
     /// The listed results so far, and a hash of them.
-    ahead: (Vec<&'w WireBlock>, u64),
+    ahead: (Vec<Vec<&'w str>>, u64),
     /// Their lines, in batches of results that stand beside each other. They are taken apart for the first block that is
     /// new, and a batch takes in the one before where it holds as many, so that none is taken apart at each later result.
     batches: Vec<(Range<usize>, Lines<'w>)>,
@@ -73,10 +78,10 @@ impl<'w> Look<'w> {
         }
     }
 
-    /// Takes in `result`, a listed one, for the blocks behind it.
-    pub(crate) fn pass_by(&mut self, result: &'w WireBlock) {
-        self.ahead.0.push(result);
-        self.ahead.1 = KEYS.hash_one((self.ahead.1, texts_of(result)));
+    /// Takes in a listed result, which holds `texts`, for the blocks behind it.
+    pub(crate) fn pass_by(&mut self, texts: Vec<&'w str>) {
+        self.ahead.1 = KEYS.hash_one((self.ahead.1, &texts));
+        self.ahead.0.push(texts);
     }
 
     /// What is cut out of the block at `place`, which holds `texts`, where it repeats a line. A line that an earlier pass of
@@ -137,7 +142,7 @@ impl<'w> Look<'w> {
                 from = of.start;
             }
             let lines = self.ahead.0[from..].iter();
-            let lines = lines.flat_map(|result| texts_of(result));
+            let lines = lines.flatten().copied();
             let lines = lines.flat_map(str::lines).map(str::trim);
             let lines = lines.filter(|line| line.len() >= LEAST_BYTES);
             let lines = lines.map(|line| beginning_of(line, Reach::LinesEnd));
@@ -230,6 +235,8 @@ impl<'l> Lines<'l> {
 
     /// The places that are cut out of `text`, in their order, those that overlap as one.
     pub(crate) fn places_in(&self, text: &str) -> Vec<Range<usize>> {
+        #[cfg(test)]
+        SCANNED_BYTES.fetch_add(text.len(), std::sync::atomic::Ordering::Relaxed);
         let (mut places, mut line_end) = (Vec::<Range<usize>>::new(), 0);
         for (at, line) in self.found_in(text) {
             let (begins, reach, _) = self.sorted[line];
@@ -270,18 +277,9 @@ impl<'l> Lines<'l> {
         None
     }
 
-    /// The part `at` of `text` as a reader keeps it, with [`CUT_LINE`] in the place of each line, or of its part there.
+    /// [`without`] the places that are cut out of `text`.
     pub(crate) fn cut(&self, text: &str, at: Range<usize>) -> String {
-        let (mut kept, mut behind) = (String::new(), at.start);
-        for place in self.places_in(text) {
-            let (from, to) = (place.start.max(at.start), place.end.min(at.end));
-            if from < to {
-                kept += &text[behind..from];
-                kept += CUT_LINE;
-                behind = to;
-            }
-        }
-        kept + &text[behind..at.end]
+        without(&self.places_in(text), text, at)
     }
 
     /// Cuts the lines out of each text in the members `fields` of `value`.
@@ -299,6 +297,20 @@ impl<'l> Lines<'l> {
             _ => {}
         }
     }
+}
+
+/// The part `at` of `text` as a reader keeps it, with [`CUT_LINE`] in the place of each of `places`, or of its part there.
+pub(crate) fn without(places: &[Range<usize>], text: &str, at: Range<usize>) -> String {
+    let (mut kept, mut behind) = (String::new(), at.start);
+    for place in places {
+        let (from, to) = (place.start.max(at.start), place.end.min(at.end));
+        if from < to {
+            kept += &text[behind..from];
+            kept += CUT_LINE;
+            behind = to;
+        }
+    }
+    kept + &text[behind..at.end]
 }
 
 /// The heap bytes of `looked`. A map has room for up to twice its entries.
@@ -443,7 +455,7 @@ mod tests {
         let (known, history) = (Looked::new(), || -> &[TagRow] { &[] });
         let mut look = Look::new(&known, &history);
         for (number, result) in results.iter().enumerate() {
-            look.pass_by(result);
+            look.pass_by(texts_of(result));
             let text = [0, number / 2, number].map(line).join("; ");
             let cuts = look.cuts(("m", number), &[&text], false).unwrap();
             let lines = Lines::of_cuts(&cuts);

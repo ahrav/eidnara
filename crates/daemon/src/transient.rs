@@ -285,7 +285,7 @@ impl TransientAnswers {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn walk<'w>(
         messages: &'w [Arc<IngressMessage>],
-        native: &[Arc<Value>],
+        native: &'w [Arc<Value>],
         tools: &TransientTools,
         known: &BTreeMap<String, Vec<BlockIdentity>>,
         last: LastWindow<'_>,
@@ -322,10 +322,11 @@ impl TransientAnswers {
         let has_named = |path: &str| {
             history().iter().any(|row| {
                 let text = String::from_utf8_lossy(&row.source_bytes);
-                let mid = split_block_id(&row.block_id).map_or("", |(mid, _)| mid);
+                let has_left = split_block_id(&row.block_id)
+                    .is_some_and(|(mid, _)| !messages.iter().any(|message| message.mid == mid));
                 row.kind == "tool_result"
+                    && has_left
                     && noticed_copy(&text).is_some_and(|copy| is_path(path, copy))
-                    && !messages.iter().any(|message| message.mid == mid)
             })
         };
         let mut repeats = BTreeMap::new();
@@ -361,7 +362,7 @@ impl TransientAnswers {
                     is_awaited = true;
                     withheld.insert(index);
                     copies.extend(saved_copies(row, Default::default()));
-                    look.pass_by(block);
+                    look.pass_by(texts_of(block));
                 } else if block.shell_output.is_some() {
                     kept_copies.extend(own_copy(row, Default::default(), SHELL_TOOL));
                 }
@@ -398,6 +399,10 @@ impl TransientAnswers {
                         !kept_copies.iter().any(is_it) && !has_named(path)
                     };
                     let report = reporting_session(row, part);
+                    // The model can be shown another text than the error.
+                    let mut shown = texts_of(block);
+                    let error = row.and_then(|row| codec::opencode::error(row, part));
+                    shown.extend(error.filter(|error| !shown.contains(error)));
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
                     let brings_one = names_one
@@ -409,10 +414,7 @@ impl TransientAnswers {
                         // A `question` holds what the person typed, and the output of a command that she ran is hers.
                         if tool_name != QUESTION_TOOL && !commands.contains(&message.mid) {
                             let was_cut = was_kept_as(REPEATS, content, stored, index);
-                            let mut texts = texts_of(block);
-                            let error = row.and_then(|row| codec::opencode::error(row, part));
-                            texts.extend(error.filter(|error| !texts.contains(error)));
-                            let found = look.cuts((&message.mid, index), &texts, was_cut);
+                            let found = look.cuts((&message.mid, index), &shown, was_cut);
                             cuts.extend(found.map(|found| (index, found)));
                         }
                     } else {
@@ -430,7 +432,7 @@ impl TransientAnswers {
                     }
                     if brings_one || tools.marks(block) {
                         is_awaited = true;
-                        look.pass_by(block);
+                        look.pass_by(shown);
                         // The provider ran the tool within the step, and what stands behind the result answers it.
                         if *provider_executed && is_the_models {
                             (is_withheld, says) = (true, false);
@@ -528,11 +530,14 @@ impl TransientAnswers {
         let waits = |session: &str| store.load_transient_wait(session).unwrap_or(true);
         let rows = OnceCell::new();
         let read = || store.load_tags_for_session(&request.session_id);
-        let history = || &**rows.get_or_init(|| read().unwrap_or_default());
+        let history = || rows.get_or_init(read).as_deref().unwrap_or_default();
         let messages = &request.messages;
-        Ok(Self::walk(
+        let answers = Self::walk(
             messages, native, tools, &known, last, looked, &waits, &history,
-        ))
+        );
+        // What was asked of rows that could not be read was answered for none.
+        rows.into_inner().transpose()?;
+        Ok(answers)
     }
 
     /// The rows of `window`, OpenCode's or Pi's, without the lines of a transient result that a message repeats and without what the model said in the answers, and how many rows hold something withheld. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]). A result of OpenCode that brings what a transient one held has the mark too, and the rest of its message stays where that is no answer.
@@ -846,8 +851,9 @@ fn saved_results<'t>(texts: &[&'t str]) -> impl Iterator<Item = (&'t str, &'t st
 
 /// Whether the path at the end of `text` is `copy`, and no longer one that ends so.
 fn is_path(text: &str, copy: &str) -> bool {
-    let is_of_a_path = |one: char| one.is_alphanumeric() || "/._-~".contains(one);
-    (text.strip_suffix(copy)).is_some_and(|ahead| !ahead.ends_with(is_of_a_path))
+    let begins_one = |one: char| one.is_whitespace() || "\"'`=(<[{,;:".contains(one);
+    let ahead = text.strip_suffix(copy);
+    ahead.is_some_and(|ahead| ahead.is_empty() || ahead.ends_with(begins_one))
 }
 
 /// The file that the harness's last notice in `text` names as that of the whole result.
