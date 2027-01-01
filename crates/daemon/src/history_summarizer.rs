@@ -2515,7 +2515,7 @@ pub(crate) fn retired_snapshot() -> HistorySummarizerPublishError {
     }
 }
 
-/// How long a run goes on behind the close of its session's last route. A route of the session that is bound at the end of it keeps the run: a harness that is still there waits 90 seconds at most for the daemon, so it has asked again by then, as has one that was started again and has sent a request.
+/// How long a run goes on behind the close of its session's last route. A route of the session that is bound at the end of it keeps the run. The bound lies above the 90 seconds that a request of a harness waits for the daemon at most, and below the run's own limit.
 pub(crate) const ROUTELESS_RUN_BOUND: Duration = Duration::from_secs(120);
 
 /// Why a retired run ends: by its caller's fence where it has one, and else by the bound of its session's routes alone.
@@ -2688,16 +2688,21 @@ where
         if provider_is_blocked(&blocked_providers, model) {
             continue;
         }
-        // A firing that is retired by now begins no call of a model: the first one behind a slow connect, or the next of its chain.
-        if request.retired.is_some_and(CancellationToken::is_cancelled) {
-            close_and_log(producer, request.session_id).await;
-            return Err(retirement_refusal(&request).into());
-        }
         verify_chunk_fingerprint(
             request.chunk_fingerprint,
             request.observed_chunk_fingerprint,
         )?;
         let loaded = request.store.load(request.session_id)?;
+        // A firing that is retired by now begins no call of a model: the first one behind a slow connect, or the next of its chain. The rest that a model ahead left in the row goes with it, so the next pass begins the run again.
+        if request.retired.is_some_and(CancellationToken::is_cancelled) {
+            let (store, id) = (request.store, request.session_id);
+            let mut unrested = loaded.meta.history_summarizer.clone();
+            close_and_log(producer, id).await;
+            if unrested.failure_backoff_at_ms.take().is_some() {
+                persist_history_summarizer_state_if_unmoved(store, id, &loaded, unrested)?;
+            }
+            return Err(retirement_refusal(&request).into());
+        }
         // The messages were selected from the window of one pass, whose clock is `now_ms`. Behind a later one nobody has looked whether they are all there still. A write that is no pass's says nothing of the window.
         let last_pass_at_ms = loaded.meta.last_committed_pass_at_ms;
         let has_later_pass = match &passes_behind {
@@ -7121,7 +7126,8 @@ mod tests {
     }
 
     /// The firing is retired while the attempt of its first model is closed, as where its session has had no route for
-    /// the bound by then. The next model of the chain gets no call, and the firing ends under the bound's reason.
+    /// the bound by then. The next model of the chain gets no call, the rest that the first model's failure left in the
+    /// row goes, and the firing ends under the bound's reason.
     #[tokio::test]
     async fn a_firing_that_is_retired_between_two_models_calls_no_further_one() {
         use crate::history_summarizer_producer::{
@@ -7158,6 +7164,9 @@ mod tests {
             producer.cancels.is_empty(),
             "no run began that a cancel could name"
         );
+        let row = store.load("ses").unwrap().meta.history_summarizer;
+        let rests = (row.state, row.failure_backoff_at_ms);
+        assert_eq!(rests, (HistorySummarizerPhase::Idle, None), "{told}");
     }
 
     #[tokio::test]
