@@ -1,0 +1,5 @@
+{"event":"answered","request_id":"br1","outcome":"bound","duration_us":10002,"wait_us":774,"data_root":"/data/tsw/tmp/h582.xcRe1j/rr/root"}
+{"event":"answered","request_id":"r11","outcome":"denied","form":"refer","duration_us":2758,"wait_us":62}
+{"event":"answered","request_id":"r12","outcome":"denied","form":"refer","duration_us":2181,"wait_us":18}
+{"event":"answered","request_id":"r13","outcome":"complete","duration_us":1306,"wait_us":14}
+{"event":"input_ended"}
