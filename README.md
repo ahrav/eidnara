@@ -1327,6 +1327,9 @@ build the client from a checkout, run `cargo build -p portable-conformance --exa
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
 platform it passes without that run. It needs Rust 1.98, which the checkout's `rust-toolchain.toml` selects.
+Give the checkout a target directory that no other checkout uses: under a shared one cargo can run the test that the
+other checkout built, which reads that other checkout, or build this one against the other's crate and not compile.
+The check of the default branch refuses such a run and names both directories; the check at the tag does not.
 The run starts a daemon of the pinned build under a data root of its own in the temporary directory,
 `release-data-<process id>-…`, and stops it at its end. A data root holds at most 84 bytes, so the temporary directory's
 path may have at most 45. A run that a signal ends leaves its daemon running: end it as the paragraph below on such a

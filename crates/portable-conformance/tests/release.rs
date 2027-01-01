@@ -18,8 +18,24 @@ const HOST_REVISION: &str = "release-check";
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 const PROGRAM: &str = "18d4e5c6d6b0c4ae67a976e70f1a1646f3621bbbd827d082f2acb13fa7c382e0";
 
+/// The checkout whose package directory this test was compiled in. Cargo names the package's directory to the test
+/// process too: under a target directory that two checkouts share it runs the binary that one of them built in the
+/// other, and that binary reads the first. Such a run answers for neither.
 fn repository() -> PathBuf {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = Path::new(env!("CARGO_MANIFEST_DIR"));
+    if let Some(run) = std::env::var_os("CARGO_MANIFEST_DIR") {
+        let run = Path::new(&run);
+        let same = matches!((built.canonicalize(), run.canonicalize()), (Ok(built), Ok(run)) if built == run);
+        assert!(
+            same,
+            "this release check was built in {} and is run in {}, and it reads the checkout that built it: give this \
+             checkout a target directory of its own, or run `cargo clean -p portable-conformance -p portable-contract` \
+             and the check again",
+            built.display(),
+            run.display()
+        );
+    }
+    let root = built.join("../..");
     std::fs::canonicalize(root).expect("the repository's root")
 }
 
