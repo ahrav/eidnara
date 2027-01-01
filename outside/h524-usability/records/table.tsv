@@ -102,3 +102,11 @@
 17	retire at revision 99 of a key that stands retired: answer	-	{"outcome":"written","key":"archive/ledger-2031","revision":99}
 17	newer hand-in whose field holds a made-up token: answer	-	{"outcome":"written","key":"archive/vault-note","revision":1}
 17	Find for a word of the earlier fields behind it	0	the contract: a reference that stands under the key stays as it was
+9b	alice on a binding made before memory was turned off: Find	2	report [{"source":"host_references","outcome":"complete","freshness":"stale"}]
+9b	retire on that standing binding, memory off: answer	-	{"outcome":"written","key":"docs/layoff","revision":1}
+9b	retire of the second key on a gateway bound while memory is off: answer	-	{"outcome":"denied"}
+9b	end of host_references on that gateway: answer	-	{"outcome":"ended"}
+9b	end of host_references on the standing binding: answer	-	{"outcome":"ended"}
+9b	alice on the standing binding whose source the host ended	0	expected 0; report [{"source":"host_references","outcome":"denied"}]
+9b	the owed retire, first line of alice's next binding: answer	-	{"outcome":"written","key":"docs/bonus","revision":1}
+9b	alice's first Find on that binding	0	expected 0

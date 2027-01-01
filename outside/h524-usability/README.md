@@ -25,7 +25,7 @@ host stop
 Each case runs in a workspace of its own, named by `RUN` (`RUN=2 bash …/case2.sh` for a second run on the same data
 root). A case writes its lines and answers to `$H524_SCRATCH/case<n>/transcript.txt` and its rows to
 `$H524_SCRATCH/table.tsv`. Cases 5, 5b, 13 and 18 take a size and a run number (`case5.sh 1000 1`). Case 10 reads the
-references that `case5.sh 1000 1` and `case5.sh 1000 2` leave standing. Cases 7, 9, 11 and 15 archive a workspace,
+references that `case5.sh 1000 1` and `case5.sh 1000 2` leave standing. Cases 7, 9, 9b, 11 and 15 archive a workspace,
 write the daemon's user file, or stop and start the daemon: give them a data root that nothing else uses.
 
 ## The cases
@@ -37,7 +37,7 @@ write the daemon's user file, or stop and start the daemon: give them a data roo
 | 4 | a group of readers under one principal, and one member leaving |
 | 5, 5b | N references handed in and retired, as one run of lines and one line at a time |
 | 6, 6b | fifteen and sixteen bound gateways, and a `retire` for a principal with none |
-| 7, 9 | a taking back that arrives under an archive, and with memory off |
+| 7, 9, 9b | a taking back that arrives under an archive, and with memory off; memory turned off while the reader's binding stands |
 | 8 | version 1, a `reach` from another workspace, the tool mode, and the `order` at its bound |
 | 10 | the host that lost its own list of keys; the operator's `show` and `delete-memory` |
 | 11 | an earlier copy of the store put back behind a taking back |
