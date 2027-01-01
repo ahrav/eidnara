@@ -36,8 +36,12 @@ const MANAGED_DIR: &str = "eidnara";
 /// The provider's own directory in the data root.
 const SCRATCH_DIR: &str = "portable-conformance";
 const SEEDING_MARKER: &str = "portable-seeding.marker";
-/// The daemon's record of its lifecycle in the managed directory, whose `pid` names the process that a pause stops.
-const LIFECYCLE_RECORD: &str = "run/host-lifecycle.json";
+/// The daemon's lifetime lock under the data root, which its process holds exclusively by `flock` while it lives.
+const LIFETIME_LOCK: &str = ".eidnara-coordination/lifetime.lock";
+/// Sends the signal `$1` to the process that holds the file `$2`, of inode `$3`, open and locked so, and prints its id;
+/// it ends with 3 where `/proc/locks` names no such process.
+const SIGNAL_THE_HOLDER: &str = r#"while read -r _ kind _ mode pid at _; do [ "$kind $mode ${at##*:}" = "FLOCK WRITE $3" ] &&
+for fd in /proc/"$pid"/fd/*; do [ "$fd" -ef "$2" ] && kill -s "$1" "$pid" && echo "$pid" && exit 0; done; done </proc/locks; exit 3"#;
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const MAX_OUTPUT_BYTES: u64 = 1 << 20;
@@ -131,9 +135,9 @@ pub struct Launch {
 /// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A case's restart of the
 /// store closes no gateway: it stops the daemon, which fails where it had ended by itself, and starts it again, or
 /// starts it alone where the case had stopped it, and fails where none was ever started. A gateway that ends by itself
-/// there fails its next call or its close. A case's pause stops the daemon's process, which the daemon's own lifecycle
-/// record under the data root names, by `SIGSTOP` through the `kill` of `sh`, and returns once `/proc` reports it
-/// stopped; the release sends `SIGCONT`. A daemon that a case left paused is let go at the next `open`, `stop` or drop,
+/// there fails its next call or its close. A case's pause stops the process that holds the data root's lifetime lock,
+/// the daemon of this run while it lives, by `SIGSTOP` through `sh`, and returns once `/proc` reports it stopped; the
+/// release sends `SIGCONT`. The daemon's lifecycle record is not read. A daemon that a case left paused is let go at the next `open`, `stop` or drop,
 /// ahead of its gateways' close, and stopped behind them. A daemon that `start` reports `already_running` at the provider's first start
 /// fails that start and stays running. [`Launch`] lists the calls that a launcher gets.
 ///
@@ -189,8 +193,8 @@ struct Store {
     scan_bound: Option<u32>,
     /// Whether a store state stopped the running daemon and none started it again.
     is_lost: bool,
-    /// The process id of the daemon while a store state holds it paused.
-    paused: Option<String>,
+    /// Whether a store state holds the daemon paused, or a signal that was to let it go failed: it is owed a `SIGCONT`.
+    paused: bool,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
@@ -662,10 +666,11 @@ impl BuildProvider {
     /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
     /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
     /// number among the provider's opens. A daemon that the case left paused is let go ahead of the closes and stopped
-    /// behind them, so the next case starts its own.
+    /// behind them, so the next case starts its own; the pause stays owed until one of the two succeeded.
     fn end_case(&mut self) -> Result<(), ProviderError> {
-        let paused = self.store.paused.take();
-        let mut closed = paused.as_deref().map_or(Ok(()), |pid| signal(pid, "CONT"));
+        let paused = self.store.paused;
+        let mut closed = (paused.then(|| self.signal("CONT")).transpose()).map(drop);
+        let let_go = closed.is_ok();
         let case = self.cases;
         for (name, gateway) in self.store.gateways.drain() {
             let failure = gateway.close().map_err(|ProviderError(cause)| {
@@ -676,10 +681,30 @@ impl BuildProvider {
             });
             closed = closed.and(failure);
         }
-        if paused.is_some() {
-            closed = closed.and(self.stop_daemon().map(drop));
+        if paused {
+            let stopped = self.stop_daemon().map(drop);
+            self.store.paused = !let_go && stopped.is_err();
+            closed = closed.and(stopped);
         }
         closed
+    }
+
+    /// Sends the signal to the process that holds this data root's lifetime lock, the daemon of this run, and returns its
+    /// id, or `None` where no process holds the lock: the daemon has ended, and nothing is signalled. One `sh` finds the
+    /// holder and signals it, which narrows the time in which its number could pass to another process and does not
+    /// close it.
+    fn signal(&self, name: &str) -> Result<Option<String>, ProviderError> {
+        let lock = self.data_root.join(LIFETIME_LOCK);
+        let held = std::fs::metadata(&lock).map_err(|cause| failed("the lifetime lock", cause))?;
+        let mut kill = Command::new("sh");
+        kill.args(["-c", SIGNAL_THE_HOLDER, "sh", name]).arg(&lock);
+        let ran = finish(kill.arg(held.ino().to_string()).stdin(Stdio::null()))?;
+        let pid = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+        match ran.status.code() {
+            Some(0) => Ok(Some(pid)),
+            Some(3) => Ok(None),
+            _ => Err(failed(&format!("SIG{name} to the daemon"), ran.status)),
+        }
     }
 
     fn mark(&mut self) -> Result<(), ProviderError> {
@@ -1137,22 +1162,16 @@ impl Provider for BuildProvider {
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
             StoreState::Paused => {
                 self.runs_its_own_daemon()?;
-                // The daemon's own lifecycle record names its process, and holds no key.
-                let record = bounded(&self.data_root.join(MANAGED_DIR).join(LIFECYCLE_RECORD)).ok();
-                let record = record.and_then(|it| serde_json::from_slice::<Value>(&it).ok());
-                let pid = record.and_then(|it| Some(it["pid"].as_u64()?.to_string()));
-                let pid = pid.ok_or_else(|| error("the lifecycle record names no process"))?;
-                signal(&pid, "STOP")?;
-                let stat = format!("/proc/{pid}/stat");
-                self.store.paused = Some(pid);
-                // The state is the first field behind the command's closing parenthesis: `T` once the kernel has stopped it.
-                let stopped = || {
-                    let stat = std::fs::read_to_string(&stat).unwrap_or_default();
-                    stat.rsplit_once(") ")
-                        .is_some_and(|(_, state)| state.starts_with('T'))
+                // Owed from here on, since the signal can have landed where its helper fails.
+                self.store.paused = true;
+                let Some(pid) = self.signal("STOP")? else {
+                    self.store.paused = false;
+                    return Err(error("no process holds the data root's lifetime lock"));
                 };
-                let deadline = Instant::now() + CLOSE_WAIT;
-                while !stopped() {
+                // The state is the first field behind the command's closing parenthesis: `T` once the kernel has stopped it.
+                let (stat, deadline) = (format!("/proc/{pid}/stat"), Instant::now() + CLOSE_WAIT);
+                let stopped = |stat: String| matches!(stat.rsplit_once(") "), Some((_, state)) if state.starts_with('T'));
+                while !std::fs::read_to_string(&stat).is_ok_and(stopped) {
                     if Instant::now() >= deadline {
                         return Err(error("the daemon did not stop at SIGSTOP"));
                     }
@@ -1160,10 +1179,14 @@ impl Provider for BuildProvider {
                 }
                 Ok(())
             }
-            StoreState::Resumed => match self.store.paused.take() {
-                Some(pid) => signal(&pid, "CONT"),
-                None => Err(error("no step paused the daemon")),
-            },
+            StoreState::Resumed if !self.store.paused => Err(error("no step paused the daemon")),
+            StoreState::Resumed => {
+                // A signal that fails leaves the pause owed to the next `open`, `stop` or drop.
+                let let_go = self.signal("CONT")?;
+                self.store.paused = false;
+                let ended = error("the paused daemon has ended");
+                let_go.map(drop).ok_or(ended)
+            }
         }
     }
 
@@ -1723,15 +1746,6 @@ fn finish(command: &mut Command) -> Result<Output, ProviderError> {
 fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     let meta = std::fs::metadata(path).map_err(|cause| failed(what, cause))?;
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
-}
-
-/// Sends the process `pid` the signal `name` by the `kill` of `sh`, since this crate links nothing that sends one.
-fn signal(pid: &str, name: &str) -> Result<(), ProviderError> {
-    let mut kill = Command::new("sh");
-    kill.args(["-c", "kill -s \"$1\" \"$2\"", "sh", name, pid]);
-    let ended = finish(kill.stdin(Stdio::null()))?.status;
-    let reached = ended.success().then_some(());
-    reached.ok_or_else(|| error(format!("SIG{name} did not reach the daemon: {ended}")))
 }
 
 /// The bytes of a manifest, a regular file of at most 1 MiB, so that neither a FIFO nor an endless file holds the
