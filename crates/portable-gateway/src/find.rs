@@ -9,7 +9,7 @@
 //! at most one lookup for each result in all, the order of equal rows by their keys on a version 2 binding, whose first
 //! lookup also names the rows equal to the last one of the cut,
 //! and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it and gives each result its label ([`Row::label`]). Beside it stands the ranking of the
+//! hidden since the scan read it and gives each result its label ([`Payload::label`]). Beside it stands the ranking of the
 //! candidates a request carries ([`candidates`]), and
 //! [`ranking`] makes one list of the two. The references of a host stand in it as candidates do, each read from the daemon's
 //! rows of the binding's principal ([`read_references`]). Read shares the decoded answers, the rule of the rows the contract serves, the
@@ -278,8 +278,25 @@ impl Payload {
         (self.summary, rationale)
     }
 
+    /// The label of a memory whose head holds the payload, in a row that is `labeled` as given, by the `caution` that the
+    /// lookup of its key read. It is the caution, but for `inferred` on a labeled row of ended work
+    /// ([`Payload::is_ended_work`]): that is `outdated`. `inferred` is the word of a labeled head of which the store says
+    /// nothing else, so the record says more; `disputed` and `outdated` are marks of the store's own and stay, and a head
+    /// with no caution gets none.
+    pub(crate) fn label(&self, labeled: bool, caution: Option<Label>) -> Option<Label> {
+        match caution {
+            Some(Label::Inferred) if labeled && self.is_ended_work() => Some(Label::Outdated),
+            _ => caution,
+        }
+    }
+
     /// Whether the rationale is a capture's record ([`captured`]) of work in progress that ended: its `lifetime` is
     /// the string `current_work`, and its `ended_by` an object with a string `memory` and a string `session`.
+    ///
+    /// The daemon's capture writes the form (`Rewrite::Ended` in its `memory_capture.rs`), and the plugins' scan reads the
+    /// same members (`workInProgressOf` in `kernel-memory-search.ts`). The scan also asks for capture's lineage and source
+    /// kind and for a kind that is neither a finding nor a rejected approach. The gateway goes by the form alone, as the
+    /// contract's item states, so the form is no proof that capture wrote the row.
     fn is_ended_work(&self) -> bool {
         let is_ended = || {
             let record = captured(&self.rationale)?;
@@ -457,19 +474,6 @@ impl Row {
             })
     }
 
-    /// The label of a memory whose head the row is, by the `caution` that the lookup of its key read. It is the
-    /// caution, but for `inferred` on a labeled row of ended work ([`Payload::is_ended_work`]): that is `outdated`.
-    pub(crate) fn label(&self, caution: Option<Label>) -> Option<Label> {
-        match (caution, &self.decision) {
-            (Some(Label::Inferred), Some(decision))
-                if self.labeled && decision.payload.is_ended_work() =>
-            {
-                Some(Label::Outdated)
-            }
-            _ => caution,
-        }
-    }
-
     /// The object id and the reference of a row that keeps one, as a candidate of its source. `None` for a row of another
     /// writer, for one that the page serves masked or overwritten, which shows no field to match or no key to name, and for a
     /// key or a revision that no answer can carry.
@@ -541,7 +545,7 @@ pub(crate) enum Chain {
         head_revision: i64,
         head_live: bool,
         /// The head's caution as the lookup read it at the tip, decoded into a word of the contract's label, from which
-        /// [`Row::label`] takes the answer's label; absent for a head with no caution. Reading an absent member as no
+        /// [`Payload::label`] takes the answer's label; absent for a head with no caution. Reading an absent member as no
         /// caution assumes a daemon of the gateway's own build, whose
         /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
         /// as the contract crate decodes one.
@@ -1692,7 +1696,7 @@ pub(crate) fn decoded<T: DeserializeOwned>(
 
 /// The rows of `kept`, rows of `source` each beside its rank in the Find's list, that make results: each with its
 /// own chain's first id as its key, the revision it was read at and the label
-/// that its head's row gives by the lookup's caution ([`Row::label`]), as long as its record is still served; and the
+/// that its head's row gives by the lookup's caution ([`Payload::label`]), as long as its record is still served; and the
 /// state its heads were read at, 0 where none was.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
@@ -1871,7 +1875,7 @@ struct Keyed {
 }
 
 /// Reads the heads of `keyed` by id, at the tip or at `as_of`, and keeps the rows it confirms, none where a read fails or
-/// outlasts the budget, each with the label that this read of its head gives ([`Row::label`]). An answer of the
+/// outlasts the budget, each with the label that this read of its head gives ([`Payload::label`]). An answer of the
 /// heads counts only where it stands at a state no older than the scan's `snapshot`,
 /// or at the first answer's state for a later read, and serves each id at most once and no id it was not asked
 /// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
@@ -1923,13 +1927,14 @@ async fn served<D: Daemon>(
                 continue;
             };
             let revision = u64::try_from(head.object.source_revision);
-            keyed.label = head.label(keyed.caution);
             keyed.served = Some(
                 head.in_contract()
                     && revision == Ok(keyed.memory.revision)
                     && head.object.created_commit_seq == keyed.memory.recency
                     && (keyed.caution.is_some() || !head.labeled),
             );
+            let confirmed = (head.decision.as_ref()).filter(|_| keyed.served == Some(true));
+            keyed.label = confirmed.and_then(|it| it.payload.label(head.labeled, keyed.caution));
             progressed = true;
         }
         if !heads.truncated || !progressed {
