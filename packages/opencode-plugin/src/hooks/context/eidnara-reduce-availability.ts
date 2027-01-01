@@ -19,8 +19,9 @@ import { refreshOpenCodeDbPresence, withReadOnlySessionDb } from "./read-session
  * Todowrite permission freshness is independent of the frozen tools map.
  *
  * When the tools map is absent, does not deny the wildcard, or the OpenCode DB is unreadable, availability defaults to true.
- * Under a configuration that takes `eidnara_reduce` from every agent, the tool is absent unless the tools map allows it.
- * Without a database that map cannot be read, and the tool stays present there as well.
+ * Under a configuration that takes `eidnara_reduce` from every agent, the tool is absent unless the tools map allows it,
+ * and that map is read there as OpenCode reads it, wildcards and all. Without a database file the map cannot be read,
+ * and the tool stays present there as well; that verdict is kept as final, as it is without the switch.
  *
  * A subagent has another `eidnara_reduce` verdict: OpenCode can leave the tool out by the rules of its agent, which no tools map shows. It stands for the session under that agent, and the rules are read again where OpenCode goes on with the session under another one.
  */
@@ -40,11 +41,11 @@ const EIDNARA_REDUCE_TOOL = "eidnara_reduce";
 const TODOWRITE_TOOL = "todowrite";
 
 /**
- * What the tools of each session's first prompt say of each tool is cached for each `(tool, session)` pair, with `null`
- * where they say nothing. The answer for that case is the asking instance's, so it is not kept here.
+ * Verdicts are cached independently for each `(tool, session)` pair, and the one of `eidnara_reduce` behind OpenCode's
+ * switch apart from the one without it: two instances of a process can ask for one session, each with its own.
  * The 1,000-entry cap supports at most 500 sessions when both `eidnara_reduce` and `todowrite` have entries.
  */
-const availabilityBySession = new BoundedSessionMap<boolean | null>(1000);
+const availabilityBySession = new BoundedSessionMap<boolean>(1000);
 /** Whether a subagent has `eidnara_reduce` under the agent of its last request, by the first read of the rules of that one that succeeded. */
 const reduceBySubagent = new BoundedSessionMap<{ agent: string; callable: boolean }>(1000);
 
@@ -86,32 +87,43 @@ function cacheKey(toolName: string, sessionId: string): string {
     return `${toolName}\u0000${sessionId}`;
 }
 
-/**
- * A null result means the tools map carries no signal. OpenCode makes a rule of the session of each entry, in their
- * order: an exact `false` takes the tool, and else the last entry whose name matches it by wildcard decides.
- */
+/** A null result means the tools map carries no signal. */
 function verdictFromToolsMap(tools: unknown, toolName: string): boolean | null {
     if (tools === null || typeof tools !== "object" || Array.isArray(tools)) return null;
     const map = tools as Record<string, unknown>;
+    if (map[toolName] === true) return true;
     if (map[toolName] === false) return false;
+    if (map["*"] === false) return false;
+    return null;
+}
+
+/**
+ * What the tools map of a first prompt says of `eidnara_reduce` where OpenCode's configuration takes the tool away, or
+ * null where it says nothing. It is read there as OpenCode reads it, since an entry can give the tool back: OpenCode
+ * makes a rule of the session of each entry, in their order, an exact `false` takes the tool from the prompt that
+ * carries it, and else the last entry whose name matches the tool by wildcard decides.
+ */
+function reduceVerdictBehindTheSwitch(tools: unknown): boolean | null {
+    if (!isRecord(tools)) return null;
+    if (tools[EIDNARA_REDUCE_TOOL] === false) return false;
     const matches = ([name, on]: [string, unknown]) =>
-        typeof on === "boolean" && wildcardMatches(name, toolName);
-    const last = Object.entries(map).filter(matches).pop();
+        typeof on === "boolean" && wildcardMatches(name, EIDNARA_REDUCE_TOOL);
+    const last = Object.entries(tools).filter(matches).pop();
     return last ? last[1] === true : null;
 }
 
 /**
- * The resolver reads the OpenCode DB and fails open when it is unavailable or unreadable.
- * read fails. `unsaid` is the verdict where the tools map of the first user message carries no signal.
+ * The resolver reads the OpenCode DB and fails open when it is unavailable or unreadable. `switched` asks for
+ * `eidnara_reduce` behind OpenCode's switch: the tool is then absent where the first prompt's tools say nothing of it.
  */
 function resolveToolAvailability(
     sessionId: string,
     toolName: string,
-    unsaid = true,
+    switched = false,
 ): ToolAvailabilityVerdict {
-    const key = cacheKey(toolName, sessionId);
+    const key = cacheKey(switched ? `${toolName}, switched` : toolName, sessionId);
     const cached = availabilityBySession.get(key);
-    if (cached !== undefined) return { callable: cached ?? unsaid, frozen: true };
+    if (cached !== undefined) return { callable: cached, frozen: true };
     // The resolver freezes the fail-open verdict when no database exists so hash persistence can proceed.
     // Caching the verdict keeps it final: a database that appears later cannot replace a frozen verdict consumers have already persisted.
     if (!refreshOpenCodeDbPresence()) {
@@ -132,10 +144,12 @@ function resolveToolAvailability(
                     .get(sessionId) as { tools: string | null } | undefined,
         );
         if (!row) return { callable: true, frozen: false }; // session not persisted yet
-        const verdict =
-            row.tools === null ? null : verdictFromToolsMap(JSON.parse(row.tools), toolName);
-        availabilityBySession.set(key, verdict);
-        return { callable: verdict ?? unsaid, frozen: true };
+        const tools = row.tools === null ? null : JSON.parse(row.tools);
+        const resolved = switched
+            ? (reduceVerdictBehindTheSwitch(tools) ?? false)
+            : (verdictFromToolsMap(tools, toolName) ?? true);
+        availabilityBySession.set(key, resolved);
+        return { callable: resolved, frozen: true };
     } catch (error) {
         sessionLog(sessionId, `${toolName} availability read failed (fail-open):`, error);
         return { callable: true, frozen: false };
@@ -145,6 +159,7 @@ function resolveToolAvailability(
 /** Drop a cached verdict for one tool of one session (test/reset helper). */
 function clearToolAvailability(sessionId: string, toolName: string): void {
     availabilityBySession.delete(cacheKey(toolName, sessionId));
+    availabilityBySession.delete(cacheKey(`${toolName}, switched`, sessionId));
 }
 
 /**
@@ -159,13 +174,14 @@ export function resolveEidnaraReduceAvailability(
     takenAway = false,
 ): EidnaraReduceAvailabilityVerdict {
     if (!registered) return { callable: false, frozen: true };
-    return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL, !takenAway);
+    return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL, takenAway);
 }
 
 /**
  * Whether the configuration that OpenCode builds its agents from takes `eidnara_reduce` from every agent: its
  * `permission`, where OpenCode writes a `tools` entry as well, denies the tool, and no agent's own entry allows it
- * again. `hidden` names Eidnara's own agents, whose sessions get no tags, and OpenCode runs no agent that is disabled.
+ * again. An agent that is hidden under a name of `hidden` is Eidnara's own, whose sessions get no tags; one that
+ * another plugin puts there in sight counts. OpenCode runs no agent that is disabled.
  * OpenCode reads its configuration once for a directory, so the answer stands for the instance. One agent that
  * allows the tool keeps every session as it was: a session can go on under another agent, and a tool that is offered
  * with no tags is worse than tags with no tool. A configuration that cannot be read takes nothing away.
@@ -175,7 +191,7 @@ export function reduceTakenAwayBy(config: unknown, hidden: readonly string[] = [
         if (!isRecord(config)) return false;
         const own = permissionRules(config.permission);
         const runs = ([name, agent]: [string, unknown]) =>
-            !hidden.includes(name) && isRecord(agent) && agent.disable !== true;
+            isRecord(agent) && !agent.disable && !(agent.hidden && hidden.includes(name));
         const agents = Object.entries(isRecord(config.agent) ? config.agent : {}).filter(runs);
         // The empty entry stands for each agent that has none of its own: the configuration's rules alone hold for it.
         return [{}, ...agents.map(([, agent]) => agent as Record<string, unknown>)].every((agent) =>
@@ -286,14 +302,12 @@ function permissionRules(value: unknown): PermissionRule[] {
     if (!isRecord(value)) throw new Error("OpenCode permission payload is malformed");
 
     const result: PermissionRule[] = [];
-    if (Object.hasOwn(value, "rules")) {
-        if (!Array.isArray(value.rules)) {
-            throw new Error("OpenCode permission rules are malformed");
-        }
+    // The SDK wraps expanded rules in a list under `rules`. In a configuration `rules` is a permission's name.
+    if (Array.isArray(value.rules)) {
         result.push(...permissionRules(value.rules));
     }
     for (const [permission, configured] of Object.entries(value)) {
-        if (permission === "rules") continue;
+        if (permission === "rules" && Array.isArray(configured)) continue;
         const simpleAction = actionOf(configured);
         if (simpleAction) {
             // OpenCode interprets a simple string permission as a whole-tool rule.

@@ -263,14 +263,27 @@ describe("two directories of one process", () => {
                 (config) => (config.agent.helper = allows),
                 true,
             ],
-            // Eidnara puts its own agent in the place of this entry.
+            // Eidnara puts its own agent in the place of this entry. That one allows the tool in every directory
+            // here, by the user file below, and counts in none.
             [
                 "own-agent",
                 { permission: deny, agent: { "context-researcher": allows } },
                 () => {},
                 false,
             ],
+            // A plugin behind Eidnara puts an agent in sight under the name of Eidnara's own.
+            [
+                "own-name",
+                { permission: deny },
+                (config) => (config.agent["context-researcher"] = allows),
+                true,
+            ],
         ];
+        const eidnara = {
+            history_summarizer: { model: "fixture/deterministic" },
+            context_researcher: allows,
+        };
+        writeFileSync(join(root, "config/eidnara/eidnara.jsonc"), JSON.stringify(eidnara));
         // The tools of a first prompt that OpenCode stored come ahead of the configuration, and these say nothing.
         mkdirSync(join(root, "data", "opencode"), { recursive: true });
         const db = new Database(join(root, "data", "opencode", "opencode.db"));
