@@ -2,13 +2,15 @@
 
 Seat h520 of the campaign eid-1, from 07:06 UTC on 1 January 2027, host x86_64, kernel
 6.12.120-145.220.amzn2023. This directory holds the seat's records and is no part of the product: no ticket
-lands it. The prototype is the four commits beneath it on this branch, on the default branch's `e6ab7712a2`:
+lands it. The prototype is five commits of this branch, on the default branch's `e6ab7712a2`:
 
 - `121ac44b3f`: a connection key that can be narrowed, the key overwritten once used, and a closed memory image.
 - `7785d6ea4e`: a caveat can pin the module of a route.
 - `73240e48fd`: the closed image is a serving gateway's own choice (it failed 19 of the tree's tests on the two
   commits before).
 - `fe9b400043`: a test of the control path for `host.shutdown` and `host.projects` on a narrowed connection.
+- `d38cbd8659`: a test over the fixture daemon for a gateway that narrows its key (committed and pushed by the
+  campaign's clock at 09:23 UTC under its own message, "Keep the work of the outside seat h520 as it stood at its end").
 
 The bet: the daemon's key itself (`eidnara/run/connection.json`, the one secret of the setup handshake), read as a
 cloud's request signing, a capability system and a kernel hold a root secret.
@@ -16,7 +18,7 @@ cloud's request signing, a capability system and a kernel hold a root secret.
 ## What stands where
 
 - `requests/`: the seat's requests to the lead as filed, with the lead's answers. `OUTSIDE-explore-bet` is the bet;
-  `OUTSIDE-explore-key-roads`, `-narrowed-key`, `-keyless-gateway` and `-closed-image` are the findings; `-table` and
+  `OUTSIDE-explore-key-roads`, `-narrowed-key`, `-keyless-gateway` and `-closed-image` are the findings; `-ideas` is what remains; `-table` and
   `-table-2` the result table; `-result` the result note.
 - `wire-draft.md`: a draft of what a ticket would add to `docs/host-wire-protocol.md` for the narrowed key. The
   prototype changes no document.
