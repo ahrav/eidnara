@@ -32,7 +32,7 @@ const WRITE = "mcp__eidnara__memory_write";
 const REPO_ROOT = join(import.meta.dir, "../../..");
 const README = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
 /** The version in the README's row of the harness, read by the row's ruled words. */
-const VERSION = /run once, headless, on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
+const VERSION = /run headless on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
 
 /** The answers a daemon gives for the case's memory at revision 7, written by hand from the contract. */
 const FOUND = `{"request_id":"call-1","results":[{"source":"memory","key":"${KEY}","revision":7,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}`;
