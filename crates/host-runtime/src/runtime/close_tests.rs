@@ -1782,3 +1782,59 @@ async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_writ
         );
     }
 }
+
+/// A connection that proved a narrowed key (`crate::scope`) is refused the two control requests that reach beyond
+/// every route, `host.shutdown` and `host.projects`, with `scope_denied`, and is answered `host.status`; the host is
+/// not stopped and the connection stands. A host that holds such a connection's `route.open` alone to its caveats
+/// fails here.
+#[tokio::test]
+async fn a_narrowed_connection_is_refused_the_hosts_stop_and_its_projects() {
+    let shared = shared();
+    let token = CancellationToken::new();
+    let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+    let (_, scope) = crate::scope::Scope::of_hello(&[7; 32], &["{}".to_owned()])
+        .expect("a caveat that reads")
+        .expect("a scope");
+    let generation = Arc::new(GenerationCore {
+        id: 1,
+        token,
+        read_cancel: CancellationToken::new(),
+        read_tasks: TaskTracker::new(),
+        shutdown_complete: CancellationToken::new(),
+        writer,
+        pending: Mutex::new(HashMap::new()),
+        pings: Mutex::new(HashMap::new()),
+        busy_rejects: Arc::new(Semaphore::new(4)),
+        terminal_credits: Arc::new(Semaphore::new(2)),
+        next_ping_corr: AtomicU64::new(1),
+        scope: Some(scope),
+    });
+    let mut ask = async |corr: u64, action: crate::control::ControlAction| {
+        crate::connection::handle_control(&shared, &generation, corr, action).await;
+        let frame = tokio::time::timeout(Duration::from_secs(5), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        let header = crate::wire::decode_header(&frame.bytes).unwrap();
+        assert_eq!(header.corr, corr);
+        (header.ty, frame)
+    };
+    for (corr, action) in [
+        (1, crate::control::ControlAction::HostShutdown),
+        (2, crate::control::ControlAction::HostProjects),
+    ] {
+        let (ty, refused) = ask(corr, action).await;
+        assert_eq!(ty, crate::wire::FrameType::Error, "request {corr}");
+        let body: serde_json::Value =
+            serde_json::from_slice(&refused.bytes[crate::wire::HEADER_LEN..]).unwrap();
+        assert_eq!(
+            body["code"],
+            crate::scope::CODE_SCOPE_DENIED,
+            "request {corr}"
+        );
+    }
+    let (ty, _status) = ask(3, crate::control::ControlAction::HostStatus).await;
+    assert_eq!(ty, crate::wire::FrameType::Response);
+    assert!(!shared.shutdown.is_cancelled(), "the host is not stopped");
+    assert!(!generation.token.is_cancelled(), "the connection stands");
+}
