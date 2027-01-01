@@ -27,7 +27,7 @@ pub enum Served {
     /// The input ended, and each of its lines was answered that asks for an answer.
     Ended,
     /// It stopped at entry because the gateway was already lost, or after it answered the request that
-    /// detected the loss.
+    /// detected the loss; [`serve_tools`](crate::serve_tools), after it answered the call whose Bind behind the loss ended it.
     Lost,
 }
 

@@ -2389,7 +2389,10 @@ serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
-- State: in force from 2026-12-26, in a build from source; its words on how many tools the mode lists, and on a tool
+- State: in force from 2026-12-26, in a build from source; its words "binds once" and on a server that "ends, and the
+  harness has to start it again" at a lost daemon have given way since #1324: the server stays up behind that loss,
+  binds again from its launch at its next call, and ends only where it cannot bind as at its launch; its words on how
+  many tools the mode lists, and on a tool
   that writes waiting for the contract's writes, have given way to D138 since #2680. The pinned build of release 1 lacks
   the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`

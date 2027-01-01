@@ -15,11 +15,11 @@ use portable_contract::{
 use portable_gateway::{Arrival, Gateway, Served, ToolLaunch, serve_tools};
 use serde_json::{Map, Value, json};
 
-use super::memory_off::{ON, checkout, project_tier, switch_memory};
+use super::memory_off::{OFF, ON, checkout, checkout_in, project_tier, switch_memory};
 use super::process::{key_forms, place_marker, run, seeded, started};
 use super::tool_writes::{sentence as sentence_of_a_write, write_call};
 use super::write_effects::put as put_form;
-use super::{ALPHA_ROOT, Daemon, label, served_to_tools};
+use super::{ALPHA_ROOT, Daemon, ScriptedHost, label, served_to_tools};
 use crate::support::gateway_process::{
     GatewayProcess as Process, answer_in, bind, find, gateway_command, handle_of, private_dir, put,
     read, text,
@@ -434,9 +434,10 @@ async fn a_line_handed_over_is_held_to_the_line_bound() {
     assert_eq!(replies, [unread.clone(), pong(2), unread, pong(4)]);
 }
 
-/// An `unavailable` behind which the server stays up keeps its row's sentence, which asks for a resend: here a Find,
+/// An `unavailable` under a binding keeps its row's sentence, which asks for a resend: here a Find,
 /// a Read and a `write` that waited past their deadline, which a mode that goes by the word alone for [`SERVER_ENDS`] or
-/// for what a `write` is told there tells that the server has ended. The `ping` behind it is answered. The rows that end the daemon hold the other sentence.
+/// for what a `write` is told there tells that the server has ended. The `ping` behind it is answered. The calls that
+/// find the daemon lost, or none to bind, hold [`NO_BINDING`], and those behind which the server ends the other.
 #[tokio::test]
 async fn an_unavailable_that_leaves_the_server_up_asks_for_a_resend() {
     let daemon = Daemon::start().await;
@@ -1316,10 +1317,15 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     that is searched. This server reads the one workspace that its launch named.";
 
 /// The sentence of a Find's or a Read's `unavailable` behind which the server ends: the mode's own, where the row asks for a resend.
-const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says \
-    nothing of what the memory holds. The tools answer again once a daemon runs and the harness has started the server \
-    anew, which some harnesses do at the next call: call once more later, and where that fails too, go on without the \
+const SERVER_ENDS: &str = "This server lost its daemon and could not bind again: it has ended with this answer, which \
+    says nothing of what the memory holds. The tools answer again only if the harness starts the server anew and it can \
+    bind, which some harnesses try at the next call: call once more later, and where that fails too, go on without the \
     memory and say so.";
+
+/// The sentence of a Find's or a Read's `unavailable` where the server has no binding and stays up: the mode's own too.
+const NO_BINDING: &str = "This server lost its daemon, and this answer does not tell you what the memory holds. The \
+    server still runs and tries to bind again at each later call. Call the tool again, at most twice, a little later; \
+    where it is still `unavailable`, go on without the memory and say so.";
 
 /// The sentence of a `partial` Find that stopped at the scan bound, with a result or with none, and the gap's line behind
 /// it: written by hand here and held to the words that it keeps of the gap's row.
@@ -1443,8 +1449,9 @@ fn sentence(word: &str) -> String {
 /// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
 /// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
-/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
-/// 1.
+/// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and says that the
+/// server has no binding and still runs, behind which the server answers a `ping` and ends with status 0 at the end of
+/// its input.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -1486,7 +1493,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         ("missing", sentence("missing"), read("r", &handle, "k", 1)),
         ("denied", sentence("denied"), other),
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "")),
-        ("unavailable", SERVER_ENDS.to_owned(), read("r", &handle, "k", 1)),
+        ("unavailable", NO_BINDING.to_owned(), read("r", &handle, "k", 1)),
     ];
     let mut killed = false;
     for (id, (word, next, mut asked)) in (1..).zip(asks) {
@@ -1533,11 +1540,13 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         assert_eq!(answer, plainly, "{word}");
         assert!(plainly.to_string().contains(word), "{word}: {plainly}");
     }
-    let status = server.wait_for_exit("the server waited for input behind the loss");
-    assert_eq!(status.code(), Some(1));
-    let (_, left, log) = server.finish();
-    assert!(left.is_empty(), "{left:?}");
-    assert_eq!(notes(&log).last().expect("a line")["event"], "daemon_lost");
+    let pinged = result(&mut server, &request(0, "ping", json!({})).to_string());
+    assert_eq!(pinged, json!({}), "the server ended with its daemon");
+    let (status, left, log) = server.finish();
+    assert_eq!((status, left.len()), (0, 0), "{log}");
+    let events = notes(&log);
+    let last: Vec<_> = events.iter().rev().take(2).map(|it| &it["event"]).collect();
+    assert_eq!(last, ["input_ended", "daemon_lost"], "{log}");
     assert_eq!(plain.finish().0, 1);
 }
 
@@ -1683,7 +1692,7 @@ async fn an_answer_without_a_label_is_as_today() {
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "harbor")),
         ("content", sentence("content"), read("r", &handle, &verified, 1)),
         ("complete", WITH_RESULTS.to_owned(), find("r", &handle, "rowan")),
-        ("unavailable", SERVER_ENDS.to_owned(), read("r", &handle, &verified, 1)),
+        ("unavailable", NO_BINDING.to_owned(), read("r", &handle, &verified, 1)),
     ];
     let mut lines = Vec::new();
     for (id, (word, next, asked)) in (1..).zip(asks) {
@@ -1701,7 +1710,7 @@ async fn an_answer_without_a_label_is_as_today() {
 
 /// O1.5: a Find's sentence goes by its `memory` report and by whether it has a result. Beside `complete` it sends to
 /// `memory_read` where there is one and says that nothing matched where there is none; beside every other report it is
-/// the word's, but for the `unavailable` behind which the server ends. A `partial` one whose scan stopped behind an
+/// the word's, but for the `unavailable` of the call that finds the daemon lost. A `partial` one whose scan stopped behind an
 /// expired record holds no result, and its sentence says that this is no word that nothing matched; beside `partial` a
 /// line for the gap stands behind the sentence. Another source's report beside it moves nothing. All else is the plain
 /// gateway's answer, as [`compared`] has it. A mode that goes by the word alone fails, and so does one that says that
@@ -1736,7 +1745,7 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
         ("partial", 0, find("r", &handle, "ferry"), partial_at_the_scan_bound(false)),
         ("denied", 0, elsewhere, sentence("denied")),
         ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
-        ("unavailable", 0, find("r", &handle, "harbor"), SERVER_ENDS.to_owned()),
+        ("unavailable", 0, find("r", &handle, "harbor"), NO_BINDING.to_owned()),
     ];
     for (id, (outcome, results, asked, next)) in (1..).zip(asks) {
         if outcome == "unavailable" {
@@ -2189,7 +2198,7 @@ async fn a_call_that_the_launch_withheld_is_denied() {
     }
 }
 
-/// The memory switch holds for the server's life as the launch found it: a server bound while the project's memory is
+/// The memory switch holds for a binding as its Bind found it: a server bound while the project's memory is
 /// off finds nothing, reads `missing` and is `denied` a `write`, also where memory is on ahead of its first call, and a new
 /// server with the same launch serves the memory and writes to it. A mode that opened its route again at a call would follow the switch.
 #[tokio::test]
@@ -2243,6 +2252,211 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(answer_in(&read)["outcome"], "content", "{read}");
     assert_eq!((off.finish().0, on.finish().0), (0, 0));
+}
+
+/// Ends `daemon` by a kill and starts a daemon over the store and the data root that it leaves.
+async fn started_over(mut daemon: Daemon) -> Daemon {
+    daemon.fixture.kill();
+    Daemon::start_over(daemon._state).await
+}
+
+/// The result of the Find that is the server's call `id` and has no binding: `unavailable` for `memory` with no result,
+/// and [`NO_BINDING`], or [`SERVER_ENDS`] where the server `ends` behind it.
+fn out_of_reach(id: u64, ends: bool) -> Value {
+    let line = format!(
+        r#"{{"request_id":"call-{id}","results":[],"sources":[{{"source":"memory","outcome":"unavailable"}}]}}"#
+    );
+    let said = if ends { SERVER_ENDS } else { NO_BINDING };
+    answered(&line, &[said.to_owned()])
+}
+
+/// The request id of each line of `log` that holds one and the event of each other line, in their order.
+fn logged(log: &str) -> String {
+    let named = |note: &Value| {
+        note["request_id"]
+            .as_str()
+            .or(note["event"].as_str())
+            .map(str::to_owned)
+    };
+    Vec::from_iter(notes(log).iter().filter_map(named)).join(" ")
+}
+
+/// The launch for `workspace` that maps `directory`.
+fn mapped_launch(workspace: &str, directory: &Path) -> String {
+    let mut bind: Value = serde_json::from_str(&launch(workspace)).expect("a Bind");
+    bind["directory"] = json!(directory);
+    bind["existing_project"] = json!(true);
+    bind.to_string()
+}
+
+/// The statement that puts `summary` into the project at `directory`.
+fn put_into(directory: &Path, summary: &str) -> String {
+    let put = json!({"put": {"name": "one", "memory": text(summary)}});
+    json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true, "write": put})
+        .to_string()
+}
+
+/// The keys that the server's call `id` returns, a Find of `lantern` whose report is `complete`.
+fn keys(server: &mut Process, id: u64) -> Vec<Value> {
+    let found = answer_in(&result(server, &find_call(id, "lantern")));
+    assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+    let results = found["results"].as_array().expect("results");
+    Vec::from_iter(results.iter().map(|it| it["key"].clone()))
+}
+
+/// O5.2: a server whose daemon was killed and started over the same store answers the one call that found the loss
+/// `unavailable`, says that it lost its daemon and still runs, and serves the next ones on a binding that it made from
+/// its launch: the one record of its own workspace that a Find names, though another workspace holds the word too, and
+/// a Read of it, under the count of its calls. A plain gateway on that workspace answers its call behind the loss
+/// `unavailable` and ends with status 1. The listing is the same ahead of the loss and behind it. The log holds the
+/// launch's line for each Bind and the loss once. A server that ends at the loss fails at the listing, and so do one
+/// that binds at a listing, one whose second binding reads another workspace, one that counts its calls anew and one
+/// that tells the lost call that it has ended or to resend as at a slow store.
+#[tokio::test]
+async fn a_server_binds_again_at_the_call_behind_a_lost_daemon() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let kept = seeded(&daemon, &put("ws-again", "one", "a lantern stands")).await;
+    seeded(&daemon, &put("ws-beside", "one", "a lantern hangs")).await;
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind("b-1", "ws-again")), "b-1");
+    let mut server = Process::start(daemon.fixture.root(), &["--tools", &launch("ws-again")]);
+    let listing = request(0, "tools/list", json!({})).to_string();
+    let listed = result(&mut server, &listing);
+    assert_eq!(keys(&mut server, 1), [kept["object_id"].clone()]);
+    let _daemon = started_over(daemon).await;
+    let lost = result(&mut server, &find_call(2, "lantern"));
+    assert_eq!(lost, out_of_reach(2, false));
+    assert_eq!(result(&mut server, &listing), listed);
+    assert_eq!(keys(&mut server, 3), [kept["object_id"].clone()]);
+    let read = answer_in(&result(&mut server, &read_call(4, &kept["object_id"], 1)));
+    assert_eq!(read["content"]["summary"], "a lantern stands", "{read}");
+    let found = plain.exchange(&find("f-1", &handle, "lantern"));
+    assert_eq!(found["sources"][0]["outcome"], "unavailable", "{found}");
+    plain.wait_for_exit("the plain gateway stayed up behind the loss");
+    let (status, _, log) = server.finish();
+    assert_eq!((status, plain.finish().0), (0, 1), "{log}");
+    let expected = "launch call-1 call-2 daemon_lost launch call-3 call-4 input_ended";
+    assert_eq!(logged(&log), expected, "{log}");
+}
+
+/// O5.2: a server with no daemon stays up: the call that finds the loss and the call behind it, whose Bind finds no
+/// daemon, are `unavailable` for `memory` and say that the server still runs, the second with `denied` for a source
+/// that the mode never binds, as under a binding. The listing behind each is whole, and the first call behind a
+/// daemon's start is served. No Bind is made but at a call: the log holds one refused launch for the one call that
+/// asked. A server that ends at the loss or at the refused Bind fails, and so do one that tries on a timer and one
+/// that answers a call without a binding as a gateway ahead of its Bind does, `denied` or `unavailable` throughout.
+#[tokio::test]
+async fn a_server_without_a_daemon_stays_up_and_binds_at_the_first_call_behind_a_start() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let kept = seeded(&daemon, &put("ws-waits", "one", "a lantern stands")).await;
+    let mut server = server(&daemon, "ws-waits").await;
+    let listing = request(0, "tools/list", json!({})).to_string();
+    let listed = result(&mut server, &listing);
+    daemon.fixture.kill();
+    let lost = result(&mut server, &find_call(1, "lantern"));
+    assert_eq!(lost, out_of_reach(1, false));
+    assert_eq!(result(&mut server, &listing), listed);
+    let both = json!({"query": "lantern", "sources": ["memory", "other"], "limit": 8});
+    let beside = result(&mut server, &call(2, "memory_find", &both.to_string()));
+    let line = r#"{"request_id":"call-2","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"other","outcome":"denied"}]}"#;
+    assert_eq!(beside, answered(line, &[NO_BINDING.to_owned()]));
+    assert_eq!(result(&mut server, &listing), listed);
+    let _daemon = Daemon::start_over(daemon._state).await;
+    assert_eq!(keys(&mut server, 3), [kept["object_id"].clone()]);
+    let (status, _, log) = server.finish();
+    assert_eq!(status, 0, "{log}");
+    let words = "bound unavailable daemon_unreachable unavailable bound complete";
+    assert_eq!(outcomes(&log).join(" "), words, "{log}");
+}
+
+/// A server whose launch maps a link that leads to another project by the time it binds again, or to nothing, serves
+/// nothing behind it: the call is `unavailable` with no result and says that the server has ended, the server ends with
+/// status 1, and its log names the refusal `directory_unresolved` and nothing of the other project. A server that
+/// serves the binding of the other project returns its record, and one that stays up does not end.
+#[tokio::test]
+async fn a_server_whose_mapped_directory_leads_elsewhere_ends_and_serves_nothing_of_it() {
+    for leads_to_another in [true, false] {
+        let daemon = Daemon::start().await;
+        place_marker(&daemon);
+        let scratch = private_dir();
+        let [first, other] = ["first", "quincezq"].map(|name| checkout_in(scratch.path(), name));
+        let link = first.with_file_name("mapped");
+        std::os::unix::fs::symlink(&first, &link).expect("a link");
+        let kept = seeded(&daemon, &put_into(&first, "a lantern stands")).await;
+        let foreign = seeded(&daemon, &put_into(&other, "a lantern hangs")).await;
+        let launch = mapped_launch("ws-mapped", &link);
+        let mut server = started(&daemon, &["--tools", &launch]).await;
+        assert_eq!(keys(&mut server, 1), [kept["object_id"].clone()]);
+        std::fs::remove_file(&link).expect("the link goes");
+        if leads_to_another {
+            std::os::unix::fs::symlink(&other, &link).expect("a link to the other project");
+        }
+        let _daemon = started_over(daemon).await;
+        let lost = result(&mut server, &find_call(2, "lantern"));
+        assert_eq!(lost, out_of_reach(2, false));
+        let ended = result(&mut server, &find_call(3, "lantern"));
+        assert_eq!(ended, out_of_reach(3, true));
+        let status = server.wait_for_exit("the server stayed up behind a Bind of another project");
+        let (_, left, log) = server.finish();
+        assert_eq!((status.code(), left.len()), (Some(1), 0), "{log}");
+        let words = "bound complete unavailable directory_unresolved unavailable";
+        assert_eq!(outcomes(&log).join(" "), words, "{log}");
+        let key = foreign["object_id"].as_str().expect("a key");
+        assert!(!log.contains(key) && !log.contains("quincezq"), "{log}");
+    }
+}
+
+/// The memory switch is read at each Bind: a server bound while memory is on finds nothing once it has bound again
+/// behind a switch to off, and finds the record again once it has bound behind a switch to on, each behind the one call
+/// that found the daemon lost. A server that keeps its first route's switch finds the record throughout.
+#[tokio::test]
+async fn a_server_that_binds_again_reads_the_memory_switch_anew() {
+    let mut daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let scratch = private_dir();
+    let project = checkout_in(scratch.path(), "switched");
+    let tier = project_tier(&daemon, &project);
+    let kept = seeded(&daemon, &put_into(&project, "a lantern stands")).await;
+    let launch = mapped_launch("ws-mapped", &project);
+    let mut server = started(&daemon, &["--tools", &launch]).await;
+    let kept = vec![kept["object_id"].clone()];
+    assert_eq!(keys(&mut server, 1), kept);
+    for (id, config, found) in [(2, OFF, vec![]), (4, ON, kept)] {
+        switch_memory(&daemon, &project, &tier, config).await;
+        daemon = started_over(daemon).await;
+        let lost = result(&mut server, &find_call(id, "lantern"));
+        assert_eq!(lost, out_of_reach(id, false));
+        assert_eq!(keys(&mut server, id + 1), found, "{config}");
+    }
+    assert_eq!(server.finish().0, 0);
+}
+
+/// A server that finds a daemon of another build at the call behind the loss answers that call `unavailable`, says
+/// that the server has ended, and ends with status 1; its log names the other build once. The first daemon is a real
+/// one, and the second a host with another wire word under the same data root. A server that stays up at a daemon that
+/// it can never bind fails, and so does one that ends with the call unanswered.
+#[tokio::test]
+async fn a_server_ends_at_a_daemon_of_another_build_behind_the_loss() {
+    let mut daemon = Daemon::start().await;
+    let mut server = server(&daemon, "ws-wire").await;
+    let found = result(&mut server, &find_call(1, "lantern"));
+    assert_eq!(found, nothing_found());
+    daemon.fixture.kill();
+    std::fs::remove_file(daemon.fixture.connection_file()).expect("the publication goes");
+    let data = daemon.fixture.root().to_owned();
+    let _other = ScriptedHost::under(private_dir(), data, Some(&"0".repeat(64)));
+    let lost = result(&mut server, &find_call(2, "lantern"));
+    assert_eq!(lost, out_of_reach(2, false));
+    let ended = result(&mut server, &read_call(3, &json!("k"), 1));
+    let line = r#"{"request_id":"call-3","outcome":"unavailable"}"#;
+    assert_eq!(ended, answered(line, &[SERVER_ENDS.to_owned()]));
+    let status = server.wait_for_exit("the server stayed up at a daemon of another build");
+    let (_, left, log) = server.finish();
+    assert_eq!((status.code(), left.len()), (Some(1), 0), "{log}");
+    let expected = "launch call-1 call-2 daemon_lost answered another_build call-3";
+    assert_eq!(logged(&log), expected, "{log}");
 }
 
 /// The keys that a `memory_find` of `query` returns, its source `complete`, from the server that `line` starts in a shell.

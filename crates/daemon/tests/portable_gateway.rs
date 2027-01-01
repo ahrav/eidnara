@@ -2281,9 +2281,14 @@ impl ScriptedHost {
     }
 
     fn of_wire(word: Option<&str>) -> Self {
-        let wire_digest = word.map(str::to_owned);
         let scratch = tempfile::tempdir().expect("scratch directory");
         let data_dir = scratch.path().join("host");
+        Self::under(scratch, data_dir, word)
+    }
+
+    /// [`ScriptedHost::of_wire`] under the data directory `data_dir`, which may hold what a daemon that ended left.
+    fn under(scratch: tempfile::TempDir, data_dir: PathBuf, word: Option<&str>) -> Self {
+        let wire_digest = word.map(str::to_owned);
         let connection_file = host_runtime::runtime_dir_path(Some(data_dir.as_path()))
             .expect("runtime directory")
             .join(host_runtime::CONNECTION_FILE_NAME);

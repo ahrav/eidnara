@@ -9,7 +9,7 @@
 //! file, or stores those of such a file, for an operator, through the daemon.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
-//! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
+//! ahead, and sheds a line its client gave up. [`serve_tools`] binds from its launch, again behind a lost daemon, and serves Find and Read as
 //! two tools of the Model Context Protocol, and `write` as a third where the binding serves it.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
@@ -664,6 +664,8 @@ pub struct Gateway<D: Daemon = Wire> {
     clock: Clock,
     scan_bound: usize,
     binding: Option<Binding<D>>,
+    /// The project root of a binding that went ([`Gateway::unbind`]), which a later one has too, and what it served on `memory`.
+    unbound: Option<(PathBuf, Vec<Operation>)>,
     /// An `end` has ended the gateway's binding, so it takes no other.
     is_over: bool,
     /// Whether the next Bind keeps no source but [`MEMORY_SOURCE`], whatever sources it lists, and lists that capability
@@ -714,6 +716,7 @@ impl<D: Daemon> Gateway<D> {
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+            unbound: None,
             is_over: false,
             binds_memory_alone: false,
             ended: Vec::new(),
@@ -820,6 +823,10 @@ impl<D: Daemon> Gateway<D> {
                 return refused(refusal, None);
             }
         };
+        // Behind a binding that went, the launch's directory may lead to another project by now.
+        if matches!(&self.unbound, Some((first, _)) if *first != project_root) {
+            return refused(Refusal::DirectoryUnresolved, None);
+        }
         let lists = |word: &str| request.operations.iter().any(|listed| listed == word);
         let asks_capture = version == CONTRACT_VERSION_2 && request.allows(Operation::Capture);
         let served = (SERVED_OPERATIONS.into_iter())
@@ -1075,7 +1082,9 @@ impl<D: Daemon> Gateway<D> {
         };
         let binding = binding.filter(|_| is_of_source);
         let allowed = binding.and_then(|it| Some((it, it.write_source(&request.source)?)));
+        let gone = self.went(&request.source, Operation::Write);
         let body = match allowed {
+            None if gone => WriteBody::Answered(WriteOutcome::Unavailable),
             None => WriteBody::Answered(WriteOutcome::Denied),
             Some((binding, source)) => {
                 let writer = write::Writer {
@@ -1183,6 +1192,25 @@ impl<D: Daemon> Gateway<D> {
     /// requests itself ends it there as well.
     pub fn lost(&self) -> bool {
         self.met.lost.load(Ordering::Relaxed)
+    }
+
+    /// Takes the binding from the gateway, with its routes and its connection, whose end their drop starts, and the marks
+    /// of its daemon. The gateway then takes a Bind again, of the same project alone, and until one binds, a Find, a Read
+    /// and a `write` of `memory` that the binding served answer `unavailable`. [`serve_tools`] alone does so.
+    pub(crate) fn unbind(&mut self) {
+        let served = [Operation::Find, Operation::Read, Operation::Write];
+        if let Some(lost) = self.binding.take() {
+            let allows = |it: &Operation| lost.allows(MEMORY_SOURCE, *it);
+            let served = served.into_iter().filter(allows).collect();
+            self.unbound = Some((lost.project_root.clone(), served));
+        }
+        self.met = Met::default();
+    }
+
+    /// Whether a binding that went ([`Gateway::unbind`]), and that no Bind has made again, served `operation` on `source`.
+    fn went(&self, source: &str, operation: Operation) -> bool {
+        let served = matches!(&self.unbound, Some((_, served)) if served.contains(&operation));
+        self.binding.is_none() && source == MEMORY_SOURCE && served
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request whose `candidates` the build's
@@ -1293,6 +1321,7 @@ impl<D: Daemon> Gateway<D> {
                 None if references.is_some() && source == HOST_REFERENCES_SOURCE => {
                     searched.of_references
                 }
+                None if self.went(source, Operation::Find) => Coverage::Unavailable,
                 None => Coverage::Denied,
             };
             let source = source.clone();
@@ -1353,6 +1382,7 @@ impl<D: Daemon> Gateway<D> {
                 )
                 .await
             }
+            None if self.went(&request.source, Operation::Read) => ReadOutcome::Unavailable,
             None => ReadOutcome::Denied,
         };
         ReadAnswer {

@@ -589,7 +589,10 @@ No answer lists the bindings that stand, so the host keeps its own record: for e
 and the workspace or existing project that its Bind named, those that its `reach` mapped under each alias, and what the
 host has ended. Where that record is lost, a stop of the daemon ends the bindings of every host on that data root in
 the builds of this product: a gateway of theirs does not connect again, also where a daemon runs anew, and it ends
-when it finds the loss.
+when it finds the loss. A gateway in the tool mode of the default branch's build is the one exception: its binding ends
+with the daemon too, but the gateway can stay up and bind again from its launch at a later call, once a daemon runs. To
+take such a gateway out, remove each registration that starts it, then end its process and every harness process that
+can start it again from a registration it read earlier; a stop of the daemon does none of this.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
 serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and

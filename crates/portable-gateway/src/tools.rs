@@ -1,4 +1,4 @@
-//! The gateway's tool mode, for a harness that can only call tools: [`serve_tools`] binds once, from the process's
+//! The gateway's tool mode, for a harness that can only call tools: [`serve_tools`] binds, also behind a lost daemon, from the process's
 //! launch, and serves Find and Read as two tools of the Model Context Protocol, in the revision [`REVISION`] alone, and
 //! `write` as a third where the launch's binding serves it.
 //! Each line of the input is one JSON-RPC message, and each reply is one line.
@@ -8,7 +8,7 @@
 //! `write`, which the mode refuses itself. A call's line
 //! holds the mode's own members ahead of the caller's `arguments`, which stand in it as the text the caller wrote: no
 //! number is rounded and no member dropped, and a caller's `handle`, `request_id` or `deadline_ms` is a member given
-//! twice, which the decoder refuses. So no call reaches Bind, and none names an authority.
+//! twice, which the decoder refuses. So no call's text reaches a Bind, which is the launch's each time, and none names an authority.
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
@@ -59,9 +59,15 @@ impl ToolLaunch {
 /// The launch's Bind keeps no source but `memory`, since no call carries candidates and no host stands between a reference
 /// and its reader: its answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
 /// the launch lists it, with the operations that the launch allows.
+/// The call that finds the daemon lost does not end the serving: it is answered `unavailable`, and the binding goes, with
+/// its routes and its connection. The next call that neither the mode nor the decoder refuses binds from `launch`
+/// again, once, inside its deadline, less its wait where that counts, and is worked: on no binding, and so `unavailable`
+/// where the launch's binding served it, where that time ends first or a daemon of this build is out of reach or busy.
+/// At any other refusal, as where the launch's directory leads to another project by now, it is answered so too, and
+/// there the serving ends [`Served::Lost`]. Each Bind logs the launch's line, and the calls are counted on.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
-/// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
+/// line, and shed as one where the last worked call ended `unavailable` and behind no other. A call's request line, with the mode's own members, is held to the contract's line
 /// bound as well. The log is that function's, with these differences:
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
@@ -85,7 +91,7 @@ pub async fn serve_tools<D: Daemon>(
     mut output: impl Write,
     mut log: impl Write,
 ) -> io::Result<Option<Served>> {
-    let Some((launched, handle)) = bind(gateway, &launch.bind, &mut log).await? else {
+    let Ok((launched, mut handle)) = bind(gateway, &launch.bind, &mut log).await? else {
         return Ok(None);
     };
     // The binding's fields decide this, and nothing changes them for the server's life.
@@ -98,8 +104,11 @@ pub async fn serve_tools<D: Daemon>(
         "call"
     };
     let mut calls: u64 = 0;
+    // Behind a worked call that ended `unavailable` alone, a call's wait counts: a harness sends a turn's calls together.
+    let mut unanswered = false;
     let mut arrivals = arrivals.into_iter();
-    while !gateway.lost() {
+    let mut ends = false;
+    while !ends {
         let Some(arrival) = arrivals.next().transpose()? else {
             note(&mut log, &Note::event("input_ended"));
             return Ok(Some(Served::Ended));
@@ -130,12 +139,25 @@ pub async fn serve_tools<D: Daemon>(
                             let answered = if let Some(fault) = call.unserved() {
                                 refused(id_of(&line), fault)?
                             } else {
-                                answer(gateway, line.as_bytes(), arrival.at, waited, received)
+                                let counted = if unanswered { waited } else { Duration::ZERO };
+                                let mut line = line;
+                                if gateway.binding(&handle).is_err()
+                                    && decode_request_or_fault(line.as_bytes()).is_ok()
+                                {
+                                    match bind_again(gateway, launch, counted, &mut log).await? {
+                                        Ok(anew) => handle = anew,
+                                        Err(over) => ends = over,
+                                    }
+                                    line = call.line(&request_id, &handle, launch.deadline_ms);
+                                }
+                                answer(gateway, line.as_bytes(), arrival.at, counted, received)
                                     .await?
                             };
                             let answered = worked.insert(answered);
-                            let ends = gateway.lost();
-                            Ok(result(answered, call.tool, received.unix_ms, ends)?)
+                            unanswered = answered.outcome == "unavailable";
+                            let unbound = gateway.lost() || gateway.binding(&handle).is_err();
+                            let end = unbound.then_some(ends);
+                            Ok(result(answered, call.tool, received.unix_ms, end)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -163,18 +185,36 @@ pub async fn serve_tools<D: Daemon>(
             note(&mut log, &Note::answered(answered, took, waited));
             note_another_build(gateway, &mut log);
         }
+        if gateway.lost() {
+            note(&mut log, &Note::event("daemon_lost"));
+            gateway.unbind();
+        }
     }
-    note(&mut log, &Note::event("daemon_lost"));
     Ok(Some(Served::Lost))
 }
 
-/// Binds from the launch's text and logs the answer; the Bind's request id and the binding's handle, or `None` where the
-/// Bind is refused.
+/// Binds from `launch` again in what `waited` leaves of a call's deadline: the new handle, or whether the serving ends ([`bind`]).
+async fn bind_again<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    launch: &ToolLaunch,
+    waited: Duration,
+    log: &mut impl Write,
+) -> io::Result<Result<String, bool>> {
+    let left = Duration::from_millis(launch.deadline_ms.into()).saturating_sub(waited);
+    if left.is_zero() {
+        return Ok(Err(false));
+    }
+    let bound = tokio::time::timeout(left, bind(gateway, &launch.bind, log)).await;
+    Ok(bound.unwrap_or(Ok(Err(false)))?.map(|(_, handle)| handle))
+}
+
+/// Binds from the launch's text and logs the answer; the Bind's request id and the binding's handle, or, where the Bind
+/// is refused, whether a later Bind of the text is refused too: all but a daemon of this build out of reach or busy.
 async fn bind<D: Daemon>(
     gateway: &mut Gateway<D>,
     bind: &str,
     log: &mut impl Write,
-) -> io::Result<Option<(String, String)>> {
+) -> io::Result<Result<(String, String), bool>> {
     let received = gateway.received();
     gateway.binds_memory_alone = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
@@ -199,6 +239,7 @@ async fn bind<D: Daemon>(
     // The rest of the answer names the workspace and the principal, which the log does not hold.
     answer.retain(|member, _| ["version", "capabilities", "versions"].contains(&member.as_str()));
     let mapped = answered.mapped;
+    let passes = ["daemon_busy", "daemon_unreachable"].contains(&answered.outcome.as_str());
     let mut answered = Note::answered(&answered, took, Duration::ZERO);
     if bound.is_none() {
         answered.request_id = None;
@@ -211,7 +252,7 @@ async fn bind<D: Daemon>(
     };
     note(log, &launched);
     note_another_build(gateway, log);
-    Ok(bound)
+    Ok(bound.ok_or(!passes || *gateway.met.another_build.get_mut()))
 }
 
 /// The log's line of the launch's Bind: the `answered` line, and beside it whether the Bind maps its workspace, the data
@@ -467,8 +508,9 @@ impl<'a> Call<'a> {
 /// result and drop the other: the contract's answer as it is, what its word, its results, its content's expiry or its
 /// fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block where the answer
 /// carries a label, a line for each of its labels, in the order of [`label_step`], with what the label asks.
-/// `ends` is whether the call found the daemon lost, so that the server ends behind this result.
-fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Result<Value> {
+/// `end` is `None` where a binding stands behind the result; else the call found no daemon, and it is whether the server ends.
+fn result(answered: &Answered, tool: &Tool, unix_ms: u64, end: Option<bool>) -> io::Result<Value> {
+    let ends = end == Some(true);
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -496,6 +538,7 @@ fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Res
         let word = of_memory.unwrap_or(&answered.outcome);
         let step = match word {
             "unavailable" if ends => SERVER_ENDS,
+            "unavailable" if end.is_some() => NO_BINDING,
             _ => next_step(word, !of_results.is_empty()),
         };
         match memory.and_then(|it| it["gap"].as_str()) {
@@ -542,10 +585,16 @@ const OUTDATED_CONTENT: &str =
 /// The sentence of the `unavailable` of a Find or a Read behind which the server ends, in the place of the word's row: no
 /// resend reaches this server, and the row's new gateway is the harness's to start. It asks for one later call, since a
 /// harness can start the server at the next call alone, as Pi does. [`WRITE_ENDS`] is a `write`'s.
-const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says \
-    nothing of what the memory holds. The tools answer again once a daemon runs and the harness has started the server \
-    anew, which some harnesses do at the next call: call once more later, and where that fails too, go on without the \
+const SERVER_ENDS: &str = "This server lost its daemon and could not bind again: it has ended with this answer, which \
+    says nothing of what the memory holds. The tools answer again only if the harness starts the server anew and it can \
+    bind, which some harnesses try at the next call: call once more later, and where that fails too, go on without the \
     memory and say so.";
+
+/// The sentence of the `unavailable` of a Find or a Read that the server had no binding for, in the place of the word's
+/// row: the call that found the daemon lost, and each later one that found no daemon to bind. The server stays up.
+const NO_BINDING: &str = "This server lost its daemon, and this answer does not tell you what the memory holds. The \
+    server still runs and tries to bind again at each later call. Call the tool again, at most twice, a little later; \
+    where it is still `unavailable`, go on without the memory and say so.";
 
 /// What the `unavailable` of a `write` behind which the server ends says ahead of [`write_step`]'s sentence, which stands:
 /// its resends under the same `write_id` can settle the write, also through a server that was started anew.
@@ -968,7 +1017,7 @@ mod tests {
                     .to_string()
                     .into();
                 (answered.outcome, answered.fault) = ("partial".to_owned(), None);
-                let found = result(&answered, &FIND, 0, false).expect("a result");
+                let found = result(&answered, &FIND, 0, None).expect("a result");
                 assert_eq!(
                     found["content"][1]["text"],
                     format!("{sentence}\n{gap}: {act}")
@@ -1002,7 +1051,7 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND, 0, false).expect("a result");
+        let refused = result(&answered, &FIND, 0, None).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
     }
@@ -1022,7 +1071,7 @@ mod tests {
             (4_999, "Use the content; it is current"),
             (5_000, "Use the content as history: "),
         ] {
-            let read = result(&answered, &READ, unix_ms, false).expect("a result");
+            let read = result(&answered, &READ, unix_ms, None).expect("a result");
             let said = read["content"][1]["text"].as_str().expect("a sentence");
             assert!(said.starts_with(opening), "at {unix_ms}: {said}");
         }

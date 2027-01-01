@@ -21,8 +21,8 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    ANOTHER_BUILD, Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Matching, Received, Rows,
-    Served, ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
+    ANOTHER_BUILD, Arrival, CallFailed, Cause, Daemon, Gateway, GatewayConfig, Matching, Received,
+    Rows, Served, ToolLaunch, Unreachable, serve, serve_arrivals, serve_tools,
 };
 use serde_json::{Value, json};
 
@@ -268,6 +268,8 @@ pub(super) struct Scripted {
     reserve_on_open: Arc<Mutex<Option<std::path::PathBuf>>>,
     /// Whether an open never answers.
     pends_on_open: Arc<AtomicBool>,
+    /// What an open answers in the place of a route.
+    fails_on_open: Arc<Mutex<Option<Unreachable>>>,
 }
 
 impl Scripted {
@@ -344,7 +346,7 @@ impl Daemon for Scripted {
         if self.pends_on_open.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
-        Ok(())
+        self.fails_on_open.lock().unwrap().map_or(Ok(()), Err)
     }
 
     async fn read(
@@ -424,6 +426,7 @@ impl Fixture {
             clock: clock.clone(),
             reserve_on_open: Arc::default(),
             pends_on_open: Arc::default(),
+            fails_on_open: Arc::default(),
         };
         let gateway = Gateway::with_daemon(config, double.clone()).with_clock(move || clock.now());
         Self {
@@ -5895,17 +5898,21 @@ fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
         "duration_us": duration_us, "wait_us": wait_us})
 }
 
-/// A tool call is shed as a plain line is: one that waited exactly its deadline and the client's grace of 250 ms is
-/// worked on its whole deadline, and one that waited a nanosecond longer answers `unavailable` with no call of the
-/// daemon. A refused call of either tool makes none, whether the contract's decoder refuses it or the mode itself. The
+/// A tool call is shed as a plain line is, behind a call that ended `unavailable` alone: a harness sends the calls of a
+/// turn together. Behind a served call, one that waited exactly its deadline and the client's grace of 250 ms and one
+/// that waited a nanosecond longer are each worked on their whole deadline. Behind one that the daemon left
+/// `unavailable`, the one that waited a nanosecond longer answers `unavailable` with no call of the daemon.
+/// A refused call of either tool makes none, whether the contract's decoder refuses it or the mode itself. The
 /// log is held whole. A mode that probed the daemon ahead of its checks, or that worked a shed call and dropped what it
-/// found, makes a call that no step orders.
+/// found, makes a call that no step orders, and one that sheds behind a served call leaves a step of the script.
 #[tokio::test]
 async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
     let mut fixture = Fixture::new();
-    fixture.script(vec![read(0, page(vec![], false))]);
+    let served = || read(0, page(vec![], false));
+    fixture.script(vec![served(), served(), read(0, None)]);
     let now = fixture.double.clock.now();
     let waited = now - Duration::from_millis(1250);
+    let past = waited - Duration::from_nanos(1);
     let find = json!({"query": "alpha", "sources": ["memory"], "limit": 2});
     let read = json!({"source": "memory", "key": "m-1", "revision": 1});
     let call = |id: u64, tool: &str, member: &str, value: Value| {
@@ -5915,18 +5922,20 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
     };
     let arrivals = [
         find_call(1, waited),
-        find_call(2, waited - Duration::from_nanos(1)),
+        find_call(2, past),
         call(3, "memory_find", "project", json!("p")),
         call(4, "memory_find", "limit", json!(33)),
         call(5, "memory_find", "candidates", json!([])),
         call(6, "memory_read", "project", json!("p")),
         call(7, "memory_read", "revision", json!(-1)),
+        find_call(8, now),
+        find_call(9, past),
     ];
     let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
     assert_eq!(served, Some(Served::Ended));
     let calls = fixture.calls();
     assert_eq!(calls[0], Call::Open);
-    assert_eq!(limits(&calls[1..]), [limit_ms(1000)]);
+    assert_eq!(limits(&calls[1..]), [limit_ms(1000); 3]);
     let found = |call: u64, report: Value| {
         let id = format!("call-{call}");
         (
@@ -5941,11 +5950,13 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
             json!({"request_id": id, "refusal": "malformed_request"}),
         )
     };
+    assert_eq!(answers[..2], [found(1, complete()), found(2, complete())]);
+    assert_eq!(answers[2..7], [3, 4, 5, 6, 7].map(refused));
+    let unavailable = outcome("unavailable");
     assert_eq!(
-        answers[..2],
-        [found(1, complete()), found(2, outcome("unavailable"))]
+        answers[7..],
+        [found(8, unavailable.clone()), found(9, unavailable)]
     );
-    assert_eq!(answers[2..], [3, 4, 5, 6, 7].map(refused));
     let faulted = |call: u64, fault: Value| {
         let mut note = called(call, "malformed_request", 0, 0);
         note["fault"] = fault;
@@ -5956,12 +5967,14 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
         [
             launched(),
             called(1, "complete", 0, 1_250_000),
-            called(2, "unavailable", 0, 1_250_000),
+            called(2, "complete", 0, 1_250_000),
             faulted(3, json!({"what": "unknown_member"})),
             faulted(4, json!({"what": "out_of_range", "member": "limit"})),
             faulted(5, json!({"what": "not_served", "member": "candidates"})),
             faulted(6, json!({"what": "unknown_member"})),
             faulted(7, json!({"what": "out_of_range", "member": "revision"})),
+            called(8, "unavailable", 0, 0),
+            called(9, "unavailable", 0, 1_250_000),
             json!({"event": "input_ended"}),
         ]
     );
@@ -5998,29 +6011,210 @@ async fn two_tool_calls_that_arrive_together_are_worked_one_behind_the_other() {
 }
 
 /// A daemon lost while a tool call is worked, behind a page that held a result: the call gets one reply under its own
-/// id, `unavailable` with no result, the serving ends as lost, and the call behind it is not taken.
-#[tokio::test]
+/// id, `unavailable` with no result, and the serving goes on with no binding. Of the calls behind it, each
+/// `unavailable` for `memory`, the first, which waited past its deadline and the grace, opens no route, and the second
+/// opens one that does not answer and is cut at the call's deadline. The third opens one, once, and is served on it
+/// under the count of the calls. A mode that ends at the loss takes no further call, one that binds for a call that its
+/// caller gave up or waits for a Bind past the deadline makes an open that no call orders or does not end, and one that
+/// keeps the lost binding answers the last call `unavailable`.
+#[tokio::test(start_paused = true)]
 async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
     let mut fixture = Fixture::new();
     let held = row(9, "m-1", "memory", Some(("DECISION", "alpha")), 1);
-    fixture.script(vec![read(0, page(vec![held], false)), lost(Kind::Chain)]);
+    let served = read(0, page(vec![], false));
+    fixture.script(vec![
+        read(0, page(vec![held], false)),
+        lost(Kind::Chain),
+        served,
+    ]);
     let now = fixture.double.clock.now();
-    let mut arrivals = [find_call(7, now), find_call(8, now)].into_iter();
-    let (served, answers, log) = tool_session(&mut fixture, arrivals.by_ref()).await;
-    assert_eq!(served, Some(Served::Lost));
-    assert_eq!(fixture.calls().len(), 3);
-    let unavailable =
-        json!({"request_id": "call-1", "results": [], "sources": [outcome("unavailable")]});
-    assert_eq!(answers, [(json!(7), unavailable)]);
+    let pends = Arc::clone(&fixture.double.pends_on_open);
+    let gone = now - Duration::from_millis(1251);
+    let calls = [(7, now), (8, gone), (9, now), (10, now)];
+    let arrivals = calls.map(|(id, at)| find_call(id, at)).into_iter();
+    // The open of the third call alone never answers: each arrival is taken once the call ahead of it is answered.
+    let arrivals = arrivals.inspect(|arrival| {
+        let third = find_call(9, now).expect("an arrival").line;
+        pends.store(
+            arrival.as_ref().is_ok_and(|it| it.line == third),
+            Ordering::SeqCst,
+        );
+    });
+    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    let opens = fixture.calls().into_iter().map(|call| call == Call::Open);
+    assert_eq!(
+        Vec::from_iter(opens),
+        [true, false, false, true, true, false]
+    );
+    let answer = |call: u64, report: Value| json!({"request_id": format!("call-{call}"), "results": [], "sources": [report]});
+    let unavailable = |call: u64| answer(call, outcome("unavailable"));
+    assert_eq!(
+        answers,
+        [
+            (json!(7), unavailable(1)),
+            (json!(8), unavailable(2)),
+            (json!(9), unavailable(3)),
+            (json!(10), answer(4, complete())),
+        ]
+    );
     assert_eq!(
         log,
         [
             launched(),
             called(1, "unavailable", 0, 0),
             json!({"event": "daemon_lost"}),
+            called(2, "unavailable", 0, 1_251_000),
+            called(3, "unavailable", 0, 0),
+            launched(),
+            called(4, "complete", 0, 0),
+            json!({"event": "input_ended"}),
         ]
     );
-    assert_eq!(arrivals.count(), 1, "a lost server took a call");
+}
+
+/// A server with no binding binds at a call alone and is checked as under its launch's binding, here one that allows
+/// Find alone. Behind the call that finds the daemon lost, `initialize`, `ping`, a listing and a refused call open no
+/// route. A Read, which the launch withholds, opens one at a daemon out of reach and is `denied` as ever. A Find of
+/// `memory` and another source opens routes at a busy daemon for the busy window and is `unavailable` for the one and
+/// `denied` for the other. The next Find opens one route and is served. The log holds the launch's line for each Bind
+/// that answered. A mode that binds at another message than a call that it takes opens a route that no call orders;
+/// one that ends at a daemon out of reach or busy serves no later call; one that answers a call without a binding as
+/// one ahead of a Bind, or every such call `unavailable`, answers another word.
+#[tokio::test(start_paused = true)]
+async fn a_server_without_a_binding_binds_at_a_call_alone_and_answers_as_under_its_launch() {
+    let mut fixture = Fixture::new();
+    let held = row(9, "m-1", "memory", Some(("DECISION", "alpha")), 1);
+    let served = read(0, page(vec![], false));
+    fixture.script(vec![
+        read(0, page(vec![held], false)),
+        lost(Kind::Chain),
+        served,
+    ]);
+    let now = fixture.double.clock.now();
+    let message = |id: u64, method: &str, params: Value| {
+        let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let line = Some(message.to_string().into_bytes());
+        Ok(Arrival { line, at: now })
+    };
+    let find = |sources: Value| json!({"query": "alpha", "sources": sources, "limit": 2});
+    let mut strange = find(json!(["memory"]));
+    strange["project"] = json!("p");
+    let read = json!({"source": "memory", "key": "m-1", "revision": 1});
+    let (down, busy) = (Unreachable::Down(Cause::DialFailed), Unreachable::Busy);
+    let steps = [
+        (find_call(1, now), None),
+        (message(2, "initialize", json!({})), None),
+        (message(3, "ping", json!({})), None),
+        (message(4, "tools/list", json!({})), None),
+        (tool_call(5, "memory_find", strange, now), None),
+        (tool_call(6, "memory_read", read, now), Some(down)),
+        (
+            tool_call(7, "memory_find", find(json!(["memory", "other"])), now),
+            Some(busy),
+        ),
+        (find_call(8, now), None),
+    ];
+    // Each arrival is taken once the message ahead of it is answered, and what an open answers is set as it is taken.
+    let fails = Arc::clone(&fixture.double.fails_on_open);
+    let arrivals = steps.into_iter().map(|(arrival, failing)| {
+        *fails.lock().unwrap() = failing;
+        arrival
+    });
+    let mut bind = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    bind.operations = vec!["find".to_owned()];
+    let (served, replies, log) = tool_replies_to(&mut fixture, bind, arrivals).await;
+    assert_eq!(served, Some(Served::Ended));
+    let calls = fixture.calls();
+    let opens = calls.iter().filter(|call| **call == Call::Open).count();
+    assert!(
+        calls[3..calls.len() - 1]
+            .iter()
+            .all(|call| *call == Call::Open)
+    );
+    assert!(opens > 4 && calls.len() == opens + 3, "{calls:?}");
+    let answers: Vec<Value> = [0, 4, 5, 6, 7]
+        .map(|reply| answer_in(&replies[reply]["result"]))
+        .to_vec();
+    let found = |call: u64, reports: Value| json!({"request_id": format!("call-{call}"), "results": [], "sources": reports});
+    let both = json!([outcome("unavailable"), {"source": "other", "outcome": "denied"}]);
+    assert_eq!(
+        answers,
+        [
+            found(1, json!([outcome("unavailable")])),
+            json!({"request_id": "call-2", "refusal": "malformed_request"}),
+            json!({"request_id": "call-3", "outcome": "denied"}),
+            found(4, both),
+            found(5, json!([complete()])),
+        ]
+    );
+    let refused = |outcome: &str, cause: Option<&str>| {
+        let mut note = json!({"event": "answered", "outcome": outcome, "duration_us": 0, "wait_us": 0, "mapped": false});
+        note["cause"] = json!(cause);
+        note.as_object_mut()
+            .unwrap()
+            .retain(|_, value| !value.is_null());
+        note
+    };
+    let mut faulted = called(2, "malformed_request", 0, 0);
+    faulted["fault"] = json!({"what": "unknown_member"});
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "daemon_lost"}),
+            json!({"event": "initialize", "offered": null, "served": "2025-11-25"}),
+            faulted,
+            refused("daemon_unreachable", Some("dial_failed")),
+            called(3, "denied", 0, 0),
+            refused("daemon_busy", None),
+            called(4, "unavailable", 0, 0),
+            launched(),
+            called(5, "complete", 0, 0),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// A Bind behind a loss that is refused for another cause than a daemon out of reach or busy ends the serving behind
+/// the one answer of its call, `unavailable`, which says that the server has ended: here the reserved path stands by
+/// then. The call behind it is not taken. A mode that stays up at such a refusal takes the third call, and one that
+/// ends with the call unanswered gives one reply.
+#[tokio::test]
+async fn a_bind_behind_a_loss_that_is_refused_for_good_ends_the_serving() {
+    let mut fixture = Fixture::new();
+    fixture.script(vec![lost(Kind::Read)]);
+    let now = fixture.double.clock.now();
+    let probe = fixture._scratch.path().join("no-reserved-path");
+    let reserve = Arc::clone(&fixture.double.reserve_on_open);
+    let mut arrivals = [1, 2, 3].map(|id| find_call(id, now)).into_iter();
+    // The path stands from the first call on, behind the launch's Bind.
+    let taken = (arrivals.by_ref()).inspect(|_| *reserve.lock().unwrap() = Some(probe.clone()));
+    let (served, replies, log) = tool_replies(&mut fixture, taken).await;
+    assert_eq!(served, Some(Served::Lost));
+    assert_eq!(arrivals.count(), 1, "a server that had ended took a call");
+    assert_eq!(fixture.calls().len(), 3);
+    let unavailable = |call: u64| json!({"request_id": format!("call-{call}"), "results": [], "sources": [outcome("unavailable")]});
+    let answers: Vec<Value> = replies.iter().map(|it| answer_in(&it["result"])).collect();
+    assert_eq!(answers, [unavailable(1), unavailable(2)]);
+    let said = |reply: usize| replies[reply]["result"]["content"][1]["text"].as_str();
+    let opening = "This server lost its daemon";
+    assert!(said(0).is_some_and(|it| it.starts_with(&format!("{opening}, and this answer"))));
+    assert!(
+        said(1).is_some_and(|it| it.starts_with(&format!("{opening} and could not bind again")))
+    );
+    let refused = json!({"event": "answered", "outcome": "reserved_path_present", "duration_us": 0, "wait_us": 0, "mapped": false});
+    assert_eq!(
+        log,
+        [
+            launched(),
+            called(1, "unavailable", 0, 0),
+            json!({"event": "daemon_lost"}),
+            refused,
+            called(2, "unavailable", 0, 0),
+        ]
+    );
 }
 
 /// The listing, a `memory_write` that the mode or the contract's decoder refuses, and a call of it under a launch without
