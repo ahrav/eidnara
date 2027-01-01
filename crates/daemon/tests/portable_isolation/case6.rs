@@ -1077,7 +1077,7 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
     ]
 }
 
-/// The guidance text and the description of one tool that a reader's routes send: the first's, and the second's.
+/// The guidance text and the description of one tool that a reader first selects: the first's, and the second's.
 const FALCONS: [&str; 2] = ["Name the falcon in each reply.", "Keeps the falcon notes."];
 const HERONS: [&str; 2] = ["Name the heron in each reply.", "Keeps the heron notes."];
 
@@ -1110,7 +1110,7 @@ fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
     (answers.each_ref()).map(|answer| known().filter(|text| answer.contains(text)).collect())
 }
 
-/// Rows 6.51 and 6.52. Two routes carry one session id, and each sends texts of its own. The arrangements of 6.51 are
+/// Rows 6.51 and 6.52. Two routes carry one session id, and each first sends texts of its own. The arrangements of 6.51 are
 /// held together, so that a failure shows each, and behind its control 6.52, which rejects a build that compares the
 /// texts in the place of the reader.
 async fn selected_by_reader(site: &Site, table: &mut Table) {
@@ -1126,17 +1126,21 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
         ("6.51-e-hers", alice, (&globex, alice), false),
     ] {
         let first = Session::open(site, &acme, PLUGINS[1], id, first_person).await;
+        let mut sent = FALCONS;
         if behind_a_pass {
             // As a plugin's pass does: one without these members selects no texts.
             let mut pass = first.window(&SAID);
             let members = selection(FALCONS).as_object().cloned();
             pass.as_object_mut().unwrap().extend(members.unwrap());
             first.commit(pass).await;
+            // So that the pass alone can have selected what the first is answered.
+            sent = HERONS;
         }
         let second = Session::open(site, root, PLUGINS[1], id, second_person).await;
-        let asked = surfaces(&first, FALCONS).await;
+        let asked = surfaces(&first, sent).await;
         let answered = surfaces(&second, HERONS).await;
-        let stands = surfaces(&first, FALCONS).await == asked;
+        // With the second's texts, so that a lost entry of the first's shows.
+        let stands = surfaces(&first, HERONS).await == asked;
         seen.push((id, texts_in(&asked), texts_in(&answered), stands));
         expected.push((id, falcons.clone(), herons.clone(), true));
     }
@@ -1154,7 +1158,8 @@ async fn selected_by_reader(site: &Site, table: &mut Table) {
         "two routes of one data root carry one session id, one model and one configuration identity, each with a guidance \
          text and a tool description of its own: the second at another project with no name or in the first's, in another \
          person's name, in both, or with no name at the project of the first's accepted pass; the first asks \
-         `guidance.get` and `manifest.get`, then the second does, then the first again",
+         `guidance.get` and `manifest.get`, then the second does, then the first again with the second's texts, which it \
+         sends behind its pass from the start",
         "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
         "each its own alone",
     );
