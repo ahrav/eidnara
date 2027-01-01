@@ -13,7 +13,7 @@
  * The full entry must not load in subagents because its handlers can recursively spawn subagents and alter subagent prompts.
  * The full entry injects project documentation, project memory, and session history into subagent prompts.
  *
- * `--no-session` children receive `eidnara_search`; `todowrite` is enabled unless configuration disables it.
+ * `--no-session` children receive `eidnara_search`; `todowrite` only where configuration enables it.
  * `eidnara_search` provides read-only search over shared project memories.
  *
  * Hidden child sessions omit `eidnara_note` because they have no parent note ID.
@@ -87,14 +87,14 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
                 memoryToolEnabled: false,
                 // Hidden child sessions have no parent note ID.
                 sessionScopedToolsDisabled: true,
-                todowriteEnabled: cfg.todowrite.enabled !== false,
+                todowriteEnabled: cfg.todowrite.enabled,
                 todowriteCommandEnabled: false,
                 promptSurface: registrationPromptSurface,
                 withholdsResults: () => withholdsResults,
             });
 
             log(
-                `[pi-subagent] registered tools: eidnara_search${cfg.todowrite.enabled !== false ? ", todowrite" : ""}` +
+                `[pi-subagent] registered tools: eidnara_search${cfg.todowrite.enabled ? ", todowrite" : ""}` +
                     ` (eidnara_note omitted: --no-session child; memory=${cfg.memory.enabled})`,
             );
         } catch (err) {

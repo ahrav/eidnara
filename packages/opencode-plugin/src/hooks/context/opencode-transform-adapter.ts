@@ -1056,7 +1056,7 @@ export function createRustModeTransform(
                 const passInputs: Record<string, unknown> = {
                     effective_execute_threshold: threshold,
                     memory_enabled: deps.memoryEnabled,
-                    auto_search_enabled: deps.autoSearch?.enabled ?? true,
+                    auto_search_enabled: deps.autoSearch?.enabled ?? false,
                     auto_search_score_threshold: deps.autoSearch?.scoreThreshold ?? 0.6,
                     auto_search_min_prompt_chars: deps.autoSearch?.minPromptChars ?? 20,
                     history_budget_tokens: historyBudgetTokens,

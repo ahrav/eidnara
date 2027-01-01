@@ -34017,7 +34017,7 @@ mod tests {
         );
 
         let mut configured = DaemonConfig::default();
-        configured.auto_search.enabled = false;
+        configured.auto_search.enabled = true;
         configured.auto_search.score_threshold = 0.8;
         configured.auto_search.min_prompt_chars = 42;
         configured.terse_text_compression.enabled = true;
@@ -34029,7 +34029,7 @@ mod tests {
             &configured,
             Some(SerializerProfile::ClaudeCodeAnthropic),
         );
-        assert!(!default_request.auto_search_enabled);
+        assert!(default_request.auto_search_enabled);
         assert_eq!(default_request.auto_search_score_threshold, 0.8);
         assert_eq!(default_request.auto_search_min_prompt_chars, 42);
         assert!(default_request.terse_text_compression_enabled);
@@ -36048,6 +36048,7 @@ mod tests {
             history_summarizer::HISTORY_SUMMARIZER_CHILD_SESSION_PREFIX
         ));
         request["serializer_profile"] = json!("opencode-aisdk");
+        request["auto_search_enabled"] = json!(true);
         request["native_messages"] = json!([{
             "info": {"id": "m1", "sessionID": "ses", "role": "user"},
             "parts": [{"type": "text", "text": "hello"}]
@@ -61839,6 +61840,91 @@ mod tests {
                 assert_eq!(decided.trace.selected, vec![3]);
             }
             other => panic!("the pass's decision stands after the rerun: {other:?}"),
+        }
+    }
+
+    /// The plugin's read of its file decides on the search hint, by the request's `auto_search_enabled`, and the daemon's
+    /// read decides on the time markers, for which the request has no word. So where one of the two reads a file that turns
+    /// both on and the other reads none, each feature goes by its owner. A daemon that serves the hint by its own file
+    /// fails here, and so does one that marks the time where no file of its own says so.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_hint_goes_by_the_plugins_file_and_the_time_markers_by_the_daemons() {
+        const BOTH_ON: &str =
+            r#"{ "memory": { "auto_search": { "enabled": true } }, "temporal_awareness": true }"#;
+        const PROMPT: &str = "what did we decide about the cursor digest envelope";
+        for (daemons_file, plugin_asks) in [
+            (None, false),
+            (None, true),
+            (Some(BOTH_ON), false),
+            (Some(BOTH_ON), true),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let file = home.path().join("eidnara.jsonc");
+            if let Some(text) = daemons_file {
+                std::fs::write(&file, text).unwrap();
+            }
+            let read = ConfigCache::default().effective_for_paths(&file, home.path());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let mut binding = binding_with_harness(project.to_str().unwrap(), "daemon-test", "ses");
+            binding.config.auto_search = read.auto_search;
+            binding.config.temporal_awareness = read.temporal_awareness;
+            handler.bind_route(test_route(7), binding);
+            let phrases = [
+                "allocator budget",
+                "barrier fence",
+                "cursor digest envelope",
+            ];
+            let segments = phrases
+                .iter()
+                .zip(1_i64..)
+                .map(|(phrase, at)| StoredHistorySegment {
+                    sequence: at,
+                    start_message: at,
+                    end_message: at,
+                    start_message_id: format!("m{at}#0"),
+                    end_message_id: format!("m{at}#0"),
+                    title: format!("C{at}"),
+                    content: (*phrase).to_string(),
+                    p1: Some((*phrase).to_string()),
+                    importance: 50,
+                    ..Default::default()
+                });
+            store
+                .replace_history_segments("ses", &segments.collect::<Vec<_>>())
+                .unwrap();
+            let said = ["message 1", "message 2", "message 3", "message 4", PROMPT];
+            let said = said.into_iter().zip(1_u64..);
+            let native = said.clone().map(|(text, at)| {
+                json!({
+                    "info": {"id": format!("m{at}"), "sessionID": "ses", "role": "user",
+                             "time": {"created": 1_000 + at}},
+                    "parts": [{"type": "text", "text": text}]
+                })
+            });
+            let native: Vec<Value> = native.collect();
+            let messages = said.map(|(text, at)| ck(&format!("m{at}"), at, text));
+            let mut request = request_with_usage(messages.collect(), 1_000, 200_000);
+            request["serializer_profile"] = json!("opencode-aisdk");
+            request["native_messages"] = json!(native);
+            request["tool_present"] = json!(true);
+            request["auto_search_enabled"] = json!(plugin_asks);
+            request["auto_search_score_threshold"] = json!(0.3);
+            request["prev_response_completed_at_ms"] = json!(10_000);
+            request["request_observed_at_ms"] = json!(730_000);
+
+            let response = call_transform_request(&handler, request).await;
+
+            let served = response["native_messages"].to_string();
+            assert!(served.contains(PROMPT), "{response}");
+            assert_eq!(
+                (
+                    served.contains("<eidnara-search-hint>"),
+                    served.contains("<!-- +12m -->"),
+                ),
+                (plugin_asks, daemons_file.is_some()),
+                "{daemons_file:?}, {plugin_asks}: {served}"
+            );
         }
     }
 

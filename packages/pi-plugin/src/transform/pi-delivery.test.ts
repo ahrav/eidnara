@@ -63,9 +63,13 @@ const M0 =
 const M1 = "(no new content since last materialization)";
 const PI_SETTINGS = { compaction: { enabled: false, keepRecentTokens: 1 } };
 
+/** Each session of this file has the task list, which is off by default. */
 function writeUserConfig(config: Json): void {
     mkdirSync(join(root, "config", "eidnara"), { recursive: true });
-    writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), JSON.stringify(config));
+    writeFileSync(
+        join(root, "config", "eidnara", "eidnara.jsonc"),
+        JSON.stringify({ todowrite: { enabled: true }, ...config }),
+    );
 }
 
 function unresolvedProject(): string {
@@ -384,11 +388,12 @@ describe("Pi context handler in compaction-off mode", () => {
         };
         const unresolved = unresolvedProject();
         mkdirSync(join(root, ".git"));
+        const memory = { auto_search: { enabled: true } };
 
-        writeUserConfig(CHAIN);
+        writeUserConfig({ ...CHAIN, memory });
         const foldingProject = await firstPass(root);
         const withdrawnProject = await firstPass(unresolved);
-        writeUserConfig({});
+        writeUserConfig({ memory });
         const compactionOff = await firstPass(root);
 
         const perSession = new Set([

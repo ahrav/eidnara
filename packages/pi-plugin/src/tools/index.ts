@@ -142,7 +142,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         );
     }
 
-    if (opts.todowriteEnabled !== false) {
+    if (opts.todowriteEnabled) {
         if (opts.isLoading) pi.on("session_start", () => registerTodowrite(pi));
         else registerTodowrite(pi);
         if (opts.todowriteCommandEnabled !== false) {

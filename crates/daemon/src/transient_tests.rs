@@ -3231,7 +3231,9 @@ async fn no_hint_is_looked_for_by_what_a_withheld_summary_says() {
         bound.config.auto_search.enabled = true;
         handler.bind_route(test_route(7), bound);
         for _ in 0..2 {
-            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            let mut request = turn.request(0, 1_000);
+            request["auto_search_enabled"] = json!(true);
+            source_capture_tests::pass(&handler, request).await;
         }
         let hints = store.load_user_hints(SESSION).unwrap();
         assert_eq!(hints.is_empty(), is_listed, "{hints:?}");

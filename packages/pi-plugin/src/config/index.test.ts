@@ -1355,7 +1355,7 @@ describe("loadPiConfig", () => {
             ];
             for (const [user, project, expected, rejected] of rows) {
                 const result = load(
-                    { memory: user },
+                    { memory: { ...user, auto_search: { enabled: true } } },
                     { memory: { ...project, auto_search: { enabled: false } } },
                 );
                 const { memory } = result.config;
@@ -1557,7 +1557,13 @@ describe("loadPiConfig", () => {
         });
 
         it("names an invalid USER memory leaf as a user field and keeps the PROJECT's valid memory siblings", () => {
-            const user = { memory: { enabled: false, injection_budget_tokens: 1 } };
+            const user = {
+                memory: {
+                    enabled: false,
+                    injection_budget_tokens: 1,
+                    auto_search: { enabled: true },
+                },
+            };
             const userLeaf =
                 '[merged config] "memory": invalid nested field(s) "injection_budget_tokens" in the user config, using defaults for those.';
             for (const project of [
@@ -1930,12 +1936,14 @@ describe("what a file turns off stays off in both loaders", () => {
         const cases = (["user", "project"] as const).flatMap((tier) =>
             values.map((value) => [tier, value] as const),
         );
+        // The search hint is off where no file turns it on.
+        const search = '"auto_search": {"enabled": true}';
         for (const [loader, load] of Object.entries(loaders)) {
             for (const [tier, value] of cases) {
                 for (const [block, key, reads] of [
-                    ['{"enabled": @}', "enabled", [false, true, true, true]],
-                    ['{"auto_promote": @}', "auto_promote", [true, false, true, true]],
-                    ['{"auto_capture": @}', "auto_capture", [true, true, false, true]],
+                    [`{"enabled": @, ${search}}`, "enabled", [false, true, true, true]],
+                    [`{"auto_promote": @, ${search}}`, "auto_promote", [true, false, true, true]],
+                    [`{"auto_capture": @, ${search}}`, "auto_capture", [true, true, false, true]],
                     [
                         '{"auto_search": {"enabled": @}}',
                         "auto_search.enabled",
@@ -1951,6 +1959,7 @@ describe("what a file turns off stays off in both loaders", () => {
                     const home = makeTempRoot("eidnara-pi-home-");
                     withHome(home);
                     const text = `{"memory": ${block.replace("@", value)}}`;
+                    if (tier === "project") writeUserConfig(home, `{"memory": {${search}}}`);
                     const path =
                         tier === "user"
                             ? writeUserConfig(home, text)
@@ -1978,7 +1987,7 @@ describe("what a file turns off stays off in both loaders", () => {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             const home = makeTempRoot("eidnara-pi-home-");
             withHome(home);
-            const text = '{"memory": {"auto_promote": "value-of-the-file"}}';
+            const text = `{"memory": {"auto_promote": "value-of-the-file", ${search}}}`;
             const paths = [writeUserConfig(home, text), writeProjectConfig(cwd, text)];
 
             const { config, warnings } = load(cwd);

@@ -38,9 +38,11 @@ describe("EidnaraConfigSchema", () => {
                     injection_budget_tokens: 4000,
                     auto_promote: true,
                     retrieval_count_promotion_threshold: 3,
+                    auto_search: { enabled: false },
                 },
+                temporal_awareness: false,
                 todowrite: {
-                    enabled: true,
+                    enabled: false,
                     overlay: true,
                 },
             });

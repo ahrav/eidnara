@@ -1164,7 +1164,7 @@ describe("Pi doctor", () => {
         ]);
     });
 
-    it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
+    it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project's own switch in Pi", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         const agentDir = setEnv(root, cwd);
@@ -1178,19 +1178,19 @@ describe("Pi doctor", () => {
 
         await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
         const written = resolved();
-        // A project's opt-out beside a value that Pi refuses holds where the user's file does not name
+        // A project's switch beside a value that Pi refuses holds where the user's file does not name
         // the key. A user's file that names it takes the whole key back.
         const project = join(cwd, ".eidnara", "eidnara.jsonc");
         const todowriteUnderProject = () => {
             writeFileSync(
                 project,
-                JSON.stringify({ todowrite: { enabled: false, overlay: "off" } }),
+                JSON.stringify({ todowrite: { enabled: true, overlay: "off" } }),
             );
             const { enabled } = loadPiConfig({ cwd }).config.todowrite;
             rmSync(project);
             return enabled;
         };
-        expect(todowriteUnderProject()).toBe(false);
+        expect(todowriteUnderProject()).toBe(true);
         const schemaLine = JSON.parse(readFileSync(userConfig, "utf-8"));
         writeFileSync(
             userConfig,
@@ -1199,7 +1199,7 @@ describe("Pi doctor", () => {
 
         expect(written.pi.warnings).toEqual([]);
         expect(written).toEqual(resolved());
-        expect(todowriteUnderProject()).toBe(true);
+        expect(todowriteUnderProject()).toBe(false);
     });
 
     it("names a user config that is a dangling link as one that cannot be read, and leaves it as it is", async () => {

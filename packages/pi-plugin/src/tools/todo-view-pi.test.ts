@@ -661,6 +661,8 @@ describe("the list of the branch the person stands on", () => {
             reason?: SessionStartEvent["reason"];
             left?: string;
             overlay?: boolean;
+            /** What the settings say of the list, in place of one that is on with `overlay`; `null` for nothing. */
+            todowrite?: object | null;
             hasUi?: boolean;
             others?: ExtensionFactory[];
             /** With the plugin's own compaction, which stands only where the settings name a model for its summaries. */
@@ -668,6 +670,7 @@ describe("the list of the branch the person stands on", () => {
         } = {},
     ): Promise<TestAgentSession> {
         const { reason = "startup", left, overlay = true, hasUi = true, others = [] } = options;
+        const { todowrite = { enabled: true, overlay } } = options;
         await quit();
         mkdirSync(join(root, "config", "eidnara"), { recursive: true });
         writeFileSync(
@@ -676,7 +679,7 @@ describe("the list of the branch the person stands on", () => {
                 ...(options.compaction
                     ? { history_summarizer: { model: "faux/auto" } }
                     : { compaction: { enabled: false } }),
-                todowrite: { overlay },
+                ...(todowrite && { todowrite }),
             }),
         );
         shown = [];
@@ -728,6 +731,27 @@ describe("the list of the branch the person stands on", () => {
         expect(folding.session.extensionRunner.getToolDefinition("eidnara_reduce")).toBeDefined();
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
         expect(widget).toEqual(WIDGET_OF_SEVEN);
+    });
+
+    // Rejects a list that is on by default, an overlay without the list, a list that comes without its overlay, and an
+    // opening without the list that loses what the session's file holds.
+    it("has no list where the settings do not turn it on, and the stored one with its overlay once they do", async () => {
+        const stored = sessionOf(answerWith(plan(7, 12)), done);
+        for (const todowrite of [null, {}, { overlay: true }]) {
+            const { session } = await start(stored, { todowrite });
+            const { extensionRunner } = session;
+            expect(extensionRunner.getToolDefinition("todowrite")).toBeUndefined();
+            expect(extensionRunner.getCommand("todos")).toBeUndefined();
+            expect(widget).toEqual([]);
+        }
+        for (const [todowrite, drawn] of [
+            [{ enabled: true }, WIDGET_OF_SEVEN],
+            [{ enabled: true, overlay: false }, []],
+        ] as const) {
+            await start(stored, { todowrite });
+            expect(await todos()).toBe(SEVEN_OF_TWELVE);
+            expect(widget).toEqual([...drawn]);
+        }
     });
 
     it("shows the newest list of the branch at a start for each other reason", async () => {

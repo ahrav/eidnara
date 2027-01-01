@@ -92,7 +92,7 @@ pub struct AutoSearchConfig {
 impl Default for AutoSearchConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             score_threshold: DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
             min_prompt_chars: DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS,
         }
@@ -386,7 +386,7 @@ impl Default for DaemonConfig {
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
             project_doc_files_refused: false,
-            temporal_awareness: true,
+            temporal_awareness: false,
             prompt_surface_guidance_override: None,
             smart_drops: false,
             cache_ttl: "5m".to_string(),
@@ -1713,6 +1713,8 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
+                let says_of_search = (user.or(project))
+                    .and_then(|tier| switch_at(tier, ConfigKey::AutoSearchEnabled.pointer()));
                 // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
                 effective.compaction_edits |= own.edits_alone();
                 for (key, is_on, switch, follows) in [
@@ -1736,7 +1738,8 @@ impl ConfigCache {
                     ),
                     (
                         ConfigKey::AutoSearchEnabled,
-                        own.auto_search.enabled || searches,
+                        // Off by default, so the file's silence is no word of its own against the hint.
+                        says_of_search.unwrap_or(true) || searches,
                         &mut effective.auto_search.enabled,
                         "",
                     ),
@@ -4629,7 +4632,7 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
         let defaults = merge_tiers(None, None);
         assert!(defaults.inject_docs);
-        assert!(defaults.temporal_awareness);
+        assert!(!defaults.temporal_awareness);
     }
 
     /// `prompt_surface.guidance_override_text` is not a tier key. A project path is still ignored.
@@ -5850,7 +5853,7 @@ mod tests {
                 let config = ConfigCache::effective_for_project(&cache, &read, project.path());
                 assert_eq!(
                     (
-                        !config.temporal_awareness,
+                        config.temporal_awareness,
                         config.admission == ConfigAdmission::Admitted
                     ),
                     (row["read"] == true, row["read"] == true),
@@ -7025,6 +7028,9 @@ mod fold_authority_parity {
                 true,
             ),
         ] {
+            // The search hint is off where no file turns it on.
+            let hint = r#"{ "memory": { "auto_search": { "enabled": true } },"#;
+            let rejected_text = &rejected_text.replacen('{', hint, 1);
             let home = tempfile::tempdir().unwrap();
             let project = tempfile::tempdir().unwrap();
             let user = home.path().join("eidnara").join("eidnara.jsonc");
@@ -7928,7 +7934,7 @@ mod memory_switch {
         assert_eq!(warnings[..2], [named.as_str(), USER_HOLDS]);
     }
 
-    /// A file that the daemon refuses for another of its settings keeps its own no to promotion, to capture and to the search hint, over the document that stands in for it. With the file right again the switch is on.
+    /// A file that the daemon refuses for another of its settings keeps its own no to promotion, to capture and to the search hint, over the document that stands in for it. One that says nothing of the switch takes nothing from that document, also where the switch is off by default. With the file right again the switch is on.
     #[test]
     fn a_refused_file_keeps_its_no_to_promotion_and_to_capture() {
         type Reads = fn(&DaemonConfig) -> bool;
@@ -7956,9 +7962,14 @@ mod memory_switch {
                     cache.effective_for_env(home.path().to_str(), None, project.path())
                 };
                 let yes = member.replace("false", "true");
-                assert!(reads(
-                    &load(&format!(r#"{{ "memory": {{ {yes} }} }}"#), 1_000).0
-                ));
+                let right = format!(r#"{{ "memory": {{ {yes} }} }}"#);
+                assert!(reads(&load(&right, 1_000).0));
+
+                let (config, warnings) = load(r#"{ "compaction": { "modle": 1 } }"#, 1_500);
+                assert_ne!(config.admission, ConfigAdmission::Admitted);
+                assert!(reads(&config), "{tier}: {leaf}");
+                let holds = |warning: &String| warning.contains("reads as false");
+                assert!(!warnings.iter().any(holds), "{warnings:?}");
 
                 let refused =
                     format!(r#"{{ "memory": {{ {member} }}, "compaction": {{ "modle": 1 }} }}"#);
@@ -7970,7 +7981,7 @@ mod memory_switch {
                     "/memory/{leaf} in the rejected {tier} tier reads as false and still holds"
                 );
                 assert!(warnings.contains(&told), "{warnings:?}");
-                assert!(reads(&load("{}", 3_000).0), "{tier}: {leaf}");
+                assert!(reads(&load(&right, 3_000).0), "{tier}: {leaf}");
             }
         }
     }
@@ -7996,7 +8007,8 @@ mod memory_switch {
                 let admitted = load.0.admission == ConfigAdmission::Admitted;
                 (admitted, load.0.auto_search.enabled)
             };
-            assert_eq!(load("{}", 1_000), (true, true), "{own}");
+            let on_by_user = r#"{ "memory": { "auto_search": { "enabled": true } } }"#;
+            assert_eq!(load(on_by_user, 1_000), (true, true), "{own}");
             let refused = r#"{ "memory": { "auto_search": { "enabled": false } }, "compaction": { "modle": 1 } }"#;
             assert_eq!(load(refused, 2_000), (false, on), "{own}");
         }
@@ -9697,19 +9709,19 @@ mod memory_switch {
         const FALSE: &str = "it counts as false";
         let rows = [
             (
-                r#"{ "enabled": @ }"#,
+                r#"{ "enabled": @, "auto_search": { "enabled": true } }"#,
                 "/memory/enabled",
                 OFF,
                 [false, true, true, true],
             ),
             (
-                r#"{ "auto_promote": @ }"#,
+                r#"{ "auto_promote": @, "auto_search": { "enabled": true } }"#,
                 "/memory/auto_promote",
                 FALSE,
                 [true, false, true, true],
             ),
             (
-                r#"{ "auto_capture": @ }"#,
+                r#"{ "auto_capture": @, "auto_search": { "enabled": true } }"#,
                 "/memory/auto_capture",
                 FALSE,
                 [true, true, false, true],
@@ -9767,7 +9779,7 @@ mod memory_switch {
             }
         }
         // Where both files hold a wrong form of one switch, each is told of with its own file. A load that tells of the first alone fails here.
-        let text = r#"{ "memory": { "auto_promote": "value-of-the-file" } }"#;
+        let text = r#"{ "memory": { "auto_promote": "value-of-the-file", "auto_search": { "enabled": true } } }"#;
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         let users = tier_dir(true, home.path(), project.path());
@@ -9913,7 +9925,7 @@ mod memory_switch {
         for text in [
             r#"{ "$serde_json::private::RawValue": "{}" }"#,
             r#"{ "\u0024serde_json::private::RawValue": "{}" }"#,
-            r#"{ "memory": { "enabled": true, "$serde_json::private::RawValue": 1 } }"#,
+            r#"{ "memory": { "enabled": true, "auto_search": { "enabled": true }, "$serde_json::private::RawValue": 1 } }"#,
             r#"{ "disabled_hooks": [{ "$serde_json::private::RawValue": "1" }] }"#,
             r#"{ "memory": { "$serde_json::private::RawValue": "{}" }, "memory": {} }"#,
         ] {
@@ -9937,7 +9949,8 @@ mod memory_switch {
             }
         }
         // As a value it is a text like any other.
-        let (config, _) = read_alone(true, r#"{ "language": "$serde_json::private::RawValue" }"#);
+        let text = r#"{ "language": "$serde_json::private::RawValue", "memory": { "auto_search": { "enabled": true } } }"#;
+        let (config, _) = read_alone(true, text);
         assert_eq!(switches(&config), [true; 4]);
     }
 
@@ -14280,7 +14293,7 @@ mod memory_switch_cases {
         let load = |user: &Files, files: &Files, suffix: &str| {
             // The contract's second sentence. Without its tier's key a whole object reads as one whose keys were dropped, whatever a loader does with them.
             let user_unset = objects_without(user, "smart_drops", true);
-            let project_unset = objects_without(files, "temporal_awareness", false);
+            let project_unset = objects_without(files, "temporal_awareness", true);
             assert!(
                 user_unset.is_empty() && project_unset.is_empty(),
                 "{}{suffix}: a whole object without its tier's key, the user's in {user_unset:?}, the project's in {project_unset:?}",
@@ -14311,7 +14324,7 @@ mod memory_switch_cases {
             switch(config.auto_search.enabled),
             switch(config.memory_auto_capture),
             config.smart_drops,
-            !config.temporal_awareness,
+            config.temporal_awareness,
         )
     }
 

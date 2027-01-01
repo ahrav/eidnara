@@ -99,7 +99,7 @@ function inRoot<T>(use: (root: string) => T): T {
 
 /** A tier with `prompt` in a key that takes any text. */
 const settings = (prompt: string) =>
-    JSON.stringify({ temporal_awareness: false, context_researcher: { system_prompt: prompt } });
+    JSON.stringify({ temporal_awareness: true, context_researcher: { system_prompt: prompt } });
 
 const latin1 = (text: string) => Buffer.from(text, "latin1");
 
@@ -149,7 +149,7 @@ export function misreadTargets(loader: Loader) {
                 const reads = { others: config.temporal_awareness, prompt, warnings };
                 const line = `Failed to read file for ${token} (${shown}): ${why}; using empty string`;
                 const shouldRead = {
-                    others: false,
+                    others: true,
                     prompt: "",
                     warnings: [`[user config] ${join(root, TIER_FILES.user)}: ${line}`],
                 };
@@ -238,7 +238,7 @@ export function tokenReads(loader: Loader, value: string, target?: string): stri
         const path = join(root, "eidnara", "target");
         if (target === undefined) mkdirSync(path);
         else writeFileSync(path, target);
-        const text = `{"temporal_awareness":false,"protected_tags":${value}}`;
+        const text = `{"temporal_awareness":true,"protected_tags":${value}}`;
         const { config, admission, warnings } = load(loader, root, "user", text);
         const at = `[user config] ${join(root, TIER_FILES.user)}: `;
         const [unread, ...said] = warnings.filter((line) => line.startsWith(at));
@@ -247,7 +247,7 @@ export function tokenReads(loader: Loader, value: string, target?: string): stri
         }
         return [
             admission.status,
-            config.temporal_awareness ? "is not read" : "is read",
+            config.temporal_awareness ? "is read" : "is not read",
             ...said.map((line) => line.slice(at.length).replaceAll(root, "<root>")),
         ];
     });
@@ -269,7 +269,7 @@ export function misreadNesting(loader: Loader, read: boolean) {
                         warning.includes("every tool's result is transient"),
                     );
                     const reads = {
-                        isRead: !config.temporal_awareness,
+                        isRead: config.temporal_awareness,
                         admission: admission.status,
                         isRefusedByLine,
                         isTransient,

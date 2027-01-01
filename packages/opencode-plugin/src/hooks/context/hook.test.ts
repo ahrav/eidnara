@@ -20,6 +20,7 @@ import { basename, dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
+import { EidnaraConfigSchema } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
     getLastHookInitFailure,
@@ -8633,6 +8634,36 @@ describe("eidnara hook", () => {
             const pass = fake.calls.find((call) => call.method === "transform");
             expect(pass?.body).toMatchObject({ memory_enabled: sent });
         }
+    });
+
+    // Rejects a plugin that asks for the hint where its configuration says nothing of it, and one that never asks. The
+    // daemon goes by its own file for the time markers, so the request has no word on them.
+    it("asks for the search hint only where the loaded configuration turns it on", async () => {
+        useTempDataHome("hook-search-hint-");
+        const base = createDeps().config;
+        const shipped = EidnaraConfigSchema.parse({});
+        const on = EidnaraConfigSchema.parse({
+            memory: { auto_search: { enabled: true } },
+            temporal_awareness: true,
+        });
+        const asked: unknown[] = [];
+        for (const [index, config] of [
+            base,
+            { ...base, ...shipped },
+            { ...base, ...on },
+        ].entries()) {
+            const fake = createFakeModuleClient(({ body }) => recipeResponse(body, []));
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ config, rustModeModuleClient: fake.client })),
+            );
+            const messages = installOneRawMessage(`ses-search-hint-${index}`);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            const pass = fake.calls.find((call) => call.method === "transform");
+            const body = pass?.body as Record<string, unknown>;
+            asked.push(body.auto_search_enabled);
+            expect(Object.keys(body).filter((key) => key.includes("temporal"))).toEqual([]);
+        }
+        expect(asked).toEqual([false, false, true]);
     });
 
     it("logs a byte-budget decline at warn before the transform dispatch", async () => {

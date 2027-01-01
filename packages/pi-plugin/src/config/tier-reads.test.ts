@@ -60,10 +60,10 @@ it("two_names_in_files_that_are_not_utf_8_are_refused", () => {
 // Rejects a loader that is off for every user's file that is not UTF-8, or for every name beyond ASCII in one.
 it("a_plain_name_beside_a_byte_that_is_not_utf_8_is_read", () => {
     const text =
-        '{"principal":"alice","temporal_awareness":false,"context_researcher":{"system_prompt":"r\u{e9}glages"}}';
+        '{"principal":"alice","temporal_awareness":true,"context_researcher":{"system_prompt":"r\u{e9}glages"}}';
     expect(latin1Reads(loader, text)).toEqual({
         principal: "alice",
-        others: false,
+        others: true,
         startsADaemon: true,
     });
     // The name's letter is saved as its two bytes of UTF-8, and the byte behind it is none.

@@ -427,6 +427,13 @@ describe("Pi context handler under createAgentSession", () => {
         const { call } = daemon(keepWindow);
         const snippet = "- todowrite: Manage a task list to track multi-step progress";
         const guidance = "Use `todowrite` for non-trivial work spanning 3+ steps";
+        writeFileSync(
+            join(root, "config", "eidnara", "eidnara.jsonc"),
+            JSON.stringify({
+                history_summarizer: { model: "fixture/deterministic" },
+                todowrite: { enabled: true },
+            }),
+        );
         try {
             harness = await createTestAgentSession({
                 cwd: root,

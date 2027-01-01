@@ -427,7 +427,7 @@ describe("loadPluginConfig — secret redaction", () => {
         const config = JSON.stringify({
             memory: {
                 injection_budget_tokens: "not-a-number", // invalid nested leaf
-                auto_search: { enabled: false }, // valid sibling — must survive
+                auto_search: { enabled: true }, // valid sibling — must survive
             },
         });
 
@@ -435,9 +435,8 @@ describe("loadPluginConfig — secret redaction", () => {
         const warnings = result.configWarnings ?? [];
 
         expect(result.enabled).toBe(true);
-        // `memory.auto_search.enabled` must remain disabled rather than reset to its default (`true`).
-        // Valid siblings must not reset to the schema default (`true`).
-        expect(result.memory.auto_search.enabled).toBe(false);
+        // `memory.auto_search.enabled` must remain enabled rather than reset to its default (`false`).
+        expect(result.memory.auto_search.enabled).toBe(true);
         // The invalid leaf falls back to its schema default.
         expect(typeof result.memory.injection_budget_tokens).toBe("number");
         const w = warnings.find(
@@ -518,10 +517,10 @@ describe("loadPluginConfig — secret redaction", () => {
 });
 
 describe("loadPluginConfig — graduated feature defaults", () => {
-    it("temporal_awareness and memory.auto_search default ON; git_commit_indexing and terse_text_compression default OFF", () => {
+    it("temporal_awareness, memory.auto_search, git_commit_indexing and terse_text_compression default OFF", () => {
         const result = loadWithUserConfig(JSON.stringify({ enabled: true }));
-        expect(result.temporal_awareness).toBe(true);
-        expect(result.memory.auto_search.enabled).toBe(true);
+        expect(result.temporal_awareness).toBe(false);
+        expect(result.memory.auto_search.enabled).toBe(false);
         expect(result.memory.git_commit_indexing.enabled).toBe(false);
         expect(result.terse_text_compression.enabled).toBe(false);
     });
@@ -661,13 +660,13 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
 
     it("attributes a nested project leaf recovery to the project, not to a user block it merged into", () => {
         const result = loadDetailedWithUserAndProjectConfig(
-            JSON.stringify({ memory: { auto_search: { enabled: false } } }),
+            JSON.stringify({ memory: { auto_search: { enabled: true } } }),
             JSON.stringify({ memory: { git_commit_indexing: { since_days: "x" } } }),
         );
 
         expect(result.sources.userConfig).toBe("ok");
         expect(result.sources.projectConfig).toBe("schema-recovery");
-        expect(result.config.memory.auto_search.enabled).toBe(false);
+        expect(result.config.memory.auto_search.enabled).toBe(true);
     });
 
     it("does not blame the project for a user-only recovery inside a block the project also touches", () => {
@@ -1243,13 +1242,14 @@ describe("tier readers name the refused file and key path", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
             writeFileSync(join(dir, "on"), "true");
-            for (const [text, on] of [
-                ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
-                ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
-                ['{ "memory": { "enabled": true } } // "/*', true],
+            for (const [rest, on] of [
+                [' "enabled": true } } /* "memory": { "enabled": false }', false],
+                [' "enabled": true /* "/*" } } */ } }', true],
+                [' "enabled": true } } // "/*', true],
                 // The daemon replaces no token, so it reads no object in what parses behind the replacement alone.
-                ['{ "memory": { "enabled": {file:./on} } }', false],
+                [' "enabled": {file:./on} } }', false],
             ] as const) {
+                const text = `{ "memory": { "auto_search": { "enabled": true },${rest}`;
                 writeFileSync(path, text);
                 for (const { config, admission } of [
                     loadUserTierConfigText(path, text),
@@ -2082,7 +2082,11 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         ];
         for (const [user, project, expected, rejected] of rows) {
             const { config } = loadDetailedWithTierFiles(
-                { "eidnara.jsonc": JSON.stringify({ memory: user }) },
+                {
+                    "eidnara.jsonc": JSON.stringify({
+                        memory: { ...user, auto_search: { enabled: true } },
+                    }),
+                },
                 {
                     "eidnara.jsonc": JSON.stringify({
                         memory: { ...project, auto_search: { enabled: false } },

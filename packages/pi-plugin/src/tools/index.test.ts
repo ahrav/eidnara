@@ -41,7 +41,7 @@ describe("registerEidnaraTools", () => {
             commands: string[];
         }> = [
             {
-                options: {},
+                options: { todowriteEnabled: true },
                 tools: [
                     "eidnara_search",
                     "eidnara_memory",
@@ -52,18 +52,18 @@ describe("registerEidnaraTools", () => {
                 commands: ["todos"],
             },
             {
-                options: { compactionOff: true },
+                options: { compactionOff: true, todowriteEnabled: true },
                 tools: ["eidnara_search", "eidnara_memory", "eidnara_note", "todowrite"],
                 commands: ["todos"],
             },
-            {
-                options: { todowriteEnabled: false },
+            ...[{}, { todowriteEnabled: false }].map((options) => ({
+                options,
                 tools: ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"],
                 commands: [],
-            },
+            })),
             // Lean subagent entries keep the tool but not the slash command.
             {
-                options: { todowriteCommandEnabled: false },
+                options: { todowriteEnabled: true, todowriteCommandEnabled: false },
                 tools: [
                     "eidnara_search",
                     "eidnara_memory",
@@ -78,6 +78,7 @@ describe("registerEidnaraTools", () => {
                 options: {
                     memoryToolEnabled: false,
                     sessionScopedToolsDisabled: true,
+                    todowriteEnabled: true,
                     todowriteCommandEnabled: false,
                 },
                 tools: ["eidnara_search", "todowrite"],
@@ -711,6 +712,7 @@ describe("a session that was opened without Eidnara", () => {
                 ? config
                 : JSON.stringify({
                       history_summarizer: { model: "fixture/deterministic" },
+                      todowrite: { enabled: true },
                       ...config,
                   }),
         );
@@ -1187,9 +1189,12 @@ describe("a session that was opened without Eidnara", () => {
                 .filter(
                     (entry) => entry.type === "custom" && entry.customType.includes("memory-tool"),
                 );
-        const projectSays = (memory: object) => {
+        const projectSays = (memory: object, rest = {}) => {
             mkdirSync(join(root, ".eidnara"), { recursive: true });
-            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory }));
+            writeFileSync(
+                join(root, ".eidnara", "eidnara.jsonc"),
+                JSON.stringify({ memory, ...rest }),
+            );
         };
 
         // Rejects a tool taken away by any no, both memory tools taken, and a switch on capture.
@@ -1211,8 +1216,10 @@ describe("a session that was opened without Eidnara", () => {
             ["a user's file that does not read", '{ "memory": {', undefined, ALL, false],
         ] as const)("lists the tools by the user's own switch: %s", async (_, config, project, all, isLeftOut) => {
             if (project) projectSays(project);
-            // Nothing folds without a summarizer, which a file that does not read cannot name.
+            // Nothing folds without a summarizer, which a file that does not read cannot name. The project's file turns the
+            // task list on there.
             const isUnread = typeof config === "string";
+            if (isUnread) projectSays({}, { todowrite: { enabled: true } });
             const folds = !isUnread && !("compaction" in config || "history_summarizer" in config);
             const kept = all.filter((name) => folds || name !== "eidnara_reduce");
             let answer: unknown;

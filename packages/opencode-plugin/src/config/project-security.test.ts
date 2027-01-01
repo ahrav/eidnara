@@ -1365,9 +1365,9 @@ describe("keepMemorySwitchOptOuts", () => {
         const loaded = EidnaraConfigSchema.parse({});
         expect(loaded.memory.auto_search).toBe(EidnaraConfigSchema.parse({}).memory.auto_search);
         keepMemorySwitchOptOuts(loaded, [
-            { tier: "user", raw: { memory: { auto_search: { enabled: false } } } },
+            { tier: "user", raw: { memory: { auto_search: { enabled: true } } } },
         ]);
-        expect(loaded.memory.auto_search.enabled).toBe(false);
-        expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(true);
+        expect(loaded.memory.auto_search.enabled).toBe(true);
+        expect(EidnaraConfigSchema.parse({}).memory.auto_search.enabled).toBe(false);
     });
 });

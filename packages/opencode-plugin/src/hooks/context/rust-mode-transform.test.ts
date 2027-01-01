@@ -553,7 +553,7 @@ describe("Rust mode transform request", () => {
             todo_tool_present: true,
             cache_ttl: "5m",
             memory_enabled: false,
-            auto_search_enabled: true,
+            auto_search_enabled: false,
             auto_search_score_threshold: 0.6,
             auto_search_min_prompt_chars: 20,
             prompt_surface_preset: "full",

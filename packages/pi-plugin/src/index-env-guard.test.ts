@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCountingPi } from "./__tests__/test-utils";
@@ -59,6 +59,9 @@ describe("Pi full extension subagent env guard", () => {
     it("registers the full runtime when the subagent guard is absent", async () => {
         isolateXdgEnv();
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const settings = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(settings, { recursive: true });
+        writeFileSync(join(settings, "eidnara.jsonc"), '{"todowrite": {"enabled": true}}');
         const registrations = createCountingPi();
 
         await eidnaraPiExtension(registrations.pi);

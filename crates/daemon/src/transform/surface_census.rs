@@ -71,23 +71,25 @@ fn prompt_request(prompt: &str) -> TransformRequest {
 }
 
 #[test]
-fn auto_search_is_enabled_by_the_wire_default_and_drives_the_hint_query() {
-    assert!(default_auto_search_enabled());
+fn auto_search_is_off_by_the_wire_default_and_drives_the_hint_query_where_it_is_on() {
     let explicit = prompt_request("a request long enough to clear the prompt gate");
     let wire = serde_json::to_value(&explicit).unwrap();
-    assert!(
-        wire.get("auto_search_enabled").is_none(),
-        "the default is omitted on the wire, so the reader's default decides"
-    );
+    assert_eq!(wire["auto_search_enabled"], true);
     let from_wire: TransformRequest = serde_json::from_value(wire).unwrap();
     assert!(from_wire.auto_search_enabled);
     assert!(
         hint_queries_over_two_passes(&from_wire) >= 1,
-        "the default request reaches the hint query"
+        "the request that turns it on reaches the hint query"
     );
 
     let mut disabled = explicit.clone();
     disabled.auto_search_enabled = false;
+    let wire = serde_json::to_value(&disabled).unwrap();
+    assert!(
+        wire.get("auto_search_enabled").is_none(),
+        "the default is omitted on the wire, so the reader's default decides"
+    );
+    let disabled: TransformRequest = serde_json::from_value(wire).unwrap();
     assert_eq!(hint_queries_over_two_passes(&disabled), 0);
     let mut subagent = explicit;
     subagent.is_subagent = true;
@@ -102,7 +104,7 @@ fn auto_search_is_enabled_by_the_wire_default_and_drives_the_hint_query() {
         "messages": [],
     }))
     .unwrap();
-    assert!(minimal.auto_search_enabled);
+    assert!(!minimal.auto_search_enabled);
     assert_eq!(
         minimal.auto_search_score_threshold,
         DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD

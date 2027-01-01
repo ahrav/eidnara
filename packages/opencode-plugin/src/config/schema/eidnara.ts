@@ -297,7 +297,7 @@ export interface EidnaraConfig {
         skip_signatures: string[];
     };
     /** Eidnara injects elapsed-time markers between user messages and date ranges on history_segments.
-     * Default: true. */
+     * Default: false. */
     temporal_awareness: boolean;
     /** When true, Eidnara retains child sessions spawned for history_summarizer, memory_classifier, context_researcher, and memory migration; retained sessions accumulate until manually cleared. Default: false.
      * */
@@ -416,7 +416,7 @@ export interface EidnaraConfig {
         /** `auto_search` can append a compact hint to an eligible new user message that matches this session's own folded history, while Eidnara folds the session.
          * `auto_search` injects fragments rather than full content.
          * The hint's footer says that the agent may run `eidnara_search` to search project memory for the fragments' topic.
-         * `auto_search` is enabled by default and operates independently of `memory.enabled`.
+         * `auto_search` is off by default and operates independently of `memory.enabled`.
          * `auto_search` reads no stored memory and no commit, and finds nothing before the session's first fold.
          * */
         auto_search: {
@@ -764,9 +764,9 @@ export const EidnaraConfigSchema = z
             ),
         temporal_awareness: z
             .boolean()
-            .default(true)
+            .default(false)
             .describe(
-                'Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default: true (set false to opt out).',
+                'Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and "how long ago" across multi-day sessions. Graduated from experimental.temporal_awareness; default: false.',
             ),
         keep_subagents: z
             .boolean()
@@ -803,18 +803,18 @@ export const EidnaraConfigSchema = z
             .strictObject({
                 enabled: z
                     .boolean()
-                    .default(true)
+                    .default(false)
                     .describe(
-                        "Pi only: register Eidnara's todowrite task-list tool. Disable if you use your own todo extension. OpenCode ships its own built-in todowrite; this setting has no effect there.",
+                        "Pi only: register Eidnara's todowrite task-list tool (default: false). OpenCode ships its own built-in todowrite; this setting has no effect there.",
                     ),
                 overlay: z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Pi only: show the persistent todo overlay above the editor while tasks are active.",
+                        "Pi only: show the persistent todo overlay above the editor while tasks are active (default: true). It has an effect only where todowrite.enabled is true.",
                     ),
             })
-            .default({ enabled: true, overlay: true })
+            .default({ enabled: false, overlay: true })
             .describe(
                 "Pi-only todowrite tool and overlay controls. Pi registers tools and widgets at extension boot, so changing this after /cd requires /reload or restart.",
             ),
@@ -934,9 +934,9 @@ export const EidnaraConfigSchema = z
                     .strictObject({
                         enabled: z
                             .boolean()
-                            .default(true)
+                            .default(false)
                             .describe(
-                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; off by default. Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -956,9 +956,9 @@ export const EidnaraConfigSchema = z
                                 "Skip hint when user message is shorter than this (min: 5, max: 500, default: 20)",
                             ),
                     })
-                    .default({ enabled: true, score_threshold: 0.6, min_prompt_chars: 20 })
+                    .default({ enabled: false, score_threshold: 0.6, min_prompt_chars: 20 })
                     .describe(
-                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; off by default (set enabled: true to have it). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({
@@ -987,7 +987,7 @@ export const EidnaraConfigSchema = z
                 auto_capture: true,
                 statement_reading: { enabled: false, changes: false },
                 retrieval_count_promotion_threshold: 3,
-                auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 },
+                auto_search: { enabled: false, score_threshold: 0.6, min_prompt_chars: 20 },
                 git_commit_indexing: { enabled: false, since_days: 365, max_commits: 2000 },
             })
             .describe("Cross-session memory configuration"),

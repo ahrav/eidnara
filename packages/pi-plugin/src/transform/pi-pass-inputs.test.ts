@@ -87,6 +87,21 @@ describe("Pi pass usage sample", () => {
     });
 });
 
+// Rejects a plugin that asks for the hint where its configuration says nothing of it, and one that never asks. The daemon
+// goes by its own file for the time markers, so the request has no word on them.
+it("asks for the search hint only where the loaded configuration turns it on", () => {
+    const { memory: _, ...bare } = config;
+    const on = EidnaraConfigSchema.parse({
+        memory: { auto_search: { enabled: true } },
+        temporal_awareness: true,
+    });
+    const sent = [bare as typeof config, config, on].map((config) =>
+        fields([], undefined, { config }),
+    );
+    expect(sent.map((body) => body.auto_search_enabled)).toEqual([false, false, true]);
+    expect(sent.flatMap(Object.keys).filter((key) => key.includes("temporal"))).toEqual([]);
+});
+
 describe("Pi pass previous response time", () => {
     const valid = { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 11 };
 

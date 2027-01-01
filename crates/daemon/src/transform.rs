@@ -1076,10 +1076,7 @@ pub struct TransformRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effective_execute_threshold: Option<f64>,
     /// `auto_search_enabled` permits automatic memory hints on an independent cache-busting pass.
-    #[serde(
-        default = "default_auto_search_enabled",
-        skip_serializing_if = "is_default_auto_search_enabled"
-    )]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_search_enabled: bool,
     /// The consumer's own reading of `memory.enabled`. `false` turns memory off for this pass; `true` turns on none that the route's configuration turned off.
     #[serde(skip_serializing_if = "is_default_memory_enabled")]
@@ -1224,14 +1221,6 @@ fn default_clear_reasoning_age() -> u64 {
     DEFAULT_CLEAR_REASONING_AGE
 }
 
-fn default_auto_search_enabled() -> bool {
-    true
-}
-
-fn is_default_auto_search_enabled(value: &bool) -> bool {
-    *value
-}
-
 fn default_memory_enabled() -> bool {
     true
 }
@@ -1292,7 +1281,7 @@ struct TransformRequestWire {
     cache_ttl: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     effective_execute_threshold: Option<f64>,
-    #[serde(default = "default_auto_search_enabled")]
+    #[serde(default)]
     auto_search_enabled: bool,
     #[serde(default = "default_memory_enabled")]
     memory_enabled: bool,

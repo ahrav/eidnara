@@ -130,12 +130,12 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
     },
     {
         why: "A user's file with a byte that is no UTF-8. The daemon uses nothing of it (D38); a plugin decodes it with a replacement character and keeps its settings.",
-        reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", user_keys: true },
+        reads: { auto_promote: "on", auto_capture: "on", user_keys: true },
         rows: ["user: a false beside a byte that is no UTF-8"],
     },
     {
         why: "A project's file with such a byte, or a link in its place. The daemon uses nothing of either (D38); a plugin reads both.",
-        reads: { auto_promote: "on", auto_search: "on", auto_capture: "on", project_keys: true },
+        reads: { auto_promote: "on", auto_capture: "on", project_keys: true },
         rows: ["project: a false beside a byte that is no UTF-8", "project: a link to a false"],
     },
     {
@@ -143,7 +143,6 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
         reads: {
             memory: "on",
             auto_promote: "on",
-            auto_search: "on",
             auto_capture: "on",
             project_keys: true,
         },
@@ -161,7 +160,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
     },
     {
         why: "A user's false, and then a file that gives no object. In the daemon the document it holds stands in for the file, with its other switches and its keys; a plugin that loads then holds none, so each switch is off.",
-        reads: { auto_promote: "off", auto_search: "off", auto_capture: "off", user_keys: false },
+        reads: { auto_promote: "off", auto_capture: "off", user_keys: false },
         rows: [
             "user: a false, then an empty file, second load",
             "user: a false, then the false cut short, second load",
@@ -169,12 +168,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
     },
     {
         why: "The same in a project.",
-        reads: {
-            auto_promote: "off",
-            auto_search: "off",
-            auto_capture: "off",
-            project_keys: false,
-        },
+        reads: { auto_promote: "off", auto_capture: "off", project_keys: false },
         rows: [
             "project: a false, then an empty file, second load",
             "project: a false, then the false cut short, second load",
@@ -182,6 +176,16 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
     },
     {
         why: "A user's document that names no switch, and then a file that gives no object. In the daemon the held document stands in, with its keys, and leaves memory on; a plugin that loads then holds none, so each switch is off.",
+        reads: { memory: "off", auto_promote: "off", auto_capture: "off", user_keys: false },
+        rows: ["user: an object that names no switch, then an empty file, second load"],
+    },
+    {
+        why: "The same in a project.",
+        reads: { memory: "off", auto_promote: "off", auto_capture: "off", project_keys: false },
+        rows: ["project: an object that names no switch, then an empty file, second load"],
+    },
+    {
+        why: "The same where the document turns the search hint on, which is off by default.",
         reads: {
             memory: "off",
             auto_promote: "off",
@@ -189,7 +193,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             auto_capture: "off",
             user_keys: false,
         },
-        rows: ["user: an object that names no switch, then an empty file, second load"],
+        rows: ["user: auto_search.enabled true, then an empty file, second load"],
     },
     {
         why: "The same in a project.",
@@ -200,7 +204,7 @@ export const PLUGIN_DIFFERS: ReadonlyArray<{
             auto_capture: "off",
             project_keys: false,
         },
-        rows: ["project: an object that names no switch, then an empty file, second load"],
+        rows: ["project: auto_search.enabled true, then an empty file, second load"],
     },
     {
         why: "A document that names no switch, and then a false beside a byte that is no UTF-8. In the daemon the held document stands in for the file, so memory is served although the file was written to turn it off; a plugin reads the false.",
@@ -271,7 +275,7 @@ function readingOf(load: () => Loaded): Reading | string {
             auto_capture: config.memory.auto_capture ? "on" : "off",
             admission: admission.status,
             user_keys: config.smart_drops === true,
-            project_keys: config.temporal_awareness === false,
+            project_keys: config.temporal_awareness,
         };
     } catch (error) {
         return error instanceof UnknownConfigKeyError ? "refused" : String(error);

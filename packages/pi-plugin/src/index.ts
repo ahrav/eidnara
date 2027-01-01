@@ -916,7 +916,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     const bootProjectDeps = buildProjectDeps(projectDir, projectIdentity, loaded);
     projectDepsByDir.set(projectDir, bootProjectDeps);
-    const todowriteEnabled = bootProjectDeps.config.todowrite.enabled !== false;
+    const todowriteEnabled = bootProjectDeps.config.todowrite.enabled;
     const todowriteOverlayEnabled =
         todowriteEnabled && bootProjectDeps.config.todowrite.overlay !== false;
 

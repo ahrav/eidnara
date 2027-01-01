@@ -1981,7 +1981,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                   : undefined,
             memoryEnabled: deps.config.memory?.enabled,
             autoSearch: {
-                enabled: deps.config.memory?.auto_search?.enabled ?? true,
+                enabled: deps.config.memory?.auto_search?.enabled ?? false,
                 scoreThreshold: deps.config.memory?.auto_search?.score_threshold ?? 0.6,
                 minPromptChars: deps.config.memory?.auto_search?.min_prompt_chars ?? 20,
             },

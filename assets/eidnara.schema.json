@@ -774,8 +774,8 @@
       "additionalProperties": false
     },
     "temporal_awareness": {
-      "default": true,
-      "description": "Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and \"how long ago\" across multi-day sessions. Graduated from experimental.temporal_awareness; default: true (set false to opt out).",
+      "default": false,
+      "description": "Inject wall-clock gap markers (<!-- +Xm -->) between user messages where > 5 min elapsed since the previous message, and add compact date ranges to history_segment headings. Gives the agent a sense of session pacing and \"how long ago\" across multi-day sessions. Graduated from experimental.temporal_awareness; default: false.",
       "type": "boolean"
     },
     "keep_subagents": {
@@ -811,20 +811,20 @@
     },
     "todowrite": {
       "default": {
-        "enabled": true,
+        "enabled": false,
         "overlay": true
       },
       "description": "Pi-only todowrite tool and overlay controls. Pi registers tools and widgets at extension boot, so changing this after /cd requires /reload or restart.",
       "type": "object",
       "properties": {
         "enabled": {
-          "default": true,
-          "description": "Pi only: register Eidnara's todowrite task-list tool. Disable if you use your own todo extension. OpenCode ships its own built-in todowrite; this setting has no effect there.",
+          "default": false,
+          "description": "Pi only: register Eidnara's todowrite task-list tool (default: false). OpenCode ships its own built-in todowrite; this setting has no effect there.",
           "type": "boolean"
         },
         "overlay": {
           "default": true,
-          "description": "Pi only: show the persistent todo overlay above the editor while tasks are active.",
+          "description": "Pi only: show the persistent todo overlay above the editor while tasks are active (default: true). It has an effect only where todowrite.enabled is true.",
           "type": "boolean"
         }
       },
@@ -888,7 +888,7 @@
         },
         "retrieval_count_promotion_threshold": 3,
         "auto_search": {
-          "enabled": true,
+          "enabled": false,
           "score_threshold": 0.6,
           "min_prompt_chars": 20
         },
@@ -984,16 +984,16 @@
         },
         "auto_search": {
           "default": {
-            "enabled": true,
+            "enabled": false,
             "score_threshold": 0.6,
             "min_prompt_chars": 20
           },
-          "description": "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+          "description": "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; off by default (set enabled: true to have it). Independent of memory.enabled.",
           "type": "object",
           "properties": {
             "enabled": {
-              "default": true,
-              "description": "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+              "default": false,
+              "description": "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; off by default. Independent of memory.enabled.",
               "type": "boolean"
             },
             "score_threshold": {
