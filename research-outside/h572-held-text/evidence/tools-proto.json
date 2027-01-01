@@ -1,0 +1,49 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
+  "sha256": "41583807a21ea172f1ca1f4754b64e2cf81861fd2ab08b05e110d80ef91d76ef"
+ },
+ "at": "2027-01-01T17:24:55.055Z",
+ "initialize": "2025-11-25",
+ "reads": [
+  "content",
+  "content",
+  "content"
+ ],
+ "corrected": {
+  "request_id": "g2-w5",
+  "outcome": "written",
+  "key": "mem_cd7c0bc842d435faaadfe2445c5e2b53",
+  "revision": 2
+ },
+ "retired": {
+  "request_id": "g2-w6",
+  "outcome": "written",
+  "key": "mem_0aee3374d6ab322cc03aa79924df298c",
+  "revision": 1
+ },
+ "findBehindTheChanges": [
+  {
+   "text": "{\"request_id\":\"call-4\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"moved\":[{\"source\":\"memory\",\"key\":\"mem_cd7c0bc842d435faaadfe2445c5e2b53\",\"revision\":1,\"outcome\":\"changed\",\"current\":{\"key\":\"mem_cd7c0bc842d435faaadfe2445c5e2b53\",\"revision\":2}},{\"source\":\"memory\",\"key\":\"mem_0aee3374d6ab322cc03aa79924df298c\",\"revision\":1,\"outcome\":\"missing\"}]}",
+   "type": "text"
+  },
+  {
+   "text": "Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.",
+   "type": "text"
+  },
+  {
+   "text": "moved: each pair it lists is one that an earlier `memory_read` of this server answered `content` for, and a read of it would now answer `changed` or `missing`. Do not use the text you were given for it as current: for `changed`, read the pair under `current` with `memory_read`; for `missing`, drop the key.",
+   "type": "text"
+  }
+ ],
+ "secondFind": [
+  {
+   "text": "{\"request_id\":\"call-5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "type": "text"
+  },
+  {
+   "text": "Nothing matched in the memory that this binding may read: no searched word of the query matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word that is searched. This server reads the one workspace that its launch named.",
+   "type": "text"
+  }
+ ]
+}

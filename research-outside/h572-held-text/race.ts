@@ -26,7 +26,7 @@ const draw = (below: number): number => Math.floor(random() * below);
 const root = await startedDaemon(`race-${process.pid}`);
 const record: any = { build: buildOf(), at: new Date().toISOString(), m, seconds };
 try {
-    const holder = await bound(root, "ws-race", "alice");
+    const holder = await bound(root, "ws-race", "alice", true);
     const changer = await bound(root, "ws-race", "alice");
     const witness = await bound(root, "ws-race", "alice");
     const start: Pair[] = [];

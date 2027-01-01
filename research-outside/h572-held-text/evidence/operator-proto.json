@@ -1,9 +1,9 @@
 {
  "build": {
   "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
-  "sha256": "cf13714f333e72a517d1918b34e9d9b4c646399c8ed9154efb5d7ad41a65fd44"
+  "sha256": "41583807a21ea172f1ca1f4754b64e2cf81861fd2ab08b05e110d80ef91d76ef"
  },
- "at": "2027-01-01T17:02:18.134Z",
+ "at": "2027-01-01T17:24:42.771Z",
  "acts": [
   {
    "act": "nothing",
@@ -17,7 +17,7 @@
       "freshness": "current"
      }
     ],
-    "ms": 0.4464500000000271,
+    "ms": 0.5199800000000323,
     "bytes": 111,
     "moved": null
    },
@@ -32,11 +32,11 @@
   {
    "act": "erase-record",
    "done": {
-    "command": "eidnara-host workspace erase-record --key mem_70a374a750254a9277b02553dac11cee --workspace ws-operator --operator seat-h572",
+    "command": "eidnara-host workspace erase-record --key mem_32b82bb3fa88c942f61b7b68ab2c14af --workspace ws-operator --operator seat-h572",
     "status": 1,
     "out": "{\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"}",
     "err": "eidnara-host workspace: run the same command again in a few seconds; the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites a",
-    "ms": 4914.964882
+    "ms": 4873.872137
    },
    "heldAhead": 6,
    "probe": {
@@ -47,12 +47,12 @@
       "freshness": "current"
      }
     ],
-    "ms": 2.861442999999781,
+    "ms": 2.8092719999995097,
     "bytes": 963,
     "moved": [
      {
       "source": "memory",
-      "key": "mem_70a374a750254a9277b02553dac11cee",
+      "key": "mem_32b82bb3fa88c942f61b7b68ab2c14af",
       "revision": 1,
       "outcome": "missing"
      }
@@ -72,9 +72,9 @@
    "done": {
     "command": "eidnara-host workspace archive --workspace ws-operator --operator seat-h572",
     "status": 0,
-    "out": "{\"state\":\"archived\",\"at\":\"2027-01-01T17:02:23Z\"}",
-    "err": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h572.mkyqlc/op-31840",
-    "ms": 15.836779000000206
+    "out": "{\"state\":\"archived\",\"at\":\"2027-01-01T17:24:47Z\"}",
+    "err": "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it; data root: /data/tsw/tmp/h572.mkyqlc/op-240374",
+    "ms": 14.949647999999797
    },
    "heldAhead": 5,
    "probe": {
@@ -85,36 +85,36 @@
       "freshness": "current"
      }
     ],
-    "ms": 0.8926709999996092,
+    "ms": 0.8384900000000926,
     "bytes": 612,
     "moved": [
      {
       "source": "memory",
-      "key": "mem_ad90f7fe310db96ab17b9d6ef9fea9f0",
+      "key": "mem_aa61a0afebe7c1c90967d8f06d69117a",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_f7c5b3a1cd124892190f5a806ed5930e",
+      "key": "mem_2f9f36eb3845f58e6021725f26870584",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_958398c078ace9d73f76ba986cd44df1",
+      "key": "mem_7affa39cfc1416b0dc98de4e54bd2cfa",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_eef54a825c3654ebc1e65b43903625d0",
+      "key": "mem_4cc14737d6f1701bb67f6e21134d08a6",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_c8a5c9fa7c0480b915236e5918dfd1f4",
+      "key": "mem_fccc868bf2e4b0815c13bf03c7002d7c",
       "revision": 1,
       "outcome": "missing"
      }
@@ -134,8 +134,8 @@
     "command": "eidnara-host workspace restore --workspace ws-operator --operator seat-h572",
     "status": 0,
     "out": "{\"state\":\"open\"}",
-    "err": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h572.mkyqlc/op-31840",
-    "ms": 54.92744800000037
+    "err": "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive; data root: /data/tsw/tmp/h572.mkyqlc/op-240374",
+    "ms": 13.58998800000063
    },
    "heldAhead": 5,
    "probe": {
@@ -146,7 +146,7 @@
       "freshness": "current"
      }
     ],
-    "ms": 0.2551899999998568,
+    "ms": 0.20905000000038854,
     "bytes": 112,
     "moved": null
    },
@@ -165,7 +165,7 @@
     "status": 0,
     "out": "{\"joined\":[],\"state\":\"done\"}",
     "err": "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file; data",
-    "ms": 4973.847563
+    "ms": 5112.29195
    },
    "heldAhead": 5,
    "probe": {
@@ -176,36 +176,36 @@
       "freshness": "current"
      }
     ],
-    "ms": 1.266921000000366,
+    "ms": 1.3255800000006275,
     "bytes": 612,
     "moved": [
      {
       "source": "memory",
-      "key": "mem_ad90f7fe310db96ab17b9d6ef9fea9f0",
+      "key": "mem_aa61a0afebe7c1c90967d8f06d69117a",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_f7c5b3a1cd124892190f5a806ed5930e",
+      "key": "mem_2f9f36eb3845f58e6021725f26870584",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_958398c078ace9d73f76ba986cd44df1",
+      "key": "mem_7affa39cfc1416b0dc98de4e54bd2cfa",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_eef54a825c3654ebc1e65b43903625d0",
+      "key": "mem_4cc14737d6f1701bb67f6e21134d08a6",
       "revision": 1,
       "outcome": "missing"
      },
      {
       "source": "memory",
-      "key": "mem_c8a5c9fa7c0480b915236e5918dfd1f4",
+      "key": "mem_fccc868bf2e4b0815c13bf03c7002d7c",
       "revision": 1,
       "outcome": "missing"
      }

@@ -21,7 +21,7 @@ function operator(args: string[]): any {
 }
 
 try {
-    let holder: Gateway = await bound(root, workspace, "alice");
+    const holder: Gateway = await bound(root, workspace, "alice", true);
     const writer = await bound(root, workspace, "alice");
     const witness = await bound(root, workspace, "alice");
     const pairs: Pair[] = [];

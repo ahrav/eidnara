@@ -197,10 +197,12 @@ export class Gateway {
     }
 }
 
-/** A bound gateway on `root`. */
-export async function bound(root: string, workspace: string, principal: string): Promise<Gateway> {
+/** A bound gateway on `root`; with `watch`, its Bind lists the prototype's word beside `find`, `read` and `write`. */
+export async function bound(root: string, workspace: string, principal: string, watch = false): Promise<Gateway> {
+    // `H572_NO_WATCH=1` leaves the word out of every Bind: the control in which the prototype must answer as the tip.
+    if (process.env.H572_NO_WATCH) watch = false;
     const gateway = new Gateway(root);
-    await gateway.bind(workspace, principal);
+    await gateway.bind(workspace, principal, watch ? ["find", "read", "write", "watch"] : ["find", "read", "write"]);
     return gateway;
 }
 

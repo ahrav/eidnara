@@ -20,7 +20,7 @@ try {
         pairs.push({ key: put.answer.key as string, revision: put.answer.revision as number });
     }
     const bind = JSON.stringify({ request_id: "launch", versions: [1, 2], workspace: "ws-tools", principal: "alice",
-        host_session: "tools-h572", sources: ["memory"], operations: ["find", "read"] });
+        host_session: "tools-h572", sources: ["memory"], operations: ["find", "read", "watch"] });
     const server = spawn(HOST, ["gateway", "--tools", bind], { env: envOf(root), stdio: ["pipe", "pipe", "pipe"] });
     server.stdout.setEncoding("utf8");
     let buffer = "";

@@ -42,7 +42,7 @@ try {
     for (const size of sizes) {
         for (const n of counts) {
             const workspace = `ws-cost-${size}-${n}`;
-            const holder = await bound(root, workspace, "alice");
+            const holder = await bound(root, workspace, "alice", true);
             const changer = await bound(root, workspace, "alice");
             const held: Pair[] = [];
             for (let i = 0; i < n; i++) {

@@ -20,7 +20,7 @@ if (!out) throw new Error("usage: bun told.ts <out.json> [n] [later]");
 const root = await startedDaemon(`told-${process.pid}`);
 const record: any = { build: buildOf(), n, later, at: new Date().toISOString() };
 try {
-    const holder = await bound(root, "ws-told", "alice");
+    const holder = await bound(root, "ws-told", "alice", true);
     const other = await bound(root, "ws-told", "alice");
     // The held records, and `later` records that the holder reads only afterwards.
     const held: Pair[] = [];

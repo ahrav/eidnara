@@ -1,0 +1,46 @@
+Checks of the gateway crate's source at commit cf3d81250c (the later commits of the branch add research files alone), on x86_64 Linux (uname -m), 1 January 2027:
+
+$ cargo fmt --all -- --check
+(no output, exit 0)
+
+$ cargo clippy -p portable-gateway --all-targets --all-features --locked -- -D warnings
+Finished, no warning
+
+$ scripts/forbid-comment-markers.sh
+exit 0
+
+$ cargo test -p portable-gateway --all-features --locked
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cargo test -p daemon --test portable_gateway --locked
+test result: ok. 483 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 67.60s
+
+$ cargo test -p daemon --test portable_build --locked
+test result: ok. 77 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 132.34s
+
+The same two daemon runs on the prototype's first form (commit 2d3316be5f: the member on every binding, and the gateway's own calls marking a lost daemon):
+
+$ cargo test -p daemon --test portable_gateway --locked
+test result: FAILED. 482 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 150.67s
+test tools::each_answer_word_carries_the_plain_gateways_answer_and_its_sentence ... FAILED
+test result: FAILED. 482 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 150.67s
+It failed with: no answer line arrived (the gateway's log ends in daemon_lost behind the answer to a Find with no term, whose own work asks the daemon nothing).
+
+$ cargo test -p daemon --test portable_build --locked
+test result: FAILED. 67 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.80s
+test shared_cases::the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files ... FAILED
+test generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build ... FAILED
+test the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build ... FAILED
+test the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build ... FAILED
+test the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place ... FAILED
+test every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve ... FAILED
+test the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_real_build ... FAILED
+test version_2s_cases_give_the_same_results_through_a_program_on_a_real_build ... FAILED
+test every_case_of_version_2_that_a_real_build_serves_passes_on_it ... FAILED
+test result: FAILED. 67 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.80s
+Each of the 10 failed for one cause, which the suite words so:
+reason: "the provider failed: the gateway's answer holds what its decoding does not keep, first at `moved`; a client's reading (`BuildProvider::read_as_a_client`) passes over a member that a later build adds"

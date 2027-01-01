@@ -4,7 +4,7 @@ import { bound, endDaemon, startedDaemon, buildOf } from "./rig";
 
 const root = await startedDaemon(`smoke-${process.pid}`);
 try {
-    const holder = await bound(root, "ws-smoke", "alice");
+    const holder = await bound(root, "ws-smoke", "alice", true);
     const other = await bound(root, "ws-smoke", "alice");
     const pairs = [];
     for (const word of ["orchard", "harbor", "granary"]) {

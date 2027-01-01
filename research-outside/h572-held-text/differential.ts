@@ -34,7 +34,7 @@ try {
     const neighbour = await bound(root, "ws-neighbour", "bob");
     for (let h = 0; h < histories; h++) {
         const workspace = `ws-d${seed}-${h}`;
-        const holder: Gateway = await bound(root, workspace, "alice");
+        const holder: Gateway = await bound(root, workspace, "alice", true);
         const changer: Gateway = await bound(root, workspace, "alice");
         const witness: Gateway = await bound(root, workspace, "alice");
         // The store's truth as the changer knows it: key -> current revision, or null once retired.

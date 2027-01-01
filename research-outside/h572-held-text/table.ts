@@ -43,3 +43,33 @@ const told = (runs: any[]) => runs.map((run) => run.cells.map((cell: any) => `${
 console.log(`told of the moved pair by the probe's answer (each cell, each run): tip ${told(tip)}`);
 console.log(`prototype ${told(proto)}`);
 console.log(`lines of the refresh a round: tip ${tip[0].cells[0].refreshLinesPerRound}, prototype ${proto[0].cells[0].refreshLinesPerRound}`);
+
+// The spread of each build's own runs by text size, and a control run beside the tip's runs where one is named by
+// `H572_CONTROL` (the prototype bound without `watch`).
+for (const [name, runs] of [["tip", tip], ["prototype", proto]] as const) {
+    for (const size of ["small", "large"]) {
+        let spread = 0;
+        let where = "";
+        for (const cell of runs[0].cells.filter((it: any) => it.size === size)) {
+            for (const figure of figures) {
+                const [least, greatest] = range(runs, size, cell.n, figure);
+                if ((greatest - least) / least > spread) {
+                    spread = (greatest - least) / least;
+                    where = `${figure} at n=${cell.n}`;
+                }
+            }
+        }
+        console.log(`widest spread of the ${name}'s runs, ${size} texts: ${(spread * 100).toFixed(0)} percent (${where})`);
+    }
+}
+if (process.env.H572_CONTROL) {
+    const control = JSON.parse(readFileSync(process.env.H572_CONTROL, "utf8"));
+    console.log("");
+    console.log(`control ${control.build.sha256.slice(0, 12)} bound without watch, one run, beside the tip's least and greatest:`);
+    console.log(`| text | n | ${figures.map((figure) => `${figure}: control | tip`).join(" | ")} | told |`);
+    console.log(`| --- | --- | ${figures.map(() => "--- | ---").join(" | ")} | --- |`);
+    for (const cell of control.cells) {
+        const row = figures.map((figure) => `${fmt(cell.ms[figure].median)} | ${show(range(tip, cell.size, cell.n, figure))}`);
+        console.log(`| ${cell.size} | ${cell.n} | ${row.join(" | ")} | ${cell.told}/${cell.toldOf} |`);
+    }
+}
