@@ -178,7 +178,8 @@ same function's answer (`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`)
 `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool` has the same
 allowlist default, the allowlist check, and the mutation identity check;
 exclusion of the context_researcher is by registration
-(`packages/pi-plugin/src/tools/index.ts:32-33`, `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`;
+(`packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
+`packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`;
 `packages/pi-plugin/src/subagent-entry.ts:84` `memoryToolEnabled: false`).
 
 ## Lens: state and persistence

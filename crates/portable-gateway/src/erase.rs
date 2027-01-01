@@ -87,7 +87,7 @@ impl RecordErase {
             cause: CAUSE,
         };
         let deadline = Some(DEADLINE_MS);
-        let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
+        let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
         route.close().await;
         let mut values = vec![&*self.workspace, &self.key, &self.operator];
         values.extend(self.principal.as_deref());

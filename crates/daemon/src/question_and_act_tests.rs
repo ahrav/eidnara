@@ -76,8 +76,15 @@ fn mark_another_session(store: &MemoryStore, root: &Path, at: usize) {
 async fn session_of_nobody() -> (Arc<Handler>, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
     let (handler, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
     mint_drop_tag(&store, "m1#0");
-    activate_module_authority(&store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+    raise_a_project_of_no_root(&store);
     (Arc::new(handler), store, dir, root)
+}
+
+/// Raises the notes authority of [`MEMORY_PROJECT`] and leaves no root bound to it, so a note that names it binds its route.
+fn raise_a_project_of_no_root(store: &MemoryStore) {
+    activate_module_authority(store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+    let unbind = "DELETE FROM authority_route_bindings WHERE route_project_root = '/elsewhere'";
+    store.execute_tag_sql_for_test(unbind).unwrap();
 }
 
 fn facade_call(name: &str, arguments: Value) -> Value {
@@ -321,7 +328,8 @@ async fn a_status_is_compared_behind_its_read() {
 }
 
 /// A first mark on another session moves the one count of the store, and each act is served: the second question settles
-/// it. A note that names a project with an authority binds the route to it. It rejects a refusal wherever the count has moved.
+/// it. A note that names a project with an authority that no root is bound to binds the route to it. It rejects a refusal
+/// wherever the count has moved.
 #[tokio::test(flavor = "current_thread")]
 async fn a_first_mark_on_another_session_refuses_no_act() {
     let acts = [
@@ -568,7 +576,7 @@ async fn a_facade_call_acts_on_no_store_that_opened_behind_its_question() {
     ] {
         let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
         mint_drop_tag(&store, "m1#0");
-        activate_module_authority(&store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+        raise_a_project_of_no_root(&store);
         let handler = restarted_with_persons(&store, &root);
         *handler.store.lock().unwrap() = None;
         let (slot, opened) = (Arc::clone(&handler.store), Arc::clone(&store));

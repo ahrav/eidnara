@@ -4053,7 +4053,7 @@ impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
 }
 
 /// The wall time as `serve` reads it, in milliseconds.
-fn wall_ms() -> u64 {
+pub(super) fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(now.as_millis()).unwrap()
 }
@@ -6094,7 +6094,7 @@ async fn a_plain_bind_behind_a_refused_tool_launch_serves_both_sources() {
         };
         let bound = serde_json::to_value(fixture.gateway.bind(&plain).await).unwrap();
         let both = json!([
-            {"source": "memory", "operations": ["find", "read"]},
+            {"source": "memory", "operations": ["find", "read", "write"]},
             {"source": "host_records", "operations": ["find"], "candidates": true},
         ]);
         assert_eq!(bound["capabilities"], both, "{text}");
