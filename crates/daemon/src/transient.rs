@@ -151,7 +151,8 @@ impl TransientTools {
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
     /// holds none. What stays of a call is its ids, its name, its input, its state and its times. Of a file that the user gave
-    /// its name stays, its size in the place of its text, and a picture of Pi's whole, of which no source is made. Of a result of Pi's, the
+    /// its name stays, its size in the place of its text, and a picture of Pi's whole, of which no source is made; files of Pi's
+    /// that follow each other keep the first name and one size. Of a result of Pi's, the
     /// record of the calls that its tool made goes whole, since a script can hand a result on in them: what stands in its
     /// place cannot be read, by which the row is known for such a result still.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
@@ -320,7 +321,7 @@ impl TransientAnswers {
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
-            let mut withheld = withheld_before(content, stored);
+            let mut withheld = withheld_before(message, stored);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
             let mut opens_the_next = false;
@@ -691,17 +692,22 @@ fn was_withheld(content: &[WireBlock], stored: &[BlockIdentity], index: usize) -
     }
 }
 
-/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it, under any role: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A shell line and what was read of a given file go by the list, so their own word says nothing, and a message that holds one is an answer only where every word stored of it is an answer's: another can be that of the file, which an edit has moved.
-fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it, under any role: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A shell line and what was read of a given file go by the list, so their own word says nothing. A message of the person's, or one that holds such a block, is an answer only where every word stored of it is an answer's: another can be that of a file, which an edit has moved or taken out. Beside such a block the kinds have to line up too, but for a word that no file leaves, as of a call.
+fn withheld_before(message: &IngressMessage, stored: &[BlockIdentity]) -> BTreeSet<usize> {
+    let content = message.ck.content();
     let goes_by_the_list = |block: &WireBlock| block.result_place().is_some();
     let is_said = |index: usize| {
         stored.get(index).is_some_and(is_of_an_answer)
             && !content.get(index).is_some_and(goes_by_the_list)
     };
     let lines_up = line_up(content, stored);
-    let is_all_said =
-        lines_up && (stored.iter()).all(|at| at.kind_tag == "tool_result" || is_of_an_answer(at));
-    if !(0..stored.len()).any(is_said) || (!is_all_said && content.iter().any(goes_by_the_list)) {
+    let holds_one = content.iter().any(goes_by_the_list);
+    let can_be_a_files =
+        |at: &BlockIdentity| ["text", "media", "tool_result"].contains(&&*at.kind_tag);
+    let is_all_said = (stored.iter()).all(|at| at.kind_tag == "tool_result" || is_of_an_answer(at))
+        && (lines_up || !holds_one || !stored.iter().all(can_be_a_files));
+    let is_a_persons = holds_one || message.ck.role == "user";
+    if !(0..stored.len()).any(is_said) || (is_a_persons && !is_all_said) {
         return BTreeSet::new();
     }
     let mut is_behind = false;

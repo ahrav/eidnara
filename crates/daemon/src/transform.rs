@@ -3768,7 +3768,8 @@ fn continuation_summary_anchor(
     let flat = projection
         .blocks
         .iter()
-        .find(|block| block.mid == first.mid && block.block_index == matching_index)?;
+        .find(|block| block.mid == first.mid && block.block_index == matching_index)
+        .filter(|block| !block.transient)?;
     let mut content_hash = String::with_capacity(flat.content_hash.len() * 2);
     for byte in flat.content_hash {
         write!(&mut content_hash, "{byte:02x}").expect("writing to String cannot fail");
@@ -11648,13 +11649,15 @@ fn user_hint_query(message: &IngressMessage) -> String {
 }
 
 /// The text of `blocks`, those of one message, that chooses its hint. A hint is stored, so what was read of a transient given
-/// file chooses none.
+/// file chooses none, and neither does another block that is withheld.
 fn user_hint_text(blocks: &[wire::FlatBlock]) -> String {
     let texts = blocks.iter().flat_map(|block| {
-        let place = (block.wire.given_file.as_deref()).filter(|_| block.transient);
-        place.map_or(["", block.text()], |place| {
-            wire::around(block.text(), place)
-        })
+        let text = block.text();
+        match block.wire.given_file.as_deref() {
+            _ if !block.transient => ["", text],
+            Some(place) => wire::around(text, place),
+            None => [""; 2],
+        }
     });
     texts.collect::<Vec<_>>().join("\n")
 }
@@ -30855,7 +30858,7 @@ pub(crate) mod tests {
                 let shown = projection.blocks[0].shown_text(&projection.blocks);
                 assert_eq!(shown, "[answer withheld; bytes=24]");
                 let asks = user_hint_text(&projection.blocks);
-                assert!(name == "bash" || asks.trim().is_empty(), "{asks}");
+                assert!(asks.trim().is_empty(), "{asks}");
             }
         }
     }
@@ -38317,6 +38320,25 @@ pub(crate) mod tests {
         let deferred = run(&store, &request, &spine());
         assert_eq!(deferred.action, "SOFT+");
         assert_eq!(m1_bytes(&deferred), m1_bytes(&rendered));
+    }
+
+    /// A file that the list withholds proves no continuation, whatever it begins with: the anchor that a descent stores is a
+    /// digest of its text.
+    #[test]
+    fn a_withheld_file_that_begins_as_a_continuation_is_no_anchor() {
+        for (name, is_one) in [("vault", true), ("read", false)] {
+            let (dir, summary) = (tempfile::tempdir().unwrap(), continuation_summary("alpha"));
+            let store = store(dir.path());
+            seed_fake_compaction_prior(&store, "A");
+            let mut messages = fake_compaction_messages("2026-08-06", &summary);
+            messages[0].ck.content_mut()[1].given_file = Some(Box::new(0..summary.len()));
+            let request = fake_compaction_request("B", "A", 2, 101, true, messages);
+            let (tools, mut ctx) = (listed(name), pctx("git:proj", "/nonexistent-docs", 1));
+            ctx.transient_tools = &tools;
+            transform(&store, &request, &ctx).unwrap();
+            let stored = store.load("B").unwrap().meta;
+            assert_eq!(stored.anchor_content_hash.is_some(), is_one, "{name}");
+        }
     }
 
     #[test]

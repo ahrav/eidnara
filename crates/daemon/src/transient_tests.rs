@@ -1592,7 +1592,7 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
         ),
         (list, &[1], "a shell line", None, "completed", one, next),
         (&["read"], &[], "a given file", None, "completed", one, next),
-        (&["read"], &[], "a named file", None, "completed", one, next),
+        (&["read"], &[], "a named file", None, "completed", two, next),
         (&["read"], &[], "a picture", None, "completed", one, next),
         (list, &[], "a picture", None, "completed", "", next),
         (list, &[], "an unnumbered pair", None, "completed", "", next),
@@ -1690,6 +1690,11 @@ async fn a_wrapup_says_how_many_results_it_withheld() {
                 _ => Vec::new(),
             };
             if let Some(given) = given.into_iter().next() {
+                // The named file is given in two messages.
+                Arc::make_mut(
+                    &mut request.messages[32 - 2 * usize::from(beside != "a named file")],
+                )
+                .ck = given.ck.clone();
                 Arc::make_mut(&mut request.messages[30]).ck = given.ck;
             }
             let last = crate::transient::LastWindow::default();
@@ -2923,17 +2928,20 @@ fn a_given_file_goes_by_the_list_and_not_by_its_stored_word() {
 fn a_stored_answer_stays_one_beside_a_given_file() {
     let [line, read] = read_parts("/w/a", "ten");
     let said = json!({ "type": "text", "text": "I go on." });
-    let word = |print: &str| memory_store::BlockIdentity {
-        kind_tag: "text".to_owned(),
+    let word = |kind: &str, print: &str| memory_store::BlockIdentity {
+        kind_tag: kind.to_owned(),
         byte_fingerprint: print.to_owned(),
     };
-    let (typed, given) = (word("a digest"), word(TRANSIENT_DIGEST));
+    let (typed, given) = (word("text", "a digest"), word("text", TRANSIENT_DIGEST));
+    let with_thought = vec![word("reasoning", TRANSIENT_DIGEST), given.clone()];
     let one_file = vec![typed.clone(), typed.clone(), given.clone()];
     let two_files = [one_file.clone(), vec![typed, given.clone()]].concat();
     for (stored, parts, at, is_one) in [
-        (vec![given], [&said, &line, &read], 0, true),
-        (two_files, [&said, &line, &read], 0, false),
-        (one_file, [&line, &read, &said], 2, false),
+        (vec![given], vec![&said, &line, &read], 0, true),
+        (with_thought, vec![&said, &line, &read], 0, true),
+        (two_files, vec![&said, &line, &read], 0, false),
+        (one_file.clone(), vec![&line, &read, &said], 2, false),
+        (one_file, vec![&said], 0, false),
     ] {
         let rows = [opencode_row("u1", "user", AT_MS, json!(parts))];
         let messages = codec::decode_opencode(&rows).messages.into_iter();

@@ -5439,7 +5439,13 @@ mod digest_chunk_tests {
     fn words_beside_a_withheld_file_are_the_users_as_ever() {
         // A host can put a reminder into the message, which is no word of the user's.
         let reminded = "\">\nten pears and ten plums in a bowl\n</file>\n<system-reminder>\na note\n</system-reminder>";
-        let given = ["\">\nten pears\n</file>", "\">ten pears</file>", reminded];
+        let mixed = "\">\nten pears\n</file>\n<file name=\"/w/p.png\"></file>";
+        let given = [
+            "\">\nten pears\n</file>",
+            "\">ten pears</file>",
+            reminded,
+            mixed,
+        ];
         let rows = given
             .into_iter()
             .flat_map(|given| [(given, "vault"), (given, "read")]);

@@ -199,7 +199,7 @@ impl FlatBlock {
         if self.transient { "" } else { text }
     }
 
-    /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. `None` for any other block, and where the place does not fit the text.
+    /// The text of a shell line of the user's, or of a user's text that holds what was read of a file they gave, transient or not, [`with_its_size`]. Empty where the place is and the block holds no text, as a picture. `None` for any other block, and where the place does not fit the text.
     pub(crate) fn line_without_output(&self) -> Option<String> {
         with_its_size(self.text(), self.wire.result_place()?)
     }

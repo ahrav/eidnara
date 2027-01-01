@@ -3283,6 +3283,7 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
     let (long, longer) = (line.repeat(512), line.repeat(2_500));
     let short = format!("{OPENS}ten{TYPED}");
     let whole = || vec![json!({ "id": "u1", "role": "user", "text": short })];
+    let numbered = vec![json!({ "id": "turn:7", "role": "user", "text": short })];
     let first = OPENS.to_owned() + &size(16_384 - OPENS.len());
     let second = size(OPENS.len() + long.len() - 16_384) + TYPED;
     let kept = OPENS.to_owned() + &size(3) + TYPED;
@@ -3330,7 +3331,8 @@ async fn what_is_read_for_memory_holds_no_line_of_a_file_that_the_person_gave() 
 
     for (harness, tool, offered, queue) in [
         ("pi", "read", whole(), vec![kept.clone()]),
-        ("pi", "rea*", whole(), vec![kept]),
+        ("pi", "rea*", whole(), vec![kept.clone()]),
+        ("pi", "read", numbered, vec![kept]),
         ("pi", "read", broken, vec![broken_as]),
         ("pi", "read", vec![begun], vec![begun_as]),
         ("pi", "read", vec![example], vec![example_as]),

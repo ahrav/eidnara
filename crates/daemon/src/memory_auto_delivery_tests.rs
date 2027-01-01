@@ -26113,7 +26113,7 @@ async fn a_rule_typed_beside_a_file_of_pi_is_the_users_statement() {
         let delivered = serve(&handler, SECOND, "s2").await;
         let block = project_memory_block(&delivered).expect("a later session carries the block");
         assert!(block.contains(&stated(RULE)), "{block}");
-        assert!(!block.contains(&stated(SENTENCE)), "{block}");
+        assert!(!block.contains(SENTENCE), "{block}");
     }
 }
 

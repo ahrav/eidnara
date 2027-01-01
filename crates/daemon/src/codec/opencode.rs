@@ -190,13 +190,14 @@ fn parts_of_given_files(role: &str, parts: &[Value]) -> Vec<bool> {
     }
     let (mut is_line, mut is_read) = (false, false);
     let given = parts.iter().map(|part| {
-        let is_own = part["type"] == "text" && part["synthetic"] == true;
+        let is_text = part["type"] == "text";
+        let is_own = is_text && part.get("synthetic").is_some_and(|it| *it != false);
         let text = part["text"].as_str().filter(|_| is_own);
         let holds_it = matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
         let is_behind = is_line || is_read || part["mime"] == "text/plain";
         is_read = is_line && is_own;
         is_line = text.is_some_and(|text| text.starts_with(READ_OF_A_GIVEN_FILE));
-        is_read || (is_behind && holds_it)
+        is_read || (is_behind && holds_it && !is_text)
     });
     given.collect()
 }
@@ -208,7 +209,7 @@ pub(crate) fn without_given_files(message: &Value) -> Option<Value> {
     let mut cut = given.contains(&true).then(|| message.clone())?;
     let parts = cut["parts"].as_array_mut()?.iter_mut().zip(given);
     for (part, _) in parts.filter(|(_, is_given)| *is_given) {
-        if let Some(text) = part["text"].as_str() {
+        if let Some(text) = part["text"].as_str().filter(|_| part["type"] == "text") {
             part["text"] = crate::wire::with_its_size(text, &(0..text.len()))?.into();
         } else {
             part["url"] = "data:".into();
@@ -1692,6 +1693,8 @@ pub(crate) mod tests {
             "x+ x+ t L o+ L o+",
             "L t",
             "L t d",
+            "u L o+ u",
+            "m s+ d+",
             "t L o+ f",
             "L d+",
             "L o+ d+",
@@ -1703,7 +1706,12 @@ pub(crate) mod tests {
             "o o d",
         ] {
             let part = |letter: &str| match &letter[..1] {
-                "f" => json!({ "type": "file", "mime": "image/png", "url": "file:///w/a" }),
+                "f" => json!({ "type": "file", "mime": "text/plain", "url": "file:///w/a" }),
+                "u" => {
+                    json!({ "type": "text", "text": "a", "mime": "text/plain", "url": "data:text/plain;base64,AAAA" })
+                }
+                "m" => json!({ "type": "text", "text": READ_OF_A_GIVEN_FILE, "synthetic": "true" }),
+                "s" => json!({ "type": "text", "text": "1: ten", "synthetic": 1 }),
                 "d" => {
                     json!({ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AAAA" })
                 }
