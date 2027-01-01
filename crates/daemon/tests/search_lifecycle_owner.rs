@@ -2641,7 +2641,7 @@ async fn a_search_consumer_registered_behind_a_prune_catches_up() {
     owner.shutdown().await.unwrap();
 }
 
-/// AC8: through the running daemon, an exact query for a memory proves its one target under the family's completeness certificate. A daemon restart invalidates that proof and certificate: the pre-restart proof fails final use under the restarted epoch, the pre-restart certificate is refused, and only the restarted family's fresh certificate proves the target again. A commit after that invalidates the fresh proof.
+/// AC8: through the running daemon, an exact query for a memory proves its one target under the family's completeness certificate. A daemon restart invalidates that proof and certificate: the pre-restart proof fails final use under the restarted epoch, the pre-restart certificate is refused, and only the restarted family's fresh certificate proves the target again. A commit after that invalidates the fresh proof: as a change of the canonical store while the held loop leaves the family behind the commit, and as a change of the projection once the loop's catch-up has taken the family to it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certified_again() {
     let data = tempfile::tempdir().unwrap();
@@ -2719,10 +2719,17 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
             },
         )
         .unwrap();
-    assert!(matches!(
+    let refused = use_proof(&reader, &kernel, &proof, &current);
+    assert!(
+        matches!(refused, Err(ProofInvalidation::CanonicalChanged { .. })),
+        "{refused:?}"
+    );
+    // The loop goes on until the family proves the new memory, so its catch-up has moved the checkpoint that the proof was made at.
+    daemon_certified(&restarted, "registered-3").await;
+    assert_eq!(
         use_proof(&reader, &kernel, &proof, &current),
-        Err(ProofInvalidation::CanonicalChanged { .. })
-    ));
+        Err(ProofInvalidation::ProjectionChanged)
+    );
     drop((reader, kernel));
     restarted.shutdown().await;
 }
