@@ -245,27 +245,27 @@ mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
 
+    /// How long a test repeats a pass for the history reader's answers. A
+    /// pass waits [`changes::WAIT`] itself, and a machine at work can need
+    /// longer; this time ends only a run whose reader does not answer.
+    const AMPLE: std::time::Duration = std::time::Duration::from_secs(300);
+
     /// One pass waits at most [`changes::WAIT`] for the history reader and can
-    /// come back without an answer. A later pass at the same tree can list the
-    /// document. Each retry gets its own [`changes::WAIT`] budget. A pass
-    /// repeats while its listing is empty or is the one row naming `partial`,
-    /// a bare path. After each pass that meets the retry condition, the helper
-    /// checks the 30-second cutoff, and at the cutoff it returns that listing.
+    /// come back without an answer for a file it asked about, which is a
+    /// valid pass. A later pass at the same tree gets the answer that the
+    /// reader kept. The helper repeats the pass until the reader has answered
+    /// for every file asked about and returns that pass's listing; behind
+    /// [`AMPLE`] it returns the listing of a pass that lacked an answer.
     fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
         at: kernel::CommitReadTarget,
-        partial: Option<&str>,
     ) -> Vec<CanonicalMemory> {
-        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let read_by = std::time::Instant::now() + AMPLE;
         loop {
-            let listed = lines(store, project, at, None, &changes::PassWait::default()).unwrap();
-            let repeats = match listed.as_slice() {
-                [] => true,
-                [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
-                _ => false,
-            };
-            if !repeats || std::time::Instant::now() >= read_by {
+            let wait = changes::PassWait::default();
+            let listed = lines(store, project, at, None, &wait).unwrap();
+            if !wait.lacks_an_answer() || std::time::Instant::now() >= read_by {
                 return listed;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -438,7 +438,7 @@ mod tests {
             Ok(_) => {
                 assert_eq!(candidates.len(), 2);
                 assert!(candidates.iter().any(|path| path == "docs/Details.md"));
-                let listed = listing_past_partial_passes(&store, &project, at, Some("Guide.md"));
+                let listed = listing_past_partial_passes(&store, &project, at);
                 let paths: Vec<Option<&str>> = listed
                     .iter()
                     .map(|row| row.content.split_once(' ').map(|(path, _)| path))
@@ -472,7 +472,7 @@ mod tests {
                     [None],
                     "the refused open samples no docs/Details.md",
                 );
-                listing_past_partial_passes(&store, &project, at, None)
+                listing_past_partial_passes(&store, &project, at)
             },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
@@ -553,7 +553,7 @@ mod tests {
         repository_with(&other, "Guide.md");
         let (_store_dir, store, project) = begun(&root);
         let at = store.capture_commit_read_target().unwrap();
-        let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let read_by = std::time::Instant::now() + AMPLE;
         while std::time::Instant::now() < read_by {
             let wait = changes::PassWait::default();
             let listed = crate::confined_path::with_test_openat2(
@@ -630,7 +630,7 @@ mod tests {
             return;
         }
         let at = store.capture_commit_read_target().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, at, None);
+        let listed = listing_past_partial_passes(&store, &project, at);
         mode(0o700);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with("docs/Plan.md ")),
@@ -658,7 +658,7 @@ mod tests {
             assert_eq!(project.named.is_some(), gone_at_the_bind);
             repository_with(&real, "Own.md");
             let at = store.capture_commit_read_target().unwrap();
-            let listed = listing_past_partial_passes(&store, &project, at, None);
+            let listed = listing_past_partial_passes(&store, &project, at);
             assert!(
                 matches!(listed.as_slice(), [row] if row.content.starts_with("Own.md ")),
                 "{listed:?}"
@@ -702,7 +702,7 @@ mod tests {
         let at = store.capture_commit_read_target().unwrap();
         let listed = crate::confined_path::with_test_openat2(
             || Err(rustix::io::Errno::NOSYS),
-            || listing_past_partial_passes(&store, &project, at, None),
+            || listing_past_partial_passes(&store, &project, at),
         );
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with("Guide.md ")),
@@ -824,7 +824,7 @@ mod tests {
         let candidates = list_markdown(open_own_root(&project, open_dir).unwrap().as_fd());
         assert!(candidates.iter().any(|path| path == last));
         let at = store.capture_commit_read_target().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, at, None);
+        let listed = listing_past_partial_passes(&store, &project, at);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"
