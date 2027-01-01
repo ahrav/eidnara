@@ -229,6 +229,21 @@ describe("direct host fixture contract", () => {
         temporaryRoots.splice(temporaryRoots.indexOf(root), 1);
     }, 15_000);
 
+    it("starts the fixture in the directory that its environment names as PWD, and else in the repository's root", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-host-cwd-")));
+        temporaryRoots.push(root);
+        const fixtureBin = join(root, "where.sh");
+        // It says where it runs and ends without a word of readiness, so the start fails behind its end.
+        writeFileSync(fixtureBin, '#!/bin/sh\npwd -P > "$0.at"\n', { mode: 0o700 });
+        const startedIn = async (daemonEnv?: Record<string, string>) => {
+            const options = { dataDir: join(root, "data"), fixtureBin, daemonEnv };
+            await expect(HermeticHostStack.start(options)).rejects.toThrow("before readiness");
+            return readFileSync(`${fixtureBin}.at`, "utf8").trim();
+        };
+        expect(await startedIn({ PWD: root })).toBe(root);
+        expect(await startedIn()).toBe(realpathSync(join(import.meta.dir, "../../../..")));
+    });
+
     it("rejects malformed, unknown, oversized, mismatched, and duplicate responses", async () => {
         const cases: Array<(request: Record<string, unknown>, socket: Socket) => void> = [
             (_request, socket) => socket.write("not-json\n"),

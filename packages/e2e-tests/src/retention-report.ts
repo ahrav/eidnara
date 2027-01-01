@@ -288,5 +288,6 @@ export const PREAMBLE: readonly string[] = [
     "Of what a program printed the last is searched, 256 KiB of the daemon's. Harness and plugin print into one stream.",
     "Pi's link to the plugin is held to what the fixture made of it, and the package that it leads to is not searched.",
     "No session has a subagent, whose own session keeps what it reads of the harness's saved copy of a result (#2627).",
+    "Nor does a session walk a command that a person runs with `!` in Pi, a tool that a script calls, a tool that the list names by a prefix, a list that cannot be read, a read of the harness's saved copy of a result, a fork, or a harness that is started again. Of these a run without a fault shows nothing: the daemon's own tests hold each but the fork (`crates/daemon/src/transient_tests.rs`), and no test holds the fork (#2424).",
     `The scan does not see ${UNSEEN.join("; ")}.`,
 ];

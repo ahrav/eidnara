@@ -26,6 +26,7 @@ import {
     readFileSync,
     readlinkSync,
     realpathSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -545,6 +546,24 @@ export function roomFault(dir = tmpdir()): string | undefined {
     }
 }
 
+/** The fixture daemon at each path as this process first started it: the file's identity, its length and its time. */
+const fixtures = new Map<string, string>();
+
+/**
+ * Throws where the file at `fixtureBin` is another than the one that a session of this process first started there. A
+ * build in the tree writes a new file under the old name, and the sessions behind it would search another daemon.
+ */
+export function requireSameFixture(fixtureBin: string): void {
+    const { dev, ino, size, mtimeNs } = statSync(fixtureBin, { bigint: true });
+    const now = [dev, ino, size, mtimeNs].join(" ");
+    const first = fixtures.get(fixtureBin) ?? now;
+    fixtures.set(fixtureBin, first);
+    if (first !== now)
+        throw new Error(
+            `the fixture daemon at ${fixtureBin} changed under the run: build nothing in its tree while it runs`,
+        );
+}
+
 /** Runs a session in a directory of its own and searches it at each point. */
 export async function runSession(options: SessionOptions): Promise<Shown> {
     options.stop?.throwIfAborted();
@@ -566,8 +585,18 @@ async function walk(
         source_capture: { enabled: true },
         ...(isListed && { retention: { transient_tools: [LISTED_TOOL] } }),
     };
+    requireSameFixture(fixtureBin);
+    // The daemon has the session's home, as each harness has, and works in it, so what it writes below its home or
+    // by a relative path is searched as well.
+    const daemonEnv = {
+        HOME: root,
+        PWD: root,
+        XDG_STATE_HOME: join(root, "state"),
+        XDG_CACHE_HOME: env.cacheDir,
+    };
     const host = await product.startHost(env.dataDir, fixtureBin, {
         daemonConfig: userFile,
+        daemonEnv,
         productionSearchManifest: payloadManifest,
     });
     opened.unshift({ dispose: () => host.stop() });
@@ -795,6 +824,7 @@ async function walk(
     const behindStop = await look("behind a stop");
     const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer());
 
+    requireSameFixture(fixtureBin);
     await host.restartHost();
     await awaitStore(host, env.workdir);
     const behindStart = await look("behind a start");
