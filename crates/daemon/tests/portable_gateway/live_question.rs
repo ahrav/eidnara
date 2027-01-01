@@ -348,6 +348,25 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     assert_eq!(ended["sources"][1]["outcome"], "unavailable");
 }
 
+/// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
+/// Where one of the two records is gone at the second reading, the line is the one of a service that never held that
+/// record for her: a record that she may no longer read takes no place from a memory that she may read, and the count
+/// of the line does not tell of it. An example that leaves the record out and puts nothing in its place prints 31.
+#[tokio::test]
+async fn a_record_that_is_gone_at_the_second_reading_leaves_no_gap_where_it_displaced_a_memory() {
+    let host = Host::start().await;
+    let memory = |at| insert_decision(&format!("mem_{at:032x}"), "harbor", json!({}));
+    let (root, more) = (Path::new(ALPHA_ROOT), (0..32).map(memory).collect());
+    host.daemon.commit(root, "more", more).await;
+    let service = Service::start(Held::new());
+    service.held().change = Some(("records", |held| drop(held.records.remove(TIDE))));
+    let gone = host.ask(&service, "ada").await;
+    let never = host.ask(&service, "ada").await;
+    assert_eq!(never["results"].as_array().map(Vec::len), Some(32));
+    assert_eq!(gone["results"].as_array().map(Vec::len), Some(32), "{gone}");
+    assert_eq!(gone["results"], never["results"]);
+}
+
 #[test]
 fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
     let program = example_of(&PACKAGE, "live_question");
