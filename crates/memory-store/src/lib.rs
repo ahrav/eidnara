@@ -673,17 +673,16 @@ pub struct RouteLineage<'a> {
 }
 
 impl RouteLineage<'_> {
-    /// Whether the lineage that the session holds in `tx` refuses a write for the route. It is asked where `first_marks` has
+    /// Whether the lineage that the session holds in `tx` refuses a write for the route. It is asked where `marks`, the store's count, has
     /// moved since the caller's own question, and no file system is: a row that was written since holds its root as a bind
     /// resolved it.
     fn is_refused(
         self,
         tx: &GuardedConn<'_>,
-        first_marks: &AtomicU64,
+        marks: &AtomicU64,
         session_id: &str,
     ) -> rusqlite::Result<bool> {
-        let now = first_marks.load(Ordering::SeqCst);
-        let is_overtaken = self.asked.is_some_and(|asked| asked != now);
+        let is_overtaken = (self.asked).is_some_and(|asked| asked != marks.load(Ordering::SeqCst));
         let own = is_overtaken.then(|| vec![self.bound.to_path_buf(), self.root.into()]);
         refuses_first_state(tx, session_id, own, self.person)
     }
@@ -9269,7 +9268,8 @@ impl MemoryStore {
     }
 
     /// How often this open store has written what can give a session lineage: a person's first mark on it, a root's first row
-    /// of it, or its stored state beside a row of the root that stood without it. The count starts at zero with each opening,
+    /// of it, or its stored state beside a row of the root that stood without it. A source of a session with no row of a root moves it once more, ahead of the question whose the
+    /// session is. The count starts at zero with each opening,
     /// so only counts of one `MemoryStore` compare. It moves in the write transaction, by one for the mark and by one for the
     /// rest, and that transaction holds the store's connection until its commit. A descent moves it by one each time it
     /// writes, also where its root's row stood or where it ends with no copy, which can make its target's stored state
@@ -9358,9 +9358,8 @@ impl MemoryStore {
         write.identity("project_root", root)?;
         write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
-            let is_overtaken = asked.is_some_and(|asked| asked != self.first_marks());
-            let own = is_overtaken.then(|| vec![root.into()]);
-            if refuses_first_state(tx, session_id, own, Some(person))? {
+            let own = asked.filter(|asked| *asked != self.first_marks());
+            if refuses_first_state(tx, session_id, own.map(|_| vec![root.into()]), Some(person))? {
                 return Ok(WriteDisposition::Replay(false));
             }
             let active = "UPDATE cache_state SET last_activity_at = MAX(last_activity_at, ?2)

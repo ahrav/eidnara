@@ -911,8 +911,8 @@ pub struct CaptureRoute<'a> {
     lineage: RouteLineage<'a>,
     /// [`MemoryStore::names_of`] the route's root; none where it has come to name another directory than at its bind.
     own: Vec<PathBuf>,
-    /// The daemon's process holds the session on another root alone.
-    is_elsewhere: bool,
+    /// Whether the daemon's process holds the session on another root alone, asked inside the enqueue.
+    is_elsewhere: Box<dyn Fn() -> bool + 'a>,
 }
 
 /// `None` where `rows` leave the session to a route whose root goes by the names `own` and that names `person`. Else, as they
@@ -939,8 +939,7 @@ pub(crate) fn refuses_first_state(
     let Some(own) = own else {
         return Ok(false);
     };
-    let rows = lineage_rows(tx, session_id)?;
-    Ok(refusal(&rows, &own, person).is_some())
+    Ok(refusal(&lineage_rows(tx, session_id)?, &own, person).is_some())
 }
 
 /// The lineage rows of `session_id`. A root that is no text is an empty one, which is of no route.
@@ -1273,7 +1272,7 @@ impl MemoryStore {
         &self,
         session_id: &str,
         lineage: RouteLineage<'a>,
-        is_elsewhere: bool,
+        is_elsewhere: impl Fn() -> bool + 'a,
     ) -> Result<CaptureRoute<'a>, MemoryStoreError> {
         let root = Path::new(lineage.root);
         let mut own = self.names_of(session_id, [lineage.bound, root])?;
@@ -1283,7 +1282,7 @@ impl MemoryStore {
         Ok(CaptureRoute {
             lineage,
             own,
-            is_elsewhere,
+            is_elsewhere: Box::new(is_elsewhere),
         })
     }
 
@@ -1577,8 +1576,9 @@ impl MemoryStore {
                 Some(route) => {
                     let rows = lineage_rows(tx, source.session_id)?;
                     let has_no_root = rows.iter().all(|row| row.contains(super::MARK));
-                    let is_elsewhere = has_no_root && route.is_elsewhere;
-                    refusal(&rows, &route.own, route.lineage.person).or(is_elsewhere.then(Vec::new))
+                    // Ahead of the look at what the process holds: a pass that leaves its root there compares the count behind it.
+                    self.first_marks.fetch_add(u64::from(has_no_root), Ordering::SeqCst);
+                    refusal(&rows, &route.own, route.lineage.person).or((has_no_root && (route.is_elsewhere)()).then(Vec::new))
                 }
                 None => None,
             };
@@ -8244,7 +8244,7 @@ mod tests {
     ) -> Result<CaptureEnqueue, MemoryStoreError> {
         let digest = format!("{:x}", Sha256::digest(lineage.bound.to_str().unwrap()));
         let person = lineage.person.map(|person| format!(":{person}"));
-        let route = store.capture_route("session", lineage, false).unwrap();
+        let route = store.capture_route("session", lineage, || false).unwrap();
         ahead();
         let offer = CaptureSource {
             project: &(digest + &person.unwrap_or_default()),
@@ -8406,7 +8406,8 @@ mod tests {
         }
         let counted = store.first_marks();
         accepted(hand_in(&store, hers, "typed"));
-        assert_eq!(store.first_marks(), counted + 2, "her root and her mark");
+        let moved = store.first_marks() - counted;
+        assert_eq!(moved, 3, "the look ahead, her root and her mark");
         assert_eq!(lineage_of(&store), given);
         assert_eq!(store.load("session").unwrap().row_version, None);
         assert!(store.knows_session("session").unwrap());
@@ -8502,7 +8503,7 @@ mod tests {
         let (_dir, store) = session_of(&["/acme"], &[]);
         let gone = "ALTER TABLE transform_session_roots RENAME TO away;";
         store.execute_tag_sql_for_test(gone).unwrap();
-        let route = store.capture_route("session", route_of("/acme", None), false);
+        let route = store.capture_route("session", route_of("/acme", None), || false);
         assert!(route.is_err());
     }
 
@@ -8558,7 +8559,8 @@ mod tests {
             let mark = "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
                         VALUES ('session','/acme'||char(0)||'principal:alice',0);";
             store.execute_tag_sql_for_test(mark).unwrap();
-            let route = store.capture_route("session", route_of("/acme", ALICE), is_elsewhere);
+            let route =
+                store.capture_route("session", route_of("/acme", ALICE), move || is_elsewhere);
             let offer = CaptureSource {
                 project: &format!("{ACME}:principal:alice"),
                 ..source("Run the linter before each commit.")

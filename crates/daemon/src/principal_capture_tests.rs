@@ -1935,7 +1935,7 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
             &format!("fold_authority:{session}"),
             move || {
                 let route = store
-                    .capture_route(session, route_lineage(&reader, None).unwrap(), false)
+                    .capture_route(session, route_lineage(&reader, None).unwrap(), || false)
                     .unwrap();
                 let source = CaptureSource {
                     project: &reader.reader_key(),

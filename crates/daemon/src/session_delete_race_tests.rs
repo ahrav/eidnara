@@ -319,7 +319,7 @@ fn a_delete_let_in_by_its_live_route_alone_takes_nothing_of_the_sessions_later_o
         // The queue refuses what the other offers while the first route's proof stands, so the message is put there.
         let reader = handler.facade_binding(test_route(OTHER)).unwrap().reader();
         let route = route_lineage(&reader, None).unwrap();
-        let route = store.capture_route("ses", route, false).unwrap();
+        let route = store.capture_route("ses", route, || false).unwrap();
         let source = memory_store::memory_capture::CaptureSource {
             project: &theirs,
             harness: "pi",

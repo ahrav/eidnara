@@ -1390,20 +1390,12 @@ async fn what_is_typed_beside_a_pass_that_stored_nothing_is_refused() {
             // word goes ahead of what this process holds.
             let gone = "DELETE FROM memory_capture_jobs";
             store.execute_tag_sql_for_test(gone).unwrap();
-            let moved = canonical_root(&root);
-            let moved = [
-                moved.to_str().unwrap(),
-                &format!("{}\0{ALICES_TERM}", moved.display()),
-            ]
-            .map(str::to_owned);
-            store
-                .with_fenced_conn_for_test(|conn| {
-                    for row in &moved {
-                        conn.execute("INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES ('ses',?1,1)", [row])?;
-                    }
-                    Ok(())
-                })
-                .unwrap();
+            let moved = format!(
+                "INSERT INTO transform_session_roots(session_id,project_root,observed_at)
+                 VALUES ('ses','{0}',1),('ses','{0}'||char(0)||'{ALICES_TERM}',1)",
+                canonical_root(&root).display()
+            );
+            store.execute_tag_sql_for_test(&moved).unwrap();
             let offered = handler
                 .handle_memory_capture(test_route(21), &typed("u4"))
                 .await;
@@ -1456,7 +1448,7 @@ async fn a_write_is_refused_where_anothers_first_row_lands_behind_its_question()
 pub(super) fn typed_first(store: &MemoryStore, session: &str, root: &Path) {
     let reader = kernel_routes::ProjectBinding::new(root);
     let route = route_lineage(&reader, None).unwrap();
-    let route = store.capture_route(session, route, false).unwrap();
+    let route = store.capture_route(session, route, || false).unwrap();
     let source = memory_store::memory_capture::CaptureSource {
         project: &reader.reader_key(),
         harness: OPENCODE_HARNESS,
@@ -1677,7 +1669,7 @@ async fn a_pass_that_commits_nothing_is_refused_where_a_first_row_stands_behind_
 }
 
 /// Another project's first to-do list lands between the last question of alice's pass, which stores nothing, and the mark
-/// that the pass leaves at its end: the session is the other project's, with no row or mark of hers. Where the row is of
+/// that the pass leaves at its end: the session is the other project's, with no row or mark of hers, and her pass is refused. Where the row is of
 /// another session, or her own, her mark is written. Fails for a mark that goes by the session's stored state alone: the
 /// store then holds two owners.
 #[tokio::test(flavor = "current_thread")]
@@ -1696,28 +1688,88 @@ async fn a_pass_that_stored_nothing_leaves_no_mark_on_a_session_that_was_taken_s
         if is_hers {
             root = her_root.clone();
         }
-        let (stored, at) = (Arc::clone(&store), root.clone());
+        let (stored, at, hers) = (Arc::clone(&store), root.clone(), her_root.clone());
         leave_at(&handler, "marks:ses", move || {
-            first_row_by(&stored, "ses", &at, maker);
-        });
-        if made == "another" {
-            let stored = Arc::clone(&store);
-            let (at, hers) = (root.clone(), her_root.clone());
-            leave_at(&handler, "marks:ses", move || {
-                first_row(&stored, "another", &at);
+            first_row_by(&stored, made, &at, maker);
+            if made == "another" {
                 first_row(&stored, "ses", &hers);
-            });
-        }
+            }
+        });
         let passed = answer_on(&handler, OTHER, window_that_commits_nothing()).await;
-        assert!(passed.contains("\"committed\":false"), "{passed}");
         passes_settled(&handler).await;
-        let owned = if made == "ses" && (!is_hers || maker.is_some()) {
+        let is_taken = made == "ses" && (!is_hers || maker.is_some());
+        let owned = if is_taken {
             root_values(&root, maker.as_slice())
         } else {
             root_values(&her_root, &[ALICES_TERM])
         };
         assert_eq!(rows_of(&store, "ses").2, owned, "{made}, {is_hers}");
+        assert_eq!(passed == ANOTHER_ROOTS_SESSION, is_taken, "{passed}");
+        // One pass further the same holds, and the store has the one owner still.
+        let next = answer_on(&handler, OTHER, request(vec![ck("m1", 1, "a")])).await;
+        assert_eq!(next == ANOTHER_ROOTS_SESSION, is_taken, "{next}");
+        assert_eq!(rows_of(&store, "ses").2, owned, "{made}, {is_hers}");
     }
+}
+
+/// Another project's first to-do list or message lands behind the mark of a pass that stored nothing, as the last thing ahead
+/// of the proof that the pass would leave in the process: the pass and the next one are refused, for a route that names a
+/// person and for one that names nobody, and the store holds the other project alone. Fails for a proof that compares no
+/// count: the next pass is served by it and commits onto the other project's session.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_leaves_no_proof_of_a_session_that_was_taken_since_its_last_question() {
+    let people = [None, Some("alice")].into_iter();
+    for (person, is_typed) in people.flat_map(|person| [(person, false), (person, true)]) {
+        let (handler, store, _dir, root) = two_projects_of_one_id();
+        let mut binding = handler.facade_binding(test_route(OTHER)).unwrap();
+        binding.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(OTHER), binding);
+        let (stored, at) = (Arc::clone(&store), root.clone());
+        leave_at(&handler, AHEAD_OF_THE_PROOF, move || {
+            let lands = if is_typed { typed_first } else { first_row };
+            lands(&stored, "ses", &at);
+        });
+        for window in [
+            window_that_commits_nothing(),
+            request(vec![ck("m1", 1, "a")]),
+        ] {
+            let answer = answer_on(&handler, OTHER, window).await;
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{person:?}, {is_typed}");
+            passes_settled(&handler).await;
+            let owned = root_values(&root, &[]);
+            assert_eq!(rows_of(&store, "ses").2, owned, "{person:?}, {is_typed}");
+        }
+    }
+}
+
+/// A hand-in of another project has begun and waits for the capture gate while a pass that stores nothing is accepted whole.
+/// The message is refused behind it, and the next pass is served. Fails for a hand-in that asks what the process holds ahead
+/// of its wait: the session is then the other project's in the store and the pass's in the process.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hand_in_that_waited_beside_a_pass_asks_what_the_process_holds_then() {
+    let (handler, store, _dir, root) = two_projects_of_one_id();
+    let mut second = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+    second.config.memory_auto_capture = true;
+    handler.bind_route(test_route(21), second);
+    let typed = json!({
+        "method": "memory.capture", "session_id": "ses", "model": "test/model",
+        "messages": [{"id": "u1", "role": "user", "text": "Use port 4321 for staging."}],
+    });
+    let gate = handler.capture_commit_gate.lock().unwrap();
+    let mut offered = Box::pin(handler.handle_memory_capture(test_route(21), &typed));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(offered.as_mut().poll(&mut context).is_pending());
+    let passing = Arc::clone(&handler);
+    let passed = std::thread::spawn(move || {
+        a_runtime().block_on(answer_on(&passing, OTHER, window_that_commits_nothing()))
+    });
+    let passed = passed.join().unwrap();
+    assert!(passed.contains("\"committed\":false"), "{passed}");
+    drop(gate);
+    let mismatch = json!({"state": "project_mismatch", "accepted": []});
+    assert_eq!(tool_body(offered.await), mismatch);
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+    accepted_pass(&handler, OTHER, request(vec![ck("m1", 1, "a")])).await;
 }
 
 /// A route that names nobody, and whose session this process holds proven on the root, asks no second question, whatever

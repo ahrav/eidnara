@@ -2540,12 +2540,20 @@ pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
 
 /// The route of `reader` as the capture queue asks the lineage rule for it; `None` for a root that is not UTF-8, for which
 /// it asks nothing. This can wait for a file system, so it stands ahead of the gate that a deletion waits for.
+///
+/// The enqueue looks in `roots`, what this process holds of each session: an accepted pass can have left the session there on
+/// another root, and none on this one, with nothing stored, and a pass on this root is refused behind it.
 fn capture_route<'a>(
     store: &MemoryStore,
-    session: &str,
+    session: &'a str,
     reader: &'a ProjectBinding,
-    is_elsewhere: bool,
+    roots: Option<&'a crate::SessionRoots>,
 ) -> Result<Option<CaptureRoute<'a>>, MemoryStoreError> {
+    let is_elsewhere = move || {
+        let roots = roots.map(|roots| roots.lock().expect("transform session roots mutex"));
+        let held = roots.as_ref().and_then(|roots| roots.get(session));
+        held.is_some_and(|held| !held.is_empty() && !held.contains(reader.root()))
+    };
     crate::route_lineage(reader, None)
         .map(|route| store.capture_route(session, route, is_elsewhere))
         .transpose()
@@ -2620,7 +2628,7 @@ impl CaptureCheckpoint {
             let (memo, session, epoch) = (Arc::clone(memo), session.clone(), *epoch);
             let kept = session_in(&project, &session);
             // The pass that handed the fragments over has shown what this process holds of the session.
-            let Ok(route) = capture_route(&store, &session, &reader, false) else {
+            let Ok(route) = capture_route(&store, &session, &reader, None) else {
                 return 0;
             };
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2961,14 +2969,14 @@ impl HandlerCore {
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
         // opened once more.
-        let is_elsewhere = self.is_held_on_another_root(&queue.session, &queue.reader);
+        let roots = Arc::clone(&self.transform_session_roots);
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
-            let route = capture_route(&store, &queue.session, &queue.reader, is_elsewhere);
+            let route = capture_route(&store, &queue.session, &queue.reader, Some(&roots));
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));

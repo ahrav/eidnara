@@ -310,17 +310,14 @@ impl HandlerCore {
         };
         let gate = Arc::clone(&self.capture_commit_gate);
         let routes = Arc::clone(&self.bindings);
-        let readers = ready.iter().map(|(_, shown)| &shown[0].queue.reader);
-        let elsewhere = readers.map(|reader| self.is_held_on_another_root(&session, reader));
-        let elsewhere: Vec<_> = elsewhere.collect();
+        let roots = Arc::clone(&self.transform_session_roots);
         let _ = self.admission().spawn_blocking(move || {
             let _pins = pins;
             // A look can last, so each stands ahead of the gate that a deletion waits for. A hold is one route's, of one word.
             let ready: Vec<_> = (ready.iter())
-                .zip(elsewhere)
-                .map(|((hold, shown), is_elsewhere)| {
+                .map(|(hold, shown)| {
                     let queue = &shown[0].queue;
-                    let route = capture_route(&store, &session, &queue.reader, is_elsewhere);
+                    let route = capture_route(&store, &session, &queue.reader, Some(&roots));
                     (queue.consent.word(), route, hold, shown)
                 })
                 .collect();

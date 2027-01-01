@@ -3374,7 +3374,7 @@ pub struct HandlerCore {
     /// `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions. A `session.delete` that outlives its
     /// route and fails leaves its session's root here until the session's last route closes or a delete is served.
-    transform_session_roots: Mutex<HashMap<String, HashSet<PathBuf>>>,
+    transform_session_roots: Arc<SessionRoots>,
     state_sync_seeds: Mutex<StateSyncSeedCoordinator>,
     transform_pages: Mutex<TransformPageCoordinator>,
     /// Admits the pass units that run at once; see [`TRANSFORM_UNITS_AT_ONCE`].
@@ -4648,7 +4648,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
-            transform_session_roots: Mutex::new(HashMap::new()),
+            transform_session_roots: Arc::default(),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
             transform_units: Arc::new(tokio::sync::Semaphore::new(TRANSFORM_UNITS_AT_ONCE)),
@@ -5360,7 +5360,7 @@ impl Handler {
             note_evaluator_registrations: Mutex::new(HashMap::new()),
             note_evaluator_registration_seq: AtomicU64::new(0),
             transform_route_channels: Mutex::new(HashMap::new()),
-            transform_session_roots: Mutex::new(HashMap::new()),
+            transform_session_roots: Arc::default(),
             state_sync_seeds: Mutex::new(StateSyncSeedCoordinator::default()),
             transform_pages: Mutex::new(TransformPageCoordinator::default()),
             transform_units: Arc::new(tokio::sync::Semaphore::new(TRANSFORM_UNITS_AT_ONCE)),
@@ -5976,19 +5976,6 @@ impl HandlerCore {
         held.filter(|root| marked_person(root).is_some())
             .cloned()
             .collect()
-    }
-
-    /// Whether an accepted pass has left the session in this process on another root than that of `reader`, and none on it. Such
-    /// a pass can have stored nothing, and a pass on the route of `reader` is refused behind it.
-    pub(crate) fn is_held_on_another_root(
-        &self,
-        session_id: &str,
-        reader: &kernel_routes::ProjectBinding,
-    ) -> bool {
-        let roots = self.transform_session_roots.lock();
-        let roots = roots.expect("transform session roots mutex");
-        let is_elsewhere = |roots: &HashSet<_>| !roots.is_empty() && !roots.contains(reader.root());
-        roots.get(session_id).is_some_and(is_elsewhere)
     }
 
     /// Whether what this process holds is enough to serve `session_id` on the route of `project`: the root is proven, and
@@ -12202,12 +12189,8 @@ impl HandlerCore {
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
         let edited = std::mem::take(&mut pass.result.edited_mids);
         // What it waited for can have outlived the session, which is another route's then.
-        let held = &env._held;
-        let held = (Arc::clone(&held._charges), held._page_apply.clone());
-        let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
-        let asked = tokio::runtime::Handle::current().block_on(asked);
-        let asked = asked.inspect_err(|_| self.record_use_outcome(env))?;
-        *env.first_marks.lock().expect("first marks mutex") = asked;
+        self.ask_of_running_pass(env)
+            .inspect_err(|_| self.record_use_outcome(env))?;
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| {
@@ -12271,6 +12254,18 @@ impl HandlerCore {
         env.store
             .load_publication_floor_ordinal(&env.parsed.session_id)
             .unwrap_or(None)
+    }
+
+    /// Asks the lineage rule of a pass that runs, on this thread of the blocking pool. One that is refused leaves no receipt.
+    fn ask_of_running_pass(&self, env: &PassEnv) -> Result<(), PreparedOutcome> {
+        let held = &env._held;
+        let held = (Arc::clone(&held._charges), held._page_apply.clone());
+        let asked = self.ask_lineage_of_pass(&env.store, &env.binding, &env.parsed, &held);
+        let asked = tokio::runtime::Handle::current().block_on(asked);
+        *env.first_marks.lock().expect("first marks mutex") = asked.inspect_err(|_| {
+            env.receipt.take();
+        })?;
+        Ok(())
     }
 
     /// The first transform of the pass consumes the pass load and records the lineage.
@@ -12398,9 +12393,19 @@ impl HandlerCore {
         // that is gone would open another project's session of the same id to this root.
         #[cfg(test)]
         self.at_step(&format!("ahead_of_proof:{}", env.binding.session));
-        self.transform_session_roots
-            .lock()
-            .expect("transform session roots mutex")
+        // Nor does a pass that committed nothing leave its root where the count has moved since its last question: what was
+        // stored since can have made the session another route's. The count is compared with the map locked, and a hand-in
+        // moves it ahead of its own look at the map, so one of the two meets the other.
+        let proofs = || self.transform_session_roots.lock();
+        let mut roots = proofs().expect("transform session roots mutex");
+        while !result.response.committed
+            && *env.first_marks.lock().expect("first marks mutex") != self.first_marks()
+        {
+            drop(roots);
+            self.ask_of_running_pass(env)?;
+            roots = proofs().expect("transform session roots mutex");
+        }
+        roots
             .entry(env.binding.session.clone())
             .or_default()
             .extend(
@@ -12410,6 +12415,7 @@ impl HandlerCore {
                     .chain([lineage_root.clone()])
                     .filter(|_| deletes == self.source_capture.epoch()),
             );
+        drop(roots);
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
@@ -19490,6 +19496,9 @@ fn tool_error_result(message: impl Into<String>) -> PreparedOutcome {
 /// gives for what the route hands in. The root is the one that the bind
 /// resolved, or the name that its directory had where that was gone by then, as for a person's separate mark. `None` for a
 /// root that is not UTF-8: the store holds roots as text, so the row would name another root and refuse the session its own.
+/// The roots and marks that this process holds of each session ([`HandlerCore::transform_session_roots`]).
+type SessionRoots = Mutex<HashMap<String, HashSet<PathBuf>>>;
+
 fn route_lineage(
     reader: &kernel_routes::ProjectBinding,
     asked: Option<Option<u64>>,
@@ -31684,6 +31693,19 @@ mod tests {
             "the gate knows the session as deleted"
         );
         assert_eq!(pending(), 0);
+        // The deletion was for its own project: another one's session of the id is captured, also while the log is held.
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        handler.bind_route(test_route(9), capture_binding(&other, "opencode"));
+        let offer = |id: &str| {
+            json!({"method": "memory.capture", "session_id": "ses", "messages": [
+            {"id": id, "role": "user", "text": "Use port 4322 for the canary."}]})
+        };
+        let canary = offer("canary");
+        let taken = tool_body(handler.handle_memory_capture(test_route(9), &canary).await);
+        assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
+        // What it gave the session goes again, so that the second deletion meets no other owner.
+        forget_owners(&handler);
 
         reader.execute_batch("ROLLBACK").unwrap();
         assert_eq!(
@@ -31696,13 +31718,9 @@ mod tests {
             "in the database file, the log and the shared-memory file"
         );
 
-        // Both deletions were for their own project: another one's session of the id is captured.
-        let other = dir.path().join("other-project");
-        std::fs::create_dir_all(&other).unwrap();
-        handler.bind_route(test_route(9), capture_binding(&other, "opencode"));
-        let offer = json!({"method": "memory.capture", "session_id": "ses", "messages": [
-            {"id": "canary", "role": "user", "text": "Use port 4322 for the canary."}]});
-        let taken = tool_body(handler.handle_memory_capture(test_route(9), &offer).await);
+        // So was the second one.
+        let canary = offer("canary-2");
+        let taken = tool_body(handler.handle_memory_capture(test_route(9), &canary).await);
         assert_eq!(taken["jobs"].as_array().map(Vec::len), Some(1), "{taken}");
     }
 
