@@ -2201,3 +2201,88 @@ fn a_walk_judges_by_the_admission_of_the_greatest_id_and_by_no_older_one() {
         .collect();
     assert_eq!(served, ["tied"]);
 }
+
+/// A walk of two scopes' rows holds the rule on a decision that its own admission hides everywhere, for a hidden
+/// decision of each scope: it hands its test the text of neither, lists neither, and counts both toward its bounds
+/// where they stand in the one list of the two scopes' rows. Five decisions stand in five commits, each holding the
+/// needle: `older` and `rejected` under `scope-a`, `middle` and `secret` under `scope-a2`, `newer` under `scope-a`,
+/// and behind them a commit of `beta`'s alone. By hand: the candidates are `newer`, `middle` and `older`. A bound of
+/// one decision ends the walk before `secret`'s commit, one of two before `middle`'s, one of three before
+/// `rejected`'s, one of four before `older`'s, and one of five nowhere. A bound in bytes one short of the payloads
+/// of `newer` and `secret` ends it before `middle`'s commit, and one that those two meet before `rejected`'s. The
+/// walk steps to its five rows and to two of them again, under a budget of seven rows, which a walk by the commits
+/// spends on `beta`'s three.
+///
+/// Rejects a walk of two scopes that tests a hidden decision's text or lists one; one whose statement leaves a hidden
+/// decision out, which moves each cut behind it by a commit; and one that counts for each scope by itself.
+#[test]
+fn a_walk_of_two_scopes_counts_a_hidden_decision_of_each_and_tests_neither() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_no_decision(root.path(), 2);
+    let of = |object: &str, scope: &str| DecisionSpec {
+        scope_id: Some(scope.to_string()),
+        ..under_scope_a(object, "the needle", object.to_string())
+    };
+    let mut specs = [
+        of("older", "scope-a"),
+        of("rejected", "scope-a"),
+        of("middle", "scope-a2"),
+        of("secret", "scope-a2"),
+        of("newer", "scope-a"),
+    ];
+    specs[3].sensitivity = Sensitivity::Secret;
+    let [older_text, _, middle_text, secret_text, newer_text] = specs.each_ref().map(stored_text);
+    let [older, rejected, middle, secret, newer] = specs.map(|spec| {
+        let object = spec.object_id.clone();
+        commit(&store, &object, |envelope| {
+            envelope.insert_decision(spec)?;
+            envelope.record_admission(judged(&object, EventKind::Other, None))?;
+            Ok(())
+        })
+    });
+    commit_beta(&store, 0);
+    let tip = commit(&store, "event", |envelope| {
+        envelope.record_admission(judged("rejected", EventKind::ExplicitReject, None))?;
+        Ok(())
+    });
+    store.set_matching_walk_rows_for_test(7);
+
+    let kept = |commits: &[(i64, &str)]| -> Vec<(i64, String)> {
+        let kept = commits.iter();
+        kept.map(|(commit, object)| (*commit, (*object).to_string()))
+            .collect()
+    };
+    let first = (kept(&[(newer, "newer")]), vec![newer_text.clone()]);
+    let two = (
+        kept(&[(newer, "newer"), (middle, "middle")]),
+        vec![newer_text.clone(), middle_text.clone()],
+    );
+    let all = (
+        kept(&[(newer, "newer"), (middle, "middle"), (older, "older")]),
+        vec![newer_text.clone(), middle_text, older_text],
+    );
+    let decisions = |decisions| WalkBounds {
+        decisions,
+        ..UNBOUNDED
+    };
+    let bytes = |payload_bytes| WalkBounds {
+        payload_bytes,
+        ..UNBOUNDED
+    };
+    let of_two = (newer_text.len() + secret_text.len()) as u64;
+    for (bounds, (listed, tested), cut) in [
+        (UNBOUNDED, &all, None),
+        (decisions(5), &all, None),
+        (decisions(4), &two, Some(older)),
+        (decisions(3), &two, Some(rejected)),
+        (decisions(2), &first, Some(middle)),
+        (decisions(1), &first, Some(secret)),
+        (bytes(of_two - 1), &first, Some(middle)),
+        (bytes(of_two), &two, Some(rejected)),
+    ] {
+        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
+        let answered = (ids(&found), handed, found.cut, found.by_scope);
+        let by_hand = (listed.clone(), tested.clone(), cut, true);
+        assert_eq!(answered, by_hand, "under {bounds:?}");
+    }
+}
