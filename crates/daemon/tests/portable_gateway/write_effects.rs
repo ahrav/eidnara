@@ -1275,7 +1275,7 @@ async fn h583_a_put_of_a_rejected_approach_with_a_mistaken_expiry_line() {
             read["outcome"],
         );
         if word.starts_with("ctl") {
-            assert_eq!(found, [pair.0.clone()], "{word}");
+            assert_eq!(found, std::slice::from_ref(&pair.0), "{word}");
         }
     }
 }

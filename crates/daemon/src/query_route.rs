@@ -370,6 +370,9 @@ pub struct QueryOutcome {
     pub exact: ExactReport,
     /// The kernel's verdicts on every fused entry; `None` when nothing was fused.
     pub revalidation: Option<EligibilityReport>,
+    /// The ranked rows of rejected approaches that claim validation found expired and left out. A prototype of the
+    /// outside seat h583: [`execute`] widens the lexical lane by it.
+    pub expired: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -445,6 +448,14 @@ pub enum ExactAuthority<'a> {
 
 impl ExactAuthority<'_> {
     pub const NOT_SOUGHT: Self = Self::Uncertified(Uncertified::NotSought);
+
+    /// The same authority for another pass of [`execute`].
+    fn again(&self) -> Self {
+        match self {
+            Self::Uncertified(reason) => Self::Uncertified(reason.clone()),
+            Self::Certified(certification) => Self::Certified(certification),
+        }
+    }
 }
 
 /// Who vouches for a certification at resolution and again at final use.
@@ -965,6 +976,25 @@ pub enum DenseLane<'a> {
         generation_id: &'a str,
         producer: &'a dyn DenseProducer,
     },
+}
+
+impl DenseLane<'_> {
+    /// The same lane for another pass of [`execute`].
+    fn again(&self) -> Self {
+        match *self {
+            Self::Undeclared => Self::Undeclared,
+            Self::Unavailable(reason) => Self::Unavailable(reason),
+            Self::Ready {
+                query,
+                generation_id,
+                producer,
+            } => Self::Ready {
+                query,
+                generation_id,
+                producer,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1798,19 +1828,48 @@ pub fn execute(
     now_ms: u64,
     mut before_phase: impl FnMut(Phase),
 ) -> Result<QueryOutcome, QueryFailure> {
-    let admitted = admit_lanes(
-        projection,
-        kernel,
-        authority,
-        exact,
-        limits,
-        budget,
-        query,
-        dense,
-        now_ms,
-        &mut before_phase,
-    )?;
-    select(admitted, before_phase)
+    // A prototype of the outside seat h583. The lexical lane accepts `lexical_accepted` rows ahead of claim validation,
+    // so an expired rejected approach that it ranks ahead of a live record holds a row of the lane until [`select`]
+    // drops it, and as many of them as the lane accepts leave the answer empty. Where a pass dropped expired rows and
+    // the lane stopped at its accepted bound with room left in the answer, the lanes are asked again with the lane
+    // twice as wide and the fused union wider by as many rows. The lane ends at `lexical_scan_rows`, so a search asks
+    // at most six times at the production limits (128 doubled five times is 4,096).
+    let mut wider = limits.clone();
+    loop {
+        let admitted = admit_lanes(
+            projection,
+            kernel,
+            authority,
+            exact.again(),
+            &wider,
+            budget,
+            query,
+            dense.again(),
+            now_ms,
+            &mut before_phase,
+        )?;
+        let outcome = select(admitted, &mut before_phase)?;
+        let cut = matches!(
+            &outcome.statuses[lane_slot(Lane::Lexical)],
+            LaneStatus::Incomplete { reason, also }
+                if *reason == "accepted_bound" || also.contains(&"accepted_bound")
+        );
+        let accepted = wider
+            .lexical_accepted
+            .get()
+            .saturating_mul(2)
+            .min(limits.lexical_scan_rows.get());
+        if outcome.expired == 0
+            || !cut
+            || outcome.truncated
+            || accepted <= wider.lexical_accepted.get()
+        {
+            return Ok(outcome);
+        }
+        let more = accepted - limits.lexical_accepted.get();
+        wider.lexical_accepted = NonZeroUsize::new(accepted).expect("twice a positive bound");
+        wider.fused_union = limits.fused_union.saturating_add(more);
+    }
 }
 
 /// Reads and judges every declared lane; ends at the admission phase.
@@ -1994,6 +2053,7 @@ pub fn select(
             is_claim(candidate.class).then_some(candidate.occurrence_id.as_str())
         })
         .collect();
+    let expired = std::cell::Cell::new(0_usize);
     let (references, survivors) = canonical_references(
         projection,
         kernel,
@@ -2001,6 +2061,7 @@ pub fn select(
         limits,
         budget,
         now_ms,
+        &expired,
         &ranked,
         &mut before_phase,
     )?;
@@ -2056,6 +2117,7 @@ pub fn select(
         body,
         exact: exact_report,
         revalidation,
+        expired: expired.get(),
     })
 }
 
@@ -2171,6 +2233,7 @@ fn canonical_references(
     limits: &QueryRouteLimits,
     budget: &SharedBudget,
     now_ms: u64,
+    expired: &std::cell::Cell<usize>,
     ranked: &[Option<&str>],
     before_phase: &mut impl FnMut(Phase),
 ) -> Result<(BTreeMap<String, CanonicalReference>, usize), QueryFailure> {
@@ -2203,6 +2266,7 @@ fn canonical_references(
                     authority,
                     budget,
                     now_ms,
+                    expired,
                     batch,
                     &mut judged_at,
                     &mut references,
@@ -2227,6 +2291,7 @@ fn validate_claims(
     authority: Authority<'_>,
     budget: &SharedBudget,
     now_ms: u64,
+    expired: &std::cell::Cell<usize>,
     batch: &[String],
     judged_at: &mut Option<(EgressSnapshot, CommitReadIncarnation)>,
     references: &mut BTreeMap<String, CanonicalReference>,
@@ -2272,8 +2337,10 @@ fn validate_claims(
         budget.eval(),
         // Only a memory expires, so a decision of another domain with that kind and text keeps its row.
         |claim, summary| {
-            claim.object.domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
-                && portable_contract::expired(&claim.decision.decision_kind, summary, now_ms)
+            let gone = claim.object.domain_id == crate::canonical_memory::MEMORY_DOMAIN_ID
+                && portable_contract::expired(&claim.decision.decision_kind, summary, now_ms);
+            expired.set(expired.get() + usize::from(gone));
+            gone
         },
     )
     .map_err(refused)?;

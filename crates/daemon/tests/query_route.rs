@@ -1407,7 +1407,8 @@ async fn h583_expired_sweep_prints_what_a_search_answers() {
 /// The sentence of `an_expired_rejected_approach_takes_no_result_row_from_a_live_record` ("an expired memory never
 /// takes a place a live one would hold ... and so does the route"), held where the lexical lane accepts its rows: as
 /// many expired approaches as `lexical_accepted` rank ahead of two live memories. At the tip `4660e6fa98` this fails:
-/// the answer holds no entry.
+/// the answer holds no entry. With the seat's prototype in `execute`, a second pass of the lanes where expired rows
+/// filled the lexical lane, it holds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn h583_as_many_expired_records_as_the_lexical_lane_accepts_hide_no_live_one() {
     let production = QueryRouteLimits::production();

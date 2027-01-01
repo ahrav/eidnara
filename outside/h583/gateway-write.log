@@ -1,20 +1,20 @@
    Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.82s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.19s
      Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-40560d277b1bc65a)
 
 running 1 test
-H583 ctlms (milliseconds, 90 days out): line="Expires at: 1806611934397" write="written" find_names_it=true read="content"
+H583 ctlms (milliseconds, 90 days out): line="Expires at: 1806613501652" write="written" find_names_it=true read="content"
 H583 ctlnone (no line): line="" write="written" find_names_it=true read="content"
-H583 seconds (seconds, 90 days out): line="Expires at: 1806611934" write="written" find_names_it=false read="content"
-H583 past (milliseconds, a minute ago): line="Expires at: 1798835874397" write="written" find_names_it=false read="content"
+H583 seconds (seconds, 90 days out): line="Expires at: 1806613501" write="written" find_names_it=false read="content"
+H583 past (milliseconds, a minute ago): line="Expires at: 1798837441652" write="written" find_names_it=false read="content"
 H583 date (a date): line="Expires at: 2027-04-01" write="written" find_names_it=true read="content"
 H583 instant (an ISO instant): line="Expires at: 2027-04-01T00:00:00Z" write="written" find_names_it=true read="content"
-H583 case (the label in another case): line="Expires At: 1798835874397" write="written" find_names_it=true read="content"
-H583 twice (two lines): line="Expires at: 1798835874397\nExpires at: 1806611934397" write="written" find_names_it=true read="content"
+H583 case (the label in another case): line="Expires At: 1798837441652" write="written" find_names_it=true read="content"
+H583 twice (two lines): line="Expires at: 1798837441652\nExpires at: 1806613501652" write="written" find_names_it=true read="content"
 H583 words (words): line="Expires at: in 90 days" write="written" find_names_it=true read="content"
-H583 blankreason (a passed line beside a blank required label): line="Expires at: 1798835874397" write="written" find_names_it=true read="content"
+H583 blankreason (a passed line beside a blank required label): line="Expires at: 1798837441652" write="written" find_names_it=true read="content"
 test write_effects::h583_a_put_of_a_rejected_approach_with_a_mistaken_expiry_line ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 495 filtered out; finished in 0.56s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 495 filtered out; finished in 48.74s
 
 exit=0
