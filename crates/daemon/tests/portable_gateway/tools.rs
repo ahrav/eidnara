@@ -178,6 +178,10 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             content.to_owned(),
             format!("at most {MAX_WRITE_CONTENT_BYTES} bytes together"),
         ),
+        (
+            pair("correct", "content"),
+            format!("at most {MAX_WRITE_CONTENT_BYTES} bytes together"),
+        ),
         (pair("correct", "key"), range(KEY_BYTES)),
         (pair("retire", "key"), range(KEY_BYTES)),
         (

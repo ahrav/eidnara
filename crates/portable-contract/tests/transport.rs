@@ -1477,7 +1477,7 @@ fn every_other_answer_of_a_write_fits_its_request() {
 
 /// A pending `write` is answered `unavailable` by the client at its deadline plus the grace, with the gateway left
 /// serving, and its answer, which comes a second behind the line, is dropped and not taken for the next write's. Rejects a
-/// client that waits for a `write` with no bound or by another bound than its deadline, one that leaves the grace out, and one that ends the gateway there as a `reach` does.
+/// client that waits for a `write` with no bound or by one of a second or more, one that leaves the grace out, and one that ends the gateway there as a `reach` does.
 #[test]
 fn a_write_answered_behind_the_deadline_and_the_grace_is_dropped() {
     let (mut client, peer) = connect(|mut peer, _| {

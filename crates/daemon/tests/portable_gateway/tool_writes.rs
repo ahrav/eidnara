@@ -199,10 +199,10 @@ async fn a_write_that_names_an_authority_or_breaks_a_form_commits_nothing() {
             &call(id, "memory_write", &format!("{{{arguments}}}")),
         );
         // The answer has no request id where the line holds two.
-        let line = if !arguments.contains("request_id") {
-            format!(r#"{{"request_id":"call-{id}","refusal":"malformed_request"}}"#)
-        } else {
+        let line = if arguments.contains("request_id") {
             r#"{"refusal":"malformed_request"}"#.to_owned()
+        } else {
+            format!(r#"{{"request_id":"call-{id}","refusal":"malformed_request"}}"#)
         };
         assert_eq!(answered, refusal(&line, broken), "call {id}");
     }
@@ -249,7 +249,7 @@ fn sentence(word: &str) -> String {
 
 /// Each of a `write`'s seven words through the tool: the result is the plain gateway's answer to the same write, byte for
 /// byte, and the sentence of the word, and nothing more, and is no error. A launch whose Bind lists further sources
-/// serves no `write` of one: each is `denied`, whatever its form and whatever a plain gateway answers, and commits nothing,
+/// serves no `write` of one: each is `denied`, whatever its form, and commits nothing,
 /// since the contract has a host forward no `write` of `host_references` that a tool caller wrote. The server's log names
 /// each call by its word, and neither it nor a result holds a handle, and the log no text, key or `write_id`. A mode that
 /// gives a `write` the sentence of a Read, or of `unavailable` for the words that a Read does not have, fails.

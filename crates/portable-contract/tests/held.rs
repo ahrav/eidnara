@@ -1794,37 +1794,45 @@ fn a_reach_or_end_cancelled_while_it_waits_drops_its_answer_and_ends_the_gateway
 
 /// An answer to a `write` that takes its record from the binding, a `missing` or the `written` of a `retire`, withdraws what
 /// is held of the request's key, and every other answer leaves it: the record stands then, or nothing is known of it, and
-/// the next Find decides. What is held of another key stays at each. Rejects a client that goes on giving the text of a
-/// record that it has just retired, one that drops what it holds at every `write`, and one that drops the whole source.
+/// the next Find decides. The `write` names revision 5, and what goes is held at revision 4. What is held of another key
+/// and of the key in another source stays at each. Rejects a client that goes on giving the text of a record that it has
+/// just retired, also where it asks for the revision too, one that drops what it holds at every `write`, one that drops the
+/// whole source, and one that drops the key in every source.
 #[test]
 fn a_write_withdraws_what_is_held_of_the_record_that_it_takes_from_the_binding_alone() {
     let content_form = json!({"category": "FACT", "summary": "port 9", "rationale": ""});
-    let correct = json!({"correct": {"key": "k-1", "revision": 4, "content": content_form}});
-    let retire = json!({"retire": {"key": "k-1", "revision": 4}});
+    let correct = json!({"correct": {"key": "k-1", "revision": 5, "content": content_form}});
+    let retire = json!({"retire": {"key": "k-1", "revision": 5}});
     let put = json!({"put": {"content": content_form}});
     let pair = |outcome: &str, revision: u64| json!({"outcome": outcome, "key": "k-1", "revision": revision});
     let word = |outcome: &str| json!({"outcome": outcome});
     for (form, answer, stands) in [
-        (&retire, pair("written", 4), false),
+        (&retire, pair("written", 5), false),
         (&retire, word("missing"), false),
         (&correct, word("missing"), false),
-        (&retire, pair("changed", 5), true),
+        (&retire, pair("changed", 6), true),
         (&retire, word("denied"), true),
         (&retire, word("unavailable"), true),
         (&retire, json!({"refusal": "record_protected"}), true),
-        (&correct, pair("written", 5), true),
+        (&correct, pair("written", 6), true),
         (&put, pair("written", 1), true),
     ] {
-        let other = result("memory", "k-2", 1, None);
+        let others = [
+            result("memory", "k-2", 1, None),
+            result("mem", "k-1", 4, None),
+        ];
+        let sources = ["memory", "mem"];
         let (mut client, peer) = connect(vec![
             content(4, "port 4321"),
             content(1, "port 80"),
-            found(&[first(), other.clone()]),
+            content(4, "a note"),
+            found_in(&sources, &[first(), others[0].clone(), others[1].clone()]),
             answer.clone(),
         ]);
         read(&mut client, "k-1", 4);
         read(&mut client, "k-2", 1);
-        find(&mut client);
+        read_from(&mut client, "mem", "k-1", 4);
+        find_in(&mut client, &sources);
         assert!(client.held(&first()).is_some(), "the control");
         let mut body = form.clone();
         for (member, value) in [
@@ -1849,7 +1857,9 @@ fn a_write_withdraws_what_is_held_of_the_record_that_it_takes_from_the_binding_a
             answer.get("refusal").is_some()
         );
         assert_eq!(client.held(&first()).is_some(), stands, "{form}: {answer}");
-        assert!(client.held(&other).is_some(), "{form}: {answer}");
+        for other in &others {
+            assert!(client.held(other).is_some(), "{other:?}: {answer}");
+        }
         drop(client);
         finished(peer);
     }

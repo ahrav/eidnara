@@ -16,7 +16,8 @@ const SUMMARY: &str = "a velvet harbor";
 const CORRECTED: &str = "a velvet quay";
 
 /// What the example says where the last answer leaves a write's outcome unknown.
-const MAY_STAND: &str = "the write may stand; to settle it, send it again under its write_id";
+const MAY_STAND: &str =
+    "the write may stand; the same write settles it on a binding of this memory that allows it";
 
 /// A decision, a correction and a retirement by the example alone, in a workspace of its own and in a project that a
 /// directory maps, each by a new process and a new gateway: a `put` prints the pair that a read answers, and prints it
@@ -257,6 +258,7 @@ fn the_reference_writer_refuses_what_it_does_not_take() {
         &["ws"],
         &["ws", "put", "a-lamp", "FACT", SUMMARY, ""],
         &["ws", "put", "a-lamp", "FACT", SUMMARY],
+        &["ws", "retire", "a-lamp", "k", "touch", file],
         &["ws", "retire", "a-lamp", "k", "one", "touch", file],
         &["ws", "read", "k", "1"],
         &["ws", "erase", "a-lamp", "k", "1", "touch", file],

@@ -361,7 +361,7 @@ static READ: Tool = Tool {
 };
 
 /// The form `refer` is none of the tool's: it is of `host_references`, which the mode does not serve, and a call that
-/// holds one is `denied` by the gateway as a `write` of any other source is.
+/// holds a whole one is `denied` by the gateway as a `write` of any other source is.
 static WRITE: Tool = Tool {
     name: "memory_write",
     operation: Operation::Write,
@@ -699,7 +699,8 @@ fn thousands(bytes: usize) -> String {
 /// endpoint of a model can refuse a schema with `oneOf` at its top.
 fn write_tool() -> Value {
     let content_bytes = thousands(MAX_WRITE_CONTENT_BYTES);
-    let ((fewest_key, most_key), (fewest_id, most_id)) = (KEY_BYTES, WRITE_ID_BYTES);
+    let (fewest_key, most_key) = KEY_BYTES;
+    let (fewest_id, most_id) = WRITE_ID_BYTES;
     let (fewest_category, most_category) = WRITE_CATEGORY_BYTES;
     let key = json!({"type": "string", "description": format!(
         "The `key` of a `memory_find` result or of an answer that names one, copied whole, {fewest_key} to {most_key} bytes."
@@ -731,7 +732,7 @@ fn write_tool() -> Value {
                     "The source to write: pass \"memory\", the one source that this server writes."},
                 "write_id": {"type": "string", "description": format!(
                     "Your name for this write, {fewest_id} to {most_id} bytes, such as 32 random hexadecimal digits. For a \
-                     new write choose one that no write had before, in an earlier session either; to repeat this write, \
+                     new write choose one that no earlier write used, in this session or another; to repeat this write, \
                      keep it."
                 )},
                 "put": {

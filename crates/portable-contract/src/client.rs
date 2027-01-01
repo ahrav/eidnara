@@ -422,9 +422,10 @@ impl Client {
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
     /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read or a
     /// `write` of its key that answers `missing`, a `retire` of it that answers `written`, a Read or a Find's report that
-    /// answers `denied` for its source, and [`Client::end`] for its source. A `denied` does so whatever its cause: a request under a handle that names no binding is answered
-    /// so too. Behind a `missing` or a `denied` the caller takes the action for that word, and reads on a `None` again
-    /// once a later Find names the pair.
+    /// answers `denied` for its source, and [`Client::end`] for its source. Such a `denied` does so whatever its cause: a
+    /// request under a handle that names no binding is answered so too. The `denied` of a `write` withdraws nothing. Behind a
+    /// `missing` or a `denied` the caller takes the action for that word, and reads on a `None` again once a later Find names
+    /// the pair.
     /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
     /// what is held stays until the next Bind, an `end`, a `missing`, a `retire` or a `denied` as above, or the gateway's end,
     /// or until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,

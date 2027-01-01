@@ -10,7 +10,8 @@
 //! Each answer is one JSON line on standard output as the client decoded it. Bind's lacks its one member `handle`, and
 //! nothing stands in its place. A `write` answered `unavailable` is sent again under its `write_id`, at most three times,
 //! since that answer does not say whether the write stands. One that gets no answer in its time is not: its line may still
-//! occupy the gateway, so a caller settles it by a new start of this client with the same `write_id`.
+//! occupy the gateway. Either is settled by a new start with the same arguments over the same data root, by any answer but
+//! `unavailable` and `denied`.
 //!
 //! The status is 0 behind `written` or `content`, 2 for a usage error, and 1 otherwise, behind a line on standard error
 //! that says why and holds no value of the arguments. The gateway's log stands on standard error too.
@@ -166,8 +167,8 @@ fn served(client: &mut Client, bind: BindRequest, request: Request) -> Result<()
     }
 }
 
-/// Sends `write` until an answer says what became of it, within the bound on resends. A `denied` to a resend leaves open
-/// whether an earlier send took effect.
+/// Sends `write`, and again while the answer is `unavailable`, within the bound on resends. A `denied` to a resend leaves
+/// open whether an earlier send took effect.
 fn settle(client: &mut Client, write: &WriteRequest) -> Result<(), &'static str> {
     for resends in 0..=MAX_RESENDS {
         let Reply::Answer(answer) = client.write(write.clone()) else {
@@ -181,7 +182,7 @@ fn settle(client: &mut Client, write: &WriteRequest) -> Result<(), &'static str>
             _ => return Err("the write was not answered `written`"),
         }
     }
-    Err("the write may stand; to settle it, send it again under its write_id")
+    Err("the write may stand; the same write settles it on a binding of this memory that allows it")
 }
 
 /// Sends `read` and follows `changed`.
