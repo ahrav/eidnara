@@ -1312,6 +1312,8 @@ export type NativeCaptureExecutor = (
     /** Hears what the harness says the call took, also one whose answer was cut. The pump hands it to the daemon with
      * the submit. */
     reportUsage?: (usage: NativeCaptureUsage) => void,
+    /** The session whose drain asks for the call. */
+    sessionId?: string,
 ) => Promise<{ model: string; text: string }>;
 
 /**
@@ -1843,9 +1845,14 @@ export async function flushMemoryCapture(
         let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(work, controller.signal, (said) => {
-                    usage = said;
-                }),
+                execute(
+                    work,
+                    controller.signal,
+                    (said) => {
+                        usage = said;
+                    },
+                    input.sessionId,
+                ),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );

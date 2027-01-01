@@ -122,6 +122,8 @@ export function createEventHook(args: {
     checkpointMemory?: (sessionId: string) => Promise<void>;
     /** Hears of each session that OpenCode has created, and is not waited for. */
     drainForOpening?: (sessionId: string) => void;
+    /** Hears of each turn that is over, ahead of the checkpoint and not waited for. */
+    onIdle?: (sessionId: string) => void;
     eventHandler: (input: { event: { type: string; properties?: unknown } }) => Promise<void>;
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     liveModelBySession: LiveModelBySession;
@@ -179,6 +181,7 @@ export function createEventHook(args: {
         const sessionId = resolveEventSessionId(properties);
         if (!sessionId) return;
         if (input.event.type === "session.created") args.drainForOpening?.(sessionId);
+        if (input.event.type === "session.idle") args.onIdle?.(sessionId);
         if (input.event.type === "session.idle" || input.event.type === "session.compacted") {
             await args.checkpointMemory?.(sessionId);
         }

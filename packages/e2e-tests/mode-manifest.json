@@ -671,6 +671,14 @@
             ]
         },
         {
+            "path": "tests/session-totals-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "OpenCode's own total of a session holds what Eidnara's readings of its messages for memory took (#1324): in the installed OpenCode with the built plugin, the readings of one turn stand as one part on the newest answer once the next turn is over, and the session's own row holds its turns and those readings",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone; the file that the first person's message named is in the block of that person's later session, and in no other reader's block or request of the second person (#2628)",

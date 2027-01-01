@@ -29,6 +29,7 @@ import { CHOOSE_MODEL_ANSWER } from "../../shared/setup-answers";
 import { withTimeout } from "../../shared/with-timeout";
 import { createChildSession, deleteChildSession, isRecordedAbort } from "./child-session-spawn";
 import type { EidnaraDeps } from "./hook";
+import type { Figure } from "./session-totals";
 
 /** The name of the agent of an extraction, and the title of its session. */
 const AGENT = "eidnara-memory-capture";
@@ -658,8 +659,20 @@ export function openCodeMemoryCaptureExecutor(
     client: EidnaraDeps["client"],
     pluginUrl: string | undefined,
     config: Pick<AskedModelsConfig, "memory"> = {},
+    /** Hears what OpenCode says each reading's own session took, for the session whose drain asked for it. */
+    onFigure?: (sessionId: string, figure: Figure) => void,
 ): NativeCaptureExecutor {
-    return async (work, signal, reportUsage) => {
+    return async (work, signal, reportUsage, sessionId) => {
+        /** The figures go where the daemon gets a report: an answer without reported tokens adds nothing. */
+        const tell = (info: { cost?: number; tokens?: AnswerTokens } | undefined): void => {
+            const usage = usageOf(info?.tokens);
+            if (!usage || !info?.tokens) return;
+            reportUsage?.(usage);
+            const { cost = 0, tokens } = info;
+            const took = [tokens.input, tokens.output, tokens.reasoning];
+            if (sessionId !== undefined)
+                onFigure?.(sessionId, [cost, ...took, usage.cache_read, usage.cache_write]);
+        };
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
@@ -770,6 +783,7 @@ export function openCodeMemoryCaptureExecutor(
                         modelID?: string;
                         providerID?: string;
                         finish?: string;
+                        cost?: number;
                         tokens?: AnswerTokens;
                     };
                     parts?: Array<{ type?: string; text?: string }>;
@@ -786,9 +800,8 @@ export function openCodeMemoryCaptureExecutor(
             if (!isOther && isRecordedAbort(error)) throw new NativeCaptureError("cancelled");
             if (!isOther && isProviderUnavailable(error, result?.parts)) {
                 // The daemon counts a call that ends so by its tally alone.
-                const { modelID: model, providerID: provider, tokens } = result?.info ?? {};
-                const usage = model && provider ? usageOf(tokens) : undefined;
-                if (usage) reportUsage?.(usage);
+                const { modelID: model, providerID: provider } = result?.info ?? {};
+                if (model && provider) tell(result?.info);
                 throw new NativeCaptureError(
                     "provider_unavailable",
                     undefined,
@@ -805,8 +818,7 @@ export function openCodeMemoryCaptureExecutor(
             ) {
                 throw new NativeCaptureError("model_failed");
             }
-            const usage = usageOf(result.info.tokens);
-            if (usage) reportUsage?.(usage);
+            tell(result.info);
             if (result.info.finish === "length") throw new NativeCaptureError("output_limit");
             if (!result.parts.length || FAILED_FINISH_REASONS.has(result.info.finish ?? ""))
                 throw new NativeCaptureError("model_failed");

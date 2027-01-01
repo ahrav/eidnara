@@ -52,6 +52,7 @@ describe("native capture exchange", () => {
         const usage = { input: 31, output: 17, cache_read: 5, cache_write: 2 };
         const submitted: Array<Record<string, unknown>> = [];
         const answers = [{ usage }, {}];
+        const asked: unknown[] = [];
         const result = await flushMemoryCapture(
             {
                 call: async ({ body }) => {
@@ -63,13 +64,16 @@ describe("native capture exchange", () => {
                 },
             },
             scope,
-            async (request, _signal, reportUsage) => {
+            async (request, _signal, reportUsage, sessionId) => {
                 const said = answers.shift()?.usage;
                 if (said) reportUsage?.(said);
+                asked.push(sessionId);
                 return { model: request.model, text: "{}" };
             },
         );
         expect(result).toBe("ready");
+        // The executor hears whose drain asks: OpenCode counts the call for that session.
+        expect(asked).toEqual([scope.sessionId, scope.sessionId]);
         expect(submitted.map((sent) => sent.usage)).toEqual([usage, undefined]);
         const calls: unknown[] = [];
         const cut = flushMemoryCapture(

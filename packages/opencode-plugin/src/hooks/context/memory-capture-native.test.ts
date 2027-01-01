@@ -612,13 +612,15 @@ describe("OpenCode native memory capture executor", () => {
 
     // The private session is deleted behind the answer, so the executor is the last to see what the call took. Rejects a
     // report without the reasoning or with a cache count in the input, one where OpenCode names no whole counts or
-    // reasoning alone, one of another model's answer, and none for an answer that was cut.
+    // reasoning alone, one of another model's answer, and none for an answer that was cut. The session whose drain
+    // asked hears the same call's figures as OpenCode has them: its cost, and the reasoning beside the output. Rejects
+    // figures for a call without a report, a cost that is worked out here, and an output that holds the reasoning.
     it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
         const tokens = { input: 31, output: 13, reasoning: 4, cache: { read: 5, write: 2 } };
         for (const [info, end, isReported] of [
-            [{ tokens }, undefined, true],
-            [{ tokens, finish: "length" }, "output_limit", true],
-            [{ tokens, finish: "content-filter" }, "model_failed", true],
+            [{ tokens, cost: 0.25 }, undefined, true],
+            [{ tokens, cost: 0.25, finish: "length" }, "output_limit", true],
+            [{ tokens, cost: 0.25, finish: "content-filter" }, "model_failed", true],
             [{ tokens, finish: "length", modelID: "other" }, "model_failed", false],
             [{}, undefined, false],
             [{ tokens: { ...tokens, cache: {} } }, undefined, false],
@@ -628,16 +630,26 @@ describe("OpenCode native memory capture executor", () => {
             [{ tokens: { ...tokens, output: 0 } }, undefined, false],
         ] as const) {
             const reported: unknown[] = [];
+            const figures: unknown[] = [];
             const h = harness({ answered: answerOf(info) });
             lastClient = h.client;
-            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
-            const ended = await executor(work, new AbortController().signal, (usage) =>
-                reported.push(usage),
+            const executor = openCodeMemoryCaptureExecutor(
+                h.client as never,
+                PLUGIN,
+                {},
+                (...told) => figures.push(told),
+            );
+            const ended = await executor(
+                work,
+                new AbortController().signal,
+                (usage) => reported.push(usage),
+                "asked",
             ).catch((error) => error.code);
             expect(ended).toEqual(end ?? { model: "custom/m", text: '{"ok":true}' });
             expect(reported).toEqual(
                 isReported ? [{ input: 31, output: 17, cache_read: 5, cache_write: 2 }] : [],
             );
+            expect(figures).toEqual(isReported ? [["asked", [0.25, 31, 13, 4, 5, 2]]] : []);
         }
     });
 

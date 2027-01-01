@@ -152,6 +152,7 @@ import {
     resolveSessionDirectory,
     type SessionDirectoryResolver,
 } from "./session-directory";
+import { createSessionTotals } from "./session-totals";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
@@ -539,7 +540,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const readForMemory = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl, deps.config);
+    const readForMemory = openCodeMemoryCaptureExecutor(
+        deps.client,
+        deps.pluginUrl,
+        deps.config,
+        (sessionId, figure) => totals.reading(sessionId, figure),
+    );
     const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
         unlistedReader: undefined,
     };
@@ -1396,6 +1402,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * a session that came back, whose own deletion is tried first in any case. The sentence of the session's folder goes
      * ahead of all that, also where capture is off. */
     const drainForOpening = (sessionId: string): void => {
+        void totals.ask(sessionId);
         askRootAgain(sessionDirectoryDeps, sessionId);
         void noticeFolder(sessionId);
         if (isCaptureClosing || openedSessions.has(sessionId)) return;
@@ -1888,7 +1895,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isNeverToldOfRefusals = (sessionId: string): boolean =>
         compactionOff || isDeleted(sessionId) || subagentSessions.has(sessionId);
     /** The session's own status, by the read that `/eidnara-flush` makes; `undefined` where it does not come. */
-    const statusAtRefusal = async (sessionId: string) => {
+    const statusOf = async (sessionId: string) => {
         try {
             const answer = await moduleClient.call({
                 sessionId,
@@ -1899,15 +1906,23 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
             return moduleResponseValue(answer);
         } catch (error) {
-            sessionLog.debug(sessionId, "the status at a refusal:", error);
+            sessionLog.debug(sessionId, "the session's status:", error);
             return undefined;
         }
     };
+    /** OpenCode's own totals of each session, which hold what Eidnara's readings and summaries took. */
+    const totals = createSessionTotals({
+        client: deps.client,
+        // Where the daemon is up: a session without a route asks nothing, and so starts none.
+        status: async (sessionId) =>
+            moduleClient.hasSessionRoute?.(sessionId) ? statusOf(sessionId) : undefined,
+        directory: sessionDirectoryFor,
+    });
     /** Says the way out of a refusal once, and once more where a later one finds that a short message does not help now. */
     const tellOfRefusal = async (sessionId: string, last: boolean | undefined): Promise<void> => {
         const outage = foldsNothing(sessionId)
             ? undefined
-            : summaryOutage(await statusAtRefusal(sessionId));
+            : summaryOutage(await statusOf(sessionId));
         // A compaction or an answer can have ended the refusal by now.
         if (isNeverToldOfRefusals(sessionId) || !refusals.isRefused(sessionId)) return;
         if (hasEnded(deps.client)) return;
@@ -2020,6 +2035,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // Nobody waits for it here, where a stop of the turn or another array could come in between.
         void meetSession(sessionId);
         if (deletedSessions.has(sessionId)) return;
+        await totals.passTakes(sessionId, messages).catch(() => undefined);
         const outcome = await rustTransform.run(sessionId, output);
         void noticeFolder(sessionId);
         // The session can be deleted while the pass delivers its note receipts.
@@ -2260,6 +2276,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (typeof projectRoot === "string") noticeOtherStore(sessionId, projectRoot);
         },
         drainForOpening,
+        onIdle: (sessionId) => void totals.idle(sessionId),
         contextUsageMap,
         liveModelBySession,
         variantBySession,
