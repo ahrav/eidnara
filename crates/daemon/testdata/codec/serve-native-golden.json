@@ -59,8 +59,12 @@
   ],
   "m0": {
     "info": {
+      "id": "eidnara_dd0b8d7389eb6e9ab8cc87cb",
       "role": "user",
-      "sessionID": "ses_redacted_native"
+      "sessionID": "ses_redacted_native",
+      "time": {
+        "created": 0
+      }
     },
     "parts": [
       {
@@ -72,8 +76,12 @@
   },
   "m1": {
     "info": {
+      "id": "eidnara_f0fd8c1015ee8d3c899a73c1",
       "role": "user",
-      "sessionID": "ses_redacted_native"
+      "sessionID": "ses_redacted_native",
+      "time": {
+        "created": 0
+      }
     },
     "parts": [
       {
@@ -85,8 +93,12 @@
   },
   "synthetic_todo": {
     "info": {
+      "id": "eidnara_a42df815c7b79bb746bdb7de",
       "role": "assistant",
-      "sessionID": "ses_redacted_native"
+      "sessionID": "ses_redacted_native",
+      "time": {
+        "created": 0
+      }
     },
     "parts": [
       {

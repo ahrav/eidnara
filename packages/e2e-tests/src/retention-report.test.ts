@@ -19,6 +19,8 @@ const LEAK = "data/eidnara/context/store.db: cell tags.source_bytes: value";
 /** The places in the store, the kernel and the captured objects that the names stand for. */
 const PLACES = {
     object: "data/eidnara/context/kernel/artifacts/objects/<object>: bytes: value",
+    own: `data/eidnara/context/kernel/artifacts/objects/ef/${"01".repeat(31)}: bytes: value`,
+    ownName: `data/eidnara/context/kernel/artifacts/objects/ef/${"01".repeat(31)}: name: hex digest`,
     digest: "data/eidnara/context/kernel/artifacts/objects/<object>: name: hex digest",
     evidence:
         "data/eidnara/context/kernel/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest",
@@ -129,12 +131,7 @@ describe("what a searched session shows", () => {
     it("is no fault where the listed value stands in the harness's files alone, and the control's in each store", () => {
         expect(faultsOf(LISTED)).toEqual([]);
         expect(faultsOf(CONTROL)).toEqual([]);
-        const summarized = at(true, (point, marker) =>
-            point === "at the end" && marker === "summarized" ? ["tags"] : undefined,
-        );
-        expect(faultsOf({ ...LISTED, isSummarized: true, found: summarized })).toEqual([]);
         expect(faultsOf({ ...LISTED, harness: "OpenCode", isSummarized: true })).toEqual([]);
-        expect(faultsOf({ ...LISTED, found: summarized })).toHaveLength(1);
         const searched = { first: UNRELATED, later: HIT };
         expect(faultsOf({ ...LISTED, searched })).toEqual([]);
     });
@@ -149,13 +146,7 @@ describe("what a searched session shows", () => {
                       ["the value of the unlisted tool", point, "logged"],
                   ] as [string, Point, Marker][])
                 : []),
-            ...(point === "at the end"
-                ? []
-                : ([["the value of the result alone", point, "summarized"]] as [
-                      string,
-                      Point,
-                      Marker,
-                  ][])),
+            ["the value of the result alone", point, "summarized"],
         ]),
     )("is a fault where a listed session has %s %s", (what, point, marker) => {
         for (const name of ["tags", "result"] as const) {
@@ -210,6 +201,26 @@ describe("what a searched session shows", () => {
                     `${what} does not stand in ${PLACES[name]} ${MORE}`,
                 ]);
             }
+    });
+
+    it("is a fault where the control has no source of the harness's own summary, which the result's own is not", () => {
+        for (const [harness, names, faults] of [
+            ["OpenCode", ["object", "own", "ownName"], []],
+            ["OpenCode", ["object", "digest"], ["no source"]],
+            ["OpenCode", ["object", "own"], ["no source"]],
+            ["Pi", ["object", "tags"], []],
+        ] as const) {
+            const places = at(false, (point, marker) => {
+                if (marker !== "summarized") return undefined;
+                return point === "at the end" ? names : ["object", "digest"];
+            });
+            const shown = faultsOf({ ...CONTROL, harness, isSummarized: true, found: places });
+            expect(shown).toEqual(
+                faults.map(
+                    (what) => `at the end the control has ${what} of the harness's own summary`,
+                ),
+            );
+        }
     });
 
     it("is a fault where the harness's own files hold no value", () => {

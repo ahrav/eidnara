@@ -2115,6 +2115,10 @@ struct ModuleWorkspaceMemberWire {
     project_path: String,
 }
 
+/// The store's count as it stood ahead of a lineage question, `Some(None)` with no store open; `None` where no question was
+/// asked or the request has written.
+type Asked = Option<Option<u64>>;
+
 struct FacadeScope {
     /// The module store uses the resolved project identity for reads and writes.
     memory_project_path: String,
@@ -2124,10 +2128,30 @@ struct FacadeScope {
     /// The route's binding and the store, as they stood ahead of the lineage question: the handler acts on the store that was asked.
     binding: SessionBinding,
     store: Option<Arc<MemoryStore>>,
-    /// The store's count ahead of the question, for `ask_again`; `None` under a harness whose session the resolver
-    /// names, since the question is not asked there, and behind a bind of the route's authority that changed a row, which the
-    /// request had settled ahead of it.
+    /// The store's count ahead of the question, for `ask_again` and `is_overtaken`; `None` under a harness whose
+    /// session the resolver names, since the question is not asked there, and behind a bind of the route's authority that
+    /// changed a row, which the request had settled ahead of it.
     asked: Option<Option<u64>>,
+    /// `asked`, once such a bind has written, and `None` ahead of that: what the request then reads of the session is
+    /// compared with it.
+    read_from: Asked,
+}
+
+/// A turn of a method that reads the session of its route, from its first lineage question to its answer. One that finds
+/// itself overtaken (`HandlerCore::is_overtaken`) ends by `overtaken`, which lets go of all it read and holds, and another
+/// follows it. Each answers to one more write transaction of the whole store that moved its count ([`MemoryStore::first_marks`]),
+/// whether it stood or was rolled back, so there is no other bound on them, and a request that is dropped ends them. Beside
+/// its mark it holds how many deletes had begun ahead of it: a wrap-up whose window a delete can have taken runs anew too.
+#[derive(Clone)]
+struct Turn(Arc<AtomicBool>, u64);
+
+impl Turn {
+    /// Marks the turn as overtaken. What it gives is for the handler to return, and `HandlerCore::turns` drops it.
+    #[must_use]
+    fn overtaken(&self) -> PreparedOutcome {
+        self.0.store(true, Ordering::Relaxed);
+        store_unavailable_error()
+    }
 }
 
 fn default_importance() -> i32 {
@@ -5945,13 +5969,18 @@ impl HandlerCore {
     /// must change together when a lineage source is added or removed. The store's rows are
     /// `durable_lineage`'s to ask.
     /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
+    /// A session whose rows a delete is taking is proven by none of these: the store is asked who made it since.
     fn process_proves_session(&self, session_id: &str, resolved_root: &Path, cached: bool) -> bool {
         let root_observed = self
             .transform_session_roots
             .lock()
             .expect("transform session roots mutex")
             .get(session_id)
-            .is_some_and(|roots| roots.contains(resolved_root));
+            .is_some_and(|roots| {
+                let deleting = self.named_files.deleting.lock().expect("deleting");
+                let is_going = deleting.upgrade().is_some_and(|id| *id == session_id);
+                roots.contains(resolved_root) && !is_going
+            });
         if !root_observed {
             return false;
         }
@@ -5986,6 +6015,8 @@ impl HandlerCore {
         project: &kernel_routes::ProjectBinding,
         cached: bool,
     ) -> bool {
+        #[cfg(test)]
+        self.at_step("proof_asked");
         self.process_proves_session(session_id, project.root(), cached)
             && !self.can_lose_session(session_id, project)
     }
@@ -6154,8 +6185,10 @@ impl HandlerCore {
                 .then_some(false)
         });
         if let Some(person) = project.principal_term() {
+            // The store's marks refuse by themselves: behind a delete's rows this process holds the person's old mark for a while.
+            let stored = refuses_person(&marks, person);
             marks.extend(self.process_marks(session));
-            if refuses_person(&marks, person) {
+            if stored || refuses_person(&marks, person) {
                 return Err(cross_root_lineage_error());
             }
         }
@@ -6179,8 +6212,9 @@ impl HandlerCore {
         let Ok(Ok((_, mut marks))) = marks.await else {
             return Err(store_unavailable_error());
         };
+        let stored = refuses_person(&marks, person);
         marks.extend(self.process_marks(session));
-        if refuses_person(&marks, person) {
+        if stored || refuses_person(&marks, person) {
             return Err(cross_root_lineage_error());
         }
         #[cfg(test)]
@@ -8176,13 +8210,23 @@ impl HandlerCore {
         channel: RouteHandle,
         request: Value,
     ) -> PreparedOutcome {
+        self.turns(|turn| self.agent_drops_turn(channel, &request, turn))
+            .await
+    }
+
+    async fn agent_drops_turn(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        turn: Turn,
+    ) -> PreparedOutcome {
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return PreparedOutcome::Error {
                 code: "bad_request".to_string(),
                 message: "agent_drops.append requires session_id".to_string(),
             };
         };
-        let command_id = match command_id_from_agent_drops_request(&request) {
+        let command_id = match command_id_from_agent_drops_request(request) {
             Ok(command_id) => command_id,
             Err(message) => {
                 return PreparedOutcome::Error {
@@ -8239,6 +8283,7 @@ impl HandlerCore {
         };
         let tags = match store.load_tags_for_session(session_id) {
             Ok(tags) => tags,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_write_failed".to_string(),
@@ -8248,7 +8293,7 @@ impl HandlerCore {
         };
         #[cfg(test)]
         self.at_step(&format!("tags_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         let by_number = tags
@@ -8372,9 +8417,9 @@ impl HandlerCore {
     /// lineage. `memory_classifier.run_task` asks the two apart, since its answer for a
     /// project whose memory is off, which stands between them, reads no store. A transform asks through
     /// `ask_lineage_of_pass`, since it can give its root lineage. The answer holds as of the question, so the handler reads
-    /// `first_marks` ahead of this call and settles its act by `ask_again`. `Ok` does not say that a store is open. A handler
-    /// that needs one takes it ahead of this call and answers for it itself: a store that opens behind the question was not
-    /// asked.
+    /// `first_marks` ahead of this call and settles its act by `ask_again`, or compares what it has read by `is_overtaken`.
+    /// `Ok` does not say that a store is open. A handler that needs one takes it ahead of this call and answers for it
+    /// itself: a store that opens behind the question was not asked.
     async fn bound_session(
         &self,
         channel: RouteHandle,
@@ -8389,9 +8434,83 @@ impl HandlerCore {
     }
 
     /// The store's count of what can give a session lineage ([`MemoryStore::first_marks`]), which a request reads ahead of its
-    /// lineage question and `ask_again` compares; `None` with no store open.
+    /// lineage question and `ask_again` and `is_overtaken` compare; `None` with no store open.
     fn first_marks(&self) -> Option<u64> {
         self.store().map(|store| store.first_marks())
+    }
+
+    /// Runs a method's turns, one behind the other, and answers by the first that is not overtaken. A turn can go through with
+    /// no wait of its own, so the runtime has its time between two: there a request that is dropped ends, and others run.
+    async fn turns<F: Future<Output = PreparedOutcome>>(
+        &self,
+        run: impl Fn(Turn) -> F,
+    ) -> PreparedOutcome {
+        loop {
+            let turn = Turn(Arc::default(), self.named_files.deletes());
+            let answer = Box::pin(run(turn.clone())).await;
+            if !turn.0.load(Ordering::Relaxed) {
+                return answer;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Whether what a request has read behind its lineage question can be of a session that the question did not see: the
+    /// store's count has moved from `asked`, as it stood ahead of that question, on a route that names a person, or on one
+    /// whose session this process does not hold proven there, or can prove anew behind a delete that began in the turn: so the
+    /// proof is looked at first, and the deletes behind it. A call of another person or project can have made the session
+    /// theirs since, and a delete of theirs have taken it again, so that a second question finds nothing to refuse. Each
+    /// method that answers what it has read of the session, or writes by it, compares here behind the read, and ahead of an
+    /// error of the read too, since the text of one can quote what a row holds. Where it is overtaken it runs anew from its
+    /// first question ([`Turn`]). So the count decides, and lineage on another root in this process does not: that stands, and
+    /// would have it run anew without end. `ask_again` behind this compare asks about it. `None` is never overtaken.
+    fn is_overtaken(&self, asked: Asked, route: &SessionBinding, turn: &Turn) -> bool {
+        asked.is_some_and(|asked| asked != self.first_marks())
+            && (route.principal.is_some()
+                || !self.process_serves(&route.session, &route.reader(), true)
+                || turn.1 != self.named_files.deletes())
+    }
+
+    /// Settles a read: `is_overtaken`, and behind an unmoved count `ask_again`, for lineage that this process alone holds.
+    async fn settle_read(
+        &self,
+        asked: Option<Option<u64>>,
+        binding: &SessionBinding,
+        turn: &Turn,
+    ) -> Result<(), PreparedOutcome> {
+        if self.is_overtaken(asked, binding, turn) {
+            return Err(turn.overtaken());
+        }
+        self.ask_again(asked, binding).await
+    }
+
+    /// What `read` gives of a note's session to a write, an update or a dismissal, settled, and `None` where the session is
+    /// another's by now. Once the bind of the authority has written, no turn follows and nothing is refused (`asked` is
+    /// `None`), so a read across a first mark is made again here, behind a question of its own. A question that failed is
+    /// answered as what it is.
+    async fn read_for_note<T>(
+        &self,
+        scope: &FacadeScope,
+        turn: &Turn,
+        read: impl Fn() -> T,
+    ) -> Result<Option<T>, PreparedOutcome> {
+        let (mut read_from, route) = (scope.read_from, &scope.binding);
+        loop {
+            let found = read();
+            #[cfg(test)]
+            self.at_step(&format!("notes_read:{}", route.session));
+            self.settle_read(scope.asked, route, turn).await?;
+            if !self.is_overtaken(read_from, route, turn) {
+                return Ok(Some(found));
+            }
+            read_from = Some(self.first_marks());
+            match self.ask_lineage(&route.session, route).await {
+                Err(PreparedOutcome::Error { code, .. }) if code == "session_unresolved" => {
+                    return Ok(None);
+                }
+                answer => answer?,
+            };
+        }
     }
 
     /// Settles an act behind the lineage question that its request asked, for each method that acts on the session of its
@@ -8402,6 +8521,7 @@ impl HandlerCore {
     /// The question is then asked once more, and its answer settles the act. A request that asked no question or has written
     /// already (`None`) compares nothing. One whose session this process holds proven on the route's root, with the mark
     /// there of the person that the route names, asks no second question. The time from here to the write stays open.
+    /// A method that has read of the session ahead of this asks through `settle_read`.
     async fn ask_again(
         &self,
         asked: Option<Option<u64>>,
@@ -8662,6 +8782,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
@@ -8681,6 +8802,9 @@ impl HandlerCore {
             None => return store_unavailable_error(),
         };
         match store.load_recomp_command(&session_id, command_id) {
+            Ok(Some(_)) | Err(_) if self.is_overtaken(asked, &binding, &turn) => {
+                return turn.overtaken();
+            }
             Ok(Some(row)) => {
                 if let Err(outcome) = self.ask_again(asked, &binding).await {
                     return outcome;
@@ -8701,7 +8825,7 @@ impl HandlerCore {
         let _guard = match self.try_claim_recomp_session(&session_id) {
             Ok(guard) => guard,
             Err(()) => {
-                if let Err(outcome) = self.ask_again(asked, &binding).await {
+                if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
                     return outcome;
                 }
                 return respond(json!({
@@ -8713,6 +8837,7 @@ impl HandlerCore {
 
         let loaded = match store.load(&session_id) {
             Ok(loaded) => loaded,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -8722,6 +8847,7 @@ impl HandlerCore {
         };
         let has_history_segments = match store.has_history_segments(&session_id) {
             Ok(has_history_segments) => has_history_segments,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -8732,7 +8858,7 @@ impl HandlerCore {
         let never_minted = !has_history_segments && loaded.core.boundary_id.trim().is_empty();
         #[cfg(test)]
         self.at_step(&format!("recomp_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         if never_minted {
@@ -8926,7 +9052,10 @@ impl HandlerCore {
         }
     }
 
-    /// The work of `handle_session_delete_value` behind its binding.
+    /// The work of `handle_session_delete_value` behind its binding. Behind the store's delete, under the gate, it takes what
+    /// this process holds in one order: the session's cached window, the claims of its wrap-up and its recomp, whether its last
+    /// run gave way, and last its roots and marks. The marks are what refuses another person, and what outlived them here
+    /// would answer that person. A wrap-up under way finds its window gone at its next look and ends there. The purge behind the gate takes the rest, and forgets once more that a run gave way, since one can until its cancel.
     async fn delete_bound_session(
         self: &Arc<Self>,
         session_id: String,
@@ -9036,6 +9165,9 @@ impl HandlerCore {
                 }
                 #[cfg(test)]
                 crate::source_capture::run_hook(&core.source_capture.before_session_sweep);
+                // From here until the roots are gone below, the process's proof is of a session that is gone or going. It ends with this block on every way out of it.
+                let deleting = Arc::new(session_id.clone());
+                *core.named_files.deleting.lock().expect("deleting") = Arc::downgrade(&deleting);
                 let deleted = store
                     .delete_session_of(
                         &session_id,
@@ -9078,8 +9210,13 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .empty_holds_of(&session_id, &deleted.projects);
-                // The second advance fences a pass observed ahead of it, while this delete held the gate.
-                core.named_files.delete_session(&session_id);
+                let windows = core.transform_snapshots.lock();
+                (windows.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let wrapups = core.wrapup_sessions.lock();
+                (wrapups.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                let recomps = core.recomp_sessions.lock();
+                (recomps.unwrap_or_else(std::sync::PoisonError::into_inner)).remove(&session_id);
+                core.summarizer_failures.forget_gave_way(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing. The advance stands behind the waits above, so a pass that took its ticket during one is fenced too.
                 // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below. The session's roots go in one hold with it: a later delete that asked in between would hold a proof of the session that is gone, and no deletion behind it.
                 let mut roots = core
@@ -9087,21 +9224,17 @@ impl HandlerCore {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 core.source_capture.count_deletion();
+                // It fences a pass observed ahead of it, while this delete held the gate, and a turn that began ahead of it. What the old proof would serve while this delete waits, `process_proves_session` keeps back.
+                core.named_files.delete_session(&session_id);
                 roots.remove(&session_id);
                 deleted
             };
             // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
+            #[cfg(test)]
+            core.at_step(&format!("marks_deleted:{session_id}"));
             drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
-            core.wrapup_sessions
-                .lock()
-                .expect("wrapup sessions mutex")
-                .remove(&session_id);
-            core.recomp_sessions
-                .lock()
-                .expect("recomp sessions mutex")
-                .remove(&session_id);
             core.purge_session_state(&session_id, "session_delete", &deleted.projects);
             // The write-ahead log holds the session's text until this checkpoint, so `ok` waits for it. It stands last: one that another connection holds off skips none of the work above.
             store
@@ -9215,7 +9348,8 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        self.session_status_behind(None, channel, request).await
+        self.turns(|turn| self.session_status_behind(None, channel, request, turn))
+            .await
     }
 
     /// `looked` is what the user's own file has just said of capture.
@@ -9224,6 +9358,7 @@ impl HandlerCore {
         looked: Option<memory_capture::switch::CaptureWord>,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
@@ -9260,6 +9395,7 @@ impl HandlerCore {
             .load_session_status_snapshot(&session_id, include_history_segments_after_seq)
         {
             Ok(snapshot) => snapshot,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9282,6 +9418,7 @@ impl HandlerCore {
                 .load_session_status_snapshot(&session_id, include_history_segments_after_seq)
             {
                 Ok(snapshot) => snapshot,
+                Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
                 Err(error) => {
                     return PreparedOutcome::Error {
                         code: "store_load_failed".to_string(),
@@ -9364,6 +9501,7 @@ impl HandlerCore {
             None,
         ) {
             Ok(signal) => Some(signal),
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9445,8 +9583,8 @@ impl HandlerCore {
                 "recent_firings": loaded.meta.history_summarizer.without_refused_answers().recent_firings,
                 "counters": loaded.meta.history_summarizer.counters,
                 "pending_eligibility": loaded.meta.history_summarizer.pending_eligibility,
-                // The stored phase stands behind a crash too, so it does not say this.
-                "run_alive": self.follows_history_summarizer_run(&session_id),
+                // The stored phase stands behind a crash too, so it does not say this. A run of a session with no stored row is one that a delete has overtaken: its summary can be stored nowhere.
+                "run_alive": loaded.row_version.is_some() && self.follows_history_summarizer_run(&session_id),
             },
             // `last_divergence` distinguishes a fresh bust from stable status reads.
             "pass_trace": pass_trace,
@@ -9533,9 +9671,6 @@ impl HandlerCore {
                 summarizer["gave_way"] = json!(true);
             }
         }
-        if let Some(refused) = self.refused_models_report(&binding) {
-            response["refused_models"] = json!(refused);
-        }
         if let Some(owner) = self.lifecycle_owner() {
             response["search_admission"] = match owner.admission_state() {
                 Ok(()) => json!({"state": "admitted"}),
@@ -9557,8 +9692,12 @@ impl HandlerCore {
             );
             body.insert("max_sequence".to_string(), json!(page.max_sequence));
         }
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
+        }
+        // Behind the last compare: the load of the configuration writes its warnings to the log, once for a request.
+        if let Some(refused) = self.refused_models_report(&binding) {
+            response["refused_models"] = json!(refused);
         }
         respond(response)
     }
@@ -9736,6 +9875,18 @@ impl HandlerCore {
         let deadline = Instant::now()
             .checked_add(self.wrapup_operation_budget())
             .unwrap_or_else(Instant::now);
+        self.turns(|turn| self.wrapup_turn(deadline, channel, request, turn))
+            .await
+    }
+
+    /// A turn of `handle_session_wrapup_value`, by the deadline that the request has from its entry.
+    async fn wrapup_turn(
+        &self,
+        deadline: Instant,
+        channel: RouteHandle,
+        request: &Value,
+        turn: Turn,
+    ) -> PreparedOutcome {
         let store = self.store();
         let asked = Some(self.first_marks());
         let (session_id, binding) =
@@ -9770,6 +9921,9 @@ impl HandlerCore {
             };
         if let Some(command_id) = command_id {
             match store.load_wrapup_command(&session_id, command_id) {
+                Ok(Some(_)) | Err(_) if self.is_overtaken(asked, &binding, &turn) => {
+                    return turn.overtaken();
+                }
                 // `terminal_failure` prevents retries of failed rows.
                 // Older failed rows without terminal-failure markers remain eligible for successful retry.
                 Ok(Some(row))
@@ -9807,7 +9961,7 @@ impl HandlerCore {
         let wrapup_guard = match self.try_claim_wrapup_session(&session_id) {
             Ok(guard) => guard,
             Err(rounds) => {
-                if let Err(outcome) = self.ask_again(asked, &binding).await {
+                if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
                     return outcome;
                 }
                 return respond(json!({
@@ -9821,6 +9975,7 @@ impl HandlerCore {
 
         let entry_state = match store.load(&session_id) {
             Ok(loaded) => loaded,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9830,6 +9985,7 @@ impl HandlerCore {
         };
         let applied = match store.load_fold_authority(&session_id) {
             Ok(record) => record.applied,
+            Err(_) if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Err(error) => {
                 return PreparedOutcome::Error {
                     code: "store_load_failed".to_string(),
@@ -9840,7 +9996,7 @@ impl HandlerCore {
         let eidnara_folds = applied.unwrap_or_else(|| binding.config.eidnara_folds());
         #[cfg(test)]
         self.at_step(&format!("wrapup_read:{session_id}"));
-        if let Err(outcome) = self.ask_again(asked, &binding).await {
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
             return outcome;
         }
         if !eidnara_folds || binding.config.edits_alone() {
@@ -9871,7 +10027,14 @@ impl HandlerCore {
             .lock()
             .expect("transform snapshots mutex")
             .get(&session_id);
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_leased:{session_id}"));
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
+            return outcome;
+        }
         let ready = match snapshot {
+            // A pass that commits nothing leaves a window and no mark, and a delete takes both while the question waits.
+            _ if turn.1 != self.named_files.deletes() => return turn.overtaken(),
             TransformSnapshotLookup::Ready(ready) => ready,
             TransformSnapshotLookup::LeaseBudgetExceeded => {
                 return Self::retryable_wrapup_response(
@@ -9890,6 +10053,7 @@ impl HandlerCore {
         let initial_snapshot = match store
             .load_history_summarizer_assembly_snapshot(&session_id, WRAPUP_REFERENCE_ROWS)
         {
+            _ if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Ok(snapshot) => snapshot,
             Err(error) => {
                 return PreparedOutcome::Error {
@@ -9906,7 +10070,12 @@ impl HandlerCore {
         }
         // A run can have published since the pass whose window this is, and what is left to fold is counted
         // from behind the newest fold.
-        if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
+        let refusal = wrapup_fold_refusal(&store, &parsed);
+        // Ahead of what the window alone answers, and of the token cache that it replaces.
+        if self.is_overtaken(asked, &binding, &turn) {
+            return turn.overtaken();
+        }
+        if let Some(refusal) = refusal {
             return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
         }
         let transient_tools = &binding.config.transient_tools;
@@ -9958,12 +10127,15 @@ impl HandlerCore {
             plan.target_protected_start_ordinal = ordinal.min(plan.target_protected_start_ordinal);
         }
         let target = plan.target_protected_start_ordinal;
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_planned:{session_id}"));
         match self.wrapup_snapshot_is_current(
             &store,
             &session_id,
             ready.generation,
             ready.revert_epoch,
         ) {
+            _ if self.is_overtaken(asked, &binding, &turn) => return turn.overtaken(),
             Ok(true) => {}
             Ok(false) => {
                 return Self::retryable_wrapup_response(
@@ -10996,6 +11168,32 @@ impl HandlerCore {
             },
             "kernel": kernel,
         }))
+    }
+
+    /// A turn of `status`, `health` or `diagnostics` with a session.
+    async fn named_status_turn(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        method: &str,
+        turn: Turn,
+    ) -> PreparedOutcome {
+        let asked = Some(self.first_marks());
+        let (_, binding) = match self.bound_session(channel, request, method).await {
+            Ok(scope) => scope,
+            Err(outcome) => return outcome,
+        };
+        // The handler takes its own store, and one that opened behind the question was not asked.
+        if asked == Some(None) {
+            return store_unavailable_error();
+        }
+        let answer = self.handle_status_value(request);
+        #[cfg(test)]
+        self.at_step("status_answered");
+        if let Err(outcome) = self.settle_read(asked, &binding, &turn).await {
+            return outcome;
+        }
+        answer
     }
 
     async fn handle_transform_dispatch(
@@ -14573,12 +14771,17 @@ impl HandlerCore {
         };
         match name {
             "eidnara_memory" => self.handle_eidnara_memory_facade(channel, &request).await,
-            "eidnara_search" => self.handle_eidnara_search_facade(channel, &request).await,
+            "eidnara_search" => {
+                self.turns(|turn| self.handle_eidnara_search_facade(channel, &request, turn))
+                    .await
+            }
             prompt_surface::EIDNARA_REDUCE_TOOL => {
-                self.handle_eidnara_reduce_facade(channel, &request).await
+                self.turns(|turn| self.handle_eidnara_reduce_facade(channel, &request, turn))
+                    .await
             }
             prompt_surface::EIDNARA_NOTE_TOOL => {
-                self.handle_eidnara_note_facade(channel, &request).await
+                self.turns(|turn| self.handle_eidnara_note_facade(channel, &request, turn))
+                    .await
             }
             _ => unrecognized_request_error(&request),
         }
@@ -14760,13 +14963,14 @@ impl HandlerCore {
                 }
             }
         }
+        let mut read_from = None;
         if bind_authority_for_write && let Some(arguments) = arguments {
             if store.is_some() && requested_project.is_some() {
                 self.ask_again(asked, &binding).await?;
             }
             // Where the bind changes a row, it is the request's first write, and no refusal stands behind it.
             if self.bind_facade_route_for_write(&store, channel, arguments, authority_domain)? {
-                asked = None;
+                read_from = asked.take();
             }
             #[cfg(test)]
             self.at_step(&format!("authority_looked:{bound_session}"));
@@ -14807,6 +15011,7 @@ impl HandlerCore {
             binding,
             store,
             asked,
+            read_from,
         })
     }
 
@@ -14814,6 +15019,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["drop"]) else {
             return invalid_params_error("eidnara_reduce arguments must be an object");
@@ -14839,18 +15045,20 @@ impl HandlerCore {
             None => return store_unavailable_error(),
         };
         let session_id = facade_scope.conversation_key.as_str();
+        let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
         let tags = match store.load_tags_for_session(session_id) {
             Ok(tags) => tags,
+            Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
             Err(error) => return tool_error_result(format!("Error: {error}")),
         };
         let pending = match store.load_pending_agent_drops(session_id) {
             Ok(pending) => pending,
+            Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
             Err(error) => return tool_error_result(format!("Error: {error}")),
         };
         #[cfg(test)]
         self.at_step(&format!("tags_read:{session_id}"));
-        let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
-        if let Err(outcome) = self.ask_again(asked, binding).await {
+        if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
             return outcome;
         }
         let by_number = tags
@@ -14978,6 +15186,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["query"]) else {
             return invalid_params_error("eidnara_search arguments must be an object");
@@ -15029,7 +15238,7 @@ impl HandlerCore {
         #[cfg(test)]
         self.at_step(&format!("searched:{conversation_key}"));
         let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
-        if let Err(outcome) = self.ask_again(asked, binding).await {
+        if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
             return outcome;
         }
         match found {
@@ -15678,6 +15887,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: &Value,
+        turn: Turn,
     ) -> PreparedOutcome {
         let Some(args) = facade_arguments(request, &["action", "content"]) else {
             return invalid_params_error("eidnara_note arguments must be an object");
@@ -15687,11 +15897,22 @@ impl HandlerCore {
             .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
             .unwrap_or("read");
         let is_mutation = matches!(action, "write" | "update" | "dismiss");
-        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
-        if is_mutation && self.transient_result_waits(channel).await {
+        // Ahead of the look for a waiting step: a first pass behind that can leave one.
+        let looked = Some(self.first_marks());
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either. The question stands ahead of the look, since behind a delete it refuses nothing.
+        if is_mutation
+            && let Ok(binding) = self.facade_binding(channel)
+            && !binding.config.transient_tools.is_empty()
+            && let lineage = self.ask_lineage(&binding.session, &binding).await
+            && self.transient_result_waits(channel).await
+        {
+            #[cfg(test)]
+            self.at_step(&format!("transient_looked:{}", binding.session));
+            if self.is_overtaken(looked, &binding, &turn) {
+                return turn.overtaken();
+            }
             // Of a session of another root the answer tells nothing but that.
-            if let Ok(binding) = self.facade_binding(channel)
-                && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+            if let Err(outcome) = lineage
                 && matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
             {
                 return outcome;
@@ -15702,6 +15923,8 @@ impl HandlerCore {
                 transient::REFUSED_WRITE
             ));
         }
+        #[cfg(test)]
+        self.at_step("note_looked");
         if let Err(error) = validate_string_cap(args, "content", MAX_NOTE_CONTENT_BYTES)
             .and_then(|_| validate_string_cap(args, "surface_condition", MAX_SHORT_FIELD_BYTES))
             .and_then(|_| validate_string_cap(args, "compiled_provider", 128))
@@ -15710,7 +15933,7 @@ impl HandlerCore {
         {
             return tool_error_result(format!("Error: {error}."));
         }
-        let facade_scope = match self
+        let mut facade_scope = match self
             .resolve_facade_scope(channel, Some(args), "notes", is_mutation)
             .await
         {
@@ -15746,6 +15969,7 @@ impl HandlerCore {
             self.log_missing_facade_command_id(session, prompt_surface::EIDNARA_NOTE_TOOL, action);
         }
 
+        facade_scope.asked = facade_scope.asked.and(looked);
         let (asked, binding) = (facade_scope.asked, &facade_scope.binding);
         match action {
             "write" => {
@@ -15754,13 +15978,17 @@ impl HandlerCore {
                         "Error: 'content' is required when action is 'write'.",
                     );
                 };
-                let anchor = store
-                    .load(session)
-                    .ok()
+                let read = || store.load(session).ok();
+                let loaded = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(loaded) => loaded,
+                    Err(outcome) => return outcome,
+                };
+                // In a session that is another's by now the note is stored, and answered by nothing that stands there: no anchor, no receipt, no note of the same words.
+                let is_his = loaded.is_some();
+                let command_id = command_id.filter(|_| is_his);
+                let anchor = loaded
+                    .flatten()
                     .and_then(|loaded| loaded.meta.newest_live_block_id);
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
-                }
                 let condition = string_arg(args, "surface_condition")
                     .map(str::trim)
                     .filter(|value| !value.is_empty());
@@ -15837,7 +16065,7 @@ impl HandlerCore {
                             action,
                             command_id.as_deref(),
                             |tx| {
-                                let (note_id, saved) = tx.insert_note_once(NoteInput {
+                                let note = NoteInput {
                                     project_path: project,
                                     route_project_root: Some(
                                         facade_scope.route_project_root.as_str(),
@@ -15847,7 +16075,8 @@ impl HandlerCore {
                                     surface_condition: None,
                                     anchor_block_id: anchor.as_deref(),
                                     now_ms: now,
-                                })?;
+                                };
+                                let (note_id, saved) = tx.insert_note_once(note, is_his)?;
                                 let answer = if saved {
                                     format!("Saved session note #{note_id}.")
                                 } else {
@@ -15900,11 +16129,15 @@ impl HandlerCore {
                     offset,
                 ) {
                     Ok(notes) => notes,
+                    Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
                 let conditional_notes =
                     match store.read_conditional_notes(project, &smart_statuses, limit, offset) {
                         Ok(notes) => notes,
+                        Err(_) if self.is_overtaken(asked, binding, &turn) => {
+                            return turn.overtaken();
+                        }
                         Err(error) => return tool_error_result(format!("Error: {error}")),
                     };
                 let session_total = match store.count_notes_by_type(
@@ -15914,16 +16147,20 @@ impl HandlerCore {
                     &session_statuses,
                 ) {
                     Ok(total) => total,
+                    Err(_) if self.is_overtaken(asked, binding, &turn) => return turn.overtaken(),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
                 let smart_total =
                     match store.count_notes_by_type(project, "smart", None, &smart_statuses) {
                         Ok(total) => total,
+                        Err(_) if self.is_overtaken(asked, binding, &turn) => {
+                            return turn.overtaken();
+                        }
                         Err(error) => return tool_error_result(format!("Error: {error}")),
                     };
                 #[cfg(test)]
                 self.at_step(&format!("notes_read:{session}"));
-                if let Err(outcome) = self.ask_again(asked, binding).await {
+                if let Err(outcome) = self.settle_read(asked, binding, &turn).await {
                     return outcome;
                 }
                 mcp_text_result(
@@ -15955,7 +16192,12 @@ impl HandlerCore {
                     Ok(compile) => compile,
                     Err(error) => return tool_error_result(format!("Error: {error}.")),
                 };
-                let current = match store.get_note_by_id(project, session, note_id) {
+                let read = || store.get_note_by_id(project, session, note_id);
+                let current = match self.read_for_note(&facade_scope, &turn, read).await {
+                    Ok(current) => current.unwrap_or(Ok(None)),
+                    Err(outcome) => return outcome,
+                };
+                let current = match current {
                     Ok(note) => note.filter(|note| {
                         matches!(
                             note.status.as_str(),
@@ -15964,11 +16206,6 @@ impl HandlerCore {
                     }),
                     Err(error) => return tool_error_result(format!("Error: {error}")),
                 };
-                #[cfg(test)]
-                self.at_step(&format!("notes_read:{session}"));
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
-                }
                 let Some(current) = current else {
                     return tool_error_result(format!(
                         "Error: Note #{note_id} not found in your session/project or has no compatible fields to update."
@@ -16062,8 +16299,14 @@ impl HandlerCore {
                     );
                 };
                 let resolution = string_arg(args, "content");
-                if let Err(outcome) = self.ask_again(asked, binding).await {
-                    return outcome;
+                match self.read_for_note(&facade_scope, &turn, || ()).await {
+                    Ok(Some(())) => {}
+                    Ok(None) => {
+                        return tool_error_result(format!(
+                            "Error: Note #{note_id} not found in your session/project or already dismissed."
+                        ));
+                    }
+                    Err(outcome) => return outcome,
                 }
                 facade_command_outcome(
                     store.with_facade_command(
@@ -17263,23 +17506,9 @@ impl HandlerCore {
             return match method {
                 "health" | "status" | "diagnostics" => {
                     if request.get("session_id").is_some_and(Value::is_string) {
-                        let asked = Some(self.first_marks());
-                        if let Err(outcome) = self.bound_session(channel, &request, method).await {
-                            return outcome;
-                        }
-                        // The handler takes its own store, and one that opened behind the question was not asked.
-                        if asked == Some(None) {
-                            return store_unavailable_error();
-                        }
-                        let answer = self.handle_status_value(&request);
-                        #[cfg(test)]
-                        self.at_step("status_answered");
-                        if let Ok(binding) = self.facade_binding(channel)
-                            && let Err(outcome) = self.ask_again(asked, &binding).await
-                        {
-                            return outcome;
-                        }
-                        return answer;
+                        return self
+                            .turns(|turn| self.named_status_turn(channel, &request, method, turn))
+                            .await;
                     }
                     self.handle_status_value(&request)
                 }
@@ -17344,7 +17573,10 @@ impl HandlerCore {
                 }
                 "todo_state.set" => self.handle_todo_state_set_value(channel, &request).await,
                 "session.flush" => self.handle_session_flush_value(channel, &request).await,
-                "session.recomp" => self.handle_session_recomp_value(channel, &request).await,
+                "session.recomp" => {
+                    self.turns(|turn| self.handle_session_recomp_value(channel, &request, turn))
+                        .await
+                }
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
@@ -17352,7 +17584,9 @@ impl HandlerCore {
                     } else {
                         None
                     };
-                    self.session_status_behind(looked, channel, &request).await
+                    let status =
+                        |turn| self.session_status_behind(looked.clone(), channel, &request, turn);
+                    self.turns(status).await
                 }
                 "session.delete" => {
                     entry
@@ -19528,7 +19762,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
     }
 }
 
-/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss beside a waiting transient result asks through `ask_lineage` in its place and waits as a pass does, for [`LINEAGE_WAIT`]. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
+/// How often a call asks the store for a session's lineage behind deletes at the least: once, and again behind each of two deletes. For the question of `resolve_facade_scope`, which gives `durable_lineage` no wait, it is the most as well. A note's write, update or dismiss on a route that lists a transient tool asks through `ask_lineage` ahead of that and waits as a pass does, for [`LINEAGE_WAIT`]. A method that runs anew behind a first mark (`is_overtaken`) asks so again in each turn. It is also how often `first_transform` runs a descent that other writes keep overtaking, at the least.
 const LINEAGE_QUESTIONS: usize = 3;
 
 /// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it. `first_transform` goes on for as long with a descent whose copy is overtaken: it runs again behind each run that began within the wait, so the last one can end behind it.
@@ -31879,7 +32113,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let seen = beside.await;
         assert!(gate_is_held(handler) && !deletion.is_finished());
-        let release_purge = hold(&handler.wrapup_sessions);
+        let release_purge = hold(&handler.reattaching_sessions);
         release_leases();
         behind(seen).await;
         assert!(!deletion.is_finished(), "the purge is still to come");
@@ -32437,11 +32671,12 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         handler.bind_route(test_route(7), capture_binding(&project, "pi"));
         // Session work state that only the post-delete cleanup clears.
-        handler
-            .recomp_sessions
-            .lock()
-            .unwrap()
-            .insert("ses".to_string());
+        handler.record_response_observation("ses", 1);
+        let stands = || {
+            let observed = handler.scheduler_observations.lock().unwrap();
+            observed.contains_key("ses")
+        };
+        assert!(stands());
         let gate = Arc::clone(&handler.capture_commit_gate);
         let holder = std::thread::spawn(move || {
             let _held = gate.lock().unwrap();
@@ -32462,13 +32697,11 @@ mod tests {
         );
         holder.join().unwrap();
         let purge_deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while handler.recomp_sessions.lock().unwrap().contains("ses")
-            && tokio::time::Instant::now() < purge_deadline
-        {
+        while stands() && tokio::time::Instant::now() < purge_deadline {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(
-            !handler.recomp_sessions.lock().unwrap().contains("ses"),
+            !stands(),
             "the in-memory purge belongs to the durable deletion, not to the request future"
         );
     }
@@ -35786,6 +36019,7 @@ mod tests {
             let ids: Vec<&str> = output
                 .iter()
                 .filter_map(|message| message["info"]["id"].as_str())
+                .filter(|id| !id.starts_with(transform::RESERVED_ID_PREFIX))
                 .collect();
             assert_eq!(ids, ["u1", "h1", "a1", "u2"], "{mode}");
             assert!(output.contains(&window[1]), "{mode}: {response}");
@@ -37717,6 +37951,52 @@ mod tests {
             assert_eq!(
                 response["history_summarizer"]["fired"], fires,
                 "summary {summary}, {role}, queued {queued}: {response}"
+            );
+        }
+    }
+
+    /// The fold's count of room goes by the refusal too. Late drops of the results of `read`, more than half of the
+    /// window, promise room enough to put the fold off. Of the answers to the question tool they will be refused, so
+    /// the fold fires as with no drop. A count that refuses text alone fails here.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_agent_drop_of_answers_does_not_put_a_fold_off() {
+        for (tool, queued, fires) in [
+            ("read", false, true),
+            ("read", true, false),
+            ("question", true, true),
+        ] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let segment = stored_comp(1, 1, 2, "r1", "seed");
+            store.append_history_segments("ses", &[segment]).unwrap();
+            let words = "word ".repeat(1_600);
+            let (mut messages, mut targets) = (Vec::new(), Vec::new());
+            for n in 1..=40 {
+                let (call, result) = (format!("c{n}"), format!("r{n}"));
+                let exchange = transform::tests::answered_call(&call, &result, [tool; 2], &words);
+                messages.extend(exchange);
+                targets.push(format!("{result}#0"));
+            }
+            for (ordinal, message) in (1..).zip(&mut messages) {
+                message.ordinal = ordinal;
+            }
+            *handler
+                .between_transform_and_prepare
+                .lock()
+                .expect("interleave hook mutex") = Some(Box::new(move || {
+                if queued {
+                    store
+                        .append_pending_agent_drops("ses", &targets[1..24], 1)
+                        .unwrap();
+                }
+            }));
+            // 80 percent of the window, under the band in which the pass takes old results itself, and about 35 with those
+            // results gone.
+            let pass = request_with_usage(messages, 40_000, 50_000);
+            let response = call_transform_request(&handler, pass).await;
+            assert_eq!(
+                response["history_summarizer"]["fired"], fires,
+                "{tool}, queued {queued}: {response}"
             );
         }
     }
@@ -41643,7 +41923,7 @@ mod tests {
         });
     }
 
-    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's write has no transient result waiting beside it, so that is its first question; beside one it asks through `ask_lineage` and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
+    /// The question of `resolve_facade_scope` asks the store for a session's lineage [`LINEAGE_QUESTIONS`] times at the most, one lookup at a time. This note's route lists no transient tool, so that is its first question; on one that does it asks through `ask_lineage` ahead of it and waits as a pass does. With a delete of another session behind each question it ends as a call with no store does: on no answer of rows that a delete may have removed, and not as a session with no lineage.
     #[test]
     fn a_lineage_lookup_that_deletes_keep_overtaking_ends_as_a_store_with_no_answer() {
         runtime_with_a_small_pool().block_on(async {

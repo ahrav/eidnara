@@ -264,7 +264,9 @@ sessions, and a long session keeps working inside its context window where the h
   made a summary of its own. The history says which messages those are. Beside a message of yours
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
-  right. The agent is told that the later statement holds, beside the history and in the tool's answer.
+  right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
+  as the output of a `!` command in Pi or a file attached in OpenCode. The agent is told that the later statement holds,
+  beside the history and in the tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
   seconds at most. A notice says so, and Escape ends the wait. The summary's own call is the daemon's: it goes on when
   you press Escape, close the session or quit, until it is answered or its time limit ends. A session that you delete in
@@ -477,8 +479,12 @@ Outside a container too the path is what counts. A project that is moved or rena
 name on a new machine, begins without its statements; they stay in the store, and
 [an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
-directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
-them back. Give the folder its old name again and they are there again, with no command.
+directory above it holds a `.git`, one that holds an empty `.git` of its own; and it needs that path archived first, by
+`workspace archive`; where you may not make it, as under another person's home, write the file on the old machine),
+and a link at the old path does not bring them back. Once `workspace import` says `done`, run `workspace restore` for
+the old path: while it is archived a folder at that path has memory off, and what is typed there is as a rule not
+read for memory later. Give the folder its old name again and they are there again, with no command unless that path
+is archived or `workspace delete-memory` ended the memory there.
 
 To take the memory to another machine:
 
@@ -1482,7 +1488,7 @@ release names these cases yet: version 2 is a draft until one publishes it, and 
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
 start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
-`build`. Take the case files from a checkout of the release's tag. The second line that
+`build`. Take the crates and the case files both at the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
 result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
 `BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
@@ -1495,11 +1501,13 @@ hold more cases that the pinned build does not serve, so the block fails there a
 `report.not_served` with the manifest's `not_served` of the same checkout, as
 `crates/portable-conformance/tests/release.rs` does.
 
-[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of two shared acceptance cases, a
-correction across two harnesses and a replay beside fresh work, to what a provider answers and to the case file that
+[`docs/shared-acceptance-cases.md`](docs/shared-acceptance-cases.md) maps each step of four shared acceptance cases, a
+ranking over the host's own records, a correction across two harnesses, a replay beside fresh work, and recovery and
+rollback, to what a provider answers and to the case file that
 states it, where one does; those files stand in `crates/portable-conformance/fixtures` and
-`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-2-` and
-`shared-case-3-`.
+`crates/portable-conformance/fixtures-version-2`, most of them under names that begin `shared-case-1-` to
+`shared-case-4-`. Three files of the fourth case pause the store, so that a request meets its deadline: the suite's
+providers of this checkout do that themselves, and a provider of your own that cannot fails those three.
 
 `cargo test --locked -p portable-conformance --test version_2` runs the cases on the scripted provider. On x86-64 Linux
 with glibc, `cargo test --locked -p daemon --test portable_build every_case_of_version_2_that_a_real_build_serves_passes_on_it`
@@ -1516,7 +1524,8 @@ and whose record its own fetch shows to be deleted or out of the principal's rea
 fails for another cause, or for one reader of several, retires nothing.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+members name the contract, the build and the host, to which the crates of the default branch add `case_set`, below:
+`contract_version` is the
 version of the contract that the release states, `build` is the name that the provider gave its build, for
 `from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
 not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
@@ -1528,8 +1537,9 @@ word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their dire
 the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
 the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
 `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
-release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
-a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
+release has published version 2 yet, and its case files still change between commits. Note beside each result the
+commit that the crates and the case files were taken from: an older suite can fail newer case files, or a newer build,
+for a fault of its own. The report does not say whether a client's program stood between the suite and the build: note
 that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
@@ -1549,6 +1559,14 @@ println!("{report:#?}");
 let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
+
+A pass of this run says that the program hands on what this build answers. `env` in the program's place passes it too,
+since it hands every line on unchanged. So run the cases a second time with
+`.varied(&portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: there `env` fails every case. No case
+asks whether a program takes only a version that its Bind offered, sends each request under an id of its own, answers
+`unavailable` itself at the deadline and the grace, or reads a last line with no line feed. The contract asks all four,
+the id where it says [how a request is checked](docs/portable-contract.md#how-a-request-is-checked) and the other three
+among its [Client rules](docs/portable-contract.md#client-rules), so test them yourself.
 
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
@@ -2470,8 +2488,7 @@ text is, and it can go into a summary or a memory. That holds also for a call th
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
 such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
-output. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
@@ -2481,6 +2498,13 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
 which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
 script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
+
+What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
+a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
+`task` too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
+summarized the first session. The list keeps out what a result says and not how long it is, also of a record that a
+listed tool fetched from elsewhere.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
