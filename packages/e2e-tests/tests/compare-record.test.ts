@@ -289,8 +289,8 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 const harnesses = [given.files.harness, second];
                 const { status, out, said } = await run("broken", { harnesses, more: ofRecord() });
                 const line = said.at(-1);
-                expect(status).toBe(1);
                 expect(line).toStartWith(`eval:compare: the arm second-fresh-none: ${DIED}`);
+                expect([status, said.at(-2)]).toEqual([1, "the run has no gate object"]);
                 // No `isolation/`: the first harness is whole, so its cases would give this run a gate's object.
                 expect(readdirSync(out).sort().join(" ")).toBe(
                     ".claimed arms broken-arm.txt fault-cases.tsv records report results sandbox.sh scores.json work.json",

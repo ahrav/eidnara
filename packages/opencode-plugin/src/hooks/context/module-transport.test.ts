@@ -779,7 +779,7 @@ describe("the connection of one process", () => {
     // the session is under way and ends well over the old route. What that pass gave is alice's: bob's next pass, which the
     // daemon refuses, leaves the harness's own array as it is. Rejects a client that asks whose the output is behind the
     // answer. In the second case the route is opened anew ahead of the send, and nothing goes out under a name that the pass
-    // did not begin with.
+    // did not begin with, and a pass of one page takes what the transport says of the route for no answer of the daemon.
     test.each([
         "while the pass is under way",
         "ahead of its send",
@@ -821,6 +821,7 @@ describe("the connection of one process", () => {
                         boundary: null,
                         base_revision: body.base_revision,
                         output_revision: "out-1",
+                        history_summarizer: { fired: false, no_fire: "compaction_off" },
                         operations: [
                             { op: "insert", values: [{ id: "m0", text: "her summary" }] },
                             { op: "keep", source: "input", start: 0, count: 1 },
@@ -851,12 +852,25 @@ describe("the connection of one process", () => {
             try {
                 configurePrincipal(ALICE);
                 if (when === "ahead of its send") {
+                    // Her first pass is answered, and its answer says that the user's file keeps the daemon from a summary.
+                    expect((await run()).kind).toBe("applied");
+                    published.splice(0);
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     const prepare = async () => {
                         await openAnew();
                         return { fields: {} };
                     };
+                    const placed = spyOn(opened, "call");
                     expect((await run({ prepare })).kind).toBe("declined");
-                    expect([passes, published]).toEqual([[], []]);
+                    expect([passes, published]).toEqual([["alice"], []]);
+                    // The route was opened anew, and the pass came as far as its send: it placed its request at the transport,
+                    // and once more as it began again. The transport let neither out on a route of another name.
+                    expect([...names.values()]).toEqual(["alice", "bob"]);
+                    const sends = placed.mock.calls.filter(([call]) => call.method === "transform");
+                    const held = sends.map(([call]) => call.expectedPerson);
+                    expect(held).toEqual([{ name: "alice" }, { name: "alice" }]);
+                    // No answer came: what the transport says of the route is none, and what the last answer said stands.
+                    expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     return;
                 }
                 expect((await run()).kind).toBe("applied");

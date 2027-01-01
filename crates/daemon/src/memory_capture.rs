@@ -2932,7 +2932,7 @@ impl HandlerCore {
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
-        let root = binding.kernel_project.root().to_path_buf();
+        let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let tools = binding.config.transient_tools.clone();
         let budget = self.hold_budget.clone();
         // Session deletion sweeps under the same gate and leaves the session's id there and its mark in the store. So none
@@ -2947,11 +2947,18 @@ impl HandlerCore {
             let offered = messages.into_iter().zip(beside);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&queue.consent);
-            // Where another root alone holds the session, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session and one list share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
-            let lineage = |id| store.session_lineage(id, [&root, &root]);
-            let is_anothers = tools.is_empty()
-                && !is_served
-                && !matches!(lineage(&queue.session), Ok((None | Some(true), _)));
+            // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session and one list share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
+            let is_own = || {
+                let named = reader.named.as_deref().unwrap_or(&reader).root();
+                let lineage = store.session_lineage(&queue.session, [reader.root(), named]);
+                lineage.is_ok_and(|(proven, mut marks)| {
+                    marks.extend(held_marks);
+                    let person = reader.principal_term();
+                    proven != Some(false)
+                        && !person.is_some_and(|term| crate::refuses_person(&marks, term))
+                })
+            };
+            let is_anothers = tools.is_empty() && !is_served && !is_own();
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
             let Ok(keeps_out) = deleted.keeps_out(&store, &queue.session, &queue.queues) else {
                 return respond(json!({"state":"store_failed","accepted":[]}));

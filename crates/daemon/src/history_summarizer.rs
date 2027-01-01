@@ -43,8 +43,8 @@ use crate::memory_reviewer::handoff::{
 use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
-    HARNESS_UNAVAILABLE_DETAIL, is_content_filter, is_provider_answer, is_provider_stop,
-    is_provider_unavailable, is_provider_unreached, is_stream_error,
+    HARNESS_UNAVAILABLE_DETAIL, is_content_doubt, is_content_filter, is_provider_answer,
+    is_provider_stop, is_provider_unavailable, is_provider_unreached, is_stream_error,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
@@ -507,7 +507,7 @@ fn count_on_chunk(
 pub enum ChunkFault {
     /// A retry of the same bytes would likely fail again: the answer was refused, the provider found the text too long, or it refused the request for good.
     Failed,
-    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. It is one failure, and the next chunk is built under half of the budget at once.
+    /// The same bytes would fail again for certain: the provider's content filter ended the answer, which is paid each time, or the request is over the host's bound. An error of the provider that can be about the content counts here too, since the same bytes can be refused again. It is one failure, and the next chunk is built under half of the budget at once. A chunk that is shorter than that goes out whole again.
     Certain,
     /// The run was ended by its time limit. A shorter chunk can be done in time, and a provider that hangs ends a run the same way, so this is no fault of the text.
     Overran,
@@ -516,7 +516,7 @@ pub enum ChunkFault {
 /// What the end of a run by `err` says of the chunk that it was sent, `None` where that is nothing. A failed cancel or close around the run's own error says nothing of it either.
 pub fn chunk_fault(err: &HistorySummarizerProducerError) -> Option<ChunkFault> {
     let err = without_cleanup(err);
-    if is_over_host_bound(err) || ended_by_content_filter(err) {
+    if is_over_host_bound(err) || ended_by_content_filter(err) || ended_in_content_doubt(err) {
         return Some(ChunkFault::Certain);
     }
     if chunk_failed_the_run(err) {
@@ -553,6 +553,11 @@ fn is_over_host_bound(err: &HistorySummarizerProducerError) -> bool {
 /// Whether the content filter of the model's provider ended the answer of the run, by a word that is known for one.
 fn ended_by_content_filter(err: &HistorySummarizerProducerError) -> bool {
     matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_filter(detail))
+}
+
+/// Whether the run ended on a provider's error that can be about the content of the request. It is told as no refusal of the content. The chunk goes to no further model in that firing and counts as behind a content filter's stop, so a later firing can send the first model the same messages.
+fn ended_in_content_doubt(err: &HistorySummarizerProducerError) -> bool {
+    matches!(without_cleanup(err), HistorySummarizerProducerError::RunFailed { detail, .. } if is_content_doubt(detail))
 }
 
 /// What the end of one model's run by `err` adds to the count of the chunk, where `falls_back` says that the firing asks another model behind it. An end that would come again for certain counts there as well, since the next firing asks this model with the same bytes whatever the ones behind it say. They are asked without a `retry_key` then, so a firing counts once, also where a restart comes between.
@@ -2049,7 +2054,8 @@ fn decide_producer_failure<'m>(
     now_ms: i64,
     default_failure_backoff_at_ms: i64,
 ) -> ProducerFailureDecision {
-    if err.is_cross_incarnation_unknown() {
+    // Nor is another model asked with a text that one provider can have refused for its content.
+    if err.is_cross_incarnation_unknown() || ended_in_content_doubt(err) {
         *all_failures_permanent = false;
         return ProducerFailureDecision {
             try_next_model: false,
@@ -5960,6 +5966,93 @@ mod tests {
                 _ => vec![true, case == 5],
             };
             assert_eq!(told, expected, "case {case}");
+        }
+    }
+
+    /// An error that can be about the content goes to one model a firing, and counts as a filter's stop does, without being
+    /// told as one. Rejects a further model that gets the same chunk, and a chunk that is asked about again with no count.
+    #[tokio::test]
+    async fn a_chunk_behind_a_doubt_goes_to_one_model_a_firing_and_counts_each_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_prior_history_segment(&store);
+        let chunk = history_summarizer_chunk();
+        let prior = prior_ranges();
+        let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+        let mut ends = Vec::new();
+        for _ in 1..=3 {
+            let detail = "pi provider reported an error that can be about the request's content";
+            assert!(is_content_doubt(detail));
+            let mut producer = ScriptedProducer::default()
+                .with_start(Ok(run_handle("run-1")))
+                .with_start(Ok(run_handle("run-2")))
+                .with_output(Err(provider_stop(detail)))
+                .with_output(Err(provider_stop(detail)));
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err();
+            let state = store.load("ses").unwrap().meta.history_summarizer;
+            let told = (state.model_failures.iter())
+                .flat_map(|failures| &failures.models)
+                .any(|model| model.content_filter);
+            let counts = phase_and_counts(&store).1;
+            ends.push((producer.observed_starts.len(), counts, told));
+        }
+        let count = |failures| (1, Some((failures, 0)), false);
+        assert_eq!(ends, [count(4), count(5), count(6)]);
+    }
+
+    /// A provider's words for a fault of the key or of the route are no doubt, though they name a policy: the next model
+    /// gets the chunk, and its summary stands. Rejects a working model that is not asked, and a count of the chunk.
+    #[tokio::test]
+    async fn a_policy_of_the_account_leaves_the_chunk_to_the_next_model() {
+        use host_runtime::model_execution::{backend::BackendTerminal, opencode, pi};
+        for (status, text) in [
+            (
+                403,
+                "Made up: this API key is blocked by the organization's policy",
+            ),
+            (
+                404,
+                "Made up: no endpoint matches the organization's data policy",
+            ),
+        ] {
+            for end in [
+                opencode::provider_error_end(false, Some(status), text),
+                pi::provider_error_end(false, &format!("{status}: {text}")),
+            ] {
+                let BackendTerminal::Failed(error) = end else {
+                    panic!("{end:?}")
+                };
+                let failed = HistorySummarizerProducerError::RunFailed {
+                    run_id: "run-1".to_owned(),
+                    detail: error.message,
+                    classification: Some(ErrorClassification {
+                        class: ErrorClass::from_wire(error.class.as_wire_str()).unwrap(),
+                        retry_after_secs: None,
+                        scope: ErrorScope::Model,
+                    }),
+                    class_field_present: true,
+                };
+                assert_eq!(chunk_fault(&failed), None, "{failed:?}");
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                seed_prior_history_segment(&store);
+                let chunk = history_summarizer_chunk();
+                let prior = prior_ranges();
+                let models = vec!["prov/model-a".to_string(), "other/model-b".to_string()];
+                let mut producer = ScriptedProducer::default()
+                    .with_start(Ok(run_handle("run-1")))
+                    .with_start(Ok(run_handle("run-2")))
+                    .with_output(Err(failed))
+                    .with_output(Ok(producer_output(history_summarizer_xml("summary"))));
+                let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+                let ended = run_history_summarizer_firing(&mut producer, request).await;
+                assert!(ended.is_ok(), "{status}");
+                assert_eq!(producer.observed_starts.len(), 2, "{status}");
+                assert_eq!(phase_and_counts(&store).1, None, "{status}");
+            }
         }
     }
 

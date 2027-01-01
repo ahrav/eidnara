@@ -1,7 +1,8 @@
 //! The user's list of transient tools, and what stands in a row in the place of such a tool's result.
 //!
 //! `retention.transient_tools` names the tools of a harness whose results the daemon does not keep. A route holds the
-//! list of its bind, and a tool-result block whose own tool name the list matches is a transient result: it goes to the
+//! list of its bind, and a tool-result block whose own tool name the list matches, or whose tool called one that it
+//! matches ([`WireBlock::called_tools`]), is a transient result: it goes to the
 //! model in the request that carries it, and its text and its digest go into no row, summary, source unit or failure
 //! record. Its tag row, where it mints one, keeps its kind, its place and its count of tokens; its identity keeps the
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status, its size and that its output was
@@ -110,7 +111,7 @@ impl TransientTools {
         Ok(Self::of(names(tier)?))
     }
 
-    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name.
+    /// Whether the results of the tool that a harness reports as `tool_name` are transient. Where the user lists any tool, one that its record does not name is as well, and so is a tool of that very name. A result can be transient by another tool too, one that its own called: [`Self::marks`] answers for a result.
     pub(crate) fn matches(&self, tool_name: &str) -> bool {
         let is_unnamed = tool_name.is_empty() || tool_name == UNNAMED_TOOL;
         (is_unnamed && !self.names.is_empty())
@@ -120,11 +121,23 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or a
-    /// shell line of the user's where [`SHELL_TOOL`] is listed.
+    /// Whether a result is transient that names `tool_name` and whose tool called `called_tools` ([`WireBlock::called_tools`]).
+    fn match_a_result<'n>(
+        &self,
+        tool_name: &str,
+        called_tools: impl IntoIterator<Item = &'n str>,
+    ) -> bool {
+        self.matches(tool_name) || called_tools.into_iter().any(|name| self.matches(name))
+    }
+
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or of a
+    /// tool that called one, or a shell line of the user's where [`SHELL_TOOL`] is listed.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
         match block.kind() {
-            BlockKind::ToolResult { tool_name, .. } => self.matches(tool_name),
+            BlockKind::ToolResult { tool_name, .. } => {
+                let called_tools = block.called_tools.iter().map(String::as_str);
+                self.match_a_result(tool_name, called_tools)
+            }
             _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
         }
     }
@@ -153,7 +166,9 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none. What stays of a call is its ids, its name, its input, its state and its times.
+    /// holds none. What stays of a call is its ids, its name, its input, its state and its times. Of a result of Pi's, the
+    /// record of the calls that its tool made goes whole, since a script can hand a result on in them: what stands in its
+    /// place cannot be read, by which the row is known for such a result still.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
         const OF_A_RESULT: [&str; 6] = [
             "output",
@@ -163,12 +178,12 @@ impl TransientTools {
             "content",
             "details",
         ];
-        fn without(tools: &TransientTools, value: &Value, is_within: bool) -> Value {
+        fn without(tools: &TransientTools, value: &Value, is_within: bool, is_pis: bool) -> Value {
             let fields = match value {
                 Value::Array(items) => {
                     return items
                         .iter()
-                        .map(|item| without(tools, item, is_within))
+                        .map(|item| without(tools, item, is_within, is_pis))
                         .collect();
                 }
                 Value::Object(fields) => fields.iter(),
@@ -178,23 +193,37 @@ impl TransientTools {
             let kept = fields.filter(|(key, _)| !is_within || !OF_A_RESULT.contains(&key.as_str()));
             let kept = kept.map(|(key, value)| match key.as_str() {
                 "input" => (key.clone(), value.clone()),
+                "nestedCalls" if is_pis => (key.clone(), Value::Null),
                 // A call that the user stopped says so here.
                 "metadata" if is_within => (
                     key.clone(),
                     serde_json::json!({ "interrupted": value.get("interrupted") }),
                 ),
-                _ => (key.clone(), without(tools, value, is_within)),
+                _ => (key.clone(), without(tools, value, is_within, is_pis)),
             });
             Value::Object(kept.collect())
         }
-        // Pi's own row of a shell line, which holds no parts: where [`SHELL_TOOL`] is one of these tools, its message is cut
-        // as a result is. The word of that role says nothing in a part of OpenCode, or deeper in a row.
-        let is_pis = record.get("parts").is_none();
-        let role = record.pointer("/message/role").and_then(Value::as_str);
-        if is_pis && role == Some("bashExecution") && self.matches(SHELL_TOOL) {
+        if self.is_empty() {
+            return None;
+        }
+        // Pi's own row, which holds no parts: a result, or a shell line where [`SHELL_TOOL`] is one of these tools. The word
+        // `bashExecution` and a record of calls say nothing in a part of OpenCode, or deeper in a row.
+        if record.get("parts").is_none() {
+            let message = record.get("message")?;
+            let is_one = match message["role"].as_str() {
+                Some("bashExecution") => self.matches(SHELL_TOOL),
+                Some("toolResult") => self.match_a_result(
+                    codec::pi::result_name(message),
+                    codec::pi::called_tools(message),
+                ),
+                _ => false,
+            };
+            if !is_one {
+                return None;
+            }
             let fields = record.as_object()?.iter();
-            let cut =
-                fields.map(|(key, value)| (key.clone(), without(self, value, key == "message")));
+            let cut = fields
+                .map(|(key, value)| (key.clone(), without(self, value, key == "message", true)));
             return Some(Value::Object(cut.collect()));
         }
         let parts = record
@@ -205,10 +234,10 @@ impl TransientTools {
         (parts
             .chain(record.get("message"))
             .any(|part| self.holds_a_result(part)))
-        .then(|| without(self, record, false))
+        .then(|| without(self, record, false, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    /// Whether `part`, of OpenCode, is a tool part, or says that it is a result as Pi's do, of one of these tools by the name that it holds itself.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
         (says("type", "tool") || says("role", "toolResult"))
@@ -308,7 +337,7 @@ impl TransientAnswers {
         // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
         // The calls that have no result yet, and the number of the step that answers each.
-        let (mut has_ended, mut freed, mut open) = (false, 0, BTreeMap::new());
+        let (mut has_ended, mut freed, mut open) = (false, 0, Vec::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -319,8 +348,15 @@ impl TransientAnswers {
             // A block that came behind the stored ones goes by the last of them.
             let newest = stored.last().filter(|_| !stored.iter().any(is_held));
             let marked = |at: usize| stored.get(at).or(newest).is_some_and(|one| one.unread_list);
-            // Of a message that has lost a part nobody can tell which result is gone, so nothing in it lets an answer go.
-            let is_all = stored.len() <= content.len();
+            // Of a message that has lost a part, as far as the kinds of its blocks tell, nobody can say which result is gone. So nothing in it lets an answer go, and the next step is as one behind a call without a result.
+            let is_all = line_up(content, stored);
+            // Whether the step of the block at a place has its own end, also where the message broke off behind it.
+            let ends = |at: usize| {
+                let mut rest = content[at..].iter().map(WireBlock::kind);
+                let end =
+                    rest.find(|kind| is_mark(kind, "step-start") || is_mark(kind, "step-finish"));
+                !is_broken_off || end.is_some_and(|kind| is_mark(kind, "step-finish"))
+            };
             let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
             // role.
@@ -339,7 +375,9 @@ impl TransientAnswers {
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
             } else if content.is_empty()
                 && stored.iter().any(is_of_an_answer)
-                && !((takes_each_copy || open.is_empty() && freed >= step.max(1)) && marked(0))
+                && !((takes_each_copy
+                    || freed >= step.max(1) && !open.iter().any(|(_, by)| *by == step))
+                    && marked(0))
             {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
             }
@@ -381,12 +419,12 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
-                    open.remove(call);
+                    // Two calls can have one id, and a result ends the newest.
+                    if let Some(newest) = open.iter().rposition(|(id, _)| *id == call) {
+                        open.remove(newest);
+                    }
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
-                    if takes_its_copy() {
-                        copies.extend(saved_copies(row, part));
-                    }
                     let is_new = (stored.get(index)).is_none_or(|at| at.kind_tag != "tool_result");
                     // The codec makes no call of a part of OpenCode whose id an earlier message has, so the part itself is asked.
                     let names_one = match row.and_then(|row| codec::opencode::input(row, part)) {
@@ -403,6 +441,10 @@ impl TransientAnswers {
                             && (was_withheld(content, stored, index)
                                 || last.withheld_ahead.is_some_and(is_among)))
                         || (is_new && reporting_session(row, part).is_some_and(waits));
+                    // A call that names the file of its own result has read no earlier one.
+                    if takes_its_copy() {
+                        copies.extend(saved_copies(row, part));
+                    }
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
                         copies.extend(saved_copies(row, part));
@@ -425,8 +467,8 @@ impl TransientAnswers {
                         // The next step answers what a call of this one brought. What the provider ran is answered by what the
                         // same step says behind it, or else by the next one too.
                         let is_here = *provider_executed;
-                        freed = freed
-                            .max(step + usize::from(is_the_models && !is_here && !is_broken_off));
+                        freed =
+                            freed.max(step + usize::from(is_the_models && !is_here && ends(index)));
                         (says, has_ended) = (says && !is_here, has_ended && !is_here);
                     }
                     continue;
@@ -439,9 +481,9 @@ impl TransientAnswers {
                     (opens_the_next, says, is_behind) = (false, false, false);
                 }
                 // Where a result of the step ahead is gone, it can be a listed tool's.
-                let is_whole = !open.values().any(|answered_by| *answered_by == step);
-                if is_whole && freed >= step.max(1) && lets_go(index, block) && !is_behind {
-                    withheld.remove(&index);
+                if freed >= step.max(1) && lets_go(index, block) && !is_behind {
+                    let is_whole = !open.iter().any(|(_, answered_by)| *answered_by == step);
+                    _ = is_whole && withheld.remove(&index);
                 }
                 if is_withheld {
                     withheld.insert(index);
@@ -455,8 +497,8 @@ impl TransientAnswers {
                 if let BlockKind::ToolCall { id, input, .. } = kind {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
                     let names_one = copies.iter().any(|copy| holds(input, copy));
-                    let answered_by = (step + 1) * usize::from(!is_broken_off);
-                    open.insert(execution_id(block, id), answered_by);
+                    let answered_by = (step + 1) * usize::from(ends(index));
+                    open.push((execution_id(block, id), answered_by));
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
                     *named = (at, names_one || *named == (at, true));
                 }
@@ -472,7 +514,12 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             // The stored wait ends with the result that it was for, unless a result of that step is gone.
-            let is_freed = freed >= step.max(1) && !open.values().any(|by| *by >= step.max(1));
+            // An answer without a block has one stored all the same, which is of no part that it lost.
+            let is_bare = content.is_empty() && matches!(stored, [one] if one.kind_tag == "opaque");
+            if is_the_models && !is_all && !is_bare {
+                open.push(("", step + usize::from(has_ended)));
+            }
+            let is_freed = freed >= step.max(1) && !open.iter().any(|(_, by)| *by >= step.max(1));
             is_awaited |= resumes_at == Some(at + 1) && !has_answered && !is_freed;
         }
         let has_a_mark = known.values().flatten().any(|block| block.unread_list);
@@ -579,6 +626,15 @@ impl TransientAnswers {
         if self.is_empty() {
             return (window, answers);
         }
+        // No unit comes of a result of Pi's that goes with its call or brings what a transient one held. A row of Pi holds one
+        // result alone, so it goes whole, with the list that a to-do result keeps in its `details`, and is counted here alone.
+        let all = window.len();
+        window.retain(|row| {
+            row.pointer("/message/role") != Some(&Value::from("toolResult"))
+                || row.get("parts").is_some()
+                || !row_id(row, tools).is_some_and(|id| self.include(&id))
+        });
+        answers += all - window.len();
         for row in &mut window {
             let mid = row_id(row, tools).filter(|mid| self.include(mid));
             let Some(mid) = mid.map(Cow::into_owned) else {
@@ -603,11 +659,6 @@ impl TransientAnswers {
                 if !self.is_an_answer(&mid) {
                     continue;
                 }
-            }
-            // A row of Pi holds its result alone, so one that brings what a transient one held is cut whole, as an answer's row
-            // is. Pi's to-do tool keeps the list here too.
-            if let Some(details) = row.pointer_mut("/message/details") {
-                *details = Value::Null;
             }
             if let Some(said) = row.pointer_mut("/message/content")
                 && said.is_string()
@@ -701,7 +752,7 @@ impl<'a> LastWindow<'a> {
         Self {
             waits_behind: kept.map(|(_, behind)| behind).or(behind),
             first: match kept {
-                Some((first, _)) => Some(first).filter(|first| !first.is_empty()),
+                Some((first, _)) => Some(first),
                 None => meta.first_message_digest.as_deref(),
             }
             .filter(|first| first.len() >= 8),
