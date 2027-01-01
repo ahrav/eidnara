@@ -1349,7 +1349,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx) ?? "";
             if (!isBeside || pipedFileNoticed.has(sessionId)) return;
             const deps = resolveProjectDepsOrRefusal(ctx);
-            if (typeof deps === "string" || !deps.withholdsResults) return;
+            // Where no project stands, as in the home directory, Eidnara keeps nothing.
+            if (typeof deps === "string" || !deps.projectIdentity || !deps.withholdsResults) return;
             console.error(`[eidnara] ${PIPED_FILE_KEPT}`);
             pipedFileNoticed.add(sessionId);
         } catch {

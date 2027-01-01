@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, it, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+    __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
+} from "@eidnara/opencode/features/context/project-identity";
 import { resetKernelClientsForTest } from "@eidnara/opencode/hooks/context/kernel-transport";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import type { KernelTransportCall } from "@eidnara/opencode/shared/kernel-client";
@@ -55,6 +59,7 @@ afterEach(() => {
     }
     __test.clearPiEidnaraActive();
     __test.resetLoggedPiConfigDirs();
+    __resetProjectIdentityForTests();
     rmSync(root, { recursive: true, force: true });
 });
 
@@ -144,15 +149,18 @@ const PIPED_FILE_KEPT =
 // no closing behind it, one in a session with an interface, where nothing is piped, a second one in a session, a mark of the
 // runtime in the place of the session's or one set ahead of a write that failed, a word on standard output, which carries
 // the run's answer, a handler that takes the prompt, and a word or a log line that quotes the message or what was thrown.
-for (const [when, transient_tools, told] of [
-    ["a tool is listed", ["vault"], 1],
-    ["the list cannot be read", "vault", 1],
-    ["none is listed", [], 0],
+for (const [when, transient_tools, told, isHome] of [
+    ["a tool is listed", ["vault"], 1, false],
+    ["the list cannot be read", "vault", 1, false],
+    ["none is listed", [], 0, false],
+    // Rejects a word where no project stands, as in the home directory unless the user's file allows it: nothing is kept there.
+    ["a tool is listed and no project stands", ["vault"], 0, true],
 ] as const) {
     it(`a run of Pi is told once in a session of a file beside piped input while ${when}`, async () => {
         const file = join(root, "config", "eidnara", "eidnara.jsonc");
         const model = { history_summarizer: { model: "fixture/made" } };
         writeFileSync(file, JSON.stringify({ ...model, retention: { transient_tools } }));
+        if (isHome) __setProjectIdentityTestHooks({ homeDirectory: () => process.cwd() });
         const { pi, allHandlers } = createCountingPi();
         await eidnaraPiExtension(pi);
         const given = '<file name="/notes.md">\na lantern hums\n</file>\nWhat does it say?';

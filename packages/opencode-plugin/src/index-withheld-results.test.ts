@@ -222,12 +222,16 @@ test.each([
         await settled();
         hasTerminal = true;
         for (const _again of [1, 2]) await run("ses-b", "plain", "!`cat ledger`");
-        // Neither a template that cannot be read nor a part without its text holds its message back.
+        // Neither a template that cannot be read nor a part without its text holds its message back: Eidnara's own hooks
+        // mark what was typed behind the command, and the file that an editor gave with the message.
         const behindTrap = await run("ses-c", "trap");
-        if (enabled)
-            expect(behindTrap).toEqual([expect.objectContaining({ metadata: expect.anything() })]);
-        const lacksText = { message: {}, parts: [{ type: "text", synthetic: true }] };
-        await hooks["chat.message"]?.({ sessionID: "ses-c" }, lacksText);
+        const attached = { type: "text", text: "[/ledger]\nwords" };
+        const lacksText = { message: {}, parts: [{ type: "text", synthetic: true }, attached] };
+        const asItWas = isolateEnv(["OPENCODE_CLIENT"]);
+        process.env.OPENCODE_CLIENT = "acp";
+        await hooks["chat.message"]?.({ sessionID: "ses-c" }, lacksText).finally(asItWas);
+        for (const part of [behindTrap[0], attached])
+            expect("metadata" in (part ?? {})).toBe(enabled);
         await settled();
         const title = "⚠️ Eidnara keeps this text";
         const shown = [SHELL_LINE_KEPT, RESOURCE_KEPT, SHELL_LINE_KEPT].slice(0, 3 * told);
