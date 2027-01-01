@@ -96,9 +96,10 @@ fn the_reference_client_names_no_result_for_a_decision_of_a_mapped_project() {
 /// correction. The state file holds the pair and the query alone, also behind each start, so a task that saves what it
 /// read fails too.
 ///
-/// This build serves each record that its seeding writes as `inferred`. So once the record is retired the task finds one
-/// that matches and takes none: it says which mark is left, prints no result and exits with 1. A task that takes the
-/// first result prints that record. One that finds by the query it is given then, and not by the saved one, names none.
+/// This build serves each record that its seeding writes as `inferred`. So once the record is retired and stated again
+/// the task finds the one that matches, a claim as the record it started from was, and prints it with its label, told
+/// `missing`. A task that takes no record with a label prints no result here and exits with 1, though its first half
+/// took one. One that finds by the query it is given then, and not by the saved one, names none.
 #[test]
 fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
     let build = Build::new();
@@ -146,12 +147,13 @@ fn a_stopped_task_prints_the_correction_and_its_state_file_holds_no_text() {
         let Stored { key, revision } = corrected.expect("a pair");
         let retire = Statement::Retire { key, revision };
         provider.seed(&retire).expect("the memory is retired");
-        put(&mut provider, name, SUMMARY, None);
-        let said = said(&[
-            FINDING_AGAIN,
-            "only a record marked `inferred` is left; no result",
-        ]);
-        assert_eq!(again.ended(), (1, vec![], said), "{name}");
+        let stated_again = put(&mut provider, name, SUMMARY, None);
+        let claim = result("missing", &stated_again.key, 1, SUMMARY);
+        assert_eq!(
+            again.ended(),
+            (0, vec![claim], said(&[FINDING_AGAIN])),
+            "{name}"
+        );
         let kept = std::fs::read_to_string(&state_file).expect("the state file");
         assert_eq!(kept, state, "{name}");
     }

@@ -15,10 +15,12 @@
 //!
 //! Where the state file stands, the task sends a Read of the saved pair and follows `changed` within the client rules'
 //! bound. Behind `missing`, and behind content that is marked `outdated`, it finds again by the saved query, not by the
-//! one it was given, and takes the first result with no label. It prints one JSON line: `told`, the word that the Read
-//! of the saved pair answered, the record's `source`, `key`, `revision` and `content`, and its `label` where it has one,
-//! which a host shows with the content. Standard error says each follow and the new Find. The task ends here and leaves
-//! the state file as it is; a host that goes on drops a pair that reads `missing` and saves the pair that it now uses.
+//! one it was given, and takes the first result with no label or, where none is left with none, the first that is marked
+//! `inferred`, as its first half does: a claim that it prints with its label. It takes none that is marked `outdated` or
+//! `disputed`. It prints one JSON line: `told`, the word that the Read of the saved pair answered, the record's `source`,
+//! `key`, `revision` and `content`, and its `label` where it has one, which a host shows with the content. Standard error
+//! says each follow and the new Find. The task ends here and leaves the state file as it is; a host that goes on drops a
+//! pair that reads `missing` and saves the pair that it now uses.
 //!
 //! The status is 0 behind the first half and behind a printed result, 2 for a usage error, and 1 otherwise. An end with 1
 //! says what failed in one line on standard error, `resumed_task: ` and one of these phrases:
@@ -256,7 +258,7 @@ impl Gateway {
     }
 
     /// The second half: what the saved record says now or, where it is gone or outdated, the query's first result with
-    /// no label.
+    /// no label and, where none is left with none, its first that is marked `inferred`.
     fn resumed(&mut self, saved: &Saved) -> Result<Used, Fault> {
         let (told, used) = self.read(&saved.source, &saved.key, saved.revision)?;
         if let Some(used) = used.filter(|used| used.label != Some(Label::Outdated)) {
@@ -264,15 +266,28 @@ impl Gateway {
         }
         say("the record is gone or marked outdated; finding again");
         let results = self.find(&saved.query)?;
-        let mut label = results.iter().find_map(|result| result.label);
-        for found in results.iter().filter(|result| result.label.is_none()) {
+        let is_claim = |label: Option<Label>| label == Some(Label::Inferred);
+        let mut marks = results.iter().filter_map(|result| result.label);
+        let mut label = marks.find(|mark| !is_claim(Some(*mark)));
+        let mut claim = None;
+        // A record with no label goes ahead of every claim, wherever the Find ranks the two.
+        let unmarked = results.iter().filter(|result| result.label.is_none());
+        let claims = results.iter().filter(|result| is_claim(result.label));
+        for found in unmarked.chain(claims) {
+            if claim.is_some() && found.label.is_some() {
+                break;
+            }
             // The record may have been marked since the Find, or be gone.
             if let (_, Some(used)) = self.read(&found.source, &found.key, found.revision)? {
-                if used.label.is_none() {
-                    return Ok(Used { told, ..used });
+                match used.label {
+                    None => return Ok(Used { told, ..used }),
+                    mark if is_claim(mark) => claim = claim.or(Some(used)),
+                    mark => label = mark,
                 }
-                label = used.label;
             }
+        }
+        if let Some(used) = claim {
+            return Ok(Used { told, ..used });
         }
         Err(match serde_json::json!(label).as_str() {
             Some(label) => format!("only a record marked `{label}` is left; no result"),
