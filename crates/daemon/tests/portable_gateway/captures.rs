@@ -498,14 +498,14 @@ async fn each_step_names_its_route_and_no_model_on_the_wire() {
 /// The source of each part decides an `offer` from the binding and the name alone, with no call, also where its budget is
 /// spent and where the part is one of `tool`, of which nothing would be queued: an alias, mapped or not, or a source that
 /// Bind did not list is `denied`, beside one of the host's records too and in either order, and else one of the host's
-/// records is refused. On a binding of the host's records alone, which has no `capture`, it is `denied`. The log holds the
+/// records or references is refused. On a binding of the host's records alone, which has no `capture`, it is `denied`. The log holds the
 /// word alone. A part that names `memory`
 /// is handed to the daemon as one that names no source, in the same bytes, which is the control of the calls.
 #[tokio::test]
 async fn the_source_of_a_part_is_decided_with_no_call() {
     let double = Workspaces::default();
     let words = ["capture", "infer"].map(str::to_owned);
-    let mut bind = bind_of("ws-own", &["notes", "team"]);
+    let mut bind = bind_of("ws-own", &["notes", "team", "host_references"]);
     bind.operations.extend(words);
     let mut listing = Bound::new(&double, &bind).await;
     let reached = listing.reach(&[("notes", "w-notes")]).await;
@@ -527,6 +527,7 @@ async fn the_source_of_a_part_is_decided_with_no_call() {
         }
         for (place, sources, answer) in [
             (0, &["host_records"][..], &refused),
+            (0, &["host_references"], &refused),
             (0, &["", "memory", "host_records"], &refused),
             (0, &["notes"], &denied),
             (0, &["team"], &denied),
