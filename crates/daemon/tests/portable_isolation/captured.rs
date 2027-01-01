@@ -5,9 +5,7 @@ use portable_conformance::{Quotation, Speaker, extraction};
 use portable_contract::{Author, LeasedWork, Part};
 use serde_json::{Value, json};
 
-use super::harness::{
-    Site, Table, Who, assert_missing, attributions, ended, found, real_build, set,
-};
+use super::harness::{Site, Table, Who, assert_missing, attributions, ended, found, set};
 use super::support::gateway_process::{GatewayProcess, handle_of};
 use portable_gateway::Written;
 
@@ -115,8 +113,8 @@ pub async fn captured_through_a_host(
     );
 }
 
-/// No file, name or cell under the data root holds the text of an `offer` that was `denied`, by the gateway or, on a daemon
-/// whose user's file the site writes, by the daemon that had it in hand, that of an `offer` that was refused since a part of
+/// No file, name or cell under the data root holds the text of an `offer` that was `denied`, by the gateway or by the
+/// daemon that had it in hand, that of an `offer` that was refused since a part of
 /// it names the host's own records, that of a part of `tool` which an `accepted` one
 /// held, also where the output quotes it, or a digest of either. The text that the user typed in that one is found, which is
 /// the control.
@@ -152,11 +150,9 @@ async fn the_text_of_a_denied_offer_and_of_a_tools_part_is_in_no_file() {
     hers.works(&[(Author::User, TYPED), (Author::User, counted)]);
     assert_ne!(site.scan(TYPED, &[]), [""; 0], "behind the work");
     assert_eq!(unkept(), [const { Vec::<String>::new() }; 4]);
-    if !real_build() {
-        site.user_tier(json!({"memory": {"auto_capture": false}}));
-        let late = "a tern rests on the weir";
-        assert_eq!(hers.offers(&[(Author::User, late)]), "denied");
-        assert_eq!(site.scan(late, &[]), [""; 0]);
-    }
+    site.user_tier(json!({"memory": {"auto_capture": false}}));
+    let late = "a tern rests on the weir";
+    assert_eq!(hers.offers(&[(Author::User, late)]), "denied");
+    assert_eq!(site.scan(late, &[]), [""; 0]);
     ended(hers.process);
 }
