@@ -529,7 +529,7 @@ and resolves `1`, `100`, `128`, `499.5`, `20000.5`, `20001`, and `100000` to
 `4000` with one range warning naming the key; an injection value of `100` beside
 the unread alias `3000` resolves to `4000`.
 `a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`
-reads literal JSONC from the user tier file for each key, including
+reads literal JSONC from the user tier file for that key, including
 `4.9999999999999997e2` and `2.0000000000000002e4`, which resolve to `4000`. Test
 adequacy remains `unaudited`.
 Guarantee: A user-tier `memory.injection_budget_tokens` outside `500` through `20000` leaves the default `4000` and is reported by key. `memory.budget_tokens` is not read.
@@ -555,7 +555,7 @@ Existing check: `memory_budget_outside_the_schema_range_keeps_the_default_and_wa
 `a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`,
 and `memory_budget_range_and_default_match_the_plugin_schema` in
 `crates/daemon/src/config.rs`; status `unaudited`. The first two assert the
-range for each key from a user-only resolution, and the third compares the
+range for the key from a user-only resolution, and the third compares the
 bounds and the default with the plugin schema. The default, precedence, and
 tier-policy checks named in the evidence remain `unaudited`; project rejection
 is not evidence that a user-tier range is enforced. The reader

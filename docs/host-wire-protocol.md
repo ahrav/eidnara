@@ -2931,7 +2931,7 @@ build stored stay in the store and are read by nothing. The text in these three 
 blank line follows the documents and the profile where present, and a covered system
 message further on can quote every tag. The Pi plugin reads the profile and the memory by these places, and writes m0
 without the two into Pi's session file when it folds. A mask over a secret can take the end of a section along, or its
-beginning. Where one of the first two does not end and a tag of the profile stands in m0, the plugin writes nothing, and
+beginning. Where the documents or the profile does not end and a tag of the profile stands in m0, the plugin writes nothing, and
 neither where m0 ends as the memory does and has no beginning of one, or where m0 is one placeholder, as the store keeps
 it for a text that no scan could read. What an earlier build wrote into that file stays there. The scan of one summary
 can give up as well. Then the placeholder, escaped as `&lt;REDACTED:secret&gt;`, stands below its heading, with at most
