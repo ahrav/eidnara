@@ -1682,8 +1682,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
         // Pi has a file of it again: a deletion behind a closing with no turn is told of anew, as behind a turn's end.
         const file = ctx.sessionManager.getSessionFile?.();
-        const projectRoot = rootOfProject(ctx);
-        if (projectRoot && file && existsSync(file))
+        const projectRoot = resolveProjectRootDirectory(ctx.cwd);
+        if (file && existsSync(file))
             rmSync(toldFile(sessionId, nameIn({ sessionId, projectRoot })), { force: true });
     });
     const MAX_PARENT_BYTES = 128 * 1024 * 1024;

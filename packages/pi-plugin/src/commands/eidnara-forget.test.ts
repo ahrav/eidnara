@@ -338,6 +338,8 @@ describe("/eidnara-forget", () => {
             expect(existsSync(noteFile(nobodys))).toBe(false);
             const marks = ["mira", "otto"].map((name) => existsSync(toldFile("nobodys", name)));
             expect(marks).toEqual([false, true]);
+            gone("odd", { name: "mi\nra" });
+            expect((await as("mi\nra").run()).told).toEndWith(under("the name mi\\u000ara"));
         });
 
         // Pi takes any id by `--session-id`. Rejects a look at each file of the id, whoever noted it.
@@ -504,11 +506,13 @@ describe("/eidnara-forget", () => {
             new HostCallError("terminal", "another root", "session_unresolved"),
             new HostCallError("outcome_unknown", "the connection was lost"),
         ]) {
-            const { run, sent, closeSession } = forgetting(async () => {
+            const fails = async () => {
                 throw failure;
-            });
+            };
+            const { run, sent, closeSession } = forgetting(fails, false, "mira");
             const { told } = await run();
             expect(told).toStartWith(`${HEAD}Not confirmed: 1. ${sessionFile}\n\n`);
+            expect(told).not.toContain("This was done under");
             expect(told).toContain("Nothing is sent again by itself.");
             expect([sent, closeSession.mock.calls]).toEqual([[["one", project]], [["one"]]]);
             expect(named((await run({ typed: "no" })).asked)).toBe(sessionFile);
@@ -562,6 +566,7 @@ describe("the note of where Pi keeps a session", () => {
         symlinkSync(sessions, join(root, "link"));
         const sessionFile = fileIn(join(root, "link"), "one");
         const file = `${digest("one")}-${digest(project, sessionFile, fileIn(sessions, "one"))}.json`;
+        expect(toldFile("one", undefined)).toEndWith(`/${digest("one")}.told`);
         for (const name of ["mira", undefined]) {
             // The first name that a place was noted under stays.
             for (const by of [name, "otto"]) opened("one", { name: by, sessionFile });

@@ -270,7 +270,11 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
     });
     const goBy = (name: string) => ({ name, file: "", readAtMs: 0 });
-    const person = spyOn(transport, "personOf").mockReturnValue(goBy("mira"));
+    // The session goes by another name than the one that is configured, as where its route stands from before a change.
+    let asking = "otto";
+    const person = spyOn(transport, "personOf").mockImplementation((id, where) =>
+        goBy(id === SESSION && where === pi.root ? "mira" : asking),
+    );
     undo.push(() => {
         call.mockRestore();
         route.mockRestore();
@@ -294,10 +298,8 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
     rmSync(file);
     await pi.emit("agent_end");
     // The turn noted the name that its session goes by.
-    expect(person.mock.calls).toContainEqual([SESSION, pi.root]);
-    person.mockReturnValue(goBy("otto"));
     expect(await forget("yes")).toBe(0);
-    person.mockReturnValue(goBy("mira"));
+    asking = "mira";
     expect(await forget("no")).toBe(1);
     expect(deleted).toEqual([]);
     expect(await forget("yes")).toBe(1);
