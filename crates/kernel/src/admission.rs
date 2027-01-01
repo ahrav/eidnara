@@ -3862,14 +3862,22 @@ impl KernelStore {
             let listed = matching_scope_ids.as_ref();
             let alone = listed.is_some_and(|ids| ids.len() == 1);
             let admitted = |id: &&String| alone || judge.admits(id).unwrap_or(true);
+            // A walk that merges asks for one scope more than it merges, which tells it a list too long for it.
+            let merges = merges_scopes();
+            let most = if merges { MERGED_SCOPES + 1 } else { 2 };
             let read: Vec<_> = listed
                 .into_iter()
                 .flatten()
                 .filter(admitted)
-                .take(2)
+                .take(most)
                 .collect();
             let by_scope = match read[..] {
                 [only] => walk_one_scope(tx, new_walk(), only, &mut judge, &mut tests)?,
+                // Where the list is known and none of its scopes is admitted, no decision is tested.
+                [] if merges && listed.is_some_and(|ids| !ids.is_empty()) => Some(new_walk()),
+                [_, _, ..] if merges && read.len() <= MERGED_SCOPES => {
+                    walk_scopes(tx, new_walk(), &read, &mut judge, &mut tests)?
+                }
                 _ => None,
             };
             let (walk, by_scope) = match by_scope {
@@ -4157,6 +4165,32 @@ impl<'a> MatchingWalk<'a> {
         }
         Ok(())
     }
+    /// [`Self::list`] of a row copied from its statement, with no payload. A NULL id lists nothing, and an id that
+    /// is no text fails the walk, as it does there.
+    fn list_copied(&mut self, row: ScopeRow) -> Result<(), KernelError> {
+        let Some((id, is_text)) = row.id else {
+            return Ok(());
+        };
+        let no_text = |error| {
+            let kind = rusqlite::types::Type::Text;
+            map_sqlite(rusqlite::Error::FromSqlConversionFailure(1, kind, error))
+        };
+        if !is_text {
+            return Err(no_text(Box::new(
+                rusqlite::types::FromSqlError::InvalidType,
+            )));
+        }
+        let object_id = String::from_utf8(id).map_err(|error| no_text(Box::new(error)))?;
+        self.commit.push(ListedDecision {
+            created: row.created,
+            object_id,
+            rowid: row.rowid,
+            payload_bytes: row.payload_bytes,
+            payload: None,
+            kept: false,
+        });
+        Ok(())
+    }
 }
 
 /// The longest stored payload a walk of one scope's rows reads with the row, in its listing, which spares the
@@ -4320,6 +4354,177 @@ fn walk_one_scope<'a>(
         walk.close(tests)?;
         return Ok(Some(walk));
     }
+}
+
+/// The most scopes whose rows a merged walk reads as one list ([`walk_scopes`]); with more admitted, the walk reads
+/// the commit index.
+const MERGED_SCOPES: usize = 8;
+
+/// Whether a walk of two or more admitted scopes reads their rows through the scope index as one list. A prototype of
+/// the outside seat h541: off unless the variable `EIDNARA_H541_MERGED_WALK` is `1` when the process first walks, or
+/// [`set_merged_matching_walk`] turns it on, so that one build measures both forms.
+static MERGES_SCOPES: LazyLock<std::sync::atomic::AtomicBool> = LazyLock::new(|| {
+    let asked = std::env::var_os("EIDNARA_H541_MERGED_WALK").is_some_and(|value| value == "1");
+    std::sync::atomic::AtomicBool::new(asked)
+});
+
+fn merges_scopes() -> bool {
+    MERGES_SCOPES.load(Ordering::Relaxed)
+}
+
+/// Turns the merged walk of several admitted scopes on or off for the process.
+#[doc(hidden)]
+pub fn set_merged_matching_walk(merges: bool) {
+    MERGES_SCOPES.store(merges, Ordering::Relaxed);
+}
+
+/// One row of a scope's statement in a merged walk, copied from the statement so that the next rows of all the
+/// scopes can be compared.
+struct ScopeRow {
+    created: i64,
+    rowid: i64,
+    payload_bytes: u64,
+    /// The stored id's bytes, `None` for SQL NULL, and whether SQLite holds them as text.
+    id: Option<(Vec<u8>, bool)>,
+}
+
+/// The next row of a scope's statement, or `None` behind its last.
+fn next_scope_row(rows: &mut rusqlite::Rows<'_>) -> Result<Option<ScopeRow>, KernelError> {
+    let Some(row) = rows.next().map_err(map_sqlite)? else {
+        return Ok(None);
+    };
+    let id = row.get_ref(1).map_err(map_sqlite)?;
+    let is_text = matches!(id, rusqlite::types::ValueRef::Text(_));
+    Ok(Some(ScopeRow {
+        created: row.get(0).map_err(map_sqlite)?,
+        rowid: row.get(2).map_err(map_sqlite)?,
+        payload_bytes: row.get::<_, i64>(3).map_err(map_sqlite)?.max(0) as u64,
+        id: (id.as_bytes_or_null().ok().flatten()).map(|bytes| (bytes.to_vec(), is_text)),
+    }))
+}
+
+/// Walks the decisions of `scopes`, two or more that the walk's filter admitted, as one list: each scope's rows
+/// through the scope index, newest row first, and of the scopes' next rows always the one with the highest rowid, so
+/// the list stands in the order of the table's rows and the walk reads no row of another scope. As
+/// [`walk_one_scope`] does, it rests on the rows standing in the order of their commits, checks what that walk checks
+/// of each scope's newest row and of each row it reads, and answers `None`, for the walk to be made by the commit
+/// index, on a row out of that order. `judge` is asked for a scope when the walk lists its first decision behind its
+/// position, in a commit that the walk has entered, as the walk by the commit index asks it: so a scope whose terms
+/// do not load fails the walk there and nowhere else. No payload is read with a
+/// row: each is read by its row when its decision is tested, as the walk by the commit index reads it.
+fn walk_scopes<'a>(
+    tx: &Transaction<'_>,
+    mut walk: MatchingWalk<'a>,
+    scopes: &[&String],
+    judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
+) -> Result<Option<MatchingWalk<'a>>, KernelError> {
+    const NEWEST_COMMIT_SQL: &str = "SELECT created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from ORDER BY created_commit_seq DESC LIMIT 1";
+    const LAST_ROW_SQL: &str = "SELECT MAX(rowid)
+         FROM decisions INDEXED BY idx_decisions_known_as_of WHERE created_commit_seq=:commit";
+    const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload)
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope AND rowid<=:last_row
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY rowid DESC";
+    let newest: Option<i64> = tx
+        .query_row_cached(
+            NEWEST_COMMIT_SQL,
+            rusqlite::named_params! {":from": walk.from},
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some(newest) = newest else {
+        return Ok(Some(walk));
+    };
+    let last_row: i64 = tx
+        .query_row_cached(
+            LAST_ROW_SQL,
+            rusqlite::named_params! {":commit": newest},
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    for scope in scopes {
+        let newest_row: Option<(i64, i64)> = tx
+            .query_row_cached(
+                NEWEST_ROW_SQL,
+                rusqlite::named_params! {":scope": scope.as_str()},
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
+            return Ok(None);
+        }
+    }
+    // One statement a scope: a cached statement that is in use is not handed out again.
+    let mut statements = Vec::with_capacity(scopes.len());
+    for _ in scopes {
+        statements.push(tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?);
+    }
+    let mut cursors = Vec::with_capacity(scopes.len());
+    for (statement, scope) in statements.iter_mut().zip(scopes) {
+        let rows = statement
+            .query(rusqlite::named_params! {
+                ":scope": scope.as_str(),
+                ":last_row": last_row,
+                ":requested": walk.requested,
+            })
+            .map_err(map_sqlite)?;
+        cursors.push(Some(rows));
+    }
+    let mut next = Vec::with_capacity(scopes.len());
+    for rows in cursors.iter_mut().flatten() {
+        next.push(next_scope_row(rows)?);
+    }
+    let mut is_judged = vec![false; scopes.len()];
+    loop {
+        let newest = next
+            .iter()
+            .enumerate()
+            .filter_map(|(scope, row)| row.as_ref().map(|row| (row.rowid, scope)))
+            .max();
+        let Some((_, scope)) = newest else {
+            break;
+        };
+        let Some(row) = next[scope].take() else {
+            break;
+        };
+        if row.created > walk.from || walk.current.is_some_and(|current| row.created > current) {
+            // The walk by commits that follows tests no decision again.
+            let judged = walk.listed.iter().map(|row| (row.rowid, row.kept));
+            tests.judged.extend(judged);
+            return Ok(None);
+        }
+        // As the walk by the commit index does: the row's commit is entered, which closes the one before it and can end
+        // the walk there, before the row's scope is judged.
+        if !walk.enters(row.created, tests)? {
+            return Ok(Some(walk));
+        }
+        let id = row.id.as_ref().map(|(bytes, _)| bytes.as_slice());
+        if !walk.passed(row.created, id) {
+            if !is_judged[scope] {
+                if !judge.admits(scopes[scope])? {
+                    // The scope's statement is read no further.
+                    cursors[scope] = None;
+                    continue;
+                }
+                is_judged[scope] = true;
+            }
+            walk.list_copied(row)?;
+        }
+        if let Some(rows) = &mut cursors[scope] {
+            next[scope] = next_scope_row(rows)?;
+        }
+    }
+    walk.close(tests)?;
+    Ok(Some(walk))
 }
 
 /// Walks every decision through the commit index, newest commit first, and lists those of a scope `judge` admits.

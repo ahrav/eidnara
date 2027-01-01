@@ -53,7 +53,8 @@ pub use admission::{
     Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeListSlot, ScopeTermFilter,
     ScopesThatCanMatch, ServedClass, ServedRow, ServingPosition, SourceClass, Surface,
     SurfaceVisibility, TaintClass, VisibilityRow, VisibleAsOf, VisibleChunk, VisibleRow,
-    WalkBounds, evaluate_admission, served_visibility_row, surface_visibility,
+    WalkBounds, evaluate_admission, served_visibility_row, set_merged_matching_walk,
+    surface_visibility,
 };
 pub use anchor::{
     ANCHOR_CAPTURE_SCHEMA, AnchorCapture, AnchorCondition, AnchorDecodeError, AnchorEvaluation,
