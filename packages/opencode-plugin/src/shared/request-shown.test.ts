@@ -56,6 +56,35 @@ describe("what a write names of the request that its step answers", () => {
         expect(named([pi("e1")], behind)?.results_behind).toEqual(["bash", "bash"]);
     });
 
+    test("a script of Pi is named with each tool that it called, or one unknown where the record is not whole", () => {
+        const vault = { id: "c/1", name: "vault" };
+        for (const [nestedCalls, called] of [
+            [{ calls: [vault], complete: true }, ["vault"]],
+            [{ calls: [vault, {}], complete: true }, ["vault", ""]],
+            [{ calls: [], complete: true }, []],
+            [{ calls: [vault], complete: false }, [""]],
+            [null, [""]],
+        ] as const) {
+            const message = { role: "toolResult", toolName: "codemode", nestedCalls };
+            const member = named([pi("e1")], [{ id: "e2", message }]);
+            expect(member?.results_behind).toEqual(["codemode", ...called]);
+        }
+    });
+
+    test("a subagent's report in OpenCode is one unknown result, since its session can wait for a listed one", () => {
+        for (const [tool, metadata, name] of [
+            ["task", { sessionId: "child" }, ""],
+            ["task", {}, "task"],
+            ["lathe", { sessionId: "child" }, "lathe"],
+        ] as const) {
+            const row = {
+                info: { id: "m2" },
+                parts: [{ type: "tool", tool, state: { metadata } }],
+            };
+            expect(named([openCode("m1")], [row])?.results_behind).toEqual([name]);
+        }
+    });
+
     test("what cannot be read, told or sent within the daemon's bounds is one result without a name", () => {
         const behind = (rows: unknown[] | undefined) => named([pi("e1")], rows)?.results_behind;
         expect(behind(undefined)).toEqual([""]);

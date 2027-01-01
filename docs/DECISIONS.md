@@ -3174,8 +3174,12 @@ serve versions 1 and 2 already.
 - The refusal's sentence stays as it is, also where the daemon was not shown the result that the sentence speaks of. A
   sentence of its own would tell one refusal from the other, and the advice, to write in a later turn, holds for both.
 - Rejected: to refuse a write without the member. A client that does not know it would lose writes that it has.
+- A script's result is named with each tool that the script called. A subagent's report is one unknown result, since the
+  plugin cannot tell whether that session waits for a listed one. So behind a failed pass or a cut window each write beside
+  a report is refused once, and can be sent again behind the next pass.
 - Known limits: a result that the provider brought inside the step, a session that never reaches the daemon, and two
-  processes on one session file. Where the daemon committed a pass and its answer was lost, the two hold different ends,
+  processes on one session file. Where no pass has shown it, a later call that reads the file to which a listed result
+  was saved is named by its own tool, so a write beside it is taken. To find it the plugin would need the daemon's walk. Where the daemon committed a pass and its answer was lost, the two hold different ends,
   so each write of that step is refused, also with no listed result anywhere.
 - Evidence: `no_short_history_lets_a_transient_answer_write_where_the_write_names_what_was_shown` and the three tests behind
   it in `crates/daemon/src/transient_write_tests.rs`, `packages/opencode-plugin/src/shared/request-shown.test.ts`, and

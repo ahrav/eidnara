@@ -587,3 +587,60 @@ async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
         assert_eq!(is_refused, is_due, "{end}");
     }
 }
+
+/// The step behind a script of Pi that called a listed tool, and the one behind the report of a subagent whose session
+/// waits for the answer to a listed result, are transient answers too. A write that names them as the plugins do, the
+/// script's calls beside its own tool and the report as one unknown result, is refused however the daemon was shown the
+/// request. One that names their own tools alone is taken where no pass has shown the result, so a plugin that does so
+/// is rejected.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_scripts_result_and_a_subagents_report_refuse_the_write_of_their_answer() {
+    let mut script = row("pi", "m2", "result codemode");
+    script["message"]["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
+    let scripted = vec![
+        row("pi", "m0", "ask"),
+        row("pi", "m1", "call codemode"),
+        script,
+    ];
+    let report = reported("task", Some(CHILD))[..2].to_vec();
+    for (harness, rows, own, named) in [
+        ("pi", scripted, "codemode", json!(["codemode", VAULT])),
+        ("opencode", report, "task", json!([""])),
+    ] {
+        for pass in PASSES {
+            let (handler, _store, _dir) = with_a_child(false).await;
+            let route = test_route(7);
+            let mut bound = handler
+                .bindings
+                .lock()
+                .unwrap()
+                .get(&route)
+                .unwrap()
+                .clone();
+            bound.harness = harness.to_owned();
+            let project = bound.project_root.clone();
+            handler.bind_route(route, bound);
+            child_pass(&handler, WAITING).await;
+            let shown = if pass == Pass::Whole {
+                &rows[..]
+            } else {
+                &rows[..1]
+            };
+            let mut request = request(harness, shown, 0, 1_000);
+            request["suffix_follows"] = json!(pass == Pass::Cut);
+            source_capture_tests::pass_on(&handler, route, request).await;
+            settled(&handler).await;
+            let last = shown.last().unwrap();
+            let id = last.pointer("/info/id").or_else(|| last.get("id")).unwrap();
+            let parts = last["parts"].as_array().map_or(0, Vec::len);
+            let end = format!("{}#{parts}", id.as_str().unwrap());
+            let is_whole = pass == Pass::Whole;
+            for (names, is_due) in [(named.clone(), true), (json!([own]), is_whole)] {
+                let names = if is_whole { json!([]) } else { names };
+                let member = json!({ "end": end, "results_behind": names });
+                let is_refused = both_refuse(&handler, &project, &member).await;
+                assert_eq!(is_refused, is_due, "{harness}, {pass:?}: {member}");
+            }
+        }
+    }
+}
