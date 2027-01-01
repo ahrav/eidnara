@@ -2966,9 +2966,9 @@ impl HandlerCore {
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
             // A session of another root can be meant, and the answer tells nothing of that one: each offer waits for a pass here.
-            let is_anothers = |id| store.knows_transform_session_root_other_than(id, &root);
+            let lineage = |id| store.session_lineage(id, [&root, &root]);
             let withholds = !tools.is_empty()
-                || !is_served && is_anothers(&queue.session).unwrap_or(true)
+                || !is_served && !matches!(lineage(&queue.session), Ok((None | Some(true), _)))
                 || match store.load_meta(&queue.session) {
                     Ok(meta) => meta.has_withheld,
                     Err(_) => return respond(json!({"state":"store_failed","accepted":[]})),
