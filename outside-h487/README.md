@@ -27,3 +27,5 @@ Added behind the first push:
 - `pi/`: the five starts for `harnesses/pi.json`, the lists of tools that they gave (`inputs.json`), and the run.
 - `r4/`, `in-pair/`: the run over the generator's own pair (16 tasks), its labels and the scripted model's truth.
 - `diary.md`: each step of the seat with its time and what it printed.
+- `prog/run-compare-search.ts`, `r5/`: a trial on this branch's head with a scripted model that asks
+  `eidnara_search` before it answers, so its report and scores are the prototype's own.

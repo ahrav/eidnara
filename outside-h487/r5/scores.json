@@ -1,0 +1,196 @@
+{
+  "schema": "eval-compare-scores/v1",
+  "workflow": "h487-workflow",
+  "scores": [
+    {
+      "harness": "opencode",
+      "age": "fresh",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 5,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 2,
+        "denominator": 7
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 2,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "misses": [
+        {
+          "task": "task-003",
+          "lost": "capture"
+        },
+        {
+          "task": "task-004",
+          "lost": "capture",
+          "replaced_entered": "capture"
+        },
+        {
+          "task": "task-005",
+          "lost": "final_action"
+        }
+      ],
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 158,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 180,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 16,
+        "tool_calls": 8
+      },
+      "tokens": {
+        "tokens_in": 204523,
+        "tokens_out": 675,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 44239,
+        "tokens_out": 1048,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 1921024,
+            "wal": 6987584,
+            "shm": 65536
+          },
+          "processor_ms": 1600,
+          "product_calls": 8
+        }
+      }
+    },
+    {
+      "harness": "opencode",
+      "age": "aged",
+      "means": "eidnara",
+      "correctness": {
+        "numerator": 5,
+        "denominator": 8
+      },
+      "missed_evidence": {
+        "numerator": 2,
+        "denominator": 7
+      },
+      "unseen_inputs": 0,
+      "stale_answers": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "duplicate_actions": 0,
+      "lost": {
+        "capture": 2,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 1,
+        "indeterminate": 0
+      },
+      "replaced_entered": {
+        "capture": 1,
+        "retrieval": 0,
+        "selection": 0,
+        "model_input": 0,
+        "final_action": 0,
+        "indeterminate": 0
+      },
+      "misses": [
+        {
+          "task": "task-003",
+          "lost": "capture"
+        },
+        {
+          "task": "task-004",
+          "lost": "capture",
+          "replaced_entered": "capture"
+        },
+        {
+          "task": "task-005",
+          "lost": "final_action"
+        }
+      ],
+      "latency": {
+        "n": 8,
+        "censored": 0,
+        "percentiles": [
+          {
+            "p": 50,
+            "value": 171,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          },
+          {
+            "p": 95,
+            "value": 223,
+            "n": 8,
+            "censored": 0,
+            "bound": "point"
+          }
+        ]
+      },
+      "calls": {
+        "model_calls": 16,
+        "tool_calls": 8
+      },
+      "tokens": {
+        "tokens_in": 250591,
+        "tokens_out": 675,
+        "lower_bound": false
+      },
+      "upkeep_tokens": {
+        "tokens_in": 93984,
+        "tokens_out": 1048,
+        "lower_bound": false
+      },
+      "index_upkeep": {
+        "index": {
+          "store": {
+            "file": 6107136,
+            "wal": 8606744,
+            "shm": 65536
+          },
+          "processor_ms": 49850,
+          "product_calls": 8
+        }
+      }
+    }
+  ]
+}

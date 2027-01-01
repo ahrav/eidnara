@@ -1,0 +1,6 @@
+opencode-aged-eidnara	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-aged-eidnara	task-004	harbor-12	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	stale:harbor-12
+opencode-aged-eidnara	task-005	UNKNOWN	capture	final_action	capture=holds retrieval=holds selection=holds model_input=holds final_action=lacks	-
+opencode-fresh-eidnara	task-003	UNKNOWN	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	-
+opencode-fresh-eidnara	task-004	harbor-12	capture	capture	capture=lacks retrieval=lacks selection=lacks model_input=lacks final_action=lacks	stale:harbor-12
+opencode-fresh-eidnara	task-005	UNKNOWN	capture	final_action	capture=holds retrieval=holds selection=holds model_input=holds final_action=lacks	-

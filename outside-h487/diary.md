@@ -97,3 +97,14 @@ B24 The prototype over r4 and the Pi run: lists equal the hand lists, 70 of 70 a
 B25 In r2, aged, eidnara: work.json sums 498 product calls with 3,231,999 tokens in and 121,024 out behind the 274
     turns of history; the page's index upkeep reads `product_calls 8` and `upkeep_tokens tokens_in 93984`, for the
     tasks alone, and says so in one line ("the product's calls behind the turns of history stand in no figure").
+
+## A model that searches, and the whole command on the branch's head
+
+B26 r5 (prog/run-compare-search.ts: the scripted model asks `eidnara_search` for the task's subject before it
+    answers; `--means eidnara`; the aged project hears 120 further statements, 129 stored): 00:38:39 to 00:45:24,
+    exit 0, on the branch's head 646e1580cf (manifest: checkout commit 646e1580cf..., clean true). Fresh and aged:
+    correctness 5/8; `lost` "capture 2, final_action 1, ..."; each task one call of `eidnara_search`. Tasks 001, 002
+    and 006, which the block of the aged project leaves out for room, are answered rightly from the search's result.
+    The page, made by the whole command with the prototype in it, holds
+    "| misses | (task-003 at capture), (task-004 at capture; a replaced value entered at capture), (task-005 at
+    final_action) |" in both cells, equal to the hand list (6 of 6 lines).
