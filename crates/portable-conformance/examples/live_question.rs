@@ -20,17 +20,15 @@
 //!
 //! A result holds `source`, `key`, `revision` and `text` as the second reading gave them, a memory's text being its
 //! summary, the `label` of a memory that has one, and `told`: `content`, or `changed` where that reading gave another
-//! key or revision than the ranking. What is gone at the second reading is left out. A list is cut where it holds 32
-//! results, or where a report of the gateway reads `partial`: more may then match than the gateway ranked. What is
-//! gone of a cut list may have taken the place of a result behind the cut, so the Find is sent again with the records
-//! that are left, at most three times: a record that she may no longer read, or a memory that is gone, takes no place
-//! from a result that she may read. A list that is not cut had nothing behind it, so what is gone of it sends no Find.
+//! key or revision than the ranking. What is gone at the second reading is left out, and nothing takes its place; a
+//! memory that the line holds under a key whose own Read then answers `missing` goes out too. Where a result was left
+//! out, a line on standard error says how many were gone, and `partial` stands in the place of each `complete` of the
+//! reports below, for both sources, with nothing else of a report changed: a result of either source may have lost its
+//! place in the list to what is gone. So the word also stands for a service that gave all where a memory was lost; it
+//! understates and never overstates. It says that something that she could read at the first request was gone at the
+//! second, and so nothing of a record that was never hers. Asking again brings the rest.
 //!
-//! Where the fourth Find still loses a result of a cut list, a result behind its cut may be missing from the line,
-//! and it can be of the other source than what is gone. So `partial` stands in the place of each `complete`: the
-//! host's word for the service, and for `memory` the example's word in the place of the gateway's, which speaks of
-//! the state that the Find searched. A service that closed keeps its `denied` or `unavailable`. Else
-//! each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
+//! Each report is the gateway's as the client reads it, but for its `complete` for `host_records`, which speaks of the
 //! candidates alone. In its place stands the host's word, `complete` where the service gave all, else `partial`, with
 //! `fetched_at_ms`, the Unix time at which the records were asked for. The Find cuts its list at 32 ahead of the second
 //! reading, so `complete` does not say that every matching record is in the line: this repository's gateway puts a
@@ -38,10 +36,11 @@
 //! key, or whose key, revision or text is out of the contract's bounds, is not sent, and the word is then `partial`
 //! too. Where the service denies her at any request, the host's word is `denied`, and where it gives no usable answer
 //! within 5,000 ms, `unavailable`, and it is asked nothing more. An answer of more than 1,024 records or over 8 MiB is
-//! no usable one, and a line on standard error names the bound. Where she is denied or the service fails behind the
-//! Find, the example sends one Find more, without the records, so that they leave no gap in the list. The line then
-//! holds what the last Find gave, which a memory written in between can change. The Find without the records is one
-//! of the three more: behind the fourth Find of a question none is left, and the run ends with 1.
+//! no usable one, and a line on standard error names the bound. A service that holds more for her gives a part within
+//! both bounds, with `all` false, and the word is then `partial`. No request names the question, so the part is the
+//! service's own choice. Where she is denied or the service fails behind the Find, the example sends one Find more,
+//! without the records, so that they leave no gap in the list. The line then holds what that Find gave, which a memory
+//! written in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
 //! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
@@ -73,9 +72,6 @@ const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 
 /// How long the gateway has to exit behind the end of its input, past which it is killed.
 const EXIT_WAIT: Duration = Duration::from_secs(10);
-
-/// The most Finds that follow a question's first, where the second reading takes a result away or the service closes.
-const FINDS_MORE: usize = 3;
 
 /// The phrase that says why the run ends with 1.
 type Fault = &'static str;
@@ -170,7 +166,7 @@ impl<'a> Question<'a> {
             *all &= records.len() == count;
         }
         let (mut client, handle) = self.bound(given.is_ok())?;
-        let line = self.answered(&mut client, &handle, given, fetched_at_ms, FINDS_MORE);
+        let line = self.answered(&mut client, &handle, given, fetched_at_ms);
         let unwritten = |_| "the result was not written";
         let printed = line.and_then(|line| writeln!(stdout(), "{line}").map_err(unwritten));
         let _ = client.close(EXIT_WAIT);
@@ -244,17 +240,16 @@ impl<'a> Question<'a> {
         handle: &str,
         given: Given<Records>,
         fetched_at_ms: Option<u64>,
-        more: usize,
     ) -> Result<String, Fault> {
-        let candidate = |record: &Record| Candidate {
+        let candidate = |record: Record| Candidate {
             source: HOST_RECORDS_SOURCE.to_owned(),
-            key: record.key.clone(),
+            key: record.key,
             revision: record.revision,
-            fields: vec![record.text.clone()],
+            fields: vec![record.text],
         };
         let closed = given.as_ref().err().copied();
         let all = given.as_ref().is_ok_and(|given| given.all);
-        let records = given.ok().map(|given| given.records);
+        let records = given.ok().map(|given| given.records.into_iter());
         let mut sources = vec!["memory".to_owned()];
         if closed != Some(Coverage::Denied) {
             sources.push(HOST_RECORDS_SOURCE.to_owned());
@@ -266,7 +261,7 @@ impl<'a> Question<'a> {
             sources,
             limit: LIMIT.1,
             deadline_ms: DEADLINE_MS.1,
-            candidates: (records.as_ref()).map(|records| records.iter().map(candidate).collect()),
+            candidates: records.map(|records| records.map(candidate).collect()),
         };
         let of_memory = |ranked: &FindResult| ranked.source != HOST_RECORDS_SOURCE;
         let (results, reports) = match client.find(find) {
@@ -276,15 +271,13 @@ impl<'a> Question<'a> {
             }) if closed.is_none() || results.iter().all(of_memory) => (results, sources),
             _ => return Err("the Find was not served; see the gateway's log"),
         };
-        // The gateway cuts its list at the limit, and ahead of it where one of its reports reads `partial`. Under the
-        // limit a list with no such report had nothing behind its cut, so what is gone of it took no result's place.
-        let partial = |of: &SourceReport| matches!(of.coverage, Coverage::Partial { .. });
-        let cut = results.len() >= LIMIT.1 as usize || reports.iter().any(partial);
-        let (mut shown, mut gone, mut lost) = (Vec::new(), HashSet::new(), false);
+        let (count, mut shown) = (results.len(), Vec::<Value>::new());
         for ranked in results {
             if of_memory(&ranked) {
+                let (source, key) = (json!(ranked.source), json!(ranked.key));
                 let read = read(client, handle, ranked)?;
-                lost |= cut && read.is_none();
+                // A memory that is gone is gone wherever the line holds it: an older Read may have been led to its key.
+                shown.retain(|old| read.is_some() || old["source"] != source || old["key"] != key);
                 shown.extend(read);
                 continue;
             }
@@ -297,34 +290,13 @@ impl<'a> Question<'a> {
                     }));
                     continue;
                 }
-                Ok(None) => {
-                    gone.insert(ranked.key);
-                    continue;
-                }
+                Ok(None) => continue,
                 Ok(Some(_)) => Coverage::Unavailable,
                 Err(ended) => ended,
             };
             // The list was cut with her records in it, so the memories that they displaced would tell of them. The next
             // Find carries none, and an answer that names one all the same ends the run above, so the service rests.
-            // Behind the fourth Find no Find is left to take her records out of the list, which is then not printed.
-            let more = more
-                .checked_sub(1)
-                .ok_or("the service closed behind the fourth Find")?;
-            return self.answered(client, handle, Err(ended), fetched_at_ms, more);
-        }
-        // A cut list held what is gone, so a result behind the cut may have lost its place to it, a memory to a record
-        // as well as a record to a memory. The next Find carries the records that are left, and the gateway no longer
-        // finds a memory that is gone.
-        lost |= cut && !gone.is_empty();
-        if lost && more > 0 {
-            let left = |mut records: Vec<Record>| {
-                records.retain(|record| !gone.contains(&record.key));
-                Records { records, all }
-            };
-            let given = records
-                .map(left)
-                .ok_or(closed.unwrap_or(Coverage::Unavailable));
-            return self.answered(client, handle, given, fetched_at_ms, more - 1);
+            return self.answered(client, handle, Err(ended), fetched_at_ms);
         }
         // A gap word that the client does not know cannot be written. It reads as `partial`, which then stands alone.
         let report = |report: &SourceReport| {
@@ -334,17 +306,21 @@ impl<'a> Question<'a> {
         let source = HOST_RECORDS_SOURCE.to_owned();
         let of_service = match closed.unwrap_or_else(|| reports[1].coverage) {
             Coverage::Complete { .. } => {
-                let outcome = if all && !lost { "complete" } else { "partial" };
+                let outcome = if all { "complete" } else { "partial" };
                 json!({"source": source, "outcome": outcome, "fetched_at_ms": fetched_at_ms})
             }
             coverage => report(&SourceReport { source, coverage }),
         };
-        // The last Find's cut list lost a result and may lack one for it, which the gateway's `complete` does not say.
-        let of_memories = match reports[0].coverage {
-            Coverage::Complete { .. } if lost => json!({"source": "memory", "outcome": "partial"}),
-            _ => report(&reports[0]),
-        };
-        Ok(json!({"results": shown, "sources": [of_memories, of_service]}).to_string())
+        let mut sources = [report(&reports[0]), of_service];
+        let gone = count - shown.len();
+        if gone > 0 {
+            // What the first request gave for her was gone at the second, and another result may have lost its place
+            // in the list to it: the line may lack a result of either source, so no word of it reads `complete`.
+            say(&format!("results gone at the second reading: {gone}"));
+            let whole = |word: &&mut Value| word["outcome"] == "complete";
+            (sources.iter_mut().filter(whole)).for_each(|word| word["outcome"] = json!("partial"));
+        }
+        Ok(json!({"results": shown, "sources": sources}).to_string())
     }
 }
 

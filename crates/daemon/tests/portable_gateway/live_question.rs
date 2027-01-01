@@ -30,6 +30,7 @@ const NIGHT: &str = "harbor lantern quay at night";
 const NIGHT_KEY: &str = "mem_0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a";
 const BENS: &str = "harbor lantern quay for ben";
 const OVER_BOUND: &str = "live_question: the service's answer is over 1024 records or 8 MiB";
+const GONE: &str = "live_question: results gone at the second reading: ";
 const OTHER: &str = r#"{"given":{"key":"harbor-tide","revision":2,"text":"harbor quay buoy"}}"#;
 const TIDE: &str = "harbor-tide";
 const TURNED: &str = "harbor tide has turned";
@@ -38,7 +39,8 @@ const CRANE: &str = "harbor-crane";
 
 type Change = fn(&mut Held);
 
-/// The records shown of two terms and of one at the ranking, and the service's word: `over` is `unavailable`, its bound said.
+/// The records shown of two terms and of one at the ranking, and the service's word: `over` is `unavailable`, its bound said,
+/// and `gone` is `partial` for the memory too, one result said gone.
 type Shown<'a> = (&'a [Value], &'a [Value], &'a str);
 
 /// What the service holds and what befalls it.
@@ -207,11 +209,13 @@ impl Host {
     async fn check(&self, service: &Service, person: &str, (two, one, outcome): Shown<'_>) {
         let own = &self.of_ben[..usize::from(person == "ben")];
         let results = [own, &self.night, two, &self.last, one].concat();
-        let over = outcome == "over";
-        let outcome = if over { "unavailable" } else { outcome };
-        let said = if over { vec![OVER_BOUND] } else { vec![] };
+        let (of_memory, outcome, said) = match outcome {
+            "over" => ("complete", "unavailable", vec![OVER_BOUND.to_owned()]),
+            "gone" => ("partial", "partial", vec![format!("{GONE}1")]),
+            _ => ("complete", outcome, vec![]),
+        };
         let expected = json!({"said": said, "results": results, "sources": [
-            {"source": "memory", "outcome": "complete", "freshness": "current"},
+            {"source": "memory", "outcome": of_memory, "freshness": "current"},
             {"source": "host_records", "outcome": outcome},
         ]});
         assert_eq!(self.ask(service, person).await, expected);
@@ -286,7 +290,7 @@ async fn a_change_between_the_ranking_and_the_second_reading_shows_no_ranked_tex
     #[rustfmt::skip]
     let rows: [(&str, Change, Shown<'_>, usize); 5] = [
         ("changed", |held| held.change = Some(("records", |held| { held.put(BUOY, 3, "harbor quay buoy"); held.put(TIDE, 2, TURNED); })), (&changed, &crane, "complete"), 5),
-        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "complete"), 5),
+        ("gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), (&buoy, &crane, "gone"), 5),
         ("ended ahead of the fetch", |held| held.change = Some(("access", |held| held.readers.clear())), (&[], &[], "denied"), 2),
         ("ended behind the fetch", |held| held.change = Some(("records", |held| held.readers.clear())), (&[], &[], "denied"), 3),
         ("ended behind a second reading", |held| held.change = Some(("record", |held| held.readers.clear())), (&[], &[], "denied"), 4),
@@ -361,54 +365,6 @@ async fn an_access_that_ends_leaves_no_gap_where_its_records_displaced_memories(
     assert_eq!(ended["sources"][1]["outcome"], "unavailable");
 }
 
-/// Of 34 memories and her two best records the Find's one list holds 32, so the records take the places of two memories.
-/// Where one of the two records is gone at the second reading, the line is the one of a service that never held that
-/// record for her: a record that she may no longer read takes no place from a memory that she may read, and the count
-/// of the line does not tell of it. An example that leaves the record out and puts nothing in its place prints 31.
-#[tokio::test]
-async fn a_record_that_is_gone_at_the_second_reading_leaves_no_gap_where_it_displaced_a_memory() {
-    let host = Host::start().await;
-    let memory = |at| insert_decision(&format!("mem_{at:032x}"), "harbor", json!({}));
-    let (root, more) = (Path::new(ALPHA_ROOT), (0..32).map(memory).collect());
-    host.daemon.commit(root, "more", more).await;
-    let service = Service::start(Held::new());
-    service.held().change = Some(("records", |held| drop(held.records.remove(TIDE))));
-    let gone = host.ask(&service, "ada").await;
-    let never = host.ask(&service, "ada").await;
-    assert_eq!(never["results"].as_array().map(Vec::len), Some(32));
-    assert_eq!(gone["results"].as_array().map(Vec::len), Some(32), "{gone}");
-    assert_eq!(gone["results"], never["results"]);
-    assert_eq!(gone["sources"], never["sources"]);
-}
-
-/// Ahead of four records stand 31 memories, so the list of 32 holds one record, the one of the lowest key. A service
-/// that gives none of them at the second reading loses one to each of the four Finds, and the word of each source is
-/// `partial`: the example cannot know what stood behind the cut. In the second row the records hold two terms and
-/// one memory holds one, so it stands behind them all: it is the 32nd memory, and no line holds it.
-#[tokio::test]
-async fn a_record_that_the_fourth_find_still_loses_leaves_partial_for_each_source() {
-    for (text, more, last) in [("harbor", 29, true), ("harbor quay", 30, false)] {
-        let host = Host::start().await;
-        let memory = |at| insert_decision(&format!("mem_{at:032x}"), text, json!({}));
-        let (root, more) = (Path::new(ALPHA_ROOT), (0..more).map(memory).collect());
-        host.daemon.commit(root, "more", more).await;
-        let mut held = Held::new();
-        let keys = ["harbor-a", "harbor-b", "harbor-c", "harbor-d"];
-        keys.iter().for_each(|key| held.put(key, 1, text));
-        held.readers.insert("ada", keys.to_vec());
-        held.raw = Some(("record", r#"{"given":null}"#));
-        let service = Service::start(held);
-        let line = host.ask(&service, "ada").await;
-        let shown = line["results"].as_array().expect("results");
-        assert_eq!(shown.len(), 31, "{line}");
-        assert_eq!(shown.contains(&host.last[0]), last, "{line}");
-        let words = [0, 1].map(|of| line["sources"][of]["outcome"].as_str());
-        assert_eq!(words, [Some("partial"); 2], "{line}");
-        let asked = "access ada -;records ada -;record ada harbor-a;record ada harbor-b;record ada harbor-c;record ada harbor-d;";
-        assert_eq!(service.held().log, asked);
-    }
-}
-
 #[test]
 fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
     let program = example_of(&PACKAGE, "live_question");
@@ -424,10 +380,10 @@ fn a_usage_error_ends_with_2_and_a_gateway_that_does_not_start_with_1() {
 
 /// What no other test here has the gateway answer, from a shell that says each request line on standard error and gives it
 /// the next of its arguments: a row's change of the service, whether the Bind lists candidates, the answers behind the
-/// Bind's, the line printed or the phrase said, the count of the service's requests, and the gateway's requests behind the
-/// Bind. The first answer's inner line feed comes in one write and its end in another, so an example that takes a line for
-/// ended where a read ends goes on to `records`. In the fourth row an example that trusts the gateway asks a service that
-/// gave no answer again, and prints its record.
+/// Bind's, the line printed with the count of results said gone or the phrase said, the count of the service's requests,
+/// and the gateway's requests behind the Bind. The first answer's inner line feed comes in one write and its end in
+/// another, so an example that takes a line for ended where a read ends goes on to `records`. In the fourth row an
+/// example that trusts the gateway asks a service that gave no answer again, and prints its record.
 #[test]
 fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     let serve = r#"while read -r l; do printf '%s\n' "$l" >&2; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
@@ -448,10 +404,13 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     sent["find"]["candidates"] = Held::new().readers["ada"].iter().map(candidate).collect();
     let unread = "the Read was not served; see the gateway's log";
     #[rustfmt::skip]
-    let (searched, cut, partial, content, followed, labelled, bind) = (
+    let (searched, cut, partial, lost, closed, content, followed, labelled, bind) = (
         json!([memory, {"source": "host_records", "outcome": "complete", "freshness": "current"}]),
         json!([memory, {"source": "host_records", "outcome": "partial", "gap": "deadline", "freshness": "current"}]),
         json!([{"source": "memory", "outcome": "partial", "gap": "later", "freshness": "current"}]),
+        // Where a result is gone, the memory's freshness stays beside its `partial`, and the service keeps a word of its own.
+        json!([{"source": "memory", "outcome": "partial", "freshness": "current"}, {"source": "host_records", "outcome": "partial", "fetched_at_ms": true}]),
+        json!([{"source": "memory", "outcome": "partial", "freshness": "current"}, {"source": "host_records", "outcome": "denied"}]),
         json!({"outcome": "content", "revision": 4, "content": {"category": "FACT", "summary": "harbor", "rationale": ""},
             "provenance": {"source_kind": "assistant", "lineage": "l", "scope": "workspace", "label": "outdated"}}),
         json!({"source": "memory", "key": "m", "revision": 4, "told": "changed", "text": "harbor", "label": "outdated"}),
@@ -461,57 +420,46 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
     );
     let one = found(&[ranked("memory", "k")], json!([memory]));
     let two = found(&[ranked("memory", "k"), labelled], json!([memory]));
-    // A list that the gateway cut at its scan bound, and the Find that follows it without the record that is gone.
-    let bound = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}, searched[1]]);
-    let mut fewer = sent.clone();
-    fewer["find"]["candidates"] = [BUOY, CRANE].iter().map(candidate).collect();
     let at_one = |mut of: Value| {
         of["revision"] = json!(1);
         of
     };
-    // A list of 32 memories whose first is gone at the second reading: its answers, and the requests of such lists, each
-    // from the id of its Find.
-    let keys: Vec<String> = (0..32).map(|at| format!("k{at}")).collect();
-    let full: Vec<_> = keys
-        .iter()
-        .map(|key| json!({"source": "memory", "key": key, "revision": 4}))
-        .collect();
-    let round = |sources: &Value| {
-        let gone = vec![found(&full, sources.clone()), json!({"outcome": "missing"})];
-        [gone, vec![content.clone(); 31]].concat()
-    };
-    let sends = |find: &Value, firsts: &[u8]| {
-        let round = |first: &u8| {
-            let mut find = find.clone();
-            find["find"]["request_id"] = json!(format!("c{first}"));
-            let reads =
-                (0..32).map(|key| read(first + 1 + key, keys[usize::from(key)].as_str(), 4));
-            [vec![find], reads.collect()].concat()
-        };
-        firsts.iter().flat_map(round).collect::<Vec<_>>()
-    };
-    let left: Vec<_> = keys[1..].iter().map(|key| json!({"source": "memory", "key": key, "revision": 4, "told": "content", "text": "harbor", "label": "outdated"})).collect();
-    type End = Result<Value, &'static str>;
+    // A record is ranked at the revision at which it was sent. In the last row the gateway ranked a memory ahead of 31
+    // records and then failed to look it up, so its list of 31 was cut at 32 and no report says so.
+    #[rustfmt::skip]
+    let many = |of: fn(String) -> Value| (0..31).map(|at| of(format!("harbor-{at:02}"))).collect::<Vec<_>>();
+    #[rustfmt::skip]
+    let candidates = many(|key| json!({"source": "host_records", "key": key, "revision": 1, "fields": ["harbor"]}));
+    let mut left = many(|key| shown(&key, 1, "content", "harbor"));
+    left.remove(7);
+    let mut wide = both.clone();
+    wide["find"]["candidates"] = candidates.into();
+    let listed = many(|key| json!({"source": "host_records", "key": key, "revision": 1}));
+    type End = Result<(Value, usize), &'static str>;
     type Row = (&'static str, Change, bool, [Vec<Value>; 2], End, usize);
     #[rustfmt::skip]
     let rows: [Row; 17] = [
-        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok(found(&[], with("unavailable"))), 1),
-        ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok(found(&[], with("denied"))), 1),
+        ("a line feed inside an answer", |held| held.raw = Some(("access", "{\"given\":\nnull}")), true, [vec![found(&[], with("unavailable"))], vec![both.clone()]], Ok((found(&[], with("unavailable")), 0)), 1),
+        ("no candidates taken and none sent", denies, false, [vec![found(&[], json!([memory]))], vec![alone.clone()]], Ok((found(&[], with("denied")), 0)), 1),
         ("no candidates taken and some to send", |_| {}, false, [vec![], vec![]], Err("the gateway takes no candidates"), 2),
-        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![both.clone()]], Err("the Find was not served; see the gateway's log"), 2),
-        ("records that were not searched", |_| {}, true, [vec![found(&[], with("unavailable"))], vec![sent.clone()]], Ok(found(&[], with("unavailable"))), 2),
-        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent.clone()]], Ok(found(&[], cut.clone())), 2),
-        ("a list of 31 beside a partial report whose record is gone", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), true, [[vec![found(&[&full[..30], &[ranked("host_records", TIDE)][..]].concat(), bound)], vec![content.clone(); 30], vec![found(&[], cut.clone())]].concat(), [&sends(&sent, &[2])[..31], &sends(&fewer, &[33])[..1]].concat()], Ok(found(&[], cut)), 3),
-        ("a gap of a later build", denies, true, [vec![found(&[], partial)], vec![alone.clone()]], Ok(found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}]))), 1),
+        ("a record behind a Find with none", |held| held.closes_at = Some("records"), true, [vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![both]], Err("the Find was not served; see the gateway's log"), 2),
+        ("records that were not searched", |_| {}, true, [vec![found(&[], with("unavailable"))], vec![sent.clone()]], Ok((found(&[], with("unavailable")), 0)), 2),
+        ("records that were searched in part", |_| {}, true, [vec![found(&[], cut.clone())], vec![sent.clone()]], Ok((found(&[], cut), 0)), 2),
+        ("a gap of a later build", denies, true, [vec![found(&[], partial)], vec![alone.clone()]], Ok((found(&[], json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "denied"}])), 0)), 1),
         ("a Find with no answer", denies, true, [vec![], vec![alone.clone()]], Err("the Find was not served; see the gateway's log"), 1),
         ("a Read with no answer", denies, true, [vec![one.clone()], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
         ("a Read that is not served", denies, true, [vec![one.clone(), json!({"outcome": "unavailable"})], vec![alone.clone(), read(3, "k", 1)]], Err(unread), 1),
-        ("a memory gone and one changed", denies, true, [vec![two, json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok(found(std::slice::from_ref(&followed), with("denied"))), 1),
-        ("a memory changed by its key alone, and back to a pair", denies, true, [vec![found(&[ranked("memory", "l")], json!([memory])), changed("n", 1), changed("l", 1), changed("m", 1), at_one(content.clone())], vec![alone.clone(), read(3, "l", 1), read(4, "n", 1), read(5, "l", 1), read(6, "m", 1)]], Ok(found(&[at_one(followed)], with("denied"))), 1),
-        ("a memory gone at each of four Finds", |_| {}, true, [vec![round(&searched); 4].concat(), sends(&sent, &[2, 35, 68, 101])], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "partial", "fetched_at_ms": true}]))), 2),
-        ("an access that ends behind the second Find", |held| held.closes_at = Some("record"), true, [[round(&searched), vec![found(&[ranked("host_records", BUOY)], searched.clone())], vec![round(&with("unavailable")); 2].concat()].concat(), [sends(&sent, &[2, 35])[..34].to_vec(), sends(&both, &[36, 69])].concat()], Ok(found(&left, json!([{"source": "memory", "outcome": "partial"}, {"source": "host_records", "outcome": "unavailable"}]))), 3),
-        ("an access that ends behind the fourth Find", |held| held.closes_at = Some("record"), true, [[vec![round(&searched); 3].concat(), vec![found(&[ranked("host_records", BUOY)], searched)]].concat(), sends(&sent, &[2, 35, 68, 101])[..100].to_vec()], Err("the service closed behind the fourth Find"), 3),
+        ("a memory gone and one changed", denies, true, [vec![two.clone(), json!({"outcome": "missing"}), changed("n", 2), changed("l", 3), changed("m", 4), content.clone()], vec![alone.clone(), read(3, "k", 1), read(4, "l", 1), read(5, "n", 2), read(6, "l", 3), read(7, "m", 4)]], Ok((found(std::slice::from_ref(&followed), closed.clone()), 1)), 1),
+        ("a memory changed by its key alone, and back to a pair", denies, true, [vec![found(&[ranked("memory", "l")], json!([memory])), changed("n", 1), changed("l", 1), changed("m", 1), at_one(content.clone())], vec![alone.clone(), read(3, "l", 1), read(4, "n", 1), read(5, "l", 1), read(6, "m", 1)]], Ok((found(&[at_one(followed)], with("denied")), 0)), 1),
+        ("a memory merged into the next, which is then retired", denies, true, [vec![two, changed("l", 4), content.clone(), json!({"outcome": "missing"})], vec![alone.clone(), read(3, "k", 1), read(4, "l", 4), read(5, "l", 1)]], Ok((found(&[], closed), 2)), 1),
+        ("a memory gone at its Read", |_| {}, true, [vec![found(&[ranked("memory", "k")], searched.clone()), json!({"outcome": "missing"})], vec![sent.clone(), read(3, "k", 1)]], Ok((found(&[], lost.clone()), 1)), 2),
+        ("a memory and a record gone beside a record that stays", |held| held.change = Some(("records", |held| drop(held.records.remove(TIDE)))), true, [vec![found(&[ranked("memory", "k"), json!({"source": "host_records", "key": TIDE, "revision": 3}), json!({"source": "host_records", "key": BUOY, "revision": 2})], searched.clone()), json!({"outcome": "missing"})], vec![sent, read(3, "k", 1)]], Ok((found(&[shown(BUOY, 2, "content", "harbor quay buoy")], lost.clone()), 2)), 4),
         ("a memory changed at every Read", denies, true, [vec![one, changed("l", 2), changed("k", 3), changed("l", 4), changed("k", 5), content], vec![alone, read(3, "k", 1), read(4, "l", 2), read(5, "k", 3), read(6, "l", 4)]], Err(unread), 1),
+        ("one of 31 records gone behind a memory that the gateway left out", |held| {
+            held.readers.insert("ada", (0..31).map(|at| &*format!("harbor-{at:02}").leak()).collect());
+            for key in held.readers["ada"].clone() { held.put(key, 1, "harbor"); }
+            held.change = Some(("records", |held| drop(held.records.remove("harbor-07"))));
+        }, true, [vec![found(&listed, searched)], vec![wide]], Ok((found(&left, lost), 1)), 33),
     ];
     let program = example_of(&PACKAGE, "live_question");
     for (row, set, takes, [mut answers, sent], expected, asked) in rows {
@@ -529,15 +477,16 @@ fn behind_a_scripted_gateway_each_answer_out_of_the_ordinary_has_its_end() {
             command.arg(answer.to_string());
         }
         let expected = match expected {
-            Ok(line) => (0, vec![line], vec![]),
+            Ok((line, 0)) => (0, vec![line], vec![]),
+            Ok((line, gone)) => (0, vec![line], vec![format!("{GONE}{gone}")]),
             Err(phrase) => (1, vec![], vec![format!("live_question: {phrase}")]),
         };
         let (code, mut printed, said) = ended(command);
-        // The host's own word holds the time of its fetch, which the tests of a real gateway hold within the run. Here
-        // a row holds in its place whether it is a time.
+        // The host's own word holds the time of its fetch, which the tests of a real gateway hold within the run. Here a
+        // row holds in its place whether the word carries one: a number, or `null` under a clock ahead of 1970.
         for line in &mut printed {
             if let Some(at) = line["sources"][1].get_mut("fetched_at_ms") {
-                *at = json!(at.is_u64());
+                *at = json!(at.is_u64() || at.is_null());
             }
         }
         let (requests, said): (Vec<_>, _) =
