@@ -1301,7 +1301,9 @@ a head that Read serves; any other head that the provider resolves the key to re
 Read gives:
 
 - **A correction** keeps the key and gives the record another revision: Read of the old pair answers `changed`
-  with the same key and the new revision, and content is answered only for the current pair.
+  with the same key and the new revision, and content is answered only for the current pair. A store may give a
+  correction an id of its own beside the key. Such an id is no key: where the provider leads it to the record, a Read of
+  it answers as a Read of an earlier key of the record does.
 - **A merge or a fold** leaves one surviving record. Read of a merged key answers `changed` naming the
   survivor's key and revision, also when the revision numbers match; the survivor's own key does not change.
 - **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
