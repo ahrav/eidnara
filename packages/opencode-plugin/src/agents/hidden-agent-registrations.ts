@@ -1,4 +1,4 @@
-import { buildAllowOnlyPermission } from "./permissions";
+import { buildAllowOnlyPermission, CONTEXT_RESEARCHER_ALLOWED_TOOLS } from "./permissions";
 
 /** A step budget below one cannot run a turn, and the host rejects a fractional count, so only a positive integer at or under `cap` is kept. */
 function clampHiddenAgentStepLimit(value: unknown, cap: number): number {
@@ -36,7 +36,7 @@ export function buildHiddenAgentRegistrations(args: {
             hidden: true,
             description: HIDDEN_AGENT_DESCRIPTION,
             prompt: args.context_researcherPrompt,
-            allowedTools: ["eidnara_search", "aft_outline", "aft_zoom"],
+            allowedTools: CONTEXT_RESEARCHER_ALLOWED_TOOLS,
             maxSteps: 40,
             overrides: args.context_researcherOverrides,
         },

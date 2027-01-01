@@ -53,7 +53,7 @@
 //! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
 //! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
 //! carries version 1 alone. A case that
-//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-two of
+//! expects a result takes each word of its query as a term, which the contract leaves to the provider, and forty-three of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
 //! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
@@ -76,7 +76,8 @@
 //! provider may answer `idle`: `capture-by-tool-and-assistant`, `capture-answered`,
 //! `capture-by-user`, `capture-result-twice`, `capture-offer-twice`, `capture-work-behind-a-reach`,
 //! `capture-quoting-another-part`, `capture-work-of-another-binding`, `capture-second-lease`, `capture-refused`,
-//! `capture-cancelled`, `capture-failed`, `capture-late-result` and `capture-of-a-transient-source`. The second to the
+//! `capture-cancelled`, `capture-failed`, `capture-late-result`, `capture-of-a-transient-source` and
+//! `capture-by-the-assistant-behind-a-reach`. The second to the
 //! fourth, the sixth and the ninth
 //! expect one statement, which opens with `User stated:`, of an output that quotes one part, where a `taken` says
 //! nothing of what was stored. Those five, and `capture-by-tool-and-assistant` and `capture-quoting-another-part`, which

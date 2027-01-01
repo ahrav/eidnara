@@ -184,8 +184,10 @@ of its own; doctor then sees no `host.connection_file` in it and checks the
 managed daemon. One `doctor` run observes the daemon once for every harness.
 It names each file, the user's or the project's, that says `false` for
 `memory.enabled`, by the files and not by what a running daemon has read.
-It writes nothing. For Pi the project is the root of the checkout, for OpenCode
-the directory itself. No project is named where a session has none.
+It writes nothing. The project is the root of the checkout, or the directory
+itself outside of one. For a folder below that root a line says that OpenCode
+goes by the folder where Eidnara already holds a memory or a message under it.
+No project is named where a session has none.
 `doctor --force` repairs configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,

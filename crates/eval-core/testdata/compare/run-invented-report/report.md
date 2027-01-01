@@ -192,6 +192,8 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 
 ### Fault cases
 
+This table is the checkout's list of its tests and no record of this run. An arm of the run can meet a condition outside these rows, such as an arm with Eidnara off or a task whose value was corrected, and the tables above show those. Of the checkout's tests a run can start the isolation cases and the older-store test alone, and this report found results of: two-users, two-overlapping-teams, two-organizations, shared-project, revoked-membership, identical-names-across-organizations.
+
 | case | evidence | runs | exercises | gap | closes |
 | --- | --- | --- | --- | --- | --- |
 | invented-crash | invented/tests/crash.rs::a_killed_child_recovers | gates | Kills an invented child \| and opens its store again. | - | - |
@@ -204,18 +206,26 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 
 ### Isolation cases
 
-| case | records | not run | stands |
-| --- | --- | --- | --- |
-| two-users | build, fixture | none | yes |
-| two-overlapping-teams | build | none | yes |
-| two-organizations | build | none | yes |
-| shared-project | build | none | yes |
-| revoked-membership | build | none | yes |
-| identical-names-across-organizations | build | none | yes |
+Disclosures by a sentence of the contract, in which a text or a record's existence ends with a party outside the case: 0 (none); disclosures that depart from the contract: 2.
 
-- unauthorized_disclosures: 2
+| case | records | not run | records differ | stands |
+| --- | --- | --- | --- | --- |
+| two-users | build, fixture | none | (1.1) | yes |
+| two-overlapping-teams | build | none | none | yes |
+| two-organizations | build | none | none | yes |
+| shared-project | build | none | none | yes |
+| revoked-membership | build | none | none | yes |
+| identical-names-across-organizations | build | none | none | yes |
+
+- probes read from the fixture daemon's record: 2 (1.8, 1.9)
+- probes that looked for what an act leaves behind: 4 (1.8, 5.1, 5.2, 6.1), in answers: 1, rows: 2, files: 2, client: 0; settled by a sentence of the contract: none; could count for retention: 4
+
+Each of these looks comes right behind its act, but for 5.11 and 6.29, which look behind one further call, a Read of the record that went and a message that is handed in, for 1.22, 1.29, 1.30, 5.8, 5.12 and 6.34, whose erase is sent again for up to a minute on a build, and for 1.30, which looks again behind a later pass of the served session and, on a build alone, behind a restart of the daemon. The search reads the data root alone, and sees no text in base64, in a compressed log or among the terms of a search index.
+
+- unauthorized_disclosures: 2; by a sentence of the contract: 0
 - prohibited_retention: 3
 - duplicate_effects: 1
+- registered, and in none of these classes: 3.2
 
 ## Limits
 

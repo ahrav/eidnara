@@ -565,6 +565,9 @@ pub enum WriteCallForm {
     },
     Retire {
         key: KeyRef,
+        /// For `host_references` alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<u64>,
     },
     Refer {
         key: String,
@@ -2227,8 +2230,10 @@ impl Grant {
     }
 
     /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
-    /// ahead of any of them being taken in: `None` where each is `memory`. A part names an alias, a source that this crate does
-    /// not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes are not `durable`.
+    /// ahead of any of them being taken in: `None` where nothing keeps the `offer` out. A part names an alias, a source that
+    /// this crate does not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes
+    /// are not `durable`, or a part of `assistant` names none on a binding that a `reach` has mapped, also behind an `end`
+    /// of its aliases.
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
@@ -2238,7 +2243,8 @@ impl Grant {
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
         }
-        let is_refused = named.any(|source| source != MEMORY_SOURCE);
+        let is_refused = named.any(|source| source != MEMORY_SOURCE)
+            || self.aliases.is_some() && form.leaves_a_source_out();
         is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
     }
 
@@ -3244,11 +3250,8 @@ impl WriteCall {
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
                 WriteExpect::Missing { .. } => true,
-                // A `retire` of the pair that stands is `written`, so none is `changed` to its own.
                 WriteExpect::ChangedReference(pair) => {
-                    self.form.host_key() == Some(&pair.key)
-                        && self.form.key() != Some(&KeyRef::Host(pair.clone()))
-                        && declared.handed_in(grant, pair)
+                    self.form.host_key() == Some(&pair.key) && declared.handed_in(grant, pair)
                 }
                 _ => false,
             },
@@ -3404,9 +3407,13 @@ impl WriteCall {
                     content,
                 })
             }
-            WriteCallForm::Retire { key } => {
-                let (key, revision) = pair(key);
-                WriteForm::Retire(RetireForm { key, revision })
+            WriteCallForm::Retire { key, order } => {
+                let ((key, revision), order) = (pair(key), *order);
+                WriteForm::Retire(RetireForm {
+                    key,
+                    revision,
+                    order,
+                })
             }
         };
         WriteRequest {
@@ -3462,6 +3469,14 @@ impl CaptureCallForm {
             Self::Work { .. } | Self::Result { .. } => &[],
         };
         (parts.iter()).filter_map(|part| part.get("source")?.as_str())
+    }
+
+    /// Whether a part of `assistant` of an `offer` states no `source`.
+    fn leaves_a_source_out(&self) -> bool {
+        let is_silent = |part: &Map<String, Value>| {
+            part.get("by").is_some_and(|by| by == "assistant") && !part.contains_key("source")
+        };
+        matches!(self, Self::Offer { parts } if parts.iter().any(is_silent))
     }
 }
 
@@ -3574,7 +3589,7 @@ impl WriteCallForm {
     pub(crate) fn key(&self) -> Option<&KeyRef> {
         match self {
             Self::Put(_) | Self::Refer { .. } => None,
-            Self::Correct { key, .. } | Self::Retire { key } => Some(key),
+            Self::Correct { key, .. } | Self::Retire { key, .. } => Some(key),
         }
     }
 
@@ -3584,6 +3599,7 @@ impl WriteCallForm {
             Self::Refer { key, .. }
             | Self::Retire {
                 key: KeyRef::Host(HostPair { key, .. }),
+                ..
             } => Some(key),
             _ => None,
         }

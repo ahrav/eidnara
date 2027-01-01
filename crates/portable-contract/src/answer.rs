@@ -778,7 +778,9 @@ pub enum Refusal {
     /// record that the earlier one wrote has been erased. This one takes no effect.
     WriteIdReused,
     RecordProtected,
-    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`. No part is taken in.
+    /// On a `capture` alone: a part of the `offer` names a source of another class than `durable`, or, on a binding that
+    /// has answered `reached`, a part of `assistant` states no `source`. No part is taken in. [`crate::Part::source`] has
+    /// what a host states there, and which part it leaves out.
     UnsupportedUse,
     /// Decoded from a refusal word this crate does not know, and from a known one that the answer's operation does not
     /// answer: on Find, Read and `end` every word but `malformed_request`; on Bind the two words of a `write` and the one of
@@ -1238,13 +1240,13 @@ pub enum WriteBody {
 #[non_exhaustive]
 pub enum WriteOutcome {
     /// Of `memory`, the write took effect, now or when it was first sent: the new record's first pair, the corrected record's
-    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: behind a
-    /// `retire` no reference stands under the key, and a `refer` leaves the caller nothing to do, unless an earlier `retire`
-    /// of the pair has an unknown outcome or is sent again: that one can still take the reference out, and a `refer` at a
-    /// higher `order` brings it back. It does not say that this send changed anything.
+    /// new pair or the pair that was retired. Of `host_references`, the pair sent is acknowledged: a `refer` leaves the
+    /// caller nothing to do, and no reference stood under the key once the provider had judged a `retire`. It does not say that
+    /// this send changed anything.
     Written { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: the record, or the host's reference, is current under this key
-    /// and revision.
+    /// and revision. To a `refer` or a `retire` of `host_references` it can name the pair sent: the reference that stands was
+    /// handed in at or above the `order` of the `refer`, or above that of the `retire`.
     Changed { key: String, revision: u64 },
     /// A `correct`, a `retire` or a `refer` wrote nothing: a Read of its pair answers `missing`, or no reference stands
     /// under the host's key.
@@ -1256,7 +1258,7 @@ pub enum WriteOutcome {
     /// The write may have taken effect or may still take effect. A caller sends the same `write` of `memory` again to settle
     /// it, in the same store and under the same workspace identity, principal and `write_id`. One of `host_references`, sent
     /// again a bounded number of times, is judged against what stands then and does not settle whether the first send took
-    /// effect: a `retire` can take out a later hand-in of the same revision.
+    /// effect. A `retire` sent again keeps its `order`, so it takes out no reference handed in above that `order`.
     #[serde(other)]
     Unavailable,
 }
@@ -1309,7 +1311,8 @@ pub enum CaptureOutcome {
     /// An `offer` may have handed in all of its parts, some or none, and a `result` may have ended its lease. The host sends
     /// the same one again under a new request id, on a binding of the same store, workspace, principal and host session,
     /// where no part takes effect twice for as long as the provider knows it again, and no `result` does. A `work` may have
-    /// given out a lease, which stands until it ends. Decoded also from an outcome word this crate does not know.
+    /// given out a lease, which stands until it ends. An `offer` sent again on a binding that has answered `reached` states
+    /// the `source` of each part of `assistant`. Decoded also from an outcome word this crate does not know.
     #[serde(other)]
     Unavailable,
 }

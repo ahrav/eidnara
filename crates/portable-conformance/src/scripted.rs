@@ -126,9 +126,10 @@ struct Binding {
     owner: Owner,
     /// The memory each alias reaches that no `end` named.
     aliases: HashMap<String, Owner>,
-    /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
-    /// binding.
+    /// The Bind, whose `sources` lose each that an `end` named.
     request: BindRequest,
+    /// Whether a `reach` has mapped the binding, which takes no second one; an `end` of its aliases leaves it so.
+    is_reached: bool,
     /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
     lost: bool,
 }
@@ -353,7 +354,8 @@ impl ScriptedProvider {
 
     /// What an `offer` is answered where the binding may not hand each of its parts in, by the class that Bind's answer names
     /// for the part's source: `denied` where one has none, being an alias, a source that Bind did not list or one that the
-    /// provider does not, and else `unsupported_use` where one is not `durable`.
+    /// provider does not, and else `unsupported_use` where one is not `durable`, or where a part of `assistant` names none
+    /// on a binding that a `reach` has mapped.
     fn unkept(&self, binding: &Binding, form: &CaptureForm) -> Option<CaptureBody> {
         let CaptureForm::Offer(OfferForm { parts }) = form else {
             return None;
@@ -368,7 +370,9 @@ impl ScriptedProvider {
         if classes.contains(&None) {
             return Some(CaptureBody::Answered(CaptureOutcome::Denied));
         }
-        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable));
+        let is_silent = |part: &Part| part.by == Author::Assistant && part.source.is_none();
+        let is_kept = classes.iter().all(|of| *of == Some(Retention::Durable))
+            && !(binding.is_reached && parts.iter().any(is_silent));
         let refusal = Refusal::UnsupportedUse;
         (!is_kept).then_some(CaptureBody::Refused { refusal })
     }
@@ -496,7 +500,7 @@ impl ScriptedProvider {
                 let revision = row.revision;
                 Ok(Stored { key, revision })
             }
-            WriteForm::Retire(RetireForm { key, revision }) => {
+            WriteForm::Retire(RetireForm { key, revision, .. }) => {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
@@ -576,6 +580,7 @@ impl ScriptedProvider {
     ) -> Result<HashMap<String, Owner>, ReachBody> {
         let allowed = |binding: &&Binding| {
             binding.takes(REACH_WORD)
+                && !binding.is_reached
                 && (request.sources.iter())
                     .all(|entry| binding.names(&entry.source) && !has_host_prefix(&entry.source))
         };
@@ -818,11 +823,12 @@ impl Store {
         }
     }
 
-    /// Takes a `refer` above the last order of its key, or a `retire` of the pair that stands, and answers any other from
-    /// what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change nothing.
+    /// Takes a `refer` above the last order of its key, or a `retire` at or above the order of what stands, and answers any
+    /// other from what stands. A `refer` equal to what stands and a `retire` of a retired key are `written` and change
+    /// nothing.
     fn refer(&mut self, owner: Owner, principal: String, form: &WriteForm) -> WriteOutcome {
         let (WriteForm::Refer(ReferForm { key, revision, .. })
-        | WriteForm::Retire(RetireForm { key, revision })) = form
+        | WriteForm::Retire(RetireForm { key, revision, .. })) = form
         else {
             return WriteOutcome::Denied;
         };
@@ -844,8 +850,8 @@ impl Store {
                 held.is_none_or(|held| next.order > held.order || next == *held)
                     .then_some(next)
             }
-            (WriteForm::Retire(_), Some(&Reference { order, .. }))
-                if stands.is_none_or(|stands| stands.revision == revision) =>
+            (WriteForm::Retire(retire), Some(&Reference { order, .. }))
+                if stands.is_none() || Some(order) <= retire.order =>
             {
                 let standing = None;
                 Some(Reference { order, standing })
@@ -1076,6 +1082,7 @@ impl Provider for ScriptedProvider {
             owner,
             aliases: HashMap::new(),
             request,
+            is_reached: false,
             lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
@@ -1110,7 +1117,7 @@ impl Provider for ScriptedProvider {
                 let binding = self.store.gateways.get_mut(gateway).expect("it is bound");
                 let binding = binding.as_mut().expect("its binding stands");
                 binding.aliases = aliases;
-                binding.request.operations.retain(|word| word != REACH_WORD);
+                binding.is_reached = true;
                 let outcome = ReachOutcome::Reached;
                 ReachBody::Answered { outcome }
             }
@@ -1627,7 +1634,12 @@ mod tests {
         let (key, revision) = ("k".to_owned(), 7);
         let acknowledged = WriteBody::Answered(WriteOutcome::Written { key, revision });
         let (key, revision) = ("k".to_owned(), 7);
-        let retire = WriteForm::Retire(RetireForm { key, revision });
+        let order = Some(9);
+        let retire = WriteForm::Retire(RetireForm {
+            key,
+            revision,
+            order,
+        });
         for form in [refer(4), retire] {
             let body = written(&mut provider, &handle, HOST_REFERENCES_SOURCE, form);
             assert_eq!(body, acknowledged);
@@ -1874,6 +1886,41 @@ mod tests {
                 assert_eq!(answered, answer, "{outcome}");
             }
             assert_eq!(summaries(&provider), ["User stated: kite"], "{outcome}");
+        }
+    }
+
+    /// An outcome moves the parts of its own piece and no other. A part of a piece whose output was taken is leased to
+    /// nobody again, and a part that was handed in while the lease stood is leased behind each outcome: alone behind
+    /// `refused`, and beside the piece's own part behind `cancelled` and `failed`. Rejects a provider that gives up at a
+    /// `refused` every part that waits, and one that hands out again behind the two others every part it ever held.
+    #[test]
+    fn an_outcome_moves_the_parts_of_its_own_piece_alone() {
+        for (outcome, again) in [
+            ("refused", &["lamp"][..]),
+            ("cancelled", &["kite", "lamp"]),
+            ("failed", &["kite", "lamp"]),
+        ] {
+            let mut provider = ScriptedProvider::optional_operations();
+            let own = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
+            let jar = [["j", "user", "jar"]];
+            assert_eq!(offered(&mut provider, "g", &own, &jar), ACCEPTED);
+            let worked = asked(&mut provider, "g", &own).expect("a piece");
+            let taken = returns(&mut provider, "g", &own, &worked.work_id, "[]");
+            assert_eq!(taken, TAKEN);
+            let kite = [["k", "user", "kite"]];
+            assert_eq!(offered(&mut provider, "g", &own, &kite), ACCEPTED);
+            let leased = asked(&mut provider, "g", &own).expect("a second piece");
+            let lamp = [["l", "user", "lamp"]];
+            assert_eq!(offered(&mut provider, "g", &own, &lamp), ACCEPTED);
+            let form = json!({"work_id": leased.work_id, "outcome": outcome});
+            let answered = sends(&mut provider, "g", &own, "result", form);
+            assert_eq!(answered, TAKEN, "{outcome}");
+            let next = asked(&mut provider, "g", &own).expect("the parts that wait");
+            let texts = ["jar", "kite", "lamp"];
+            let held: Vec<&str> = (next.prompt.lines())
+                .filter(|line| texts.contains(line))
+                .collect();
+            assert_eq!(held, again, "{outcome}");
         }
     }
 
