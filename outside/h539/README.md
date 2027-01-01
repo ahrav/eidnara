@@ -1,0 +1,23 @@
+# Outside seat h539 (explore, fields; O5.3): what stands where
+
+The seat's bet: the rendered boundary of a session, read as a network reads a sender's window. A pass whose request
+does not declare the rendered boundary serves that boundary again and folds nothing behind it; the comparison runs
+the default branch's way and two holds in one binary.
+
+- `crates/daemon/src/transform.rs`: the prototype (one condition behind the plan of a pass, and the switch of the
+  arms for a test binary and the fixture host, `H539_UNDECLARED_ADVANCE` = `advances`, `declared` or `held`).
+- `crates/daemon/src/transform/outside_h539.rs`: the roads through the handler against a real store.
+  `cargo test --locked -p daemon --lib h539_ -- --nocapture --test-threads=1 | grep '^h539'`
+- `packages/e2e-tests/outside-h539/run.ts`: the same roads through the fixture daemon and the wire, profile `pi`,
+  with the consumer and the rig of outside seat h365 (`h365-consumer.ts`, `h365-rig.ts`, copied from
+  `eid-outside/eid-1/outside-h365-ergonomics` at `15ffe4e889`, one import's path changed).
+  `cd packages/e2e-tests && H365_SCRATCH=$(mktemp -d "$TMPDIR/h539.XXXXXX") bun outside-h539/run.ts | grep '^h539wire'`
+- `outside/h539/records/h539-lib-table-run1.txt` to `run3.txt`: the lines of three runs of the library test (451 lines
+  each, the same byte for byte).
+- `outside/h539/records/h539-wire-table-run1.txt` to `run3.txt`: the lines of three runs through the daemon process
+  (189 lines each, the same byte for byte); `wire-cases/` holds the exchanges of the first run, one file a road and arm.
+- `outside/h539/records/suite/`: the daemon's library tests under each arm as the binary's default: the result line
+  and the names of the failed tests, and the two runs of the default branch's own build.
+- `outside/h539/requests/`: the seat's requests as they stood at its end.
+
+Nothing here is part of a tree that lands. No model was called.

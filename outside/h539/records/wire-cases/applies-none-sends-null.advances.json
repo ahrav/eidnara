@@ -1,0 +1,742 @@
+{
+ "cell": "applies-none-sends-null.advances",
+ "session": "h365-applies-none-sends-null.advances",
+ "exchanges": [
+  {
+   "n": 1,
+   "label": "pass 1: never",
+   "at": "2027-01-01T14:05:47.455Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-1-6fcee4fe15dff239",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m201",
+    "rows": 201
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-1-6fcee4fe15dff239",
+    "boundary": null,
+    "boundary_id": "",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 193,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "first_render",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-1",
+    "reconcile_pending": false,
+    "row_version": 1,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 1,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,0,201)"
+    ]
+   }
+  },
+  {
+   "n": 2,
+   "label": "pass 2: never",
+   "at": "2027-01-01T14:05:47.743Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-2-4c349c6b764a025a",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m203",
+    "rows": 203
+   },
+   "answer": {
+    "action": "HARD",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-2-4c349c6b764a025a",
+    "boundary": {
+     "mid": "m32",
+     "sequence": 1
+    },
+    "boundary_id": "m32#0",
+    "committed": true,
+    "decision": "HARD",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 195,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-2",
+    "reconcile_pending": false,
+    "row_version": 7,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 2,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,32,171)"
+    ]
+   }
+  },
+  {
+   "n": 3,
+   "label": "pass 3: never",
+   "at": "2027-01-01T14:05:47.932Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-3-941091ef2013c1b9",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m205",
+    "rows": 205
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-3-941091ef2013c1b9",
+    "boundary": {
+     "mid": "m64",
+     "sequence": 2
+    },
+    "boundary_id": "m64#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 197,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-3",
+    "reconcile_pending": false,
+    "row_version": 13,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 3,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,64,141)"
+    ]
+   }
+  },
+  {
+   "n": 4,
+   "label": "pass 4: never",
+   "at": "2027-01-01T14:05:48.117Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-4-4a40109a72628021",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m207",
+    "rows": 207
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-4-4a40109a72628021",
+    "boundary": {
+     "mid": "m96",
+     "sequence": 3
+    },
+    "boundary_id": "m96#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 199,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-4",
+    "reconcile_pending": false,
+    "row_version": 19,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 4,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,96,111)"
+    ]
+   }
+  },
+  {
+   "n": 5,
+   "label": "pass 5: never",
+   "at": "2027-01-01T14:05:48.292Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-5-379210903809589c",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m209",
+    "rows": 209
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-5-379210903809589c",
+    "boundary": {
+     "mid": "m128",
+     "sequence": 4
+    },
+    "boundary_id": "m128#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 201,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-5",
+    "reconcile_pending": false,
+    "row_version": 25,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 5,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,128,81)"
+    ]
+   }
+  },
+  {
+   "n": 6,
+   "label": "pass 6: never",
+   "at": "2027-01-01T14:05:48.463Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-6-2960123c161e9bf1",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m211",
+    "rows": 211
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-6-2960123c161e9bf1",
+    "boundary": {
+     "mid": "m160",
+     "sequence": 5
+    },
+    "boundary_id": "m160#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 15000,
+      "protected_start_ordinal": 203,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-6",
+    "reconcile_pending": false,
+    "row_version": 31,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 6,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,160,51)"
+    ]
+   }
+  },
+  {
+   "n": 7,
+   "label": "pass 7: never",
+   "at": "2027-01-01T14:05:48.631Z",
+   "sent": {
+    "kind": "transform",
+    "session_id": "h365-applies-none-sends-null.advances",
+    "boundary": null,
+    "base_revision": "h365-h365-applies-none-sends-null.advances-7-19f8958cfe503d5c",
+    "serializer_profile": "pi",
+    "render_config": "h365",
+    "usage": {
+     "current_total_input_tokens": 60200,
+     "context_limit_tokens": 70000
+    }
+   },
+   "window": {
+    "from": "m1",
+    "to": "m213",
+    "rows": 213
+   },
+   "answer": {
+    "action": "SOFT",
+    "base_revision": "h365-h365-applies-none-sends-null.advances-7-19f8958cfe503d5c",
+    "boundary": {
+     "mid": "m192",
+     "sequence": 6
+    },
+    "boundary_id": "m192#0",
+    "committed": true,
+    "decision": "SOFT",
+    "history_summarizer": {
+     "fired": true,
+     "keeps_failing": false,
+     "no_fire": null,
+     "progress": {
+      "eligible_chunk_tokens": 5856,
+      "protected_start_ordinal": 205,
+      "protected_tail_n_tokens": 3640,
+      "tail_size_bar": 15000
+     },
+     "project_memory": {
+      "kind": "canonical",
+      "known_as_of": 0,
+      "revision": 16954902495198337000,
+      "truncated": false
+     },
+     "reason": "force_band",
+     "state": "idle"
+    },
+    "materialize_reason": "coverage_fold",
+    "output_revision": "5455f-18f6aa4ca32ec1d7-7",
+    "reconcile_pending": false,
+    "row_version": 37,
+    "served_from": "transform",
+    "status": "ok",
+    "surface_state": "inactive",
+    "version": 7,
+    "operations_shape": [
+     "insert(2)",
+     "keep(input,192,21)"
+    ]
+   }
+  }
+ ],
+ "looks": [
+  {
+   "at": "2027-01-01T14:05:47.729Z",
+   "label": "behind pass 1",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    }
+   ],
+   "run_alive": false,
+   "anchors": []
+  },
+  {
+   "at": "2027-01-01T14:05:47.919Z",
+   "label": "behind pass 2",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2027-01-01T14:05:48.104Z",
+   "label": "behind pass 3",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2027-01-01T14:05:48.280Z",
+   "label": "behind pass 4",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2027-01-01T14:05:48.452Z",
+   "label": "behind pass 5",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    },
+    {
+     "start": "m129#0",
+     "end": "m160#0",
+     "seq": 5
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m128",
+     "sequence": 4
+    },
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2027-01-01T14:05:48.617Z",
+   "label": "behind pass 6",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    },
+    {
+     "start": "m129#0",
+     "end": "m160#0",
+     "seq": 5
+    },
+    {
+     "start": "m161#0",
+     "end": "m192#0",
+     "seq": 6
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m160",
+     "sequence": 5
+    },
+    {
+     "mid": "m128",
+     "sequence": 4
+    },
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  },
+  {
+   "at": "2027-01-01T14:05:48.754Z",
+   "label": "behind pass 7",
+   "segments": [
+    {
+     "start": "m1#0",
+     "end": "m32#0",
+     "seq": 1
+    },
+    {
+     "start": "m33#0",
+     "end": "m64#0",
+     "seq": 2
+    },
+    {
+     "start": "m65#0",
+     "end": "m96#0",
+     "seq": 3
+    },
+    {
+     "start": "m97#0",
+     "end": "m128#0",
+     "seq": 4
+    },
+    {
+     "start": "m129#0",
+     "end": "m160#0",
+     "seq": 5
+    },
+    {
+     "start": "m161#0",
+     "end": "m192#0",
+     "seq": 6
+    },
+    {
+     "start": "m193#0",
+     "end": "m204#0",
+     "seq": 7
+    }
+   ],
+   "run_alive": false,
+   "anchors": [
+    {
+     "mid": "m192",
+     "sequence": 6
+    },
+    {
+     "mid": "m160",
+     "sequence": 5
+    },
+    {
+     "mid": "m128",
+     "sequence": 4
+    },
+    {
+     "mid": "m96",
+     "sequence": 3
+    },
+    {
+     "mid": "m64",
+     "sequence": 2
+    },
+    {
+     "mid": "m32",
+     "sequence": 1
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "{\"road\":\"applies-none-sends-null\",\"arm\":\"advances\",\"rows\":[{\"pass\":1,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"HARD\",\"committed\":true,\"answered\":\"null\",\"renderedBefore\":0,\"renderedAfter\":0,\"recipe\":\"insert(2) keep(input,0,201)\",\"toModel\":\"m1..m201 (201 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":2,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"HARD\",\"committed\":true,\"answered\":\"m32/1\",\"renderedBefore\":0,\"renderedAfter\":1,\"recipe\":\"insert(2) keep(input,32,171)\",\"toModel\":\"m1..m203 (203 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":3,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"SOFT\",\"committed\":true,\"answered\":\"m64/2\",\"renderedBefore\":1,\"renderedAfter\":2,\"recipe\":\"insert(2) keep(input,64,141)\",\"toModel\":\"m1..m205 (205 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":4,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"SOFT\",\"committed\":true,\"answered\":\"m96/3\",\"renderedBefore\":2,\"renderedAfter\":3,\"recipe\":\"insert(2) keep(input,96,111)\",\"toModel\":\"m1..m207 (207 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":5,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"SOFT\",\"committed\":true,\"answered\":\"m128/4\",\"renderedBefore\":3,\"renderedAfter\":4,\"recipe\":\"insert(2) keep(input,128,81)\",\"toModel\":\"m1..m209 (209 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":6,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"SOFT\",\"committed\":true,\"answered\":\"m160/5\",\"renderedBefore\":4,\"renderedAfter\":5,\"recipe\":\"insert(2) keep(input,160,51)\",\"toModel\":\"m1..m211 (211 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"},{\"pass\":7,\"step\":\"never\",\"declared\":\"null\",\"declaredSequence\":0,\"action\":\"SOFT\",\"committed\":true,\"answered\":\"m192/6\",\"renderedBefore\":5,\"renderedAfter\":6,\"recipe\":\"insert(2) keep(input,192,21)\",\"toModel\":\"m1..m213 (213 of the host's, 0 of the daemon's)\",\"missing\":-1,\"twice\":-1,\"sha\":\"-\"}]}"
+ ]
+}
