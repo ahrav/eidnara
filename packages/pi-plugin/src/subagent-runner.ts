@@ -129,8 +129,6 @@ function resolveSubagentExtensionEntry(entry: string): string {
         : trimmed;
 }
 
-const PI_READ_ONLY_BUILTINS = ["read", "grep", "find", "ls"] as const;
-
 /**
  * Agents in `SEARCH_ONLY_SUBAGENT_TOOL_AGENTS` load the lean child extension for `eidnara_search`.
  * ContextResearcher is retrieval-only and uses `eidnara_search`.
@@ -141,13 +139,12 @@ const SEARCH_ONLY_SUBAGENT_TOOL_AGENTS: ReadonlySet<string> = new Set(["context-
 
 /**
  * Agents in `STRICT_TOOL_ALLOWLIST_ENTRIES` must run under Pi's hard `--tools` allow-list, not merely a narrowed extension.
- * When AFT is absent, optional AFT tool names are absent; when a provider registers them, filtering allows them.
  *
  * Pi enforces this capability boundary.
  */
 const STRICT_TOOL_ALLOWLIST_ENTRIES: readonly (readonly [string, readonly string[]])[] = [
-    // ContextResearcher excludes `write`, `bash`, and `eidnara_memory`.
-    ["context-researcher", [...PI_READ_ONLY_BUILTINS, "eidnara_search"]],
+    // The block of `/eidnara-aug` says that it comes from the project's stored memory, so the search is the one tool.
+    ["context-researcher", ["eidnara_search"]],
 ];
 
 const STRICT_TOOL_ALLOWLIST: ReadonlyMap<string, readonly string[]> = new Map(

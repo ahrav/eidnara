@@ -8,7 +8,8 @@
  * - `ANSWERED` stands in the result and in the model's first answer, and in no other text. No byte of the product's may
  *   hold it where the tool is listed.
  * - `REPEATED` stands in a later answer too, which is kept as any text is.
- * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, which is kept as well (#2361).
+ * - `SUMMARIZED` stands in the result and in a summary that the harness makes itself, of which the text is kept in a
+ *   control session alone (#2361).
  *
  * `ADDED` stands in the first answer alone, so that its text is searched for apart from the result's.
  *
@@ -26,10 +27,11 @@ import {
     readFileSync,
     readlinkSync,
     realpathSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
 import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { requireTrustedAncestors } from "./atomic-publish";
@@ -545,10 +547,30 @@ export function roomFault(dir = tmpdir()): string | undefined {
     }
 }
 
+/** The fixture daemon at each path as this process first started it: the file's identity, its length and its time. */
+const fixtures = new Map<string, string>();
+
+/**
+ * Throws where the file at `fixtureBin` is another than the one that a session of this process first started there. A
+ * build in the tree writes a new file under the old name, and the sessions behind it would search another daemon.
+ */
+export function requireSameFixture(fixtureBin: string): void {
+    const { dev, ino, size, mtimeNs } = statSync(fixtureBin, { bigint: true });
+    const now = [dev, ino, size, mtimeNs].join(" ");
+    const first = fixtures.get(fixtureBin) ?? now;
+    fixtures.set(fixtureBin, first);
+    if (first !== now)
+        throw new Error(
+            `the fixture daemon at ${fixtureBin} changed under the run: build nothing in its tree while it runs`,
+        );
+}
+
 /** Runs a session in a directory of its own and searches it at each point. */
 export async function runSession(options: SessionOptions): Promise<Shown> {
     options.stop?.throwIfAborted();
-    return inOwnDirectory((env, root, opened) => walk(env, root, options, opened));
+    // The daemon works in the session's directory, so a fixture path given relative to the caller's is resolved here.
+    const session = { ...options, fixtureBin: resolve(options.fixtureBin) };
+    return inOwnDirectory((env, root, opened) => walk(env, root, session, opened));
 }
 
 async function walk(
@@ -566,8 +588,19 @@ async function walk(
         source_capture: { enabled: true },
         ...(isListed && { retention: { transient_tools: [LISTED_TOOL] } }),
     };
+    requireSameFixture(fixtureBin);
+    // The daemon has the session's home and data root, as each harness has, and works in that home, so what it writes
+    // below either or by a relative path is searched as well.
+    const daemonEnv = {
+        HOME: root,
+        PWD: root,
+        XDG_DATA_HOME: env.dataDir,
+        XDG_STATE_HOME: join(root, "state"),
+        XDG_CACHE_HOME: env.cacheDir,
+    };
     const host = await product.startHost(env.dataDir, fixtureBin, {
         daemonConfig: userFile,
+        daemonEnv,
         productionSearchManifest: payloadManifest,
     });
     opened.unshift({ dispose: () => host.stop() });
@@ -577,8 +610,14 @@ async function walk(
     // A text leaves the capture queue once it is read for memory, and the daemon then writes the store's log back. So the
     // reading waits until both are searched behind the fold.
     const isQueueSearched = Promise.withResolvers<void>();
-    live.holds = ({ caller }) =>
-        caller === "memory_capture" ? isQueueSearched.promise : undefined;
+    // The daemon keeps the messages of one pass at a time, and a pass that comes meanwhile is kept with the next one, where
+    // one comes. So the model answers once that is done, and a tool's result is kept behind its own turn. Where this wait
+    // fails the answer goes out, and `settle` behind the turn names the fault.
+    const goOn = () => undefined;
+    live.holds = ({ caller }) => {
+        if (caller === "memory_capture") return isQueueSearched.promise;
+        return caller === "conversation" ? host.settledSourceCapture().then(goOn, goOn) : undefined;
+    };
     opened.unshift({ dispose: async () => isQueueSearched.resolve() });
     const open = harness === "Pi" ? openPi : openOpenCode;
     const session = await open({ product, env, host, userFile });
@@ -795,6 +834,7 @@ async function walk(
     const behindStop = await look("behind a stop");
     const isNewestAnswerQueued = hasRow(behindStop.queue, newestAnswer());
 
+    requireSameFixture(fixtureBin);
     await host.restartHost();
     await awaitStore(host, env.workdir);
     const behindStart = await look("behind a start");

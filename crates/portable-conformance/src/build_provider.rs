@@ -36,6 +36,12 @@ const MANAGED_DIR: &str = "eidnara";
 /// The provider's own directory in the data root.
 const SCRATCH_DIR: &str = "portable-conformance";
 const SEEDING_MARKER: &str = "portable-seeding.marker";
+/// The daemon's lifetime lock under the data root, which its process holds exclusively by `flock` while it lives.
+const LIFETIME_LOCK: &str = ".eidnara-coordination/lifetime.lock";
+/// Sends the signal `$1` to the process that holds the file `$2`, of inode `$3`, open and locked so, and prints its id;
+/// it ends with 3 where five passes over `/proc/locks`, 50 ms apart, name no such process: one pass can miss a line.
+const SIGNAL_THE_HOLDER: &str = r#"for pass in 1 2 3 4 5; do while read -r _ kind _ mode pid at _; do [ "$kind $mode ${at##*:}" = "FLOCK WRITE $3" ] &&
+for fd in /proc/"$pid"/fd/*; do [ "$fd" -ef "$2" ] && kill -s "$1" "$pid" && echo "$pid" && exit 0; done; done </proc/locks; sleep 0.05; done; exit 3"#;
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const MAX_OUTPUT_BYTES: u64 = 1 << 20;
@@ -93,7 +99,7 @@ const CLIENTS_READING: &str = "; a client's reading (`BuildProvider::read_as_a_c
 /// - `workspace delete-memory --workspace <id> --operator portable-conformance`: an operator's delete of one workspace's
 ///   memory, with the answers of an erase.
 /// - `stop`, at [`BuildProvider::stop`] or else the provider's drop, behind a `start` that failed or whose store did not
-///   get ready, and in a case whose store goes down or restarts. It prints a JSON object with `ok` true and `state`
+///   get ready, in a case whose store goes down or restarts, and at the `open` behind a case that left the daemon paused. It prints a JSON object with `ok` true and `state`
 ///   `stopped`, at a restart and at a loss ahead of one with `reason` `stopped` too, and ends with 0.
 ///
 /// Every call but that of a gateway which serves has the null device as its standard input. A call's environment is
@@ -121,7 +127,7 @@ pub struct Launch {
 /// it holds a `.git` entry where a case states a directory without one: that entry's project would be the directory's. With its links
 /// resolved the root's path is UTF-8 and holds at most 84 bytes: the build's setup socket stands below it. The provider
 /// needs the process file system at `/proc`, from which it reads the running user, and, on `PATH`, `sha256sum`, and
-/// for a build file `sh`, `base32` and `tar` with `xz`.
+/// for each pause `sh`, and for a build file `sh`, `base32` and `tar` with `xz`.
 ///
 /// Each constructor takes a lock on the data root for the provider's life, so a second provider on it is refused. The
 /// first `open` starts the one daemon of the run, which is ready when `search status` leaves `store_starting` with its
@@ -129,7 +135,10 @@ pub struct Launch {
 /// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A case's restart of the
 /// store closes no gateway: it stops the daemon, which fails where it had ended by itself, and starts it again, or
 /// starts it alone where the case had stopped it, and fails where none was ever started. A gateway that ends by itself
-/// there fails its next call or its close. A daemon that `start` reports `already_running` at the provider's first start
+/// there fails its next call or its close. A case's pause stops the process that holds the data root's lifetime lock,
+/// the daemon of this run while it lives and which `/proc/locks` names, by `SIGSTOP` through `sh`, and returns once `/proc` reports it stopped; the
+/// release sends `SIGCONT`. The daemon's lifecycle record is not read. A daemon that a case left paused is let go at the next `open`, `stop` or drop,
+/// ahead of its gateways' close, and stopped behind them. A daemon that `start` reports `already_running` at the provider's first start
 /// fails that start and stays running. [`Launch`] lists the calls that a launcher gets.
 ///
 /// Behind a gateway that ended with its daemon the provider answers in its place, but for a Bind that decodes, which starts
@@ -148,6 +157,8 @@ pub struct Launch {
 /// data root as the absolute path that `realpath` gives for it ahead of the run, ends it. Send that again where it
 /// answers `lifecycle_busy`, which stops nothing; then run the same with `status` until it reads `stopped`, and only
 /// then remove the data root.
+/// A run that is killed at a paused store leaves its daemon stopped by the signal, where it answers no `stop`: send `kill -CONT` to the
+/// process that `/proc/locks` lists with `FLOCK`, `WRITE` and the inode of `<data root>/.eidnara-coordination/lifetime.lock`, and then that `stop`.
 ///
 /// The provider addresses its directory, a launcher, a named program and a build file by path. A process of the same user
 /// that replaces an entry between two of the provider's steps is outside its model, as it is outside the suite's, which
@@ -184,6 +195,8 @@ struct Store {
     scan_bound: Option<u32>,
     /// Whether a store state stopped the running daemon and none started it again.
     is_lost: bool,
+    /// Whether a store state holds the daemon paused, or no signal that was to let it go was delivered: it is owed a `SIGCONT`.
+    paused: bool,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
@@ -654,9 +667,12 @@ impl BuildProvider {
 
     /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
     /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
-    /// number among the provider's opens.
+    /// number among the provider's opens. A daemon that the case left paused is let go ahead of the closes and stopped
+    /// behind them, so the next case starts its own; the pause stays owed until the signal was delivered or the stop succeeded.
     fn end_case(&mut self) -> Result<(), ProviderError> {
-        let mut closed = Ok(());
+        let paused = self.store.paused;
+        let let_go = paused.then(|| self.signal("CONT")).transpose();
+        let (delivered, mut closed) = (matches!(let_go, Ok(Some(Some(_)))), let_go.map(drop));
         let case = self.cases;
         for (name, gateway) in self.store.gateways.drain() {
             let failure = gateway.close().map_err(|ProviderError(cause)| {
@@ -667,7 +683,30 @@ impl BuildProvider {
             });
             closed = closed.and(failure);
         }
+        if paused {
+            let stopped = self.stop_daemon().map(drop);
+            self.store.paused = !delivered && stopped.is_err();
+            closed = closed.and(stopped);
+        }
         closed
+    }
+
+    /// Sends the signal to the process that holds this data root's lifetime lock, the daemon of this run, and returns its
+    /// id, or `None` where the finder saw no holder of the lock, and nothing is signalled. One `sh` finds the
+    /// holder and signals it, which narrows the time in which its number could pass to another process and does not
+    /// close it.
+    fn signal(&self, name: &str) -> Result<Option<String>, ProviderError> {
+        let lock = self.data_root.join(LIFETIME_LOCK);
+        let held = std::fs::metadata(&lock).map_err(|cause| failed("the lifetime lock", cause))?;
+        let mut kill = Command::new("sh");
+        kill.args(["-c", SIGNAL_THE_HOLDER, "sh", name]).arg(&lock);
+        let ran = finish(kill.arg(held.ino().to_string()).stdin(Stdio::null()))?;
+        let pid = String::from_utf8_lossy(&ran.stdout).trim().to_owned();
+        match ran.status.code() {
+            Some(0) => Ok(Some(pid)),
+            Some(3) => Ok(None),
+            _ => Err(failed(&format!("SIG{name} to the daemon"), ran.status)),
+        }
     }
 
     fn mark(&mut self) -> Result<(), ProviderError> {
@@ -1123,6 +1162,33 @@ impl Provider for BuildProvider {
                 self.start()
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
+            StoreState::Paused => {
+                self.runs_its_own_daemon()?;
+                // Owed from here on, since the signal can have landed where its helper fails.
+                self.store.paused = true;
+                let Some(pid) = self.signal("STOP")? else {
+                    self.store.paused = false;
+                    return Err(error("no process holds the data root's lifetime lock"));
+                };
+                // The state is the first field behind the command's closing parenthesis: `T` once the kernel has stopped it.
+                let (stat, deadline) = (format!("/proc/{pid}/stat"), Instant::now() + CLOSE_WAIT);
+                let stopped = |stat: String| matches!(stat.rsplit_once(") "), Some((_, state)) if state.starts_with('T'));
+                while !std::fs::read_to_string(&stat).is_ok_and(stopped) {
+                    if Instant::now() >= deadline {
+                        return Err(error("the daemon did not stop at SIGSTOP"));
+                    }
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Ok(())
+            }
+            StoreState::Resumed if !self.store.paused => Err(error("no step paused the daemon")),
+            StoreState::Resumed => {
+                // Owed on unless the signal was delivered: one that fails, or whose finder saw no holder, let nothing go.
+                let let_go = self.signal("CONT")?;
+                self.store.paused = let_go.is_none();
+                let unseen = error("no holder of the lifetime lock was seen: nothing was let go");
+                let_go.map(drop).ok_or(unseen)
+            }
         }
     }
 

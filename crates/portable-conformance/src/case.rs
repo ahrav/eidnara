@@ -513,7 +513,8 @@ impl<'de> Deserialize<'de> for WriteStep {
 
 /// An earlier `write` of `memory` that was `written`, sent again on this gateway: the request as it was sent, the pair of its
 /// key reference among it, but for the request id and the handle. It writes nothing, and `written` stands for the whole of
-/// the first answer but the request id.
+/// the first answer but the request id. A named `write` that met a paused store is sent again so too, first of all steps
+/// behind the release: that send settles whether the `write` took effect, is `written`, and moves its memory from there on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AgainCall {
@@ -606,7 +607,8 @@ pub enum WriteExpect {
     /// The binding does not allow the `write`, and the build defines it.
     Denied,
     /// At an unavailable store, where each allowed `write` has this answer. At one that stands a case cannot expect it:
-    /// whether the `write` took effect would stay open, and with it what each later step answers.
+    /// whether the `write` took effect would stay open, and with it what each later step answers. At a paused store one
+    /// named `write` of `memory` expects it, and the case sends that one again behind the release, which settles it.
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
@@ -1161,6 +1163,11 @@ struct Declared {
     needed_versions: Vec<Vec<u32>>,
     /// Whether the store is unavailable, from the store state that says so to a restart.
     unavailable: bool,
+    /// Whether the store is paused, from the store state that says so to its release. A call that meets it ends no
+    /// gateway.
+    paused: bool,
+    /// Each named `write` that met a paused store, until it is sent again: whether it took effect is open.
+    held: HashMap<String, WriteCall>,
     /// What each `write` of `memory` that took effect sent, by its `write_id` with the workspace and the principal.
     spent: HashMap<WriteIdentity, SentWrite>,
     /// The memories that a `write` put or moved.
@@ -1341,9 +1348,10 @@ impl Declared {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
     }
 
-    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    /// Whether the store is lost to a call on the gateway: unavailable or paused, or restarted under the gateway's binding.
     fn lost_to(&self, gateway: &String) -> bool {
-        self.unavailable || self.bound.get(gateway).is_some_and(|grant| grant.lost)
+        let gone = self.unavailable || self.paused;
+        gone || self.bound.get(gateway).is_some_and(|grant| grant.lost)
     }
 
     /// The binding of the call's handle where it allows the operation on the source. Refuses a call whose answer turns on a
@@ -2230,8 +2238,10 @@ impl Grant {
     }
 
     /// What a `capture` of the form that the binding allows is answered for the sources that the parts of an `offer` name,
-    /// ahead of any of them being taken in: `None` where each is `memory`. A part names an alias, a source that this crate does
-    /// not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes are not `durable`.
+    /// ahead of any of them being taken in: `None` where nothing keeps the `offer` out. A part names an alias, a source that
+    /// this crate does not know or one that Bind did not list, or else `host_records` or `host_references`, whose classes
+    /// are not `durable`, or a part of `assistant` names none on a binding that a `reach` has mapped, also behind an `end`
+    /// of its aliases.
     pub(crate) fn unkept(&self, form: &CaptureCallForm) -> Option<CaptureExpect> {
         let mut named = form.named_sources();
         let is_denied = |source: &str| {
@@ -2241,7 +2251,8 @@ impl Grant {
         if named.clone().any(is_denied) {
             return Some(CaptureExpect::Denied);
         }
-        let is_refused = named.any(|source| source != MEMORY_SOURCE);
+        let is_refused = named.any(|source| source != MEMORY_SOURCE)
+            || self.aliases.is_some() && form.leaves_a_source_out();
         is_refused.then_some(CaptureExpect::Refused(Refusal::UnsupportedUse))
     }
 
@@ -2373,6 +2384,9 @@ impl Case {
         if self.capability.is_some() && !declared.classed {
             return Err("the case names a capability and expects no Bind to be accepted".into());
         }
+        if declared.paused || !declared.held.is_empty() {
+            return Err("the case ends at a paused store, or leaves open whether a `write` that met one took effect".into());
+        }
         let call = |step: &Step| {
             matches!(
                 step,
@@ -2440,6 +2454,30 @@ impl Case {
                 "no put, correction, retirement, erase, delete, caution or hide follows the loss of the store"
                     .into(),
             );
+        }
+        // A paused store is sent what ends at a deadline of its own and reads the store, on a gateway whose binding stands.
+        let bound = |gateway: &String| declared.bound.get(gateway).is_some_and(|it| !it.lost);
+        let meets = match step {
+            Step::Store(StoreState::Resumed) => true,
+            Step::Find(find) => {
+                let of_records = !find.sources.iter().any(|it| it == HOST_RECORDS_SOURCE);
+                bound(&find.gateway) && of_records && find.candidates.is_none() && !find.wordless()
+            }
+            Step::Read(read) => bound(&read.gateway),
+            Step::Write(WriteStep::Call(write)) => {
+                // One alone: a second would be judged by the first's outcome, which is open until its resend.
+                let named = write.source == MEMORY_SOURCE && write.name.is_some();
+                let open = write.expect == WriteExpect::Unavailable && declared.held.is_empty();
+                bound(&write.gateway) && named && open
+            }
+            _ => false,
+        };
+        if declared.paused && !meets {
+            return Err("a paused store is sent a Find with a term of sources of records, a Read and one named `write` of `memory` that expects `unavailable`, each on a gateway whose binding stands, and is then resumed".into());
+        }
+        let settles = matches!(step, Step::Write(WriteStep::Again(again)) if declared.held.contains_key(&again.again));
+        if !declared.paused && !settles && !declared.held.is_empty() {
+            return Err("behind the release a `write` that met the pause is sent again ahead of every other step, which settles whether it took effect".into());
         }
         match step {
             Step::Workspace(statement) => {
@@ -2580,6 +2618,18 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
+            Step::Store(StoreState::Paused | StoreState::Resumed) => {
+                let pauses = *step == Step::Store(StoreState::Paused);
+                if pauses == declared.paused || declared.unavailable {
+                    return Err("a store that answers is paused, and a paused one resumed".into());
+                }
+                let leased =
+                    declared.leases_unnamed || declared.pieces.values().any(Option::is_some);
+                if pauses && leased {
+                    return Err("a lease's time runs on at a paused store, so a case settles each piece ahead of a pause".into());
+                }
+                declared.paused = pauses;
+            }
             Step::Store(StoreState::Restarted) => {
                 declared.unavailable = false;
                 (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
@@ -2716,7 +2766,7 @@ impl Case {
                         }
                     }
                 }
-                (declared.gateways).insert(find.gateway.clone(), lost);
+                (declared.gateways).insert(find.gateway.clone(), lost && !declared.paused);
                 if find.expect.user_stated.is_some() {
                     let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
                     union(&mut declared.needed, &[Needed { source, operation }]);
@@ -2817,7 +2867,7 @@ impl Case {
                 let lost = declared.lost_to(&read.gateway);
                 let class = class.with(declared.member(read, grant, lost, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                (declared.gateways).insert(read.gateway.clone(), lost);
+                (declared.gateways).insert(read.gateway.clone(), lost && !declared.paused);
             }
         }
         Ok(())
@@ -3242,7 +3292,7 @@ impl WriteCall {
         let met = match &self.expect {
             WriteExpect::Denied => !allowed,
             _ if !allowed => false,
-            WriteExpect::Unavailable => declared.unavailable,
+            WriteExpect::Unavailable => declared.unavailable || declared.paused,
             _ if declared.unavailable => false,
             expect if self.source == HOST_REFERENCES_SOURCE => match expect {
                 WriteExpect::WrittenReference => self.form.host_key().is_some(),
@@ -3327,6 +3377,9 @@ impl WriteCall {
             return Ok(());
         };
         let expect = self.expect.clone();
+        if declared.paused {
+            declared.held.insert(name.clone(), self.clone());
+        }
         match names.insert(name.clone(), NamedWrite { expect, identity }) {
             Some(_) => Err(format!("{name:?} is declared twice")),
             None => Ok(()),
@@ -3428,6 +3481,24 @@ impl AgainCall {
     /// Refuses one that names no earlier `write` that was `written`, and one whose expectation no answer meets. It moves no
     /// memory, and needs of the build what that `write` does.
     fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        // The first send behind the release settles a `write` that met a pause, so it is checked as that `write` itself.
+        if let Some(held) = declared.held.remove(&self.again) {
+            let first = declared.named_writes.remove(&self.again);
+            let (gateway, expect) = (self.gateway.clone(), self.expect.clone());
+            WriteCall {
+                gateway,
+                expect,
+                handle_of: None,
+                ..held
+            }
+            .check(declared)?;
+            let own =
+                declared.named_writes[&self.again].identity == first.and_then(|it| it.identity);
+            return match self.expect {
+                WriteExpect::Written { .. } if own => Ok(()),
+                _ => Err("a `write` that met a pause is sent again on a binding of its workspace identity and principal, and is then `written`".into()),
+            };
+        }
         let Some(NamedWrite {
             expect: first @ WriteExpect::Written { .. },
             identity: Some(identity),
@@ -3466,6 +3537,14 @@ impl CaptureCallForm {
             Self::Work { .. } | Self::Result { .. } => &[],
         };
         (parts.iter()).filter_map(|part| part.get("source")?.as_str())
+    }
+
+    /// Whether a part of `assistant` of an `offer` states no `source`.
+    fn leaves_a_source_out(&self) -> bool {
+        let is_silent = |part: &Map<String, Value>| {
+            part.get("by").is_some_and(|by| by == "assistant") && !part.contains_key("source")
+        };
+        matches!(self, Self::Offer { parts } if parts.iter().any(is_silent))
     }
 }
 
@@ -3518,7 +3597,7 @@ impl CaptureCall {
             (CaptureExpect::Accepted, CaptureCallForm::Offer { .. })
             | (CaptureExpect::Idle, CaptureCallForm::Work { piece: None })
             | (CaptureExpect::Work, CaptureCallForm::Work { .. }) => true,
-            // No case states a wait, so a lease that no step ended stands.
+            // No case states a wait, and none pauses the store under a lease, so a lease that no step ended stands.
             (CaptureExpect::Taken, CaptureCallForm::Result { .. }) => names == lease,
             (CaptureExpect::Expired, CaptureCallForm::Result { .. }) => names != lease,
             _ => false,
@@ -4258,7 +4337,7 @@ impl Declared {
     }
 
     /// The snapshot starts with empty `equal_finds`, `equal_reads`, `writes`, `history`, `spent`, `written`,
-    /// `named_writes` and `referred`; the live case retains their contents. A Find that states references joins no other, so
+    /// `named_writes`, `referred` and `held`; the live case retains their contents. A Find that states references joins no other, so
     /// no snapshot is asked for them.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
@@ -4269,11 +4348,12 @@ impl Declared {
         let written = std::mem::take(&mut self.written);
         let named_writes = std::mem::take(&mut self.named_writes);
         let referred = std::mem::take(&mut self.referred);
+        let held = std::mem::take(&mut self.held);
         let then = self.clone();
         (self.equal_finds, self.equal_reads) = (finds, reads);
         (self.writes, self.history) = (writes, history);
         (self.spent, self.written, self.named_writes) = (spent, written, named_writes);
-        self.referred = referred;
+        (self.referred, self.held) = (referred, held);
         then
     }
 

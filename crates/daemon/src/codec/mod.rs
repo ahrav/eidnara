@@ -6,10 +6,39 @@ pub mod sidecar;
 
 mod json;
 
+use std::borrow::Cow;
+
+use crate::healing::SerializerProfile;
+use crate::transient::TransientTools;
+
 pub use opencode::MessageV2Json;
 #[cfg(test)]
 pub(crate) use opencode::{decode_opencode, encode_opencode, encode_opencode_with_session};
 pub use sidecar::{DecodeSidecar, DecodedHarnessMessages, ExtractedBoundary};
+
+/// Whether `row`, a native row of the window of `profile`, is a summary that the harness made itself.
+pub(crate) fn is_harness_summary(profile: SerializerProfile, row: &serde_json::Value) -> bool {
+    match profile {
+        SerializerProfile::Pi => pi::is_own_summary(row),
+        SerializerProfile::OpencodeAiSdk => opencode::is_own_summary(row),
+        SerializerProfile::OwnedLlmRunner
+        | SerializerProfile::OwnedModelExecution
+        | SerializerProfile::ClaudeCodeAnthropic => false,
+    }
+}
+
+/// The id of `row`, a native row of the window of `profile`, as its codec gives it to the message, whatever other members
+/// the row holds.
+pub(crate) fn native_id<'r>(
+    profile: SerializerProfile,
+    row: &'r serde_json::Value,
+    tools: &TransientTools,
+) -> Option<Cow<'r, str>> {
+    match profile {
+        SerializerProfile::Pi => pi::row_id(row).map(Cow::Borrowed),
+        _ => Some(opencode::message_key(row, tools)),
+    }
+}
 
 /// The bytes a native window's CK derivation may allocate, its derived CK included, charged
 /// to the pass before the derivation runs. `crates/daemon/tests/derivation_charge.rs` measures
@@ -135,7 +164,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::injection::build_synthetic_todo_pair;
-    use crate::wire::{IngressMessage, WireBlock, WireMessage};
+    use crate::wire::{BlockKind, IngressMessage, WireBlock, WireMessage};
 
     use super::pi::{decode_pi_rows, encode_pi_rows, retained_rows_of};
     use super::{decode_opencode, encode_opencode, encode_opencode_with_session};
@@ -238,6 +267,114 @@ mod tests {
         assert_eq!(encoded[1], golden.m1);
         assert_eq!(encoded[2], golden.synthetic_todo);
         assert_eq!(&encoded[3..], golden.messages.as_slice());
+    }
+
+    /// A plugin behind Eidnara can take out a message without an id or a creation time, and one that
+    /// keeps messages by their ids has to find each of the daemon's own under the same one in each pass.
+    #[test]
+    fn each_message_of_the_daemons_own_has_an_id_of_its_content_and_a_creation_time() {
+        let stored = json!({
+            "info": { "id": "msg_stored", "role": "user", "time": { "created": 1772558878300_u64 } },
+            "parts": [{ "type": "text", "text": "a stored prompt" }]
+        });
+        let decoded = decode_opencode(std::slice::from_ref(&stored));
+        let mut cut = decoded.messages[0].ck.clone();
+        *cut.content_mut() = vec![WireBlock::bare(BlockKind::Text { text: "cut".into() })];
+        let encode = |summary: Option<&str>, session_id: &str| {
+            let todo = build_synthetic_todo_pair(
+                r#"[{"content":"Ship it","status":"in_progress","priority":"high"}]"#,
+            )
+            .unwrap();
+            let mut output = Vec::from_iter(summary.map(WireMessage::synthetic_user_text));
+            output.extend([
+                WireMessage::synthetic_user_text("the changes since"),
+                WireMessage::synthetic_user_text("the changes since"),
+                WireMessage::synthetic_user_text("the changes since"),
+                decoded.messages[0].ck.clone(),
+                todo.assistant_msg,
+                todo.tool_msg,
+            ]);
+            encode_opencode_with_session(&output, &decoded.sidecar, Some(session_id), None)
+        };
+        let ids = |answer: &[Value]| -> Vec<String> {
+            let id = |message: &Value| message["info"]["id"].as_str().unwrap().to_owned();
+            answer.iter().map(id).collect()
+        };
+
+        let answer = encode(Some("a summary"), "ses_one");
+        assert_eq!(answer.len(), 6);
+        assert_eq!(
+            answer[4], stored,
+            "a stored message keeps its own id and time"
+        );
+        for own in [0, 1, 2, 3, 5] {
+            let info = &answer[own]["info"];
+            assert!(
+                info["id"].as_str().unwrap().starts_with("eidnara_"),
+                "{info}"
+            );
+            assert_eq!(info["time"], json!({ "created": 0 }), "{info}");
+        }
+        let served = encode_opencode_with_session(&[cut], &decoded.sidecar, Some("ses_one"), None);
+        assert_eq!(served[0]["parts"][0]["text"], "cut");
+        assert_eq!(
+            served[0]["info"], stored["info"],
+            "nor does one that the daemon cut lose them"
+        );
+        let first = ids(&answer);
+        assert_eq!(first.iter().collect::<BTreeSet<_>>().len(), 6, "{first:?}");
+        assert_eq!(encode(Some("a summary"), "ses_one"), answer);
+        assert_eq!(ids(&encode(Some("a summary"), "ses_two")), first);
+
+        let other = ids(&encode(Some("another summary"), "ses_one"));
+        assert_ne!(other[0], first[0]);
+        assert_eq!(other[1..], first[1..]);
+
+        assert_eq!(
+            ids(&encode(None, "ses_one")),
+            first[1..],
+            "no id is of the place"
+        );
+        let repeats = [2, 3].map(|number| format!("{}:{number}", first[1]));
+        assert_eq!(first[2..4], repeats, "the second and the third of three");
+    }
+
+    /// The encoder takes an answer of 48 messages or more in parts where there are two cores, and the
+    /// equal messages stand in different ones.
+    #[test]
+    fn a_repeat_is_counted_over_the_whole_answer_and_by_every_part_of_the_message() {
+        let of_two_parts = |second: &str| {
+            let mut message = WireMessage::synthetic_user_text("");
+            *message.content_mut() = ["the same", second]
+                .map(|text| WireBlock::bare(BlockKind::Text { text: text.into() }))
+                .into();
+            message
+        };
+        let rows = Vec::from_iter((0..48).map(|row| {
+            json!({ "info": { "id": format!("msg_{row}"), "role": "user" },
+                "parts": [{ "type": "text", "text": "a stored prompt" }] })
+        }));
+        let decoded = decode_opencode(&rows);
+        let ids = |output: &[WireMessage]| {
+            let answer = encode_opencode_with_session(output, &decoded.sidecar, Some("ses"), None);
+            Vec::from_iter(
+                answer
+                    .into_iter()
+                    .map(|message| message["info"]["id"].clone()),
+            )
+        };
+        let [one, other] = ["one", "other"].map(|second| ids(&[of_two_parts(second)]).remove(0));
+        assert_ne!(one, other);
+
+        let mut output = vec![of_two_parts("one"), of_two_parts("other")];
+        output.extend(decoded.messages.iter().map(|message| message.ck.clone()));
+        output.push(of_two_parts("one"));
+        let answer = ids(&output);
+        let again = json!(format!("{}:2", one.as_str().unwrap()));
+        assert_eq!(
+            [&answer[0], &answer[1], &answer[50]],
+            [&one, &other, &again]
+        );
     }
 
     #[test]
@@ -466,11 +603,12 @@ mod tests {
             // A codec that reads the members would take these.
             let mut json = serde_json::to_value(&content[1]).unwrap();
             json["not_typed"] = json!(true);
+            json["is_added"] = json!(true);
             json["typed_line_bytes"] = json!(1);
             json["called_tools"] = json!(["vault"]);
             let block = serde_json::from_value::<WireBlock>(json).unwrap();
             assert_eq!((block.not_typed, block.typed_line_bytes), (false, 0));
-            assert!(block.called_tools.is_empty());
+            assert!(!block.is_added && block.called_tools.is_empty());
         }
     }
 

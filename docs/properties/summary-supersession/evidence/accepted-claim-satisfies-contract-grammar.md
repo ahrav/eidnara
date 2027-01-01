@@ -28,8 +28,14 @@ within `CLAIM_ANCHOR_MAX_BYTES`, and contained in the segment's trimmed
 (`crates/daemon/src/history_open_items.rs::is_lifted_line`) is kept only
 when the value is non-empty, the value lies inside the cited span within one
 of the alias's `user_text` ranges, and the anchor is a whole `Lifted` line of
-that `p1` (`is_lifted_line_of`); otherwise the anchor is dropped and the
-claim is kept. A later claim for a key removes the earlier one, then each
+that `p1` (`lifted_line_of`); otherwise the claim is dropped, as is a claim
+whose anchor reads as such a line and fails the bound or the containment. A
+claim under the key of a `Lifted` line of that `p1` is dropped too unless its
+kept anchor reads as the `Lifted` line of its key, whatever anchor it offers
+or none, so the claim of a refused lift stores no value for its key. Of two
+claims that lift one key, the one that cites the later message stays, and of
+two that cite one message the one on the earlier `Lifted` line. Any other later
+claim for a key removes the earlier one, then each
 segment is truncated to `CLAIMS_PER_SEGMENT`. The position in the vector is
 the index.
 
@@ -40,9 +46,11 @@ message outside the reserved `eidnara:` id space whose cleaned text passes
 `is_user_written`. Attachment placeholders and tool-result digests lie
 outside every range. `text_parts` gives no native text, and so no range, for
 a block that carries the mark `WireBlock::not_typed` or that
-`chunk_text::is_typed_text` rejects; the block's presented text stays. Of a
-marked block that also holds a typed line (`WireBlock::typed_line_bytes`), it
-gives the native text and that line's length: `is_typed_text`,
+`chunk_text::is_typed_text` rejects; the block's presented text stays, and
+`crates/daemon/src/history_summarizer_chunk.rs#not_typed_range` names what of it
+stands in a text mark, `[not typed: "…"]`. Of a block with the mark
+`WireBlock::not_typed` that also holds a typed line (`WireBlock::typed_line_bytes`),
+`text_parts` gives the native text and that line's length: `is_typed_text`,
 `is_user_written`, and the prose reading then judge the line's bytes as if
 nothing stood behind them, so the text behind the line has no range and closes
 no tag or fence the line opens.
@@ -130,7 +138,8 @@ a_reattached_fold_keeps_a_lift_on_a_typed_part_alone}`,
 the_ranges_hold_each_word_of_the_prose_and_no_other,
 a_block_over_the_native_text_bound_has_no_range}`,
 `crates/daemon/src/chunk_text.rs#a_typed_line_keeps_its_range_ahead_of_text_the_cleaning_changes`,
-and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
+`crates/daemon/src/history_summarizer_not_typed_tests.rs#the_users_ranges_cover_the_typed_words_behind_a_mark`,
+which checks the ranges that the rule reads and no claim, and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
 a_pi_row_is_marked_user_only_when_it_is_a_user_message,
 an_opencode_part_with_a_marker_kind_is_not_user_text}`.
 

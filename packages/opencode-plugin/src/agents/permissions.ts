@@ -9,8 +9,6 @@ import { log } from "../shared/logger";
  * (see `packages/opencode/src/agent/agent.ts:179-201`).
  *
  * User permission overrides merge after the default allow-list and can extend it.
- *
- * ContextResearcher uses AFT navigation to retrieve structural context for prompt-referenced symbols and files.
  */
 
 /** The returned record is compatible with `AgentConfig.permission`. */
@@ -86,6 +84,13 @@ function isTaskRoutingCaller(agentId: string, config: Record<string, unknown>): 
     return agentId === "build" || agentId === "plan";
 }
 
+/** OpenCode reads a key as a pattern, so another one with a wildcard can give the tool, and is taken for one that does. */
+function isWithoutTask(permission: unknown): boolean {
+    if (!isPermissionMap(permission)) return false;
+    if (Object.keys(permission).some((key) => key !== "*" && /[*?]/.test(key))) return false;
+    return (permission.task ?? permission["*"]) === "deny";
+}
+
 /** A top-level `permission.task` rule suppresses the Task tool's default deny for ordinary subagents. */
 export function denyTaskRoutingToCallerAgents(
     agentConfigs: Record<string, Record<string, unknown>>,
@@ -97,6 +102,8 @@ export function denyTaskRoutingToCallerAgents(
     for (const agentId of candidateIds) {
         const agentConfig = agentConfigs[agentId] ?? {};
         if (!isTaskRoutingCaller(agentId, agentConfig)) continue;
+        // A rule for one pattern would make OpenCode list the tool, although every call of it is refused.
+        if (internalAgentIds.includes(agentId) && isWithoutTask(agentConfig.permission)) continue;
         result[agentId] = {
             ...agentConfig,
             permission: denyTaskRoutingToAgents(agentConfig.permission, internalAgentIds),
@@ -106,8 +113,5 @@ export function denyTaskRoutingToCallerAgents(
     return result;
 }
 
-export const CONTEXT_RESEARCHER_ALLOWED_TOOLS = [
-    "eidnara_search",
-    "aft_outline",
-    "aft_zoom",
-] as const;
+/** The block of `/eidnara-aug` says that it comes from the project's stored memory, so Eidnara allows the search alone. */
+export const CONTEXT_RESEARCHER_ALLOWED_TOOLS = ["eidnara_search"] as const;

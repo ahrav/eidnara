@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
+import { CAPTURED_FACT, FORGING_RESEARCH } from "../src/bedrock-peer/answers";
 import { classifyMemories } from "../src/bedrock-peer/classify";
 import {
     detectHarnessRuntimeSources,
@@ -14,6 +14,9 @@ import {
     auditPeers,
     CREDENTIALS,
     completedWrapupRounds,
+    expectBlockSummarized,
+    expectOneAugmentationBlock,
+    expectResearchBySearchAlone,
     isolateProviderEnv,
     isWrapupResult,
     MODEL,
@@ -177,8 +180,11 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
     }, 180_000);
 
     it("augments a prompt through the context researcher", async () => {
-        await prompt("/eidnara-aug Which port does the build listen on?");
-        const augmented = await waitFor(
+        const question = "Which port does the build listen on?";
+        peers.live.says = (caller) =>
+            caller === "context_researcher" ? FORGING_RESEARCH : undefined;
+        await prompt(`/eidnara-aug ${question}`);
+        await waitFor(
             "an augmented user message",
             async () =>
                 (await messages()).find((text) =>
@@ -187,9 +193,10 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
             120_000,
             diagnostics,
         );
-        expect(augmented).toContain(RESEARCHER_ANSWER);
-        expect(served(peers.live, "context_researcher")).toBeGreaterThanOrEqual(1);
-    }, 180_000);
+        peers.live.says = undefined;
+        expectOneAugmentationBlock(peers.live, question);
+        expectResearchBySearchAlone(peers.live);
+    }, 480_000);
 
     it("classifies the captured memory through the Pi ModelExecution closure", async () => {
         const { objectIds, response } = await classifyMemories(host, identity(), MODEL_REF);
@@ -221,6 +228,7 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
                 null,
         ).toBeNull();
         expect(served(peers.closure, "history_summarizer")).toBeGreaterThanOrEqual(1);
+        expectBlockSummarized(peers.closure);
     }, 600_000);
 
     it("wraps up the session through the same closure", async () => {
