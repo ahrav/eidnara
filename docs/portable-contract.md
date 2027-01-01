@@ -737,7 +737,8 @@ host's records. The host keeps them level from its own list of the keys it hande
 records, after a restart as at any other time. For a query in which the provider finds no term it reports
 `complete` and `current`, as the rule "No term" gives.
 `complete` for it speaks of the references handed in for the binding's principal, and says nothing of the host's
-records.
+records. A candidate of `host_records` and a reference of `host_references` under one key are two records: a Find that
+names both sources ranks each by itself, both can be results, and each result takes a place at `limit`.
 
 ### Find's answer
 
