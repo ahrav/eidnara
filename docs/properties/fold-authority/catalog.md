@@ -1421,18 +1421,21 @@ session writes the `block_identities` rows of its transient answers, of the
 results of their to-do and `question` calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
 and, since #2396, of each result whose call names the file that the row of an earlier transient result in the window names as that of its whole output, also where the list takes the reading tool too,
 and of each withheld report of a subagent,
+and, since #2627, of each message that repeats a line of a transient result ahead of it
+(`crates/daemon/src/transient_answer_tests.rs#a_second_root_joins_a_session_that_holds_rows_of_transient_answers_alone`),
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`;
 `crates/daemon/src/transient_tests.rs#a_session_that_pi_folds_stores_the_fixed_word_of_a_transient_shell_line`,
 `crates/daemon/src/transient_tests.rs#what_a_pass_has_withheld_stays_withheld_while_a_tool_is_listed`,
 `crates/daemon/src/transient_tests.rs#a_listed_tools_read_of_the_saved_copy_stays_withheld_once_its_tool_is_off_the_list`,
 `crates/daemon/src/transient_answer_tests.rs#a_stored_report_keeps_its_class_when_its_subagent_goes_on`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on. Whether a shell line is
+answer once the harness's compaction has taken its result, and since #2396 such a result once it has taken the file's name, and such a report once the subagent has gone on. A block
+that lost a line has the word `transient-line`, by which a later pass withholds it again and takes nothing behind it for an answer. Whether a shell line is
 withheld goes by the list alone, not by the word in its row
 (`crates/daemon/src/transient_tests.rs#a_shell_line_goes_by_the_list_and_not_by_its_stored_word`).
 These are the rows that a native pass writes: of the plain result of a listed tool it writes none. One that stands stays once the tool has left the list, or the list is empty, so the
 table is sure to be empty only in a session in which no pass, of either authority, had a transient block. A reset of the folds
-keeps the rows that hold the word, in a session of either authority, and deletes the others, so a session that Eidnara folded before can hold the row of such a result.
+keeps the rows that hold either word, in a session of either authority, and deletes the others, so a session that Eidnara folded before can hold the row of such a result.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Where no pass had a transient block the guarantee stands as written, and so
 what the evidence record, FA-E01 and FA-N12 say of the additive path.

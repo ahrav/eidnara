@@ -97,5 +97,5 @@ and refresh path without enabling the memo differential or a test hook.
 - Missing evidence: None.
 - Conclusion: resolved with answer: identity is preserved for every part but a
   transient one, since #2073 also a block of a transient answer, and since #2362 a shell line that the user
-  ran in Pi while the list takes `bash`. The baseline sees no edit of that but one that takes its
+  ran in Pi while the list takes `bash`, and since #2627 a block that repeats a line of a transient result. The baseline sees no edit of that but one that takes its
   text away.

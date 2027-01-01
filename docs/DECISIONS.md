@@ -3052,3 +3052,24 @@ serve versions 1 and 2 already.
   name another version 2 at each.
 - What binds from here: the contract release that publishes version 2 names its cases and a build that binds it.
 - Evidence: the release check.
+
+### D138. A line of a listed tool's result that comes back word for word is kept nowhere, by a look that each pass takes of its own window
+
+- State: in force from the day it lands (#2627).
+- Choice: a line of 24 bytes or more of a result that the user lists is cut out of what the daemon keeps of each later
+  block of the model or of a tool, and `[line withheld]` stands in its place. The cut is made at each reader that keeps
+  text, and what the harness is served stays whole. While a tool is listed, a result whose call names a file to which the
+  harness saves long results is withheld as well, unless a result that the session keeps named the file.
+- Reason: a gate that knows a result by its tool and an answer by its place kept the line on each of six roads by which an
+  agent repeats it. The line cannot be looked for at a later time, since no row may hold it, a digest of it or its length.
+  So the pass looks while the result stands in the window, and a stored word, `transient-line`, tells a later process that
+  a block lost one. That process cannot know where, so behind a compaction it withholds the whole text.
+- What it costs: a shorter line, other words, a line that is broken over two and a repeat that first comes when the result
+  has left the window are kept. A line that the user types stays hers. An edit of a block that lost a line is not seen.
+- Tried and not taken: an automaton over all lines (`aho-corasick`), which took more than ten times as long to build as a
+  map by the first 24 bytes of each line, and a look at the whole window in each pass. The places that the last pass found
+  stay in memory instead: behind a compaction they alone tell where the line stood.
+- Evidence: `crates/daemon/src/transient_repeat_tests.rs#a_repeat_of_a_listed_result_is_kept_nowhere`,
+  `crates/daemon/src/transient_repeat_tests.rs#two_repeated_lines_leave_equal_data_homes`,
+  `crates/daemon/src/transient_repeat_tests.rs#a_line_stays_out_behind_a_restart_and_a_compaction` and
+  `packages/e2e-tests/tests/transient-saved-copy-opencode.test.ts`, with Section 7.9 of `docs/host-wire-protocol.md`.

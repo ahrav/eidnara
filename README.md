@@ -2072,11 +2072,11 @@ Eidnara cannot read the list, or cannot read your file whole, it takes every too
 Pi, where it
 has an interface, OpenCode in its terminal and `eidnara doctor` say so once, with the file and the cause.
 
-Some things of a listed tool are still kept in this version. A line of a result that comes back word for word is left
+Some things of a listed tool are still kept in this version. A line of a result that comes back word for word from the agent or a tool is left
 out, where it has 24 bytes or more and the result still stands in the conversation. What the agent says of a result in
 other words is kept as any text is, and it can go into a summary or a memory. So is what a script keeps of a result with
 `store()` and prints in another form from a later script, which calls no listed tool: list `codemode` too where your
-scripts do that. When the daemon has started again since, and the result or the beginning of the conversation has left
+scripts do that. When Eidnara or your harness has started again since, and the result or the beginning of the conversation has left
 what Eidnara is shown, Eidnara leaves out the whole passage of the agent or the tool that held such a line, and never
 words of yours. A to-do list that the agent writes in that first answer, and the result of a `question` that it asks there,
 are left out with the answer. Behind a fold the agent then does not have the list that your screen shows: ask it to write
@@ -2084,7 +2084,7 @@ the list again. What you type into such a question is still read for memory as y
 `source_capture.enabled` on it is kept as a source; list `question` to keep it out. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
-While you list any tool, a file to which your harness saved a long result is left out when a subagent reads it, also where that result's own tool is not listed.
+While you list any tool, a file to which your harness saved a long result is left out when a subagent reads it, also where that result's own tool is not listed, unless a result that Eidnara keeps in the subagent's own session named the file.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
 

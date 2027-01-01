@@ -207,3 +207,5 @@ Dependencies:
   (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
   stale command or end of the line, which the summarizer is shown beside the output's size
   (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).
+  Since #2627 it holds of a block that repeats a line of a transient result, whose other words the summary can
+  hold stale (`crates/daemon/src/transient.rs#REPEATS`).
