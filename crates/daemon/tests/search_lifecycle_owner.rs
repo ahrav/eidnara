@@ -2502,13 +2502,19 @@ async fn what_follows_a_restore_behind_an_earlier_replacement() {
 /// Outside seat h491: the restore road of `docs/memory-reviewer-operations.md`, section 5, where the Kernel is restored
 /// while no daemon runs and the daemon is started behind it. The owner that then opens the home has no earlier
 /// commit-read incarnation to compare, so `KernelRestored` is not the cause it can see. The backup is taken ahead of the
-/// family's consumer in the first case and behind the family's last catch-up in the second, and a row is published
-/// behind the backup in both, so that the family holds a row of the history that the restore takes back. Each slice
-/// prints one line to standard error, opening `h491s`. The new owner's rebuild reaches Current.
+/// family's consumer in the first case, behind the family's last catch-up in the second, and ahead of a replacement of
+/// the family in the third, which is what a backup from before the daemon's last start is, since each start replaces the
+/// family. A row is published behind the backup in each, so that the family holds a row of the history that the restore
+/// takes back. Each slice prints one line to standard error, opening `h491s`. The new owner's rebuild reaches Current.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
     let mut ends = Vec::new();
-    for backup_ahead_of_the_consumer in [true, false] {
+    let cases = [
+        "ahead of the consumer",
+        "behind the last catch-up",
+        "ahead of a replacement",
+    ];
+    for case in cases {
         let root = tempfile::tempdir().unwrap();
         let home = root.path();
         let corpus = Corpus::open(home);
@@ -2527,9 +2533,19 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
             };
             corpus.kernel.backup(request).unwrap().destination_path
         };
-        let ahead = backup_ahead_of_the_consumer.then(&backup);
+        let ahead = (case == "ahead of the consumer").then(&backup);
         let owner = current_owner(home, &corpus);
         let taken = ahead.unwrap_or_else(backup);
+        if case == "ahead of a replacement" {
+            let (first, _) = current_attempt(home).unwrap();
+            let recorded = owner.request_rebuild(Cause::OperatorRequest, now(), &slice_budget());
+            recorded
+                .unwrap()
+                .expect("a Current record takes the rebuild");
+            let replaced = || current_attempt(home).is_some_and(|(attempt, _)| attempt != first);
+            let slices = drive_recording(&owner, 20, replaced).await;
+            assert!(slices < 20, "the replacement reached Current");
+        }
         corpus.publish(
             "taken-back",
             "text of the history that the restore takes back",
@@ -2573,7 +2589,7 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
             let reader = owner.pin(&slice_budget()).map(|_| "given a family");
             let outcome: String = outcome.chars().take(200).collect();
             eprintln!(
-                "h491s | backup ahead of the consumer: {backup_ahead_of_the_consumer} | slice {slice} | tip {:?} | record {record} | reader {reader:?} | {outcome}",
+                "h491s | backup {case} | slice {slice} | tip {:?} | record {record} | reader {reader:?} | {outcome}",
                 corpus.kernel.tip()
             );
             reached = current_attempt(home).is_some_and(|(attempt, _)| attempt != before);
@@ -2584,12 +2600,12 @@ async fn a_restore_while_no_owner_runs_still_rebuilds_to_current() {
         }
         let stands = standing_with(home, "text of the history that the restore takes back");
         eprintln!(
-            "h491s | backup ahead of the consumer: {backup_ahead_of_the_consumer} | behind the last slice | families and the files that hold the row of the history that the restore took back: {stands:?}"
+            "h491s | backup {case} | behind the last slice | families and the files that hold the row of the history that the restore took back: {stands:?}"
         );
         owner.shutdown().await.unwrap();
-        ends.push((backup_ahead_of_the_consumer, reached));
+        ends.push((case, reached));
     }
-    assert_eq!(ends, [(true, true), (false, true)]);
+    assert_eq!(ends, cases.map(|case| (case, true)));
 }
 
 /// Outside seat h491: the restore that a person can make in this milestone, a copy of the closed Kernel directory put
