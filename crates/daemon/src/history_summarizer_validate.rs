@@ -754,13 +754,15 @@ pub fn validate_history_summarizer_output(
             outcome
         }
     };
-    // A `Lifted` line that its segment stores no lift claim for lifts nothing. Each tier stores
+    // A `Lifted` line that no stored claim of its segment lifts by lifts nothing. Each tier stores
     // it as an unconfirmed lift, whatever the claims block held, so the history tells of no lift
-    // of the user's beside the constraint that still stands.
+    // of the user's beside the constraint that still stands. The lines are judged against the
+    // first tier as the summarizer wrote it.
     for row in &mut history_segments {
+        let p1 = row.p1.clone().unwrap_or_default();
         let tiers = [&mut row.p1, &mut row.p2, &mut row.p3, &mut row.p4];
         for text in tiers.into_iter().flatten().chain([&mut row.content]) {
-            *text = crate::history_open_items::unconfirm_lifts(text, &row.claims);
+            *text = crate::history_open_items::unconfirm_lifts(text, &p1, &row.claims);
         }
     }
     // Discarding the last history_segment requires validation to skip unanchored producer output because its source history_segment cannot be proven.
