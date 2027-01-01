@@ -1422,7 +1422,6 @@ mod tests {
         };
         assert_eq!(missing_at(65_536).len(), 65_536);
         let long_find = |id: &str, body: &str| find(id, &long, body);
-        let padded = |id: &str, body: &str| find(id, "", body) + &" ".repeat(70_000);
         #[rustfmt::skip]
         let rows = [
             (long_find("n01", r#""sources":["memory"],"limit":5,"deadline_ms":500"#), Some("n01"), "out_of_range", Some("query")),
@@ -1433,8 +1432,6 @@ mod tests {
             (long_find("n06", &format!(r#""sources":[{sources}],"limit":5,"deadline_ms":500"#)), Some("n06"), "out_of_range", None),
             (long_find("n07", r#""workspace":"ws""#), Some("n07"), "unknown_member", None),
             (long_find("n08", r#""sources":["memory"],"limit":1e999,"deadline_ms":500"#), Some("n08"), "wrong_type", None),
-            (long_find("n09", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[],5]]"#), Some("n09"), "wrong_type", None),
-            (padded("n10", r#""sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[["memory","k",1,[]]]"#), Some("n10"), "wrong_type", None),
             (format!(r#"{{"find":"{long}"}}"#), None, "wrong_type", None),
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             // The same list with an empty key: the range is weighed ahead of the form.
@@ -1448,5 +1445,45 @@ mod tests {
             (missing_at(65_537), Some("n"), "missing_member", None),
         ];
         assert_faults(&rows);
+    }
+
+    /// A Find refused for an entry of its `candidates` logs the list and the entry's place, counted from 0, also on a
+    /// line too long to be read twice, and the entry's member where the entry lacks it or holds it out of its range.
+    /// The answer stays the refusal alone. A gateway that logged the list alone, or the place on a short line only,
+    /// fails here. (Prototype of the outside seat h521.)
+    #[test]
+    fn the_log_names_the_place_of_a_candidate_at_fault_on_a_line_of_any_length() {
+        let find = |id: &str, entries: &str| {
+            format!(
+                r#"{{"find":{{"request_id":"{id}","handle":"h","query":"q","sources":["memory"],"limit":5,"deadline_ms":500,"candidates":[{entries}]}}}}"#
+            )
+        };
+        let good = r#"{"source":"memory","key":"a","revision":1,"fields":[]}"#;
+        #[rustfmt::skip]
+        let rows = [
+            (r#"["memory","k",1,[],5]"#, "wrong_type", None),
+            (r#"["memory","k",1,[]]"#, "wrong_type", None),
+            (r#"{"source":"memory","key":"k","revision":"1","fields":[]}"#, "wrong_type", None),
+            (r#"{"source":"memory","key":"k","fields":[]}"#, "missing_member", Some("revision")),
+            (r#"{"source":"memory","key":"a","revision":2,"fields":[]}"#, "out_of_range", Some("key")),
+        ];
+        for padding in [0, 70_000] {
+            for (id, (entry, what, of)) in rows.iter().enumerate() {
+                let id = format!("p{id}");
+                let line = find(&id, &format!("{good},{entry}")) + &" ".repeat(padding);
+                let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+                let served = ready(serve(&mut gateway, line.as_bytes(), &mut output, &mut log));
+                assert_eq!(served.unwrap(), Served::Ended);
+                let mut note = faulted(Some(&id), what, Some("candidates"));
+                note["fault"]["entry"] = json!(1);
+                if let Some(of) = of {
+                    note["fault"]["of"] = json!(of);
+                }
+                assert_eq!(notes(&log)[0], note, "{entry}, {} bytes", line.len());
+                let refusal =
+                    format!("{{\"request_id\":\"{id}\",\"refusal\":\"malformed_request\"}}\n");
+                assert_eq!(String::from_utf8(output).unwrap(), refusal);
+            }
+        }
     }
 }

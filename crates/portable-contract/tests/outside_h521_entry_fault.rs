@@ -259,3 +259,65 @@ fn the_fault_keeps_to_the_set_and_to_its_bound() {
     assert!(outside.len() > 64 * 1024);
     assert_eq!(logged(&outside), json!({"what": "wrong_type"}));
 }
+
+/// The reference client refuses a Find whose set holds a key twice itself: the peer's pipe holds no byte of it, so no
+/// gateway logs a fault, and the client's caller reads the fault from the client. A Find in range that follows is
+/// written, and the fault is gone. A client that kept no fault, or kept it past the next request, fails here.
+#[test]
+fn the_client_tells_its_caller_the_fault_of_a_find_that_it_refused_itself() {
+    use portable_contract::{Candidate, Client, FindBody, FindRequest, Refusal, Reply};
+    use std::io::{BufRead, BufReader, Write, pipe};
+
+    let (from_peer, mut answers) = pipe().unwrap();
+    let (requests, to_peer) = pipe().unwrap();
+    let mut client = Client::new(BufReader::new(from_peer), to_peer).unwrap();
+    assert_eq!(client.fault(), None);
+    let candidate = |key: &str| Candidate {
+        source: "host_records".to_owned(),
+        key: key.to_owned(),
+        revision: 1,
+        fields: vec!["lantern oil".to_owned()],
+    };
+    let find = |candidates: Vec<Candidate>| FindRequest {
+        request_id: String::new(),
+        handle: "h".to_owned(),
+        query: "lantern oil".to_owned(),
+        sources: vec!["host_records".to_owned()],
+        limit: 5,
+        deadline_ms: 500,
+        candidates: Some(candidates),
+    };
+    let twice = find(vec![candidate("a"), candidate("b"), candidate("a")]);
+    let Reply::Answer(answer) = client.find(twice) else {
+        panic!("the client answers a request that it refuses");
+    };
+    assert!(matches!(
+        answer.body,
+        FindBody::Refused {
+            refusal: Refusal::MalformedRequest
+        }
+    ));
+    let fault = serde_json::to_value(client.fault()).unwrap();
+    assert_eq!(fault, expected("out_of_range", 2, Some("key")));
+
+    // The peer reads the next Find as the first line of its pipe, and answers it.
+    let peer = std::thread::spawn(move || {
+        let mut line = String::new();
+        BufReader::new(requests).read_line(&mut line).unwrap();
+        let request: Value = serde_json::from_str(&line).unwrap();
+        let id = request["find"]["request_id"].as_str().unwrap().to_owned();
+        let sets = request["find"]["candidates"].as_array().unwrap().len();
+        let answer = json!({"request_id": id, "results": [], "sources": [
+            {"source": "host_records", "outcome": "complete", "freshness": "current"}]});
+        writeln!(answers, "{answer}").unwrap();
+        sets
+    });
+    let good = find(vec![candidate("a"), candidate("b")]);
+    assert!(matches!(client.find(good), Reply::Answer(_)));
+    assert_eq!(client.fault(), None);
+    assert_eq!(
+        peer.join().unwrap(),
+        2,
+        "the first line the peer read is the Find of two entries"
+    );
+}

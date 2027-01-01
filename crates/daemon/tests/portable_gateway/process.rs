@@ -1753,10 +1753,17 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let cause = faults.pop().expect("the Bind's line");
     assert_eq!(cause["cause"], "discovery_failed", "{cause}");
     assert_eq!(faults.len(), rows.len(), "{log}");
-    for ((line, what, member), note) in rows.iter().zip(&faults) {
+    for (row, ((line, what, member), note)) in rows.iter().zip(&faults).enumerate() {
         let mut fault = json!({"what": what});
         if let Some(member) = member {
             fault["member"] = json!(member);
+        }
+        // A fault in an entry of `candidates` names the list and the entry's place, and its member where a value of
+        // the entry is out of its range: a count and two words of the contract, and no word of the request.
+        match row {
+            12 => fault = json!({"what": what, "member": "candidates", "entry": 0, "of": "source"}),
+            13 => fault = json!({"what": what, "member": "candidates", "entry": 0}),
+            _ => {}
         }
         let line = String::from_utf8_lossy(&line[..line.len().min(200)]);
         assert_eq!(note["fault"], fault, "{line}");

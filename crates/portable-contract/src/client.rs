@@ -13,10 +13,10 @@ use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE,
-    MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest,
+    Fault, FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE,
+    HOST_REFERENCES_SOURCE, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome,
+    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, WriteAnswer,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -171,6 +171,8 @@ pub struct Client {
     /// client empties it when it ends the gateway, to free the text: at its next request or
     /// [`Client::take_end`], where the end comes between two.
     held: Held,
+    /// The fault of the latest request, where the client refused it itself and wrote no line: see [`Client::fault`].
+    refused: Option<Fault>,
 }
 
 /// How a request ended inside the client.
@@ -229,6 +231,7 @@ impl Client {
             child: None,
             end_reported: false,
             held: Held::default(),
+            refused: None,
         })
     }
 
@@ -440,6 +443,17 @@ impl Client {
         self.held.beside(result)
     }
 
+    /// Why the client refused its latest request itself: the fault that a gateway's log would name for the request's
+    /// line, which the client did not write, so no log holds it. For a value out of its range it is the rule
+    /// `out_of_range` with the member, and for an entry of a Find's `candidates` the entry's place and member, as
+    /// [`Fault`] gives them; for a request in range whose line would pass the line bound it is `unread`. `None` where
+    /// the latest request was written, cancelled or met an ended gateway, and ahead of the first one. A
+    /// `malformed_request` that the gateway answered has its fault in the gateway's log.
+    #[must_use]
+    pub fn fault(&self) -> Option<Fault> {
+        self.refused
+    }
+
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
     /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
     /// that answered [`BindReply::NoAnswer`], a binding of a version its Bind did not offer, or a [`Client::reach`]
@@ -499,6 +513,7 @@ impl Client {
         }
         self.taken += 1;
         let taken = self.taken;
+        self.refused = None;
         let mut outcome = if self.lines.is_none() {
             Outcome::Closed
         } else if self.is_cancelled(taken) {
@@ -506,6 +521,8 @@ impl Client {
         } else if let Some(line) = encode(request) {
             self.answer(taken, request, wait, line, called_at)
         } else {
+            // A request in range that `encode` gives no line for is one whose line passes the bound.
+            self.refused = Some(request.fault().unwrap_or(Fault::UNREAD));
             let request_id = Some(request.request_id().to_owned());
             Outcome::Answer(T::refused(request_id, Refusal::MalformedRequest, None))
         };
@@ -514,6 +531,7 @@ impl Client {
         // request was taken up stays the answer.
         if self.is_cancelled(taken) && !matches!(outcome, Outcome::Late | Outcome::Closed) {
             outcome = Outcome::Cancelled;
+            self.refused = None;
         }
         outcome
     }
@@ -1163,6 +1181,7 @@ mod tests {
             child: None,
             end_reported: false,
             held: Held::default(),
+            refused: None,
         };
         (client, wake, queue)
     }

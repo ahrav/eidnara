@@ -1189,7 +1189,15 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   waits up to 2 s; what is left then is lost. Under a data root that is no absolute path, or that the check at its start
   finds refused, one plain line ahead of them says so. The reference client leaves the line of each answer the gateway
   gave it on its own standard error. On the line of a request that the gateway refused with `malformed_request`, `fault`
-  names the rule that the request broke and, where there is one, the member: correct the request there; no start helps.
+  names the rule that the request broke and, where it found one, the member: correct the request there; no start helps.
+  A fault with no `member` can lie anywhere in the line: on a line over 64 KiB the gateway looks for the member only
+  where a value is out of its range. A gateway built from this checkout's source says more of a Find that it refused
+  for a record among its `candidates`, on a line of any length: `member` is `candidates`, `entry` is the record's place
+  in the list, counted from 0, and `of` is the record's member at fault where the record lacks it, holds it twice or
+  holds it out of its range. So `{"what":"out_of_range","member":"candidates","entry":317,"of":"key"}` is the key of
+  the 318th record, which is empty, over 512 bytes, or the key of an earlier record of the same source, and an `entry`
+  of 1024 is the first record past the list's bound. The reference client refuses a request with a value out of its
+  range itself and writes no line, so the gateway logs none: `Client::fault` gives its caller the same fault.
   On the line of a Bind refused with `daemon_unreachable`, `cause` is one word for the step that failed. It is no proof
   of the daemon's state; the usual case behind each word is:
   - `discovery_failed`: no daemon runs under this data root, or the root does not resolve: check `XDG_DATA_HOME`, start a

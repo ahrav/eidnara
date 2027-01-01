@@ -1680,6 +1680,18 @@ fn faults(line: &str, what: &str, member: Option<&str>) {
     assert_eq!(fault, expected, "{line}");
 }
 
+/// Asserts that `line` is refused with the fault `what` at the entry `place` of `candidates`, in the entry's member
+/// `of` where the fault names one, as a log writes it.
+fn faults_at(line: &str, what: &str, place: usize, of: Option<&str>) {
+    refused(line);
+    let mut expected = json!({"what": what, "member": "candidates", "entry": place});
+    if let Some(of) = of {
+        expected["of"] = json!(of);
+    }
+    let fault = serde_json::to_value(request_fault(line.as_bytes())).unwrap();
+    assert_eq!(fault, expected, "{line}");
+}
+
 /// A member of a request's table: its name, a value within its bounds, one of its type outside them, and whether it
 /// is required.
 type Member = (&'static str, &'static str, String, bool);
@@ -1826,7 +1838,10 @@ fn each_member_at_fault_is_named_with_the_rule_it_broke() {
                     faults(&with(value), "wrong_type", Some(name));
                 }
             }
-            if !bad.is_empty() {
+            if *name == "candidates" {
+                // The value out of its range is the list's one entry, which names a source that the Find does not ask.
+                faults_at(&with(bad), "out_of_range", 0, Some("source"));
+            } else if !bad.is_empty() {
                 faults(&with(bad), "out_of_range", Some(name));
             }
             faults(&joined(("no_member_of_any", "1")), "unknown_member", None);
@@ -1882,8 +1897,10 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
     }
 }
 
-/// A fault inside an entry names the list where a value is at fault, and no member where the entry lacks, repeats or
-/// adds one: `key` is a member of a candidate, and named alone it would read as the Find's own.
+/// A fault inside an entry of `candidates` names the list, the entry's place and, where the entry lacks or repeats a
+/// member or holds one out of its range, that member beside the place: `key` is a member of a candidate, and named
+/// alone it would read as the Find's own. A fault inside an entry of another list names the list where a value is at
+/// fault, and no member where the entry lacks, repeats or adds one.
 #[test]
 fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     let candidates = |entry: &str| {
@@ -1900,28 +1917,28 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     faults(&broken, "wrong_type", Some("sources"));
     let past = BIND.replace("[1,2]", &format!("{:?}", (1..=17).collect::<Vec<_>>()));
     faults(&past, "out_of_range", Some("versions"));
-    for (entry, what, member) in [
+    for (entry, what, of) in [
         (
             r#"{"source":"memory","key":7,"revision":1,"fields":[]}"#,
             "wrong_type",
-            Some("candidates"),
+            None,
         ),
-        (r#"["memory","k",1,[]]"#, "wrong_type", Some("candidates")),
-        (r#"["memory","k",1,[],5]"#, "wrong_type", Some("candidates")),
+        (r#"["memory","k",1,[]]"#, "wrong_type", None),
+        (r#"["memory","k",1,[],5]"#, "wrong_type", None),
         (
             r#"{"source":"memory","key":"","revision":1,"fields":[]}"#,
             "out_of_range",
-            Some("candidates"),
+            Some("key"),
         ),
         (
             r#"{"source":"memory","revision":1,"fields":[]}"#,
             "missing_member",
-            None,
+            Some("key"),
         ),
         (
             r#"{"source":"memory","key":"k","key":"k","revision":1,"fields":[]}"#,
             "repeated_member",
-            None,
+            Some("key"),
         ),
         (
             r#"{"source":"memory","key":"k","revision":1,"fields":[],"handle":"h"}"#,
@@ -1929,7 +1946,7 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
             None,
         ),
     ] {
-        faults(&candidates(entry), what, member);
+        faults_at(&candidates(entry), what, 0, of);
     }
     for (entry, what, member) in [
         (

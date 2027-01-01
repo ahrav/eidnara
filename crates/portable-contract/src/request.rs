@@ -10,6 +10,7 @@
 //! an object that holds no operation it reads to its end. A longer line is not read for its member, and not every
 //! fault names one.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::io::Write as _;
 
@@ -151,7 +152,7 @@ pub struct FindRequest {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "present_bounded::<MAX_CANDIDATES, _, _>"
+        deserialize_with = "counted_candidates"
     )]
     pub candidates: Option<Vec<Candidate>>,
 }
@@ -519,12 +520,15 @@ fn malformed(line: &[u8], refused: &Refused) -> Malformed {
 /// Why [`checked`] refuses a line.
 enum Refused {
     Unread,
-    Undecoded(serde_json::Error),
-    OutOfRange(&'static str),
+    /// The decode's error and where in a Find's `candidates` the decode stood, as [`IN_CANDIDATES`] gives it.
+    Undecoded(serde_json::Error, Option<Option<usize>>),
+    /// The fault of the first value out of its range, as [`Request::fault`] gives it.
+    OutOfRange(Fault),
     /// An entry of a list of objects, or the request itself, is written as a list of its values, which the derived
     /// decode also reads, or the form of a `write` or of a `capture`, its content or a part of it is. It holds the member of
-    /// the request's list of objects or its form, `None` for a request that has neither.
-    Listed(Option<&'static str>),
+    /// the request's list of objects or its form, `None` for a request that has neither, and the place of the first
+    /// entry of a Find's `candidates` that is written so.
+    Listed(Option<&'static str>, Option<usize>),
 }
 
 /// The one check behind [`decode_request`], [`decode_request_or_fault`] and [`request_fault`], of a line without its
@@ -533,14 +537,16 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
         return Err(Refused::Unread);
     }
-    let request = serde_json::from_slice::<Request>(line).map_err(Refused::Undecoded)?;
+    IN_CANDIDATES.set(None);
+    let request = serde_json::from_slice::<Request>(line)
+        .map_err(|error| Refused::Undecoded(error, IN_CANDIDATES.take()))?;
     // The bounds come first, since they bound the comparison below.
-    if let Some(member) = request.out_of_range() {
-        return Err(Refused::OutOfRange(member));
+    if let Some(fault) = request.fault() {
+        return Err(Refused::OutOfRange(fault));
     }
     // The derive also reads a struct from a JSON array, so the request must encode back to the line's value,
     // less a `false` statement, which reads as absent and so encodes as absent.
-    let same_form = serde_json::from_slice::<Value>(line).is_ok_and(|mut value| {
+    let written = serde_json::from_slice::<Value>(line).ok().map(|mut value| {
         if let Some(bind) = value.get_mut("bind") {
             drop_false_statement(bind);
         }
@@ -549,18 +555,35 @@ fn checked(line: &[u8]) -> Result<Request, Refused> {
         {
             entries.iter_mut().for_each(drop_false_statement);
         }
-        serde_json::to_value(&request).is_ok_and(|ours| ours == value)
+        value
     });
-    if !same_form {
-        return Err(Refused::Listed(match request {
+    let ours = serde_json::to_value(&request).ok();
+    if written.is_none() || written != ours {
+        let entry = written.as_ref().zip(ours.as_ref());
+        let entry = entry.and_then(|(written, ours)| listed_candidate(written, ours));
+        let list = match request {
             Request::Find(_) => Some("candidates"),
             Request::Reach(_) => Some("sources"),
             Request::Write(write) => Some(write.form.word()),
             Request::Capture(capture) => Some(capture.form.word()),
             Request::Bind(_) | Request::Read(_) | Request::End(_) => None,
-        }));
+        };
+        return Err(Refused::Listed(list, entry));
     }
     Ok(request)
+}
+
+/// The place of the first entry of a Find's `candidates` that the line writes in another form than the request
+/// encodes it, which is an entry written as a list of its values.
+fn listed_candidate(written: &Value, ours: &Value) -> Option<usize> {
+    fn entries(value: &Value) -> Option<&Vec<Value>> {
+        value.get("find")?.get("candidates")?.as_array()
+    }
+    let (written, ours) = (entries(written)?, entries(ours)?);
+    written
+        .iter()
+        .zip(ours)
+        .position(|(written, ours)| written != ours)
 }
 
 /// Takes an `existing_project` that is `false` from the object that may hold one.
@@ -572,13 +595,17 @@ fn drop_false_statement(holder: &mut Value) {
     }
 }
 
-/// Why a request line was refused, for a provider's log: the rule the line broke and the member that broke it.
-/// Both are words of this crate, so a fault holds no value, no id and no unknown name of the line. Only this crate
+/// Why a request line was refused, for a provider's log: the rule the line broke and the member that broke it, and for
+/// an entry of a Find's `candidates` its place in the list.
+/// The rule and the members are words of this crate and the place is a count, so a fault holds no value, no id and no
+/// unknown name of the line. Only this crate
 /// makes one.
 ///
 /// A provider writes a fault to its log by serializing it. As JSON a fault is one object: `what`, the word of its
 /// [`Rule`], and `member`, a string, which is left out where the fault has none and is never `null`:
-/// `{"what":"wrong_type","member":"limit"}`, `{"what":"not_json"}`. The gateway's log holds a fault in this form. It
+/// `{"what":"wrong_type","member":"limit"}`, `{"what":"not_json"}`. A fault inside a Find's `candidates` also holds
+/// `entry`, the place of the entry at fault counted from 0, and, where the rule names it, `of`, that entry's member:
+/// `{"what":"out_of_range","member":"candidates","entry":317,"of":"key"}`. The gateway's log holds a fault in this form. It
 /// is a provider's diagnostic: the contract defines no form of a log's line, and no answer line holds a fault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Fault {
@@ -586,6 +613,16 @@ pub struct Fault {
     /// A member of the request's table; `None` where the fault has none, as [`request_fault`] states.
     #[serde(skip_serializing_if = "Option::is_none")]
     member: Option<&'static str>,
+    /// The place, counted from 0, of the entry of a Find's `candidates` at which the line was refused: the first
+    /// entry out of its range, the entry in which the decode stopped, or 1,024 for the first entry past the list's
+    /// bound. `None` for every other fault, the list's own among them. A place is a count and no value of the line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<usize>,
+    /// The member of that entry's table at fault, where the rule leaves no doubt of it: the member out of its range,
+    /// `source` for one the Find does not ask, `key` for a repeated pair, and the member that the entry lacks or holds
+    /// twice. `None` for a value of another type and for a member the table does not list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    of: Option<&'static str>,
 }
 
 /// The rule a refused line broke. Serialized, a rule is its name in snake case: `NotJson` is `not_json`.
@@ -640,9 +677,22 @@ impl Fault {
     pub const PRINCIPAL_HOLDS_NUL: Self = Self::of(Rule::OutOfRange, Some("principal"));
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
-        Self { what, member }
+        Self {
+            what,
+            member,
+            entry: None,
+            of: None,
+        }
+    }
+
+    /// This fault at the entry `entry` of a Find's `candidates`, in the entry's member `of`.
+    fn at(self, entry: Option<usize>, of: Option<&'static str>) -> Self {
+        Self { entry, of, ..self }
     }
 }
+
+/// The members of a candidate's table.
+const CANDIDATE_MEMBERS: [&str; 4] = ["source", "key", "revision", "fields"];
 
 /// The members of the seven request tables.
 const MEMBERS: [&str; 25] = [
@@ -681,9 +731,12 @@ const REREAD_BYTES: usize = 64 * 1024;
 /// [`decode_request_or_fault`].
 ///
 /// A line with several faults names one. A fault inside a list's entry or the form of a `write` or a `capture` names the
-/// list or the form, or no member. An integer past
+/// list or the form, or no member. A fault at or inside a Find's `candidates` is the exception on a line of any
+/// length, since the one decode counts its entries: it names `candidates`, the place of the entry in which the decode
+/// stopped or of the first entry out of its range, and that entry's member where the entry lacks it, holds it twice or
+/// holds it out of its range, as [`Fault`] gives them. An integer past
 /// 64 bits is `wrong_type`. A line over 64 KiB is not read for its member: it names one only for a value out of its
-/// range in a request that the decode read whole. A list past its entry bound ends the decode, so there it is
+/// range in a request that the decode read whole, and for `candidates`. A list past its entry bound ends the decode, so there it is
 /// `out_of_range` with no member, where a shorter line names the list. There an integer that its type cannot hold and
 /// an operation whose value is no object are `wrong_type` too, where a shorter line reads `out_of_range` and
 /// `no_operation`. A bare operation word is such an operation; one written as a list of its values, one of them out
@@ -699,21 +752,32 @@ fn fault_of(line: &[u8], refused: &Refused) -> Fault {
     let short = line.len() <= REREAD_BYTES;
     match refused {
         Refused::Unread => Fault::UNREAD,
-        Refused::Undecoded(error) => undecoded_fault(line, short, error),
+        Refused::Undecoded(error, within) => undecoded_fault(line, short, error, *within),
         // The derived decode also reads a request written as a list of its values.
         _ if short && matches!(stopped(line, 0), Stop::NoObject) => {
             Fault::of(Rule::NoOperation, None)
         }
-        Refused::OutOfRange(member) => Fault::of(Rule::OutOfRange, Some(member)),
+        Refused::OutOfRange(fault) => *fault,
         // On a line read for its member the request is an object, so what is written as a list is an entry of `list`
-        // or, of a `write` or a `capture`, its form or what stands in it.
-        Refused::Listed(list) => Fault::of(Rule::WrongType, list.filter(|_| short)),
+        // or, of a `write` or a `capture`, its form or what stands in it. An entry of `candidates` written so is
+        // found in the decoded line, so its list and its place are named on a long line too.
+        Refused::Listed(list, entry) => {
+            Fault::of(Rule::WrongType, list.filter(|_| short || entry.is_some())).at(*entry, None)
+        }
     }
 }
 
 /// The fault of a line the typed decode refused with `error`: the rule from the class and the first words of the
-/// error, which no text of the line precedes, and the member from the place where the decode stopped.
-fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault {
+/// error, which no text of the line precedes, and the member from the place where the decode stopped. `within` is
+/// where in a Find's `candidates` the decode stood: a fault there names the list, the entry's place and, for a member
+/// that the entry lacks or holds twice and for its `fields` past their bound, the entry's member, on a line of any
+/// length, since the one decode counted the place.
+fn undecoded_fault(
+    line: &[u8],
+    short: bool,
+    error: &serde_json::Error,
+    within: Option<Option<usize>>,
+) -> Fault {
     // The error's text can quote a value of the line, at several times its length. Its first 64 bytes hold its fixed
     // words and a quoted member of [`MEMBERS`], and the write ends with an error where the text is longer.
     let mut opening = [0; 64];
@@ -753,6 +817,22 @@ fn undecoded_fault(line: &[u8], short: bool, error: &serde_json::Error) -> Fault
         None if syntax => Rule::NoOperation,
         None => Rule::WrongType,
     };
+    if let Some(place) = within
+        && what != Rule::NoOperation
+    {
+        let quoted = message.split('`').nth(1);
+        let of = match what {
+            Rule::MissingMember | Rule::RepeatedMember => {
+                (CANDIDATE_MEMBERS.into_iter()).find(|member| quoted == Some(*member))
+            }
+            // The list's own bound is met at the place past its last entry; a bound met ahead of it is the fields'.
+            Rule::OutOfRange if message.starts_with(PAST_ITS_BOUND) => place
+                .filter(|place| *place < MAX_CANDIDATES)
+                .map(|_| "fields"),
+            _ => None,
+        };
+        return Fault::of(what, Some("candidates")).at(place, of);
+    }
     if !short {
         return Fault::of(what, None);
     }
@@ -829,6 +909,19 @@ impl Request {
         self.out_of_range().is_none()
     }
 
+    /// The fault of a request that the contract refuses for a value out of its range, as [`request_fault`] gives it
+    /// for the request's line, the place of an entry of `candidates` among it; `None` for a request in range. The
+    /// reference client, which refuses such a request itself and writes no line, gives it by `Client::fault`.
+    pub(crate) fn fault(&self) -> Option<Fault> {
+        let member = self.out_of_range()?;
+        let entry = match self {
+            Self::Find(find) if member == "candidates" => find.candidate_out_of_range(),
+            _ => None,
+        };
+        let (place, of) = entry.unzip();
+        Some(Fault::of(Rule::OutOfRange, Some(member)).at(place, of))
+    }
+
     /// The first member, in its table's order, whose value lies outside its bounds.
     fn out_of_range(&self) -> Option<&'static str> {
         if !bytes_within(self.request_id(), REQUEST_ID_BYTES) {
@@ -884,15 +977,7 @@ fn mapping_out_of_range(directory: Option<&str>, existing_project: bool) -> Opti
 
 impl FindRequest {
     fn out_of_range(&self) -> Option<&'static str> {
-        let candidates_ok = |candidates: &[Candidate]| {
-            let mut seen = HashSet::new();
-            candidates.len() <= MAX_CANDIDATES
-                && candidates.iter().all(|candidate| {
-                    candidate.in_range()
-                        && self.sources.contains(&candidate.source)
-                        && seen.insert((&candidate.source, &candidate.key))
-                })
-        };
+        let candidates = self.candidates.as_deref().unwrap_or_default();
         if !bytes_within(&self.handle, HANDLE_BYTES) {
             Some("handle")
         } else if self.query.len() > MAX_QUERY_BYTES {
@@ -903,11 +988,31 @@ impl FindRequest {
             Some("limit")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.candidates.as_deref().is_none_or(candidates_ok) {
+        } else if candidates.len() > MAX_CANDIDATES || self.candidate_out_of_range().is_some() {
             Some("candidates")
         } else {
             None
         }
+    }
+
+    /// The place, counted from 0, of the first entry of `candidates` that is out of its range, and the entry's
+    /// member at fault: a member out of its own bounds, `source` for one the Find does not ask, and `key` for a
+    /// source and key that an earlier entry holds.
+    fn candidate_out_of_range(&self) -> Option<(usize, &'static str)> {
+        let mut seen = HashSet::new();
+        let mut candidates = self.candidates.as_deref()?.iter().enumerate();
+        candidates.find_map(|(place, candidate)| {
+            let member = candidate.out_of_range().or_else(|| {
+                if !self.sources.contains(&candidate.source) {
+                    Some("source")
+                } else if !seen.insert((&candidate.source, &candidate.key)) {
+                    Some("key")
+                } else {
+                    None
+                }
+            })?;
+            Some((place, member))
+        })
     }
 }
 
@@ -919,12 +1024,19 @@ impl Candidate {
         self.fields.join("\n")
     }
 
-    fn in_range(&self) -> bool {
-        bytes_within(&self.key, KEY_BYTES)
-            && self.revision <= MAX_REVISION
-            && self.fields.len() <= MAX_CANDIDATE_FIELDS
-            && self.fields.iter().map(String::len).sum::<usize>()
-                <= MAX_CANDIDATE_FIELDS_TOTAL_BYTES
+    /// The first member, in its table's order, whose value lies outside its bounds.
+    fn out_of_range(&self) -> Option<&'static str> {
+        if !bytes_within(&self.key, KEY_BYTES) {
+            Some("key")
+        } else if self.revision > MAX_REVISION {
+            Some("revision")
+        } else if self.fields.len() > MAX_CANDIDATE_FIELDS
+            || self.fields.iter().map(String::len).sum::<usize>() > MAX_CANDIDATE_FIELDS_TOTAL_BYTES
+        {
+            Some("fields")
+        } else {
+            None
+        }
     }
 }
 
@@ -1133,11 +1245,49 @@ fn bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer.deserialize_seq(Entries::<MOST, T>(std::marker::PhantomData))
 }
 
-/// [`bounded`] for an optional member that [`present`] decodes.
-fn present_bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
+thread_local! {
+    /// Where in a Find's `candidates` this thread's decode stands: `None` outside the list, `Some(None)` at the list
+    /// itself, and `Some(Some(place))` in the entry at `place`, counted from 0. [`checked`] clears it ahead of its
+    /// decode and takes it behind a failed one, so a fault names the entry in which the one decode stopped and no
+    /// line is read a second time for it.
+    static IN_CANDIDATES: Cell<Option<Option<usize>>> = const { Cell::new(None) };
+}
+
+/// [`bounded`] by [`MAX_CANDIDATES`] for a Find's `candidates`, an optional member that [`present`] decodes. It
+/// leaves in [`IN_CANDIDATES`] where a decode that fails stood.
+fn counted_candidates<'de, D: Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<Vec<T>>, D::Error> {
-    bounded::<MOST, D, T>(deserializer).map(Some)
+) -> Result<Option<Vec<Candidate>>, D::Error> {
+    struct Entries;
+
+    impl<'de> Visitor<'de> for Entries {
+        type Value = Vec<Candidate>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(formatter, "a list of at most {MAX_CANDIDATES} entries")
+        }
+
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<Candidate>, A::Error> {
+            let mut entries = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_CANDIDATES));
+            while entries.len() < MAX_CANDIDATES {
+                IN_CANDIDATES.set(Some(Some(entries.len())));
+                match seq.next_element()? {
+                    Some(entry) => entries.push(entry),
+                    None => return Ok(entries),
+                }
+            }
+            IN_CANDIDATES.set(Some(Some(MAX_CANDIDATES)));
+            match seq.next_element::<IgnoredAny>()? {
+                Some(_) => Err(A::Error::custom(PAST_ITS_BOUND)),
+                None => Ok(entries),
+            }
+        }
+    }
+
+    IN_CANDIDATES.set(Some(None));
+    let entries = deserializer.deserialize_seq(Entries)?;
+    IN_CANDIDATES.set(None);
+    Ok(Some(entries))
 }
 
 fn bytes_within(text: &str, (fewest, most): (usize, usize)) -> bool {
