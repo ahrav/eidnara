@@ -20,6 +20,7 @@ import {
     type IsolatedEnv,
     type SpawnedOpencode,
 } from "../src/opencode-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
@@ -116,6 +117,8 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
     beforeAll(async () => {
         product = await startBedrockProduct();
         env = createIsolatedEnv();
+        // The directory that holds the work directory, the data root and the configuration, removed at the end.
+        noteFixtureRoot(dirname(env.workdir));
         mkdirSync(join(env.workdir, ".git"), { recursive: true });
         host = await product.startHost(env.dataDir, await buildDirectHostFixture());
     }, 900_000);
@@ -124,6 +127,7 @@ describe.skipIf(!active)("the way back to a renamed checkout's rules, in OpenCod
         await opencode?.kill().catch(() => undefined);
         await host?.stop().catch(() => undefined);
         await product?.stop();
+        if (env) removeFixtureRoot(dirname(env.workdir));
     });
 
     it("is walked stage by stage, and each stage is recorded", async () => {
