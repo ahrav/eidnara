@@ -1,4 +1,5 @@
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, readlinkSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import { type JSONVisitor, visit } from "jsonc-parser";
 
@@ -210,8 +211,9 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
  * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` holds a U+FFFD, the
  * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
- * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so. The loaders drop
- * it where the text gives no JSON object as it is written: memory is off whole then, and the load says so.
+ * the plugin. `unreadBeside` is the line on an `eidnara.json` beside an `eidnara.jsonc` that is not refused so,
+ * `undefined` where both names lead to one file. The loaders drop it where the text gives no JSON object as it is written: memory
+ * is off whole then, and the load says so.
  */
 export function readTierFile(
     path: string,
@@ -234,24 +236,31 @@ export function readTierFile(
 }
 
 /**
- * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless that name leads to the file that was
- * read: its settings are in force then. No look opens a file, and one that fails refuses nothing. The look at where a link leads
- * waits for a disk that does not answer, as the read of a linked `eidnara.jsonc` does.
+ * The line where anything stands at the `eidnara.json`, a link that leads nowhere too, unless both names lead to one file: its
+ * settings are in force then. A look that fails refuses nothing. None follows a link of the `eidnara.json`, whose target can be on a
+ * disk that does not answer: the text of each link is compared by name. So names that meet by a further link keep the line, and a
+ * `..` behind a linked directory can take it from another file.
  */
 function unreadBesideLine(path: string): string | undefined {
+    if (!path.endsWith(".jsonc")) return undefined;
     const beside = path.slice(0, -1);
-    if (!path.endsWith(".jsonc") || identityBy(lstatSync, beside) === undefined) return undefined;
-    if (identityBy(statSync, beside) === identityBy(statSync, path)) return undefined;
-    return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
-}
-
-/** The file at `path`, as whole numbers: an inode can be past those that a plain number holds. */
-function identityBy(look: typeof statSync, path: string): string | undefined {
     try {
-        const { dev, ino } = look(path, { bigint: true });
-        return `${dev}:${ino}`;
+        const entry = lstatSync(beside, { bigint: true });
+        const read = statSync(path, { bigint: true });
+        const names = namesOf(beside);
+        if (entry.dev === read.dev && entry.ino === read.ino) return undefined;
+        if (namesOf(path).some((name) => names.includes(name))) return undefined;
+        return `${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
     } catch {
         return undefined;
+    }
+}
+
+function namesOf(path: string): string[] {
+    try {
+        return [path, resolve(dirname(path), readlinkSync(path))];
+    } catch {
+        return [path];
     }
 }
 
