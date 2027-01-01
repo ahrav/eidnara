@@ -1717,10 +1717,12 @@ this: its session file holds the newest summaries and keeps every message.
 4. Start the harness processes again and check what each host resolves.
    A session that you deleted in Pi while Eidnara was off is deleted in Pi alone. The first Pi that you open at a
    terminal in its project with Eidnara on says that Pi has no file of it any more, and reads nothing that waits until
-   you send a message there. Run `/eidnara-forget` ahead of that message, once for each such session, and what still
-   waited of it goes too. That holds for a session that the command can show, and with no daemon named in your
-   configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is `false` by then:
-   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
+   you send a message behind that notice. Run `/eidnara-forget` ahead of that message, once for each such session, and
+   what still waited of it goes too. Give that Pi no message on its command line: as a rule one comes ahead of the
+   notice and reads nothing, but it can come behind it. All of this holds for a session that the command can show, and
+   with no daemon named in your configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is
+   `false` by then: [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how,
+   and which those are.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
@@ -1920,9 +1922,9 @@ It holds nothing that Eidnara stored, and it holds what npm fetched for your oth
 Pi removes its own file of a session that you delete and tells no extension of it. So what Eidnara stored of that
 session stays: its summaries, its messages and the text that the model was shown. Opening a Pi session can have the
 messages that still wait read for memory before you type. A Pi that opens with an interface in the project of a
-deleted session that `/eidnara-forget` can show does not, until you have sent a message in one: it says that Pi has no
-file of a session any more, reads nothing that waits, and reads it with your next message, so the command typed first
-takes the session's waiting messages too. If nothing of them is to be kept at any opening, set `memory.auto_capture`
+deleted session that `/eidnara-forget` can show does not, until you have sent a message behind its notice: it says
+that Pi has no file of a session any more, reads nothing that waits, and reads it with that message, so the command
+typed first takes the waiting messages too. If nothing of them is to be kept at any opening, set `memory.auto_capture`
 to `false` in your user file before you close that session, and before you open another where it is closed already, and
 set it back once `/eidnara-forget` has answered: that takes the waiting messages of the session too. Or drop them: type
 `/eidnara-memory-mark drop-waiting` in the session before you close it. That drops what its question counted and

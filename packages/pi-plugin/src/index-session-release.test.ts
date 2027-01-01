@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import {
     appendFileSync,
     copyFileSync,
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -66,7 +67,7 @@ import {
     piSessionTokenCacheForTest,
     resetPiKernelClientsForTest,
 } from "./kernel-client-pi";
-import { noteGoneTold, noteOpened } from "./opened-sessions";
+import { noteGoneTold, noteOpened, toldFile } from "./opened-sessions";
 import { MEMORY_STATUS_KEY } from "./status-line";
 import * as subagentModule from "./subagent-runner";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -1316,14 +1317,16 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * Runs `walk` in a runtime whose project noted each session of `ids`, which Pi has no file of any more unless they
-     * `stay`. `open` starts a session there and lets both of its opening times pass. `quit` ends the runtime as where
-     * Pi is quit, and loads the extension anew over the same files.
+     * `stay`. `open` starts a session there and lets both of its opening times pass, or none where it is `early`. `quit`
+     * ends the runtime as where Pi is quit, and loads the extension anew over the same files.
      */
+    type Opened = ReturnType<typeof captureContext>;
     async function behindDeletion(
         ids: string[],
         walk: (
             runtime: Awaited<ReturnType<typeof openingRuntime>> & {
-                open: (id: string, hasUI?: boolean) => Promise<ReturnType<typeof captureContext>>;
+                fileOf: (id: string) => string;
+                open: (id: string, hasUI?: boolean, early?: boolean) => Promise<Opened>;
                 quit: () => Promise<void>;
             },
         ) => Promise<void>,
@@ -1343,19 +1346,24 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ? { ok: true }
                 : { state: method === "memory.capture" ? "accepted" : "ready" },
         );
+        const fileOf = (sessionId: string) => join(folder, `2027-01-01_${sessionId}.jsonl`);
+        // The root that the runtime takes: the folder can lie inside a checkout.
+        const projectRoot = resolveProjectRootDirectory(folder);
         for (const sessionId of ids) {
-            const sessionFile = join(folder, `2027-01-01_${sessionId}.jsonl`);
+            const sessionFile = fileOf(sessionId);
             writeFileSync(sessionFile, "{}\n");
-            noteOpened({ sessionId, projectRoot: folder, sessionFile, name: notedBy });
+            noteOpened({ sessionId, projectRoot, sessionFile, name: notedBy });
             if (!stay) rmSync(sessionFile);
         }
         let last: unknown;
-        const open = async (sessionId: string, hasUI = true) => {
+        const open = async (sessionId: string, hasUI = true, early = false) => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
-            const sessionManager = { ...ctx.sessionManager, getSessionId: () => sessionId };
+            const own = { getSessionId: () => sessionId, getSessionFile: () => fileOf(sessionId) };
+            const sessionManager = { ...ctx.sessionManager, ...own };
             const opened = { ...ctx, cwd: folder, mode: "tui", hasUI, sessionManager };
             last = opened;
             await runtime.handler("session_start")({ reason: "startup" }, opened);
+            if (early) return opened;
             await advanceCapture(250);
             await advanceCapture(2_250);
             return opened;
@@ -1370,7 +1378,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         };
         jest.useFakeTimers();
         try {
-            await walk({ ...runtime, handler: (name) => runtime.handler(name), open, quit });
+            await walk({ ...runtime, fileOf, handler: (on) => runtime.handler(on), open, quit });
         } finally {
             jest.useRealTimers();
             try {
@@ -1474,8 +1482,12 @@ describe("Pi daemon transport across runtime teardown", () => {
                 logged.mockRestore();
             }
             expect(drains()).toBe(1);
+            // An opening looks once: the compaction behind that prompt claims, where a second look would tell and hold.
+            await handler("session_before_compact")({ reason: "manual" }, first);
+            await __test.settleMemoryCapture();
+            expect(drains()).toBe(2);
             const second = await open("second-behind-it");
-            expect(drains()).toBe(1);
+            expect(drains()).toBe(2);
             expect(second.ui.notify).toHaveBeenCalledTimes(1);
         });
     });
@@ -1489,6 +1501,54 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The session's own messages are still handed in.
             expect(methods).toEqual(["memory.capture"]);
             expect(drains()).toBe(0);
+        });
+    });
+
+    // Each row rejects a look that the first timer of an opening alone makes: what claims ahead of it, a message on the
+    // command line, an extension's run or a typed /compact, would read what waits of the deleted session with no word.
+    const EARLY = [
+        ["a prompt", "before_agent_start", "user"],
+        ["an extension's run", "before_agent_start", "custom"],
+        ["a compaction", "session_before_compact", undefined],
+    ] as const;
+    it.each(EARLY)("looks first at %s inside 250 ms, and tells", async (_name, on, messageType) => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, handler, open }) => {
+            const first = await open("first-behind-it", true, true);
+            const told = () => `${first.ui.notify.mock.calls}`.split("Pi has no file").length - 1;
+            const state = () => [
+                drains(),
+                existsSync(toldFile("deleted-in-pi", undefined)),
+                told(),
+            ];
+            await handler(on)({ messageType, reason: "manual", systemPromptOptions: {} }, first);
+            await advanceCapture(2_500);
+            // It claimed nothing and left no mark, and no timer behind it claims or tells again.
+            expect(state()).toEqual([0, false, 1]);
+            // The next message of the person claims and marks, as the notice says.
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            expect(state()).toEqual([1, true, 1]);
+        });
+    });
+
+    // Rejects a mark that a turn's end alone takes: a session that is back, closed with no turn and deleted again handed
+    // in messages at its closing, and the opening behind that would read them with no word.
+    it("tells anew of a session that was back, opened with no turn and deleted again", async () => {
+        await behindDeletion(["deleted-in-pi"], async ({ drains, fileOf, handler, open, quit }) => {
+            const first = await open("first-behind-it");
+            await handler("before_agent_start")({ systemPromptOptions: {} }, first);
+            await __test.settleMemoryCapture();
+            writeFileSync(fileOf("deleted-in-pi"), "{}\n");
+            await quit();
+            await open("deleted-in-pi");
+            await quit();
+            rmSync(fileOf("deleted-in-pi"));
+            const claimed = drains();
+            const later = await open("later");
+            expect(drains()).toBe(claimed);
+            expect(later.ui.notify.mock.calls).toEqual([
+                [goneNotice("a session", "it"), "warning"],
+            ]);
         });
     });
 
@@ -1516,10 +1576,10 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("tells a named person of what the command shows her, whatever another name was told of", async () => {
         await behindDeletion(
             ["his"],
-            async ({ handler, open }) => {
+            async ({ fileOf, handler, open, quit }) => {
                 const folder = (await open("nothing-of-hers")).cwd;
                 for (const name of ["mira", "otto"]) {
-                    const sessionFile = join(folder, `2027-01-01_standup-${name}.jsonl`);
+                    const sessionFile = fileOf(name === "mira" ? "standup" : "standup-otto");
                     writeFileSync(sessionFile, "{}\n");
                     noteOpened({ sessionId: "standup", projectRoot: folder, sessionFile, name });
                     rmSync(sessionFile);
@@ -1530,10 +1590,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                     [goneNotice("a session", "it"), "warning"],
                 ]);
                 // His file of the id is back, and holds neither her mark nor her hold.
-                writeFileSync(join(folder, "2027-01-01_standup-otto.jsonl"), "{}\n");
+                writeFileSync(fileOf("standup-otto"), "{}\n");
                 await handler("before_agent_start")({ systemPromptOptions: {} }, first);
                 await __test.settleMemoryCapture();
                 expect((await open("later")).ui.notify).not.toHaveBeenCalled();
+                // Her own is back, opened with no turn and deleted again: that opening took her mark.
+                writeFileSync(fileOf("standup"), "{}\n");
+                await open("standup");
+                rmSync(fileOf("standup"));
+                await quit();
+                expect((await open("last")).ui.notify).toHaveBeenCalledTimes(1);
             },
             { notedBy: "otto" },
         );
