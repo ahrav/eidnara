@@ -1,0 +1,21 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/proto-bin/eidnara-host-9bd7b50cc7-debug-assertions
+H529	cost	1000	first hand-in of every record	1000 writes	4.4 s	median 3.99 ms	p99 14.14 ms	store 13566972 bytes	13566 a reference
+H529	cost	1000	Find of one record's word, no level	9 Finds	median 1.28 ms	max 2.67 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the same behind a daemon's restart	9 Finds	median 1.28 ms	max 2.10 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the first Find that states the level	1 Find	3.14 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the later Finds that state it	9 Finds	median 1.62 ms	max 1.71 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	Find of one record's word, no level, again	9 Finds	median 1.24 ms	max 1.31 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	first hand-in of 200 further records	200 writes	median 4.25 ms	p99 15.90 ms
+H529	cost	1000	a Find that states the level behind them	1 Find	4.29 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	each handed in again as it stands	1000 writes	median 1.93 ms	p99 10.47 ms	store 1597 bytes a write
+H529	cost	1000	each handed in again under a new order	1000 writes	median 12.14 ms	p99 18.87 ms	store 8400 bytes a write
+H529	cost	1000	one Find of the word that every record holds	1 Find	24.26 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out; finished in 21.01s
+
+exit 0
+11:04:36

@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running tests/portable_build.rs (target/release/deps/portable_build-f60bd4a2781ec7b8)
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/data/tsw/checkout/target/release/eidnara-host
+H529	cost	1000	first hand-in of every record	1000 writes	4.4 s	median 3.97 ms	p99 14.23 ms	store 13571164 bytes	13571 a reference
+H529	cost	1000	Find of one record's word, no level	9 Finds	median 1.26 ms	max 2.57 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the same behind a daemon's restart	9 Finds	median 1.27 ms	max 1.87 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the first Find that states the level	1 Find	3.19 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the later Finds that state it	9 Finds	median 1.58 ms	max 1.71 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	Find of one record's word, no level, again	9 Finds	median 1.24 ms	max 1.29 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	first hand-in of 200 further records	200 writes	median 4.22 ms	p99 15.09 ms
+H529	cost	1000	a Find that states the level behind them	1 Find	4.10 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	each handed in again as it stands	1000 writes	median 1.93 ms	p99 10.15 ms	store 1527 bytes a write
+H529	cost	1000	each handed in again under a new order	1000 writes	median 12.11 ms	p99 17.49 ms	store 8469 bytes a write
+H529	cost	1000	one Find of the word that every record holds	1 Find	23.93 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+portable-conformance: the daemon under /data/tsw/tmp/.tmpLqzYhu/data may still run, and /data/tsw/tmp/.tmpLqzYhu/data/portable-conformance stays: the data root is no longer the one of this run
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 78 filtered out; finished in 20.58s
+
+exit 0

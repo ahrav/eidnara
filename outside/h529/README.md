@@ -19,8 +19,8 @@ they were not or where the Find states none.
 
 - `crates/kernel/src/envelope.rs`: `Envelope::live_decision_payloads`, the one read of a scope's live decisions of a
   domain. `crates/kernel/src/commit_read.rs`: `KernelStore::incarnation` is public.
-- `crates/daemon/src/kernel_routes/reference.rs`: `Level`, `Moved`, the kept levels and `level_at`.
-  `commit.rs`: a commit of a reference holds the levels and settles its move; a project's delete drops them.
+- `crates/daemon/src/kernel_routes/reference.rs`: `Level`, `Moved`, the kept levels of each store and `level_at`.
+  `commit.rs`: a commit of a reference holds its store's levels and settles its move; a project's delete drops them.
   `show.rs`: `kernel.project.show` with `"references": true` answers the level and the count in place of its numbers.
 - `crates/portable-gateway/src/serve.rs`: a Find's member `level` is read ahead of the contract's decoder.
   `lib.rs`: `Gateway::find_stating`. `find.rs`: the ask ahead of the first page and the word of the report.
@@ -49,8 +49,10 @@ H529_SIZES=1000,10000 cargo test --release --locked -p daemon --all-features --t
 
 ## What is here
 
-- `records/`: what each run printed. `cases-*.log` are the cases on the tip's build and on the prototype's,
-  `costs-*.log` the cost runs by build, size and run, `two-writers-*.log` and `rule-tests-*.log` the two checks of the
-  kept level, `gates/` the repository's gates on this branch.
+- `records/`: what each run printed, with `INDEX.md`, which names the build behind each file. `cases-*.log` are the
+  cases on the tip's build and on the prototype's, `costs-*.log` the cost runs by build, size and run,
+  `two-writers-*.log` and `rule-tests-*.log` the two checks of the kept level, `gates-991cb3e4c0.txt` the repository's
+  gates and the landed suites on this branch.
 - `requests/`: the seat's requests to the lead as they stood at its end, with the answers that had come.
-- `costs.sh`, `gates.sh`: the two scripts that started the runs.
+- `costs.sh`, `chain.sh`, `gates.sh`, `suites.sh`: the scripts that started the runs and the gates. They name paths of
+  the seat's own host.

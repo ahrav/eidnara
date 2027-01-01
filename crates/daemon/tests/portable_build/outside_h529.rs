@@ -478,7 +478,10 @@ fn h529_cases_behind_a_restart() {
         row("rolled-back", &moment, &host, &mut gateway);
         drop(gateway);
         rig.set(StoreState::Unavailable);
-        shell("rm -rf \"$1\" && cp -a \"$2\" \"$1\"", &[&stores, &kept]);
+        shell(
+            "rm -rf \"${1:?}\" && cp -a \"${2:?}\" \"$1\"",
+            &[&stores, &kept],
+        );
         rig.set(StoreState::Restarted);
         let mut gateway = Gateway::bound(&rig.data_root());
         let sent = host.replay(&mut gateway);
@@ -491,7 +494,7 @@ fn h529_cases_behind_a_restart() {
         let (mut rig, mut host) = levelled();
         rig.set(StoreState::Unavailable);
         let stores = rig.data_root().join("eidnara/context");
-        shell("rm -rf \"$1\"", &[&stores]);
+        shell("rm -rf \"${1:?}\"", &[&stores]);
         rig.set(StoreState::Restarted);
         let mut gateway = Gateway::bound(&rig.data_root());
         let sent = host.replay(&mut gateway);

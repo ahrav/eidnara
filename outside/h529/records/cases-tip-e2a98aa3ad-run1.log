@@ -1,0 +1,47 @@
+warning: unused import: `std::ffi::OsString`
+  --> crates/daemon/tests/portable_build/outside_h529.rs:12:5
+   |
+12 | use std::ffi::OsString;
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `store_bytes` is never used
+  --> crates/daemon/tests/portable_build/outside_h529.rs:88:8
+   |
+42 | impl Rig {
+   | -------- method in this implementation
+...
+88 |     fn store_bytes(&self) -> u64 {
+   |        ^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `daemon` (test "portable_build") generated 2 warnings (run `cargo fix --test "portable_build" -p daemon` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running tests/portable_build.rs (target/release/deps/portable_build-f60bd4a2781ec7b8)
+
+running 1 test
+test outside_h529::h529_cases_behind_a_restart ... H529	bin	/home/tsw/research/outside/tip-bin/eidnara-host-e2a98aa3ad-debug-assertions
+H529	case	level	behind the daemon's restart, nothing changed	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	
+H529	case	level	the next Find on that gateway	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	
+H529	case	level	on a new gateway, the daemon as it was	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	
+portable-conformance: the daemon under /data/tsw/tmp/.tmpYNrLbi/data may still run, and /data/tsw/tmp/.tmpYNrLbi/data/portable-conformance stays: the data root is no longer the one of this run
+H529	case	away	behind the restart, ahead of the host's replay	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000002 stands and the host has no such record; rec-000001 stands with other fields; rec-000013 does not stand
+H529	case	away	behind the replay of the host's journal, 3 writes	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	
+portable-conformance: the daemon under /data/tsw/tmp/.tmpYpgXnm/data may still run, and /data/tsw/tmp/.tmpYpgXnm/data/portable-conformance stays: the data root is no longer the one of this run
+H529	case	lost-list	behind the restart	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000002 stands and the host has no such record; rec-000001 stands with other fields; rec-000013 does not stand
+H529	case	lost-list	behind a hand-in of every record, 12 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000002 stands and the host has no such record
+portable-conformance: the daemon under /data/tsw/tmp/.tmpjCySWC/data may still run, and /data/tsw/tmp/.tmpjCySWC/data/portable-conformance stays: the data root is no longer the one of this run
+H529	case	lost-retire	behind the restart and the replay of the host's journal, 0 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000003 stands and the host has no such record
+portable-conformance: the daemon under /data/tsw/tmp/.tmpRMxL5U/data may still run, and /data/tsw/tmp/.tmpRMxL5U/data/portable-conformance stays: the data root is no longer the one of this run
+H529	case	rolled-back	ahead of the restore, behind 2 writes of the host	level	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	
+H529	case	rolled-back	behind the restore of the stores' earlier copy and the host's replay, 0 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000001 stands with other fields; rec-000013 does not stand
+portable-conformance: the daemon under /data/tsw/tmp/.tmptlZG5u/data may still run, and /data/tsw/tmp/.tmptlZG5u/data/portable-conformance stays: the data root is no longer the one of this run
+H529	case	emptied	behind a restart over emptied stores and the host's replay, 0 writes	differs	[{"freshness":"stale","outcome":"complete","source":"host_references"}]	{"refusal":"malformed_request"}	rec-000001 does not stand; rec-000002 does not stand; rec-000003 does not stand; rec-000004 does not stand; rec-000005 does not stand; rec-000006 does not stand; rec-000007 does not stand; rec-000008 does not stand; rec-000009 does not stand; rec-000010 does not stand; rec-000011 does not stand; rec-000012 does not stand
+portable-conformance: the daemon under /data/tsw/tmp/.tmpp6VVZK/data may still run, and /data/tsw/tmp/.tmpp6VVZK/data/portable-conformance stays: the data root is no longer the one of this run
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 77 filtered out; finished in 6.34s
+
+exit 0

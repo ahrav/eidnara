@@ -1,0 +1,23 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/proto-bin/eidnara-host-991cb3e4c0-debug-assertions
+H529	cost	10000	first hand-in of every record	10000 writes	49.4 s	median 4.20 ms	p99 18.71 ms	store 89279932 bytes	8927 a reference
+H529	cost	10000	Find of one record's word, no level	9 Finds	median 10.29 ms	max 11.35 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the same behind a daemon's restart	9 Finds	median 9.82 ms	max 10.17 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the host works the level of its records	10000 records	0.98 ms
+H529	cost	10000	the first Find that states the level	1 Find	24.13 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the later Finds that state it	9 Finds	median 8.78 ms	max 8.92 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	Find of one record's word, no level, again	9 Finds	median 10.01 ms	max 10.25 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	first hand-in of 200 further records	200 writes	median 4.25 ms	p99 18.95 ms
+H529	cost	10000	the first Find behind them, no level	1 Find	17.37 ms		[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	a Find that states the level behind them	1 Find	11.98 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	each handed in again as it stands	1000 writes	median 1.97 ms	p99 17.13 ms	store 1503 bytes a write
+H529	cost	10000	each handed in again under a new order	1000 writes	median 12.27 ms	p99 21.59 ms	store 8547 bytes a write
+H529	cost	10000	one Find of the word that every record holds	1 Find	190.04 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 66.85s
+
+exit 0
+12:11:38

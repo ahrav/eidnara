@@ -1,0 +1,49 @@
+    Finished `release` profile [optimized] target(s) in 0.23s
+     Running tests/workspace_lifecycle.rs (target/release/deps/workspace_lifecycle-93b6e0e821ad0e93)
+
+running 2 tests
+2027-01-01T12:09:11Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:11Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test outside_h529::the_level_of_one_reference_is_the_digest_of_its_key_and_its_field ... ok
+2027-01-01T12:09:11Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:11Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:11Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:11Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:11Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2027-01-01T12:09:12Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2027-01-01T12:09:12Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test outside_h529::the_kept_level_is_the_level_of_the_rows_behind_each_operation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 251 filtered out; finished in 0.56s
+
+exit 0

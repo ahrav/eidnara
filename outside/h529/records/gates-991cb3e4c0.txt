@@ -1,0 +1,69 @@
+# The repository's gates and the landed suites that the prototype touches, on the tree of 991cb3e4c0 (outside seat h529), 11:52 to 12:05 UTC on 1 January 2027.
+# Each line: the gate, its exit status, the minute of its end; below it the gate's command and the result lines of its tests.
+
+lifecycle: exit 0 11:53:06
+  command: cargo test --release --locked -p daemon --all-features --test workspace_lifecycle
+  tests: passed 253, failed 0, ignored 0 in 1 programs
+
+daemon-lib-routes: exit 0 11:57:52
+  command: cargo test --release --locked -p daemon --all-features --lib kernel_routes
+  tests: passed 201, failed 0, ignored 0 in 1 programs
+
+kernel: exit 0 12:01:39
+  command: cargo test --release --locked -p kernel --all-features
+  tests: passed 1524, failed 0, ignored 9 in 64 programs
+
+fmt: exit 0 12:02:00
+  command: cargo fmt --all -- --check
+
+markers: exit 0 12:02:00
+  command: scripts/forbid-comment-markers.sh
+
+literals: exit 0 12:02:01
+  command: scripts/forbid-tool-literals.sh
+
+clippy: exit 0 12:02:39
+  command: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+doc: exit 0 12:02:52
+  command: env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+
+gateway-crate: exit 0 12:02:53
+  command: cargo test --locked -p portable-gateway --all-features
+  tests: passed 49, failed 0, ignored 0 in 4 programs
+
+contract-crate: exit 0 12:03:20
+  command: cargo test --locked -p portable-contract --all-features
+  tests: passed 290, failed 0, ignored 0 in 15 programs
+
+build-references: exit 0 12:04:23
+  command: cargo test --locked -p daemon --all-features --test portable_build host_references
+  tests: passed 6, failed 0, ignored 0 in 1 programs
+
+build-rule: exit 0 12:04:25
+  command: cargo test --locked -p daemon --all-features --test portable_build a_find_that_states
+  tests: passed 1, failed 0, ignored 0 in 1 programs
+
+gateway-references: exit 0 12:04:51
+  command: cargo test --locked -p daemon --all-features --test portable_gateway host_references
+  tests: passed 20, failed 0, ignored 0 in 1 programs
+
+# Added 12:37 UTC: the two whole targets in the suite's own profile, on the tree of the branch's head (991cb3e4c0 and the driver's last edit).
+
+cases-debug: exit 0 12:33:26
+  command: env H529_CASES=rolled-back,emptied cargo test --locked -p daemon --all-features --test portable_build h529_cases -- --ignored --nocapture --test-threads=1
+  tests: passed 1, failed 0, ignored 0 in 1 programs
+
+gateway-whole: exit 0 12:34:11
+  command: cargo test --locked -p daemon --all-features --test portable_gateway
+  tests: passed 481, failed 0, ignored 0 in 1 programs
+
+build-whole: exit 0 12:36:04
+  command: cargo test --locked -p daemon --all-features --test portable_build
+  tests: passed 78, failed 0, ignored 3 in 1 programs
+
+fmt-last: exit 0 12:36:24
+  command: cargo fmt --all -- --check
+
+clippy-last: exit 0 12:36:25
+  command: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

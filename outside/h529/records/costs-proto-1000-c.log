@@ -1,0 +1,22 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/proto-bin/eidnara-host-6e1b1863ec-debug-assertions
+H529	cost	1000	first hand-in of every record	1000 writes	4.4 s	median 4.01 ms	p99 14.00 ms	store 13546420 bytes	13546 a reference
+H529	cost	1000	Find of one record's word, no level	9 Finds	median 1.28 ms	max 2.56 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the same behind a daemon's restart	9 Finds	median 1.21 ms	max 1.90 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the first Find that states the level	1 Find	2.94 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the later Finds that state it	9 Finds	median 1.35 ms	max 1.42 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	Find of one record's word, no level, again	9 Finds	median 1.19 ms	max 1.26 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	first hand-in of 200 further records	200 writes	median 4.25 ms	p99 15.51 ms
+H529	cost	1000	the first Find behind them, no level	1 Find	3.15 ms		[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level behind them	1 Find	2.02 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	each handed in again as it stands	1000 writes	median 1.89 ms	p99 9.92 ms	store 1507 bytes a write
+H529	cost	1000	each handed in again under a new order	1000 writes	median 11.91 ms	p99 18.45 ms	store 8342 bytes a write
+H529	cost	1000	one Find of the word that every record holds	1 Find	24.15 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 20.97s
+
+exit 0
+11:23:17

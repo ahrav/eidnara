@@ -1,0 +1,22 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/proto-bin/eidnara-host-6e1b1863ec-debug-assertions
+H529	cost	10000	first hand-in of every record	10000 writes	49.1 s	median 4.18 ms	p99 18.51 ms	store 89390572 bytes	8939 a reference
+H529	cost	10000	Find of one record's word, no level	9 Finds	median 10.10 ms	max 11.16 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the same behind a daemon's restart	9 Finds	median 9.36 ms	max 9.72 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the first Find that states the level	1 Find	24.84 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	the later Finds that state it	9 Finds	median 8.58 ms	max 8.81 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	Find of one record's word, no level, again	9 Finds	median 9.55 ms	max 9.75 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	first hand-in of 200 further records	200 writes	median 4.31 ms	p99 19.92 ms
+H529	cost	10000	the first Find behind them, no level	1 Find	16.74 ms		[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	a Find that states the level behind them	1 Find	12.31 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	10000	each handed in again as it stands	1000 writes	median 1.93 ms	p99 16.88 ms	store 1462 bytes a write
+H529	cost	10000	each handed in again under a new order	1000 writes	median 12.15 ms	p99 22.24 ms	store 8662 bytes a write
+H529	cost	10000	one Find of the word that every record holds	1 Find	187.84 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	10000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 66.38s
+
+exit 0
+11:24:44

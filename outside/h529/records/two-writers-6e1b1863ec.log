@@ -1,0 +1,15 @@
+    Finished `release` profile [optimized] target(s) in 0.21s
+     Running tests/portable_build.rs (target/release/deps/portable_build-f60bd4a2781ec7b8)
+
+running 1 test
+test outside_h529::h529_the_kept_level_under_two_writers ... H529	writers	ahead of the first write	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	writers	a writer	489 first hand-ins, 486 over an earlier one, 270 equal, 255 retirements; 234 records stand
+H529	writers	a writer	494 first hand-ins, 520 over an earlier one, 244 equal, 242 retirements; 252 records stand
+H529	writers	behind 3,000 operations and 2032 asks meanwhile, 486 records stand, the level kept and moved	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	writers	behind a restart, the level read from the rows	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	writers	the control, a Find that states the level of no record	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 24.10s
+
+exit 0

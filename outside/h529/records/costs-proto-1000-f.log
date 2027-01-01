@@ -1,0 +1,23 @@
+
+running 1 test
+test outside_h529::h529_costs ... H529	bin	/home/tsw/research/outside/proto-bin/eidnara-host-991cb3e4c0-debug-assertions
+H529	cost	1000	first hand-in of every record	1000 writes	4.4 s	median 3.96 ms	p99 14.06 ms	store 13571140 bytes	13571 a reference
+H529	cost	1000	Find of one record's word, no level	9 Finds	median 1.30 ms	max 2.64 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the same behind a daemon's restart	9 Finds	median 1.26 ms	max 1.87 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the host works the level of its records	1000 records	0.11 ms
+H529	cost	1000	the first Find that states the level	1 Find	2.80 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	the later Finds that state it	9 Finds	median 1.36 ms	max 1.51 ms	[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	Find of one record's word, no level, again	9 Finds	median 1.21 ms	max 1.26 ms	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	first hand-in of 200 further records	200 writes	median 4.22 ms	p99 15.81 ms
+H529	cost	1000	the first Find behind them, no level	1 Find	3.50 ms		[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level behind them	1 Find	2.01 ms		[{"freshness":"current","outcome":"complete","source":"host_references"}]
+H529	cost	1000	each handed in again as it stands	1000 writes	median 1.96 ms	p99 10.63 ms	store 1646 bytes a write
+H529	cost	1000	each handed in again under a new order	1000 writes	median 12.09 ms	p99 18.28 ms	store 8236 bytes a write
+H529	cost	1000	one Find of the word that every record holds	1 Find	24.69 ms	32 keys named	[{"freshness":"stale","outcome":"complete","source":"host_references"}]
+H529	cost	1000	a Find that states the level at the end	1 Find			[{"freshness":"current","outcome":"complete","source":"host_references"}]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 20.98s
+
+exit 0
+12:10:32
