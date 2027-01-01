@@ -1337,13 +1337,20 @@ fn sentence(word: &str) -> String {
     }
 }
 
+/// The last block of the call that found the daemon lost, as a model reads it: written out here, so that a changed
+/// sentence in the mode shows.
+pub(super) const SERVER_ENDS: &str = "This server lost its daemon during this call and ends with this answer: it answers no later \
+    call, so a resend through it reaches nothing. Tell the person that memory is out of reach here until a daemon runs \
+    and the harness has started this server again, which some harnesses do only when they are started again themselves.";
+
 /// Each answer word: the result's `structuredContent` is the JSON of its first text block and, but for the request
 /// id, the answer of a plain gateway to the same request; the second block is the answer's sentence; a third stands where
 /// that answer carries a label, `inferred` for each memory here; and `isError` stands for `malformed_request` alone. The
 /// word of a Find is its `memory` report's, also where another source's report stands first, and `denied` where it asks
 /// no `memory`. The last two stand behind the daemon's end: an idle server stays up, also behind a Find with no term,
 /// which asks the daemon nothing, and the call that finds the daemon lost answers `unavailable` and ends it with status
-/// 1.
+/// 1. That call's result holds one block more, [`SERVER_ENDS`]: the word's sentence asks for a resend, and a server that
+/// answered so without it would have its model resend to a server that is gone.
 #[tokio::test]
 async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
     let mut daemon = Daemon::start().await;
@@ -1409,7 +1416,13 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         let mut answer = result["structuredContent"].clone();
         let blocks = result["content"].as_array().expect("the blocks");
         let labeled = plainly.to_string().contains(r#""label""#);
-        assert_eq!(blocks.len(), if labeled { 3 } else { 2 }, "{result}");
+        // The call that found the daemon lost is the server's last, and its result says so in a block of its own.
+        let ends = word == "unavailable";
+        let count = 2 + usize::from(labeled) + usize::from(ends);
+        assert_eq!(blocks.len(), count, "{result}");
+        if ends {
+            assert_eq!(blocks[count - 1]["text"], SERVER_ENDS, "{word}");
+        }
         assert!(labeled || word != "partial", "{plainly}");
         if labeled {
             assert_eq!(blocks[2]["text"], label_block("inferred"), "{word}");
@@ -1592,7 +1605,10 @@ async fn an_answer_without_a_label_is_as_today() {
         if word == "unavailable" {
             daemon.fixture.kill();
         }
-        let line = compared(&mut plain, &mut server, id, asked, &[next]);
+        // The call behind the daemon's end is the server's last, and its result says so.
+        let ends = (word == "unavailable").then(|| SERVER_ENDS.to_owned());
+        let behind: Vec<String> = std::iter::once(next).chain(ends).collect();
+        let line = compared(&mut plain, &mut server, id, asked, &behind);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
         assert!(!line.contains(r#""label""#), "{word}: {line}");
         lines.push(line);
@@ -1643,7 +1659,9 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
             daemon.fixture.kill();
         }
         let labels = (results > 0).then(|| inferred.clone());
-        let behind: Vec<String> = std::iter::once(next).chain(labels).collect();
+        // The call behind the daemon's end is the server's last, and its result says so.
+        let ends = (outcome == "unavailable").then(|| SERVER_ENDS.to_owned());
+        let behind: Vec<String> = std::iter::once(next).chain(labels).chain(ends).collect();
         let line = compared(&mut plain, &mut server, id, asked, &behind);
         let answer: Value = serde_json::from_str(&line).expect("an answer");
         assert_eq!(answer["sources"][0]["outcome"], outcome, "{line}");

@@ -5875,11 +5875,13 @@ async fn tool_session(
     arrivals: impl IntoIterator<Item = std::io::Result<Arrival>>,
 ) -> (Option<Served>, Vec<(Value, Value)>, Vec<Value>) {
     let (served, replies, log) = tool_replies(fixture, arrivals).await;
-    let answers = replies.into_iter().map(|mut reply| {
-        let answer = reply["result"]["structuredContent"].take();
-        (reply["id"].take(), answer)
-    });
-    (served, answers.collect(), log)
+    (served, replies.into_iter().map(answer_of).collect(), log)
+}
+
+/// A reply as its id and its contract answer.
+fn answer_of(mut reply: Value) -> (Value, Value) {
+    let answer = reply["result"]["structuredContent"].take();
+    (reply["id"].take(), answer)
 }
 
 /// The launch's line of the log: the Bind's `answered` line, that a workspace alone maps to no project, and what the
@@ -5921,8 +5923,13 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
         call(6, "memory_read", "project", json!("p")),
         call(7, "memory_read", "revision", json!(-1)),
     ];
-    let (served, answers, log) = tool_session(&mut fixture, arrivals).await;
+    let (served, replies, log) = tool_replies(&mut fixture, arrivals).await;
     assert_eq!(served, Some(Served::Ended));
+    // The shed call met no lost daemon, so its result ends with its word's sentence: the server serves on, and a
+    // mode that said of every `unavailable` that the server ends would hold a third block here.
+    let blocks = replies[1]["result"]["content"].as_array().map(Vec::len);
+    assert_eq!(blocks, Some(2), "{}", replies[1]);
+    let answers: Vec<(Value, Value)> = replies.into_iter().map(answer_of).collect();
     let calls = fixture.calls();
     assert_eq!(calls[0], Call::Open);
     assert_eq!(limits(&calls[1..]), [limit_ms(1000)]);

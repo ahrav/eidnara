@@ -62,7 +62,8 @@ impl ToolLaunch {
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
-/// bound as well. The log is that function's, with these differences:
+/// bound as well. The result of the call that found the daemon lost ends with a block that says so, since the server
+/// ends behind it. The log is that function's, with these differences:
 /// - the launch's `answered` line also holds `version` and `capabilities` of a bound answer; a refused launch's holds no
 ///   `request_id`, since that is the launch's own, and `versions` where the refusal gives them; either holds `mapped`,
 ///   whether the Bind states that its workspace is an existing project, where the launch's text decodes as a Bind, and
@@ -133,7 +134,14 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            Ok(result(worked.insert(answered), call.tool)?)
+                            let mut result = result(worked.insert(answered), call.tool)?;
+                            if gateway.lost() {
+                                // The word's sentence asks for a resend, which this server no longer answers.
+                                if let Some(blocks) = result["content"].as_array_mut() {
+                                    blocks.push(json!({"type": "text", "text": SERVER_ENDS}));
+                                }
+                            }
+                            Ok(result)
                         }
                         Err(error) => Err(error),
                     },
@@ -502,6 +510,13 @@ fn result(answered: &Answered, tool: &Tool) -> io::Result<Value> {
     }
     Ok(result)
 }
+
+/// The last block of the answer of the call that found the daemon lost, behind which the server ends: the word's own
+/// sentence asks for a resend, and a harness that does not start the server again has taken its tools away by then.
+const SERVER_ENDS: &str = "This server lost its daemon during this call and ends with this answer: it answers no \
+     later call, so a resend through it reaches nothing. Tell the person that memory is out of reach here until a \
+     daemon runs and the harness has started this server again, which some harnesses do only when they are \
+     started again themselves.";
 
 /// The sentence of a Read's `content` beside the label `outdated`, in the place of the word's row, which calls the
 /// content current.

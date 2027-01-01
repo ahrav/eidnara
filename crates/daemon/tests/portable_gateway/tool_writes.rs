@@ -11,8 +11,8 @@ use super::process::started;
 use super::read::supersede;
 use super::support::gateway_process::{GatewayProcess, handle_of};
 use super::tools::{
-    action, call, compared, find_call, holds_a_handle, notes, outcomes, read_call, refused_for,
-    request, result, writing_launch,
+    SERVER_ENDS, action, call, compared, find_call, holds_a_handle, notes, outcomes, read_call,
+    refused_for, request, result, writing_launch,
 };
 use super::write_effects::{WORKSPACE, correct, line, object_of, pair_of, protect, put, retire};
 use super::write_effects::{named, next, writing};
@@ -483,7 +483,10 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         } else {
             sentence(word)
         };
-        let line = compared(&mut plain, &mut server, id, asked, &[says]);
+        // The call behind the daemon's end is the server's last, and its result says so.
+        let ends = (word == "unavailable").then(|| SERVER_ENDS.to_owned());
+        let behind: Vec<String> = std::iter::once(says).chain(ends).collect();
+        let line = compared(&mut plain, &mut server, id, asked, &behind);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");
     }
     words.sort_unstable();
