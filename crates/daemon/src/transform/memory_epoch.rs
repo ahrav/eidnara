@@ -1839,7 +1839,8 @@ fn a_soft_with_injection_off_composes_m1_without_a_stored_delta() {
 }
 
 /// A note turns ready once a `SOFT` has asked for the ready ones and found none. Its m1 is empty, and the next bust brings
-/// the note with no flush. Rejects a digest read behind the claim, which counts the note as shown.
+/// the note with no flush. An earlier build's `state_sync` raised the version ahead of that `SOFT`. Rejects a digest read
+/// behind the claim, at each `SOFT` or only where the version differs: it counts the note as shown.
 #[test]
 fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust() {
     const ID: &str = "ready-behind-the-claim";
@@ -1864,7 +1865,13 @@ fn a_note_that_turns_ready_behind_an_empty_claim_is_delivered_at_the_next_bust()
         store
             .execute_tag_sql_for_test("UPDATE notes SET status = 'pending'")
             .unwrap();
-        assert!(store.arm_soft_refresh(ID).unwrap(), "{profile}");
+        let loaded = store.load(ID).unwrap();
+        let mut raised = loaded.meta.clone();
+        raised.user_profile_version = 1;
+        raised.soft_refresh_pending = true;
+        store
+            .commit(ID, loaded.row_version, &loaded.core, &raised)
+            .unwrap();
         let turns_ready = std::sync::Arc::clone(&store);
         install_transform_attempt_hook(&format!("m1_composed:{ID}"), move || {
             turns_ready
