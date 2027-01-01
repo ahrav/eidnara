@@ -12,14 +12,21 @@
 //! With `--existing-project` the Bind maps the workspace to the existing project at the absolute path `<directory>`. The
 //! binding's principal is `reference-writer`, whoever starts the example.
 //!
+//! What stands in the arguments, a memory's text and the `write_id` among it, can be read by other users of the machine
+//! in its list of processes, and can stay in a shell's history: a host that writes a person's text calls
+//! `Client::write` from its own process. A key that holds U+0000, which the contract allows, is no argument.
+//!
 //! A write that its gateway answers `unavailable` may stand all the same. The example sends it again under the same
-//! `write_id`, up to three times, which takes no second effect. Where the last send is answered so too, where a `denied`
+//! `write_id`, up to three times with a growing pause ahead of each, which takes no second effect. Where the last send is answered so too, where a `denied`
 //! comes behind one that was, which does not settle it, or where the gateway gives no answer, the example says on standard
-//! error that the outcome is unknown. The same command then sends the same write again, on a new gateway.
+//! error that the outcome is unknown. The same command then sends the same write again, on a new gateway: only where that
+//! gateway has the same store and the workspace is the same, since on any other it is a first write.
 //!
 //! It prints each answer to the write or the Read as one JSON line, and the answer of a refused Bind; that of a Bind that
-//! bound holds the handle, and it prints none. It exits with 0 behind `written` or `content`, with 2 for a usage error
-//! and with 1 otherwise. The gateway's log stands on standard error.
+//! bound holds the handle, and it prints none. An answer that holds a word the example does not know has no line, which it
+//! says on standard error. It exits with 0 behind a printed `written` or `content`, with 2 for a usage error and with 1
+//! otherwise; where a `written` could not be printed, it says that the write took effect. The gateway's log stands on
+//! standard error.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -39,7 +46,13 @@ const NAME: &str = "reference-writer";
 /// How often a write that was answered `unavailable` is sent again: a working value.
 const RESENDS: u32 = 3;
 
-/// How long the example waits for the Bind's answer, above what a Bind of the release's build can take.
+/// The pause ahead of the first resend, and by how much each later one is longer: a working value, which a store that
+/// starts can outlast.
+const PAUSE: Duration = Duration::from_millis(250);
+
+/// How long the example waits for the Bind's answer, above what a Bind of the release's build can take. It is
+/// `portable_conformance::REFERENCE_BIND_WAIT`, written again since this example links the contract crate alone: change the
+/// two together.
 const BIND_WAIT: Duration = Duration::from_secs(60);
 
 /// How long it waits for its gateway to exit behind the end of the gateway's input, past which it kills it.
@@ -136,7 +149,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let done = bound(&mut client, workspace, directory).is_some_and(|handle| match act {
+    let operation = match act {
+        Act::Write { .. } => Operation::Write,
+        Act::Read { .. } => Operation::Read,
+    };
+    let bound = bound(&mut client, workspace, directory, operation);
+    let done = bound.is_some_and(|handle| match act {
         Act::Write { write_id, form } => write(&mut client, handle, write_id, form),
         Act::Read { key, revision } => read(&mut client, handle, key, revision),
     });
@@ -152,18 +170,27 @@ fn say(line: &str) {
     let _ = std::io::stderr().write_all(format!("reference_writer: {line}\n").as_bytes());
 }
 
-/// Prints an answer; `false` where standard output takes no line. An answer that holds a word this client does not know
-/// has no line.
+/// Prints an answer; `false`, and a word on standard error, where standard output takes no line or the answer has none,
+/// since it holds a word that this client does not know.
 fn relayed(answer: &impl Serialize) -> bool {
     let Ok(line) = serde_json::to_string(answer) else {
         say("an answer holds a word this client does not know");
-        return true;
+        return false;
     };
-    writeln!(std::io::stdout(), "{line}").is_ok()
+    let is_printed = writeln!(std::io::stdout(), "{line}").is_ok();
+    if !is_printed {
+        say("an answer could not be printed");
+    }
+    is_printed
 }
 
-/// Binds the workspace for Read and `write` of its memory; the handle, where the build serves `write`.
-fn bound(client: &mut Client, workspace: String, directory: Option<String>) -> Option<String> {
+/// Binds the workspace for Read and `write` of its memory; the handle, where the binding serves `operation`.
+fn bound(
+    client: &mut Client,
+    workspace: String,
+    directory: Option<String>,
+    operation: Operation,
+) -> Option<String> {
     let bind = BindRequest {
         request_id: String::new(),
         versions: vec![CONTRACT_VERSION_2],
@@ -182,17 +209,21 @@ fn bound(client: &mut Client, workspace: String, directory: Option<String>) -> O
     let BindBody::Bound {
         handle,
         capabilities,
+        unsupported,
         ..
     } = &answer.body
     else {
         relayed(&answer);
         return None;
     };
-    // A client sends a `write` only where the build's capability lists it.
+    // A client sends a `write` only where the build's capability lists it. What `unsupported` names is not served, for
+    // whatever reason.
     let is_served = (capabilities.iter())
-        .any(|it| it.source == "memory" && it.operations.contains(&Operation::Write));
+        .any(|it| it.source == "memory" && it.operations.contains(&operation))
+        && unsupported.iter().all(|it| it.operation != operation);
     if !is_served {
-        say("the build serves no `write` of `memory`");
+        let word = operation.word();
+        say(&format!("the binding serves no `{word}` of `memory`"));
         return None;
     }
     Some(handle.clone())
@@ -209,21 +240,28 @@ fn write(client: &mut Client, handle: String, write_id: String, form: WriteForm)
         form,
     };
     let mut is_unknown = false;
-    for _ in 0..=RESENDS {
+    for resend in 0..=RESENDS {
+        std::thread::sleep(PAUSE * resend);
         // The gateway ended, or it can still work the line that the client gave up: a resend is left to a new gateway.
         let Reply::Answer(answer) = client.write(write.clone()) else {
             is_unknown = true;
             break;
         };
-        if !relayed(&answer) {
-            return false;
-        }
+        let is_printed = relayed(&answer);
         match answer.body {
-            WriteBody::Answered(WriteOutcome::Written { .. }) => return true,
+            WriteBody::Answered(WriteOutcome::Written { .. }) => {
+                if !is_printed {
+                    say("the write took effect");
+                }
+                return is_printed;
+            }
             WriteBody::Answered(WriteOutcome::Unavailable) => is_unknown = true,
             // This says nothing of an earlier send.
             WriteBody::Answered(WriteOutcome::Denied) => break,
             _ => return false,
+        }
+        if !is_printed {
+            break;
         }
     }
     if is_unknown {
