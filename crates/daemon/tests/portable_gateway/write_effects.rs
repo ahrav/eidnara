@@ -1050,6 +1050,38 @@ async fn a_correct_of_what_a_read_answers_for_the_object_of_a_marked_record_is_r
     another_category_is_written(&writer, &first, &read).await;
 }
 
+/// The refusal goes by the store's own mark, and not by the label. A record whose rationale, in the form of the
+/// product's capture, says that its work has ended reads `outdated` with nobody's mark on it: a `correct` that sends
+/// back what a Read answers of it, the same words without the form, is written as its next revision, which reads
+/// `inferred`. The same record marked stale reads the same label, and the same `correct` of it is refused. Rejects a
+/// build that asks the Read's label, which refuses the first.
+#[tokio::test]
+async fn a_correct_of_the_words_of_a_record_that_only_its_rationale_calls_outdated_is_written() {
+    let daemon = Daemon::start().await;
+    let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let ended = json!({"source": "memory_capture", "lifetime": "current_work", "lead": "a brass bell",
+        "ended_by": {"memory": "mem_1", "session": "s-0"}});
+    let form = |summary: &str| {
+        let mut form = put(summary);
+        form["put"]["content"]["rationale"] = json!(ended.to_string());
+        form
+    };
+    let unmarked = pair_of(&writer.write("put", form("a velvet harbor")).await);
+    let read = writer.read(&unmarked).await;
+    assert_eq!(read["provenance"]["label"], "outdated", "{read}");
+    assert_eq!(read["content"]["rationale"], "a brass bell", "{read}");
+    let answer = writer.write("words", sent_back(&unmarked, &read)).await;
+    assert_eq!(answer, named("written", &next(&unmarked)));
+    let written = writer.read(&next(&unmarked)).await;
+    assert_eq!(written["content"], read["content"]);
+    assert_eq!(written["provenance"]["label"], "inferred", "{written}");
+    let (stale, read) = marked(&daemon, &writer, MARKS[0], "stale", form("a velvet quay")).await;
+    let tip = daemon.tip().await;
+    let answer = writer.write("stale words", sent_back(&stale, &read)).await;
+    assert_eq!(answer, refused("record_protected"));
+    assert_eq!(daemon.tip().await, tip);
+}
+
 /// A principal's name in which the daemon's scan finds a secret writes no revision: the daemon refuses a `put` and a
 /// `correct` with a word that names no cause, and the gateway answers `unavailable`. A `retire`, which writes no revision, takes
 /// effect, and the store holds the name with the secret masked.

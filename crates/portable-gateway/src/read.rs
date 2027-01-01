@@ -34,8 +34,10 @@ pub(crate) async fn read<D: Daemon>(
 }
 
 /// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a
-/// [`write`](crate::write) names to the daemon. Beside another outcome the id says nothing.
-pub(crate) type Judged = (ReadOutcome, String);
+/// [`write`](crate::write) names to the daemon, and the caution that the lookup read for that head, the store's own
+/// word, where the outcome's label can say more ([`Payload::label`](crate::find::Payload::label)). Beside another
+/// outcome the two say nothing.
+pub(crate) type Judged = (ReadOutcome, (String, Option<Label>));
 
 /// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
@@ -53,7 +55,7 @@ pub(crate) async fn judged<D: Daemon>(
     budget: &Budget<'_>,
     pair: (&str, u64),
 ) -> Option<Judged> {
-    const MISSING: Judged = (ReadOutcome::Missing, String::new());
+    const MISSING: Judged = (ReadOutcome::Missing, (String::new(), None));
     let Resolved::Head(head) = resolve(daemon, source, budget, pair.0).await? else {
         return Some(MISSING);
     };
@@ -119,8 +121,9 @@ fn at_revision<R>(
 ) -> Option<Judged> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
     let head_id = head.id.clone();
+    let caution = head.caution;
     (row.object.source_revision == head.revision && !unworded)
-        .then(|| (compare(pair, source, head, row), head_id))
+        .then(|| (compare(pair, source, head, row), (head_id, caution)))
 }
 
 /// What one lookup of a key gives.

@@ -2101,8 +2101,9 @@ says so.
   `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the build's
   Read of the pair for this write answers the same `content` that the `correct` sends, or the record's `category` and
   `summary` with a `rationale` in the form of the product's capture of which Read would answer the same text, compared
-  as it was sent, so a text that holds a secret which the store masked is another text, with the label `outdated` or
-  `disputed`; none of
+  as it was sent, so a text that holds a secret which the store masked is another text, while the store itself marks
+  that record as stale or disputed; a label `outdated` that only says what the record's own `rationale` says is no such
+  mark. None of
   these facts alone prevents a `retire`. A mark that is set after that Read and before the `correct` takes effect can
   still come off. While an earlier send of the same `correct` is still at work, the same `correct` sent again can be
   refused with `record_protected` and the earlier send can still take effect. The revision that a `correct` writes has

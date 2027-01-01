@@ -294,7 +294,7 @@ impl<D: Daemon> Sending<'_, D> {
         if let Some(earlier) = self.earlier(change).await? {
             return Some(earlier);
         }
-        let (mut outcome, head) = read().await?;
+        let (mut outcome, (head, caution)) = read().await?;
         let mut is_protected = false;
         if let ReadOutcome::Content {
             content,
@@ -304,9 +304,11 @@ impl<D: Daemon> Sending<'_, D> {
         {
             let is_unkept = change.content.is_some()
                 && cannot_keep(change.revision, provenance, self.writer.principal);
-            // The commit would write the same content again as a revision with a label of its own, `inferred`: the mark
-            // would come off though no word changed. The memory tool writes nothing for such a call.
-            let is_marked = matches!(provenance.label, Some(Label::Outdated | Label::Disputed));
+            // The commit writes a revision that the store holds with no mark: the mark would come off though no word
+            // that a Read answers changed. The mark is the store's, the caution that the look-up read for the head.
+            // The label is no such word: it says `outdated` also of a head with the caution `inferred` whose own
+            // `rationale` says so, and a `correct` that takes that form off and keeps the words changes the record.
+            let is_marked = matches!(caution, Some(Label::Outdated | Label::Disputed));
             let is_restated =
                 is_marked && change.content.is_some_and(|sent| restates(sent, content));
             is_protected = is_unkept || is_restated || is_of_capture(&provenance.lineage);

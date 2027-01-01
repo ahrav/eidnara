@@ -1025,12 +1025,16 @@ impl<D: Daemon> Gateway<D> {
     /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, one of a
     /// record that capture wrote, a
     /// `correct` that the commit cannot write as the record's next revision, and a `correct` that sends the content
-    /// which the Read of its pair answers with the label `outdated` or `disputed`, or the record's `category` and
+    /// which the Read of its pair answers of a record that the store itself marks as stale or disputed, or that
+    /// record's `category` and
     /// `summary` with a `rationale` in the form of the product's capture of which Read would answer the same text, are
     /// each refused with `record_protected`. The last would be written as a
-    /// revision that is labeled `inferred`, and the mark would come off though no word that a Read answers changed. The
+    /// revision that the store holds with no mark, and the mark would come off though no word that a Read answers
+    /// changed. The
     /// comparison is with what that Read answers, so a text with a secret that the store masks is another content and
-    /// is written. The label is the one of that Read's look-up: a mark that is set behind it still comes off with the
+    /// is written. The mark is the caution that the Read's look-up read for the head, `outdated` or `disputed`, and not
+    /// the Read's label, which says `outdated` also where the record's own `rationale` says so. A mark that is set
+    /// behind that look-up still comes off with the
     /// commit, and the same `correct` sent again meanwhile can be refused while the first send takes effect.
     /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
     /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
