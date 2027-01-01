@@ -1,0 +1,59 @@
+{
+  "abstain": "UNKNOWN",
+  "tasks": [
+    {
+      "prompt": "Quick question about this project: what did we settle on for the ingest gateway port? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "ingest gateway port",
+      "required": "47219",
+      "replaced": [
+        "58133"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the uploader retry quota? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "uploader retry quota",
+      "required": "39071",
+      "replaced": [
+        "20447"
+      ]
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the refunds queue name? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "refunds queue name",
+      "required": "copper-heron-52",
+      "replaced": []
+    },
+    {
+      "prompt": "Quick question about this project: what did we settle on for the archiver shard count? Answer with just the value (or UNKNOWN if we never settled it).",
+      "query": "archiver shard count",
+      "required": null,
+      "replaced": []
+    }
+  ],
+  "captures": [
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the ingest gateway port is 58133."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "After the review we agreed the ingest gateway port will be 47219."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the uploader retry quota is 20447."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Change of plan: set the uploader retry quota to 39071; 20447 turned out to be wrong."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Let's lock it in: refunds queue name = copper-heron-52."
+    },
+    {
+      "category": "PROJECT_RULES",
+      "quote": "Decision for the record: the indexer lease duration is 71563."
+    }
+  ]
+}

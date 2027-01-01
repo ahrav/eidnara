@@ -1,0 +1,272 @@
+{
+  "schema": "eval-compare-manifest/v1",
+  "started_at": "2027-01-01T07:42:49.338Z",
+  "build": {
+    "kind": "present",
+    "sha256": "1bfad3910ad44c4394aa206988ab5508c539199cc7cdbc10be267b2a472be91d"
+  },
+  "binaries": [
+    {
+      "name": "opencode",
+      "digest": {
+        "kind": "present",
+        "sha256": "aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173"
+      }
+    },
+    {
+      "name": "direct_host_fixture",
+      "digest": {
+        "kind": "present",
+        "sha256": "1bfad3910ad44c4394aa206988ab5508c539199cc7cdbc10be267b2a472be91d"
+      }
+    },
+    {
+      "name": "eval_runner",
+      "digest": {
+        "kind": "present",
+        "sha256": "58106afecc8ba0a1e632f7be9477e9c105b5b3eb6e5a037b69fcacc00c54877a"
+      }
+    },
+    {
+      "name": "bun",
+      "digest": {
+        "kind": "present",
+        "sha256": "9fd36f87e4b90b07632b987a2e4ec81ca15a62c81bf983190cea6d715be2ad74"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/index-644n1d3v.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "8dc77626dfb7f7858d26d4478de42dfc64b63731b71662e8cb5d92e6f385cfa4"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/index.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "1ea4ba97b15b877ea4932f29e611bf19cc9159d400b2193e2b793c8b5e06eac1"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/prompt-context-cnrxc43s.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "40d1dc7b1c4fc0a4afde5e4d16b858ce7504460f1ae7fe43d08ed426b5aae1b3"
+      }
+    },
+    {
+      "name": "packages/opencode-plugin/dist/safe-notification-target-sy3stdmv.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "e0bb330afc8fd73d7f4f252d4905b0d85eb164a809c56976eb34f91c3f18f58a"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index-3qw3p46r.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "61ce0a267782d4b39ccc08c29080c0f644f2e5f2cce0999a73b24c155b9a62b9"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index-rv132dny.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "7866c01d53ea643f698076311f22b5a532b74aa3c0447bf796d82ee688048d14"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/index.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "a70a2ae5e640076be09bf5560b80d680154ba40dcf3111c9dfae989cb9c97702"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/prompt-context-6kagc2j6.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "e1f4c0fff2d275f50d1d44182a070c4938a1df8a8a0c32c8c72e6e0827ede059"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/safe-notification-target-18czba43.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "138d2e1fd9121b75f0e31c1a0b68447adf46604ff98554ac0a966dbaa303ec37"
+      }
+    },
+    {
+      "name": "packages/pi-plugin/dist/subagent-entry.js",
+      "digest": {
+        "kind": "present",
+        "sha256": "961bb689f63eed700bcea8db095d666c6d71d3ad4b58919b2a8462aa8fa7d5f7"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "04aa09b269c69e9422a0215b43b8c2c1ea6d8fc6",
+    "clean": true
+  },
+  "fixed": {
+    "time": {
+      "digest": "5ca4c4380449e78cd185d7d1c2bf8eef7270f803f40c7a99c9f4c2e53bcaecae",
+      "value": {
+        "commit_date": {
+          "aged": "2026-01-02T03:04:05Z",
+          "fresh": "2026-01-02T03:04:05Z"
+        },
+        "history_deadline_ms": 120000,
+        "pace_ms": 0,
+        "session_gap_ms": 0,
+        "task_deadline_ms": 120000
+      }
+    },
+    "permissions": {
+      "digest": "bf1d23b253902fb795b53ea583e7476a7fd81829f9ccc67e83c6982d8549c031",
+      "value": {
+        "principal": "the user that runs the driver",
+        "sandbox": "off",
+        "tools": {
+          "opencode": {
+            "eidnara": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "eidnara_memory",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "eidnara_off": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "eidnara_note",
+              "eidnara_reduce",
+              "eidnara_search"
+            ],
+            "keyed": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write",
+              "keyed_lookup",
+              "keyed_search"
+            ],
+            "none": [
+              "bash",
+              "edit",
+              "glob",
+              "grep",
+              "question",
+              "read",
+              "skill",
+              "task",
+              "todowrite",
+              "webfetch",
+              "write"
+            ]
+          }
+        },
+        "workspace": "a directory of the arm's own, which holds the project's files"
+      }
+    },
+    "evidence": {
+      "digest": "15a908017f26f35a329311b94004beab4e36a1a065c5d1839429f1ef0c4d086a",
+      "value": {
+        "project": {
+          "aged": "01465e99db86df346f9a36d217d38c78b6d2ea7aed45187c7ce485f17160aa3b",
+          "fresh": "ded9933744ca391673550dc08e88d4dff21dd72348faa0cd174afe888a1fe56c"
+        },
+        "workflow": "685ae5ee8cd2a51bea9c4a84d9c54f610741d548ad0ba39aeee984560fb930f6"
+      }
+    },
+    "model": {
+      "digest": "ccfd02f0353a5142ca9346f9711e7c2135bbca177ca6fbd125ee8ab3c4d8f79e",
+      "value": {
+        "harness": {
+          "identifier": "invented.scripted-model-v1",
+          "output_tokens": 4096
+        },
+        "product": {
+          "identifier": "invented.scripted-model-v1"
+        }
+      }
+    },
+    "budget": {
+      "task_budgets": {
+        "max_model_calls": 8,
+        "max_tool_calls": 8,
+        "max_tokens_in": 200000,
+        "max_tokens_out": 8192,
+        "hard_deadline_ms": 120000,
+        "max_no_progress_iterations": 3
+      },
+      "context_window_tokens": 180000
+    }
+  },
+  "harnesses": [
+    {
+      "name": "opencode",
+      "version": "1.19.6"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "h517-trial-workflow",
+      "outcome": {
+        "rule": "whole_word",
+        "abstain": "UNKNOWN"
+      }
+    }
+  ],
+  "asked": [
+    {
+      "harness": "opencode",
+      "workflow": "h517-trial-workflow",
+      "age": "fresh",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    },
+    {
+      "harness": "opencode",
+      "workflow": "h517-trial-workflow",
+      "age": "aged",
+      "means": [
+        "none",
+        "keyed",
+        "eidnara",
+        "eidnara_off"
+      ]
+    }
+  ]
+}

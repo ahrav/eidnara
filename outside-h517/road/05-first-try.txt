@@ -1,0 +1,1 @@
+eval:compare: the shared-memory channel cannot start here (addon_unavailable); build the addon with `bun run --cwd packages/shm-native build:native` so the Eidnara arms apply instead of failing open

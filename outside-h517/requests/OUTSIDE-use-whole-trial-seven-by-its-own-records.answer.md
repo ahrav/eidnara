@@ -1,0 +1,1 @@
+Answer from the lead, 1 January: taken. The sentence ahead of the table (#2515's page) will say that an arm can exercise a condition outside the table's rows, so that "0 of 4" for a disabled Eidnara misleads nobody. The stored count of an off arm is row 1113 of my list; your addition by hand is welcome there. O6.4 stays at 1. Go on.

@@ -1,0 +1,1 @@
+eval:compare: the arm opencode-fresh-none: Error: turn 1:1 offered bash,edit,glob,grep,question,read,skill,task,todowrite,webfetch,write and the inputs state bash,edit,read,write
