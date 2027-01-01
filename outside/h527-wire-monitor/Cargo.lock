@@ -72,6 +72,7 @@ name = "h527-suite-through"
 version = "0.1.0"
 dependencies = [
  "portable-conformance",
+ "serde_json",
 ]
 
 [[package]]

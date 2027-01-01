@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use portable_conformance::{
-    BuildProvider, CaseResult, Provider, Report, ScriptedProvider, ThroughProgram, comparison,
-    fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    BuildProvider, Case, CaseResult, Launch, Provider, Report, ScriptedProvider, ThroughProgram,
+    comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 
 const HOST_REVISION: &str = "outside-h527";
@@ -89,6 +89,53 @@ fn main() {
             let (report, _, _) = through(made(), program, env, &pipes, &cases);
             (direct, report)
         }
+        // Version 2's cases on a real build of this checkout, as the daemon crate's own test runs them through `env`:
+        // `H527_LAUNCHER` names a launcher that hands `gateway --seed` to the test seeder and every other call to
+        // `eidnara-host`, and `H527_PAYLOAD` a development payload. The three files that the tree's test leaves out,
+        // for a wait that a program with no client cannot keep, are left out here too.
+        "tip-v2" => {
+            let dir = fixtures_version_2_dir();
+            let left_out = [
+                "coverage-of-each-source",
+                "end-of-a-binding",
+                "end-of-an-alias",
+            ]
+            .map(|file| {
+                let text =
+                    std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
+                let case: Case = serde_json::from_str(&text).expect("a case");
+                case.name
+            });
+            let mut cases = load_cases(&dir).expect("the case files load");
+            cases.retain(|case| !left_out.contains(&case.name));
+            let named =
+                |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is set"));
+            let launch = || Launch {
+                launcher: named("H527_LAUNCHER").into(),
+                start_args: vec!["--payload-dir".into(), named("H527_PAYLOAD").into()],
+                env: vec![
+                    ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+                    ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+                ],
+            };
+            let data = |name: &str| {
+                let data = scratch.join(format!("d-{label}-{name}"));
+                private.create(&data).expect("a data root");
+                data
+            };
+            let (first, second) = (data("a"), data("b"));
+            let mut direct = BuildProvider::new(launch(), &first).expect("the build");
+            let at_interface = run(&mut direct, &cases, HOST_REVISION);
+            direct.stop().expect("the daemon stops");
+            drop(direct);
+            let inner = BuildProvider::new(launch(), &second).expect("the build");
+            let (report, _, mut inner) = through(inner, program, env, &pipes, &cases);
+            inner.stop().expect("the daemon stops");
+            drop(inner);
+            let _ = std::fs::remove_dir_all(&first);
+            let _ = std::fs::remove_dir_all(&second);
+            (at_interface, report)
+        }
         "release" => {
             let cases = load_cases(&fixtures_dir()).expect("the case files load");
             let repository = fixtures_dir()
@@ -117,7 +164,7 @@ fn main() {
             (at_interface, report)
         }
         _ => {
-            eprintln!("suite-through: the mode is scripted, scripted-v2 or release");
+            eprintln!("suite-through: the mode is scripted, scripted-v2, release or tip-v2");
             std::process::exit(2);
         }
     };

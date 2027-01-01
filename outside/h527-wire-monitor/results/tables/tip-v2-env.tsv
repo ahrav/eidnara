@@ -1,0 +1,203 @@
+tip-v2-env	R1 line-decodes	instances 1148	broken 28
+tip-v2-env	    01798803872007420462-235042.trace:6: the contract's decoding refuses it
+tip-v2-env	    01798803872007420462-235042.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803872007420462-235042.trace:10: the contract's decoding refuses it
+tip-v2-env	    01798803872007420462-235042.trace:12: the contract's decoding refuses it
+tip-v2-env	    01798803872998013285-235298.trace:18: the contract's decoding refuses it
+tip-v2-env	    01798803875150534413-235801.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803875150534413-235801.trace:10: the contract's decoding refuses it
+tip-v2-env	    01798803875150534413-235801.trace:12: the contract's decoding refuses it
+tip-v2-env	    01798803875150534413-235801.trace:14: the contract's decoding refuses it
+tip-v2-env	    01798803875711475829-236032.trace:2: the contract's decoding refuses it
+tip-v2-env	    01798803875711475829-236032.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803875711475829-236032.trace:10: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:4: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:6: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:14: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:16: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:18: the contract's decoding refuses it
+tip-v2-env	    01798803885517686869-236574.trace:20: the contract's decoding refuses it
+tip-v2-env	    01798803896775383779-237253.trace:6: the contract's decoding refuses it
+tip-v2-env	    01798803896775383779-237253.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803896775383779-237253.trace:10: the contract's decoding refuses it
+tip-v2-env	    01798803897989005620-237753.trace:12: the contract's decoding refuses it
+tip-v2-env	    01798803909082689411-238330.trace:6: the contract's decoding refuses it
+tip-v2-env	    01798803909082689411-238330.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803923702724827-242437.trace:6: the contract's decoding refuses it
+tip-v2-env	    01798803923702724827-242437.trace:8: the contract's decoding refuses it
+tip-v2-env	    01798803923702724827-242437.trace:10: the contract's decoding refuses it
+tip-v2-env	    01798803923702724827-242437.trace:12: the contract's decoding refuses it
+tip-v2-env	R2 request-id-once	instances 1148	broken 0
+tip-v2-env	R3 id-holds-no-named-value	instances 1011	broken 0
+tip-v2-env	R4 gated-operation	instances 449	broken 91
+tip-v2-env	    01798803871528572434-234827.trace:4: `candidates` for a source whose capability takes none
+tip-v2-env	    01798803871553221349-234846.trace:4: `candidates` for a source whose capability takes none
+tip-v2-env	    01798803871932453222-235017.trace:2: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803871932453222-235017.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803871932453222-235017.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:18: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:20: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803872998013285-235298.trace:22: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873204967694-235377.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873204967694-235377.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873204967694-235377.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873427029622-235468.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873559538133-235521.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873559538133-235521.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803873559538133-235521.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875150534413-235801.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875150534413-235801.trace:16: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875150534413-235801.trace:24: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875254687625-235845.trace:8: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875254687625-235845.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875254687625-235845.trace:14: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875254687625-235845.trace:16: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803875254687625-235845.trace:18: a `capture` that Bind and its answer do not allow
+tip-v2-env	    01798803885517686869-236574.trace:2: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803885517686869-236574.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803885517686869-236574.trace:6: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803885543327568-236593.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803885543327568-236593.trace:6: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803885567706722-236612.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-env	    01798803897556875823-237565.trace:2: a `reach` that Bind and its answer do not allow
+tip-v2-env	    01798803897608557274-237603.trace:4: a `reach` that Bind and its answer do not allow
+tip-v2-env	    01798803909144411219-238349.trace:14: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803909169256424-238368.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803909169256424-238368.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803909246174881-238406.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803910719264760-238769.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803910719264760-238769.trace:8: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803914724666373-239896.trace:4: a `reach` that Bind and its answer do not allow
+tip-v2-env	    01798803922024746948-241933.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:2: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:8: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:10: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:12: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:14: a `write` that Bind and its answer do not allow
+tip-v2-env	    01798803923211419841-242269.trace:16: a `write` that Bind and its answer do not allow
+tip-v2-env	R5 version-offered	instances 215	broken 0
+tip-v2-env	R6 changed-followed-at-most-thrice	instances 12	broken 0
+tip-v2-env	R7 write-again-unchanged	instances 49	broken 35
+tip-v2-env	    01798803920367465417-241490.trace:10: another form, pair or content than 01798803920367465417-241490.trace:8 under one `write_id`
+tip-v2-env	    01798803920367465417-241490.trace:12: another form, pair or content than 01798803920367465417-241490.trace:8 under one `write_id`
+tip-v2-env	    01798803920391344838-241509.trace:10: another form, pair or content than 01798803920391344838-241509.trace:8 under one `write_id`
+tip-v2-env	    01798803920391344838-241509.trace:12: another form, pair or content than 01798803920391344838-241509.trace:8 under one `write_id`
+tip-v2-env	    01798803921960408347-241895.trace:4: another form, pair or content than 01798803921387348458-241750.trace:4 under one `write_id`
+tip-v2-env	    01798803921960408347-241895.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803921994559899-241914.trace:4: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803921994559899-241914.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803921994559899-241914.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922024746948-241933.trace:4: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922739071040-242132.trace:12: another form, pair or content than 01798803922133532536-241964.trace:4 under one `write_id`
+tip-v2-env	    01798803922739071040-242132.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922739071040-242132.trace:16: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:6: another form, pair or content than 01798803922820156613-242157.trace:4 under one `write_id`
+tip-v2-env	    01798803922820156613-242157.trace:8: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:10: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:12: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:20: another form, pair or content than 01798803922820156613-242157.trace:18 under one `write_id`
+tip-v2-env	    01798803922820156613-242157.trace:22: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:24: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:26: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:28: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:30: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:36: a write under a `write_id` behind its `write_id_reused`
+tip-v2-env	    01798803922820156613-242157.trace:42: another form, pair or content than 01798803922820156613-242157.trace:40 under one `write_id`
+tip-v2-env	    01798803923211419841-242269.trace:16: another form, pair or content than 01798803923211419841-242269.trace:2 under one `write_id`
+tip-v2-env	    01798803923317296139-242306.trace:20: another form, pair or content than 01798803923317296139-242306.trace:6 under one `write_id`
+tip-v2-env	    01798803923634178901-242412.trace:20: another form, pair or content than 01798803923634178901-242412.trace:6 under one `write_id`
+tip-v2-env	    01798803923702724827-242437.trace:8: another form, pair or content than 01798803923702724827-242437.trace:6 under one `write_id`
+tip-v2-env	    01798803923702724827-242437.trace:10: another form, pair or content than 01798803923702724827-242437.trace:6 under one `write_id`
+tip-v2-env	    01798803923702724827-242437.trace:12: another form, pair or content than 01798803923702724827-242437.trace:6 under one `write_id`
+tip-v2-env	    01798803923702724827-242437.trace:18: another form, pair or content than 01798803923702724827-242437.trace:6 under one `write_id`
+tip-v2-env	    01798803924262195932-242629.trace:18: another form, pair or content than 01798803924262195932-242629.trace:4 under one `write_id`
+tip-v2-env	    01798803924407487892-242685.trace:20: another form, pair or content than 01798803924407487892-242685.trace:6 under one `write_id`
+tip-v2-env	    01798803924919350027-242854.trace:20: another form, pair or content than 01798803924919350027-242854.trace:6 under one `write_id`
+tip-v2-env	R8 handle-of-its-own-gateway	instances 214	broken 0
+tip-v2-env	A1 bind-first	instances 931	broken 15
+tip-v2-env	    01798803871932453222-235017.trace:2: a `capture` ahead of a bound answer
+tip-v2-env	    01798803871932453222-235017.trace:4: a `capture` ahead of a bound answer
+tip-v2-env	    01798803871932453222-235017.trace:6: a `capture` ahead of a bound answer
+tip-v2-env	    01798803885517686869-236574.trace:2: a `end` ahead of a bound answer
+tip-v2-env	    01798803885517686869-236574.trace:4: a `end` ahead of a bound answer
+tip-v2-env	    01798803885517686869-236574.trace:6: a `end` ahead of a bound answer
+tip-v2-env	    01798803897556875823-237565.trace:2: a `reach` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:2: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:4: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:6: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:8: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:10: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:12: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:14: a `write` ahead of a bound answer
+tip-v2-env	    01798803923211419841-242269.trace:16: a `write` ahead of a bound answer
+tip-v2-env	A2 no-resend-behind-a-final-word	instances 207	broken 8
+tip-v2-env	    01798803871932453222-235017.trace:6: the same request behind its `denied`
+tip-v2-env	    01798803872998013285-235298.trace:12: the same request behind its `denied`
+tip-v2-env	    01798803873559538133-235521.trace:12: the same request behind its `denied`
+tip-v2-env	    01798803875150534413-235801.trace:16: the same request behind its `denied`
+tip-v2-env	    01798803875150534413-235801.trace:24: the same request behind its `denied`
+tip-v2-env	    01798803911115439477-238845.trace:10: the same request behind its `denied`
+tip-v2-env	    01798803911115439477-238845.trace:16: the same request behind its `denied`
+tip-v2-env	    01798803913432216590-239512.trace:26: the same request behind its `denied`
+tip-v2-env	A3 resend-waits-for-the-answer	instances 0	broken 0
+tip-v2-env	A4 one-reach	instances 54	broken 6
+tip-v2-env	    01798803885429505979-236543.trace:6: a `reach` names a source behind its `ended`
+tip-v2-env	    01798803885429505979-236543.trace:24: a `reach` behind a `reached`
+tip-v2-env	    01798803897887430198-237709.trace:6: a `reach` behind a `reached`
+tip-v2-env	    01798803897887430198-237709.trace:10: a `reach` behind a `reached`
+tip-v2-env	    01798803897887430198-237709.trace:16: a `reach` behind a `reached`
+tip-v2-env	    01798803913432216590-239512.trace:24: a `reach` behind a `reached`
+tip-v2-env	A5 bind-behind-unsupported-version	instances 217	broken 0
+tip-v2-env	  count	Reads that follow a `changed`	10
+tip-v2-env	  count	answers: bind (an answer with no word)	215
+tip-v2-env	  count	answers: bind already_bound	1
+tip-v2-env	  count	answers: bind malformed_request	1
+tip-v2-env	  count	answers: capture accepted	21
+tip-v2-env	  count	answers: capture denied	30
+tip-v2-env	  count	answers: capture expired	7
+tip-v2-env	  count	answers: capture idle	17
+tip-v2-env	  count	answers: capture malformed_request	5
+tip-v2-env	  count	answers: capture taken	14
+tip-v2-env	  count	answers: capture unsupported_use	2
+tip-v2-env	  count	answers: capture work	17
+tip-v2-env	  count	answers: end denied	5
+tip-v2-env	  count	answers: end ended	6
+tip-v2-env	  count	answers: end malformed_request	4
+tip-v2-env	  count	answers: find (an answer with no word)	266
+tip-v2-env	  count	answers: find malformed_request	8
+tip-v2-env	  count	answers: reach daemon_unreachable	2
+tip-v2-env	  count	answers: reach denied	17
+tip-v2-env	  count	answers: reach directory_unresolved	1
+tip-v2-env	  count	answers: reach malformed_request	5
+tip-v2-env	  count	answers: reach reached	29
+tip-v2-env	  count	answers: read changed	12
+tip-v2-env	  count	answers: read content	113
+tip-v2-env	  count	answers: read denied	25
+tip-v2-env	  count	answers: read malformed_request	5
+tip-v2-env	  count	answers: read missing	71
+tip-v2-env	  count	answers: write changed	19
+tip-v2-env	  count	answers: write denied	77
+tip-v2-env	  count	answers: write malformed_request	6
+tip-v2-env	  count	answers: write missing	27
+tip-v2-env	  count	answers: write unavailable	1
+tip-v2-env	  count	answers: write write_id_reused	15
+tip-v2-env	  count	answers: write written	104
+tip-v2-env	  count	gateway exits: 0	215
+tip-v2-env	  count	gateway processes	215
+tip-v2-env	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+tip-v2-env	  count	lines that decode and the gateway refused as malformed: reach	4
+tip-v2-env	  count	lines the client wrote	1148
+tip-v2-env	  count	lines the gateway wrote	1148
+tip-v2-env	  count	requests with no answer at the end of the trace	0
+tip-v2-env	  count	requests: bind	217
+tip-v2-env	  count	requests: capture	113
+tip-v2-env	  count	requests: end	15
+tip-v2-env	  count	requests: find	274
+tip-v2-env	  count	requests: reach	54
+tip-v2-env	  count	requests: read	226
+tip-v2-env	  count	requests: write	249

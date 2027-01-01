@@ -265,11 +265,11 @@ The runs on a real gateway up to 11:00 UTC (sections 3, 5 and 6 but for the chat
 below were on the build of `6236becc43`, which differs in the line of the gateway's log alone. No file of the core was changed
 for any client.
 
-Over every trace of this seat, 17,358 lines that clients wrote and 17,357 that gateways wrote, in 58 directories
+Over every trace of this seat, 21,832 lines that clients wrote and 21,831 that gateways wrote, in 61 directories
 (`awk` over `traces/*/*.trace` of the research archive): the only client lines that hold a member `harness` are the
 suite's own refused lines of `authority.json`, 4 in a run, 16 in the four runs of programs that hand them on (`env`, the
-filters of h414 and h501), and each was refused. No answer holds a member `harness`; the word stands once in each of
-the 8 runs of version
+filters of h414 and h501), and each was refused. No answer holds a member `harness`; the word stands in 12 answers,
+one in each run that reached that case of version
 2's cases, in the text of a case's memory. The gateway binds each of its routes under the product's own name `cli`
 (`crates/portable-gateway/src/route.rs`, `HARNESS`), which no client sends and no answer returns.
 
@@ -295,11 +295,22 @@ its Bind and the bound answer do not allow). Each answer of its gateway goes on 
 | release set, scripted | 51 / 0 / 0, 0 | 474 | 22 of the suite's 496 | 0/474 | 0/19 |
 | release set, pinned build of release 1 | 39 / 0 / 12, 0 | 377 | 22 of 399 | 0/377 | 0/0 |
 | version 2's cases, scripted | 94 / 0 / 0, 0 | 1123 | 116 of 1239 | 0/1123 | 0/359 |
+| version 2's cases but three, a real build of the tip (`suite-through ... tip-v2`) | 86 / 0 / 5, 0 | 1032 | 116 of 1148 | 0/1032 | 0/345 |
 
-So the rules can be kept under every published case, at the first try of a writer of 232 lines (`src/strict.rs`), and for such a
+The last row is on a build of this checkout at the guard's commit, started by `BuildProvider` behind a launcher that
+hands `gateway --seed` to the daemon crate's test seeder, as the daemon crate's own test
+`version_2s_cases_give_the_same_results_through_a_program_on_a_real_build` runs these cases through `env`, with the
+three files that test leaves out left out here too (91 cases; 5 need `select`, `summarize` or `edit` and are not
+served). Through `env` on the same build: pass 86, not served 5, cases that differ 0, 1,148 lines, R1 28/1148, R4
+91/449. Through the filters of h414 and of h501 on that build: pass 86, not served 5, cases that differ 0 each, 1,147
+lines each, R1 28/1147, R4 91/448, as `env` but for one line.
+
+So the rules can be kept under every published case that was run (all 51 and all 94 on the scripted provider, the 51
+on the pinned build, 91 of the 94 on a real build of the tip), at the first try of a writer of 232 lines
+(`src/strict.rs`), and for such a
 program the suite does hold something of the writing side: the 22 and the 116 answers are the program's own, and a
 wrong one fails its case. For a program that hands those lines on, the same cases hold the provider's answer and
-nothing of the program. R2, R3, R5, R6 and R8 read 0 broken in the three runs as well; R7 and the `A` rows count the
+nothing of the program. R2, R3, R5, R6 and R8 read 0 broken in the four runs as well; R7 and the `A` rows count the
 suite's own lines there (its cases send another content under one `write_id`, a second `reach` and requests ahead of a
 Bind on purpose).
 

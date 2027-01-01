@@ -1,0 +1,89 @@
+tip-v2-strict	R1 line-decodes	instances 1032	broken 0
+tip-v2-strict	R2 request-id-once	instances 1032	broken 0
+tip-v2-strict	R3 id-holds-no-named-value	instances 927	broken 0
+tip-v2-strict	R4 gated-operation	instances 345	broken 0
+tip-v2-strict	R5 version-offered	instances 215	broken 0
+tip-v2-strict	R6 changed-followed-at-most-thrice	instances 12	broken 0
+tip-v2-strict	R7 write-again-unchanged	instances 40	broken 26
+tip-v2-strict	    01798804038808324641-256654.trace:10: another form, pair or content than 01798804038808324641-256654.trace:8 under one `write_id`
+tip-v2-strict	    01798804038808324641-256654.trace:12: another form, pair or content than 01798804038808324641-256654.trace:8 under one `write_id`
+tip-v2-strict	    01798804038832816327-256674.trace:10: another form, pair or content than 01798804038832816327-256674.trace:8 under one `write_id`
+tip-v2-strict	    01798804038832816327-256674.trace:12: another form, pair or content than 01798804038832816327-256674.trace:8 under one `write_id`
+tip-v2-strict	    01798804040404179779-257065.trace:4: another form, pair or content than 01798804039832317613-256919.trace:4 under one `write_id`
+tip-v2-strict	    01798804040404179779-257065.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804040438423410-257085.trace:4: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804040438423410-257085.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804040438423410-257085.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041188112372-257307.trace:12: another form, pair or content than 01798804040577918410-257137.trace:4 under one `write_id`
+tip-v2-strict	    01798804041188112372-257307.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041188112372-257307.trace:16: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:6: another form, pair or content than 01798804041270739122-257333.trace:4 under one `write_id`
+tip-v2-strict	    01798804041270739122-257333.trace:8: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:10: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:12: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:20: another form, pair or content than 01798804041270739122-257333.trace:18 under one `write_id`
+tip-v2-strict	    01798804041270739122-257333.trace:22: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:24: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:26: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:28: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:30: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:36: a write under a `write_id` behind its `write_id_reused`
+tip-v2-strict	    01798804041270739122-257333.trace:42: another form, pair or content than 01798804041270739122-257333.trace:40 under one `write_id`
+tip-v2-strict	    01798804041765382459-257487.trace:20: another form, pair or content than 01798804041765382459-257487.trace:6 under one `write_id`
+tip-v2-strict	    01798804043365062563-258055.trace:20: another form, pair or content than 01798804043365062563-258055.trace:6 under one `write_id`
+tip-v2-strict	R8 handle-of-its-own-gateway	instances 214	broken 0
+tip-v2-strict	A1 bind-first	instances 816	broken 0
+tip-v2-strict	A2 no-resend-behind-a-final-word	instances 91	broken 3
+tip-v2-strict	    01798804029520669493-253952.trace:10: the same request behind its `denied`
+tip-v2-strict	    01798804029520669493-253952.trace:16: the same request behind its `denied`
+tip-v2-strict	    01798804031848512725-254638.trace:26: the same request behind its `denied`
+tip-v2-strict	A3 resend-waits-for-the-answer	instances 0	broken 0
+tip-v2-strict	A4 one-reach	instances 50	broken 6
+tip-v2-strict	    01798804003776910041-251588.trace:6: a `reach` names a source behind its `ended`
+tip-v2-strict	    01798804003776910041-251588.trace:24: a `reach` behind a `reached`
+tip-v2-strict	    01798804016258238034-252789.trace:6: a `reach` behind a `reached`
+tip-v2-strict	    01798804016258238034-252789.trace:10: a `reach` behind a `reached`
+tip-v2-strict	    01798804016258238034-252789.trace:16: a `reach` behind a `reached`
+tip-v2-strict	    01798804031848512725-254638.trace:24: a `reach` behind a `reached`
+tip-v2-strict	A5 bind-behind-unsupported-version	instances 216	broken 0
+tip-v2-strict	  count	Reads that follow a `changed`	10
+tip-v2-strict	  count	answers: bind (an answer with no word)	215
+tip-v2-strict	  count	answers: bind already_bound	1
+tip-v2-strict	  count	answers: capture accepted	21
+tip-v2-strict	  count	answers: capture denied	7
+tip-v2-strict	  count	answers: capture expired	7
+tip-v2-strict	  count	answers: capture idle	17
+tip-v2-strict	  count	answers: capture taken	14
+tip-v2-strict	  count	answers: capture unsupported_use	2
+tip-v2-strict	  count	answers: capture work	17
+tip-v2-strict	  count	answers: end denied	1
+tip-v2-strict	  count	answers: end ended	6
+tip-v2-strict	  count	answers: find (an answer with no word)	266
+tip-v2-strict	  count	answers: reach daemon_unreachable	2
+tip-v2-strict	  count	answers: reach denied	14
+tip-v2-strict	  count	answers: reach directory_unresolved	1
+tip-v2-strict	  count	answers: reach malformed_request	4
+tip-v2-strict	  count	answers: reach reached	29
+tip-v2-strict	  count	answers: read changed	12
+tip-v2-strict	  count	answers: read content	113
+tip-v2-strict	  count	answers: read denied	25
+tip-v2-strict	  count	answers: read missing	71
+tip-v2-strict	  count	answers: write changed	19
+tip-v2-strict	  count	answers: write denied	21
+tip-v2-strict	  count	answers: write missing	27
+tip-v2-strict	  count	answers: write unavailable	1
+tip-v2-strict	  count	answers: write write_id_reused	15
+tip-v2-strict	  count	answers: write written	104
+tip-v2-strict	  count	gateway exits: 0	215
+tip-v2-strict	  count	gateway processes	215
+tip-v2-strict	  count	lines that decode and the gateway refused as malformed: reach	4
+tip-v2-strict	  count	lines the client wrote	1032
+tip-v2-strict	  count	lines the gateway wrote	1032
+tip-v2-strict	  count	requests with no answer at the end of the trace	0
+tip-v2-strict	  count	requests: bind	216
+tip-v2-strict	  count	requests: capture	85
+tip-v2-strict	  count	requests: end	7
+tip-v2-strict	  count	requests: find	266
+tip-v2-strict	  count	requests: reach	50
+tip-v2-strict	  count	requests: read	221
+tip-v2-strict	  count	requests: write	187

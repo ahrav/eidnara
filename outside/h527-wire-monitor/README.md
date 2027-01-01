@@ -83,6 +83,8 @@ wiretap check --label my-host traces          # exit 0 where no rule was broken,
 suite-through <scratch dir> <label> scripted    -- client_filter wiretap record traces --
 suite-through <scratch dir> <label> scripted-v2 -- env           wiretap record traces --
 suite-through <scratch dir> <label> release     -- client_filter wiretap record traces --
+H527_LAUNCHER=<a launcher with the test seeder> H527_PAYLOAD=<a development payload> \
+  suite-through <scratch dir> <label> tip-v2 -- wiretap strict -- wiretap record traces --
 ```
 
 `ThroughProgram` puts the gateway's command behind the program's own arguments, so `wiretap record <dir> --` as the

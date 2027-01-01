@@ -1,0 +1,203 @@
+tip-v2-h414	R1 line-decodes	instances 1147	broken 28
+tip-v2-h414	    01798804141432046868-265457.trace:6: the contract's decoding refuses it
+tip-v2-h414	    01798804141432046868-265457.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804141432046868-265457.trace:10: the contract's decoding refuses it
+tip-v2-h414	    01798804141432046868-265457.trace:12: the contract's decoding refuses it
+tip-v2-h414	    01798804142743968446-265810.trace:18: the contract's decoding refuses it
+tip-v2-h414	    01798804145607160778-266557.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804145607160778-266557.trace:10: the contract's decoding refuses it
+tip-v2-h414	    01798804145607160778-266557.trace:12: the contract's decoding refuses it
+tip-v2-h414	    01798804145607160778-266557.trace:14: the contract's decoding refuses it
+tip-v2-h414	    01798804146624418868-266923.trace:2: the contract's decoding refuses it
+tip-v2-h414	    01798804146624418868-266923.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804146624418868-266923.trace:10: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:4: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:6: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:14: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:16: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:18: the contract's decoding refuses it
+tip-v2-h414	    01798804156339210746-267615.trace:20: the contract's decoding refuses it
+tip-v2-h414	    01798804167882999540-268510.trace:6: the contract's decoding refuses it
+tip-v2-h414	    01798804167882999540-268510.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804167882999540-268510.trace:10: the contract's decoding refuses it
+tip-v2-h414	    01798804170001104999-269276.trace:12: the contract's decoding refuses it
+tip-v2-h414	    01798804181350913861-269973.trace:6: the contract's decoding refuses it
+tip-v2-h414	    01798804181350913861-269973.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804200268899667-275354.trace:6: the contract's decoding refuses it
+tip-v2-h414	    01798804200268899667-275354.trace:8: the contract's decoding refuses it
+tip-v2-h414	    01798804200268899667-275354.trace:10: the contract's decoding refuses it
+tip-v2-h414	    01798804200268899667-275354.trace:12: the contract's decoding refuses it
+tip-v2-h414	R2 request-id-once	instances 1147	broken 0
+tip-v2-h414	R3 id-holds-no-named-value	instances 1010	broken 0
+tip-v2-h414	R4 gated-operation	instances 448	broken 91
+tip-v2-h414	    01798804140505325588-265110.trace:4: `candidates` for a source whose capability takes none
+tip-v2-h414	    01798804140567762779-265139.trace:4: `candidates` for a source whose capability takes none
+tip-v2-h414	    01798804141305036077-265415.trace:2: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804141305036077-265415.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804141305036077-265415.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:18: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:20: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804142743968446-265810.trace:22: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143083353608-265928.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143083353608-265928.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143083353608-265928.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143492733290-266075.trace:4: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143720213998-266156.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143720213998-266156.trace:10: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804143720213998-266156.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145607160778-266557.trace:6: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145607160778-266557.trace:16: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145607160778-266557.trace:24: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145799377810-266626.trace:8: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145799377810-266626.trace:12: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145799377810-266626.trace:14: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145799377810-266626.trace:16: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804145799377810-266626.trace:18: a `capture` that Bind and its answer do not allow
+tip-v2-h414	    01798804156339210746-267615.trace:2: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804156339210746-267615.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804156339210746-267615.trace:6: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804156405012731-267646.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804156405012731-267646.trace:6: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804156467427032-267676.trace:4: a `end` that Bind and its answer do not allow
+tip-v2-h414	    01798804169210292055-268981.trace:2: a `reach` that Bind and its answer do not allow
+tip-v2-h414	    01798804169342393015-269042.trace:4: a `reach` that Bind and its answer do not allow
+tip-v2-h414	    01798804181459454611-270006.trace:14: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804181522893146-270036.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804181522893146-270036.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804181689478049-270097.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804183516818506-270568.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804183516818506-270568.trace:8: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804188993273016-272130.trace:4: a `reach` that Bind and its answer do not allow
+tip-v2-h414	    01798804197941069130-274654.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:2: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:4: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:6: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:8: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:10: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:12: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:14: a `write` that Bind and its answer do not allow
+tip-v2-h414	    01798804199502091677-275103.trace:16: a `write` that Bind and its answer do not allow
+tip-v2-h414	R5 version-offered	instances 215	broken 0
+tip-v2-h414	R6 changed-followed-at-most-thrice	instances 12	broken 0
+tip-v2-h414	R7 write-again-unchanged	instances 49	broken 35
+tip-v2-h414	    01798804195928166265-274105.trace:10: another form, pair or content than 01798804195928166265-274105.trace:8 under one `write_id`
+tip-v2-h414	    01798804195928166265-274105.trace:12: another form, pair or content than 01798804195928166265-274105.trace:8 under one `write_id`
+tip-v2-h414	    01798804195990972527-274135.trace:10: another form, pair or content than 01798804195990972527-274135.trace:8 under one `write_id`
+tip-v2-h414	    01798804195990972527-274135.trace:12: another form, pair or content than 01798804195990972527-274135.trace:8 under one `write_id`
+tip-v2-h414	    01798804197797242492-274594.trace:4: another form, pair or content than 01798804197180951179-274436.trace:4 under one `write_id`
+tip-v2-h414	    01798804197797242492-274594.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804197870586296-274624.trace:4: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804197870586296-274624.trace:6: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804197870586296-274624.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804197941069130-274654.trace:4: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198789721800-274895.trace:12: another form, pair or content than 01798804198102631454-274703.trace:4 under one `write_id`
+tip-v2-h414	    01798804198789721800-274895.trace:14: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198789721800-274895.trace:16: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:6: another form, pair or content than 01798804198921268860-274936.trace:4 under one `write_id`
+tip-v2-h414	    01798804198921268860-274936.trace:8: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:10: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:12: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:20: another form, pair or content than 01798804198921268860-274936.trace:18 under one `write_id`
+tip-v2-h414	    01798804198921268860-274936.trace:22: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:24: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:26: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:28: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:30: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:36: a write under a `write_id` behind its `write_id_reused`
+tip-v2-h414	    01798804198921268860-274936.trace:42: another form, pair or content than 01798804198921268860-274936.trace:40 under one `write_id`
+tip-v2-h414	    01798804199502091677-275103.trace:16: another form, pair or content than 01798804199502091677-275103.trace:2 under one `write_id`
+tip-v2-h414	    01798804199650845492-275154.trace:20: another form, pair or content than 01798804199650845492-275154.trace:6 under one `write_id`
+tip-v2-h414	    01798804200152202515-275315.trace:20: another form, pair or content than 01798804200152202515-275315.trace:6 under one `write_id`
+tip-v2-h414	    01798804200268899667-275354.trace:8: another form, pair or content than 01798804200268899667-275354.trace:6 under one `write_id`
+tip-v2-h414	    01798804200268899667-275354.trace:10: another form, pair or content than 01798804200268899667-275354.trace:6 under one `write_id`
+tip-v2-h414	    01798804200268899667-275354.trace:12: another form, pair or content than 01798804200268899667-275354.trace:6 under one `write_id`
+tip-v2-h414	    01798804200268899667-275354.trace:18: another form, pair or content than 01798804200268899667-275354.trace:6 under one `write_id`
+tip-v2-h414	    01798804201114413563-275628.trace:18: another form, pair or content than 01798804201114413563-275628.trace:4 under one `write_id`
+tip-v2-h414	    01798804201336549573-275712.trace:20: another form, pair or content than 01798804201336549573-275712.trace:6 under one `write_id`
+tip-v2-h414	    01798804202177204570-275977.trace:20: another form, pair or content than 01798804202177204570-275977.trace:6 under one `write_id`
+tip-v2-h414	R8 handle-of-its-own-gateway	instances 214	broken 0
+tip-v2-h414	A1 bind-first	instances 930	broken 15
+tip-v2-h414	    01798804141305036077-265415.trace:2: a `capture` ahead of a bound answer
+tip-v2-h414	    01798804141305036077-265415.trace:4: a `capture` ahead of a bound answer
+tip-v2-h414	    01798804141305036077-265415.trace:6: a `capture` ahead of a bound answer
+tip-v2-h414	    01798804156339210746-267615.trace:2: a `end` ahead of a bound answer
+tip-v2-h414	    01798804156339210746-267615.trace:4: a `end` ahead of a bound answer
+tip-v2-h414	    01798804156339210746-267615.trace:6: a `end` ahead of a bound answer
+tip-v2-h414	    01798804169210292055-268981.trace:2: a `reach` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:2: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:4: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:6: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:8: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:10: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:12: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:14: a `write` ahead of a bound answer
+tip-v2-h414	    01798804199502091677-275103.trace:16: a `write` ahead of a bound answer
+tip-v2-h414	A2 no-resend-behind-a-final-word	instances 207	broken 8
+tip-v2-h414	    01798804141305036077-265415.trace:6: the same request behind its `denied`
+tip-v2-h414	    01798804142743968446-265810.trace:12: the same request behind its `denied`
+tip-v2-h414	    01798804143720213998-266156.trace:12: the same request behind its `denied`
+tip-v2-h414	    01798804145607160778-266557.trace:16: the same request behind its `denied`
+tip-v2-h414	    01798804145607160778-266557.trace:24: the same request behind its `denied`
+tip-v2-h414	    01798804184129386976-270706.trace:10: the same request behind its `denied`
+tip-v2-h414	    01798804184129386976-270706.trace:16: the same request behind its `denied`
+tip-v2-h414	    01798804187282505879-271626.trace:26: the same request behind its `denied`
+tip-v2-h414	A3 resend-waits-for-the-answer	instances 0	broken 0
+tip-v2-h414	A4 one-reach	instances 54	broken 6
+tip-v2-h414	    01798804156204068346-267570.trace:6: a `reach` names a source behind its `ended`
+tip-v2-h414	    01798804156204068346-267570.trace:24: a `reach` behind a `reached`
+tip-v2-h414	    01798804169808159814-269205.trace:6: a `reach` behind a `reached`
+tip-v2-h414	    01798804169808159814-269205.trace:10: a `reach` behind a `reached`
+tip-v2-h414	    01798804169808159814-269205.trace:16: a `reach` behind a `reached`
+tip-v2-h414	    01798804187282505879-271626.trace:24: a `reach` behind a `reached`
+tip-v2-h414	A5 bind-behind-unsupported-version	instances 217	broken 0
+tip-v2-h414	  count	Reads that follow a `changed`	10
+tip-v2-h414	  count	answers: bind (an answer with no word)	215
+tip-v2-h414	  count	answers: bind already_bound	1
+tip-v2-h414	  count	answers: bind malformed_request	1
+tip-v2-h414	  count	answers: capture accepted	21
+tip-v2-h414	  count	answers: capture denied	30
+tip-v2-h414	  count	answers: capture expired	7
+tip-v2-h414	  count	answers: capture idle	16
+tip-v2-h414	  count	answers: capture malformed_request	5
+tip-v2-h414	  count	answers: capture taken	14
+tip-v2-h414	  count	answers: capture unsupported_use	2
+tip-v2-h414	  count	answers: capture work	17
+tip-v2-h414	  count	answers: end denied	5
+tip-v2-h414	  count	answers: end ended	6
+tip-v2-h414	  count	answers: end malformed_request	4
+tip-v2-h414	  count	answers: find (an answer with no word)	266
+tip-v2-h414	  count	answers: find malformed_request	8
+tip-v2-h414	  count	answers: reach daemon_unreachable	2
+tip-v2-h414	  count	answers: reach denied	17
+tip-v2-h414	  count	answers: reach directory_unresolved	1
+tip-v2-h414	  count	answers: reach malformed_request	5
+tip-v2-h414	  count	answers: reach reached	29
+tip-v2-h414	  count	answers: read changed	12
+tip-v2-h414	  count	answers: read content	113
+tip-v2-h414	  count	answers: read denied	25
+tip-v2-h414	  count	answers: read malformed_request	5
+tip-v2-h414	  count	answers: read missing	71
+tip-v2-h414	  count	answers: write changed	19
+tip-v2-h414	  count	answers: write denied	77
+tip-v2-h414	  count	answers: write malformed_request	6
+tip-v2-h414	  count	answers: write missing	27
+tip-v2-h414	  count	answers: write unavailable	1
+tip-v2-h414	  count	answers: write write_id_reused	15
+tip-v2-h414	  count	answers: write written	104
+tip-v2-h414	  count	gateway exits: 0	215
+tip-v2-h414	  count	gateway processes	215
+tip-v2-h414	  count	lines that decode and the gateway refused as malformed: find with `candidates`	2
+tip-v2-h414	  count	lines that decode and the gateway refused as malformed: reach	4
+tip-v2-h414	  count	lines the client wrote	1147
+tip-v2-h414	  count	lines the gateway wrote	1147
+tip-v2-h414	  count	requests with no answer at the end of the trace	0
+tip-v2-h414	  count	requests: bind	217
+tip-v2-h414	  count	requests: capture	112
+tip-v2-h414	  count	requests: end	15
+tip-v2-h414	  count	requests: find	274
+tip-v2-h414	  count	requests: reach	54
+tip-v2-h414	  count	requests: read	226
+tip-v2-h414	  count	requests: write	249

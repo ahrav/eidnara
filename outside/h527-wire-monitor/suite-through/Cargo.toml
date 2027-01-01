@@ -11,3 +11,4 @@ path = "src/main.rs"
 
 [dependencies]
 portable-conformance = { path = "../../../crates/portable-conformance" }
+serde_json = { workspace = true }
