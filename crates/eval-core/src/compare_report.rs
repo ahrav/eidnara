@@ -155,6 +155,8 @@ pub struct ReportedRun {
     pub isolation: Vec<IsolationRecord>,
     /// `None` where the directory holds no copy of the registry.
     pub faults: Option<Vec<FaultRow>>,
+    /// Whether the directory holds a result of the older-store test.
+    pub older_store: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -468,6 +470,13 @@ fn list(texts: impl Iterator<Item = String>) -> String {
     texts.collect::<Vec<_>>().join(", ")
 }
 
+fn names(names: &[&str]) -> String {
+    match names {
+        [] => "none".to_string(),
+        _ => list(names.iter().map(|name| plain(name))),
+    }
+}
+
 fn stated(value: Option<impl Serialize>) -> String {
     value.map_or_else(|| NOT_STATED.to_string(), flat)
 }
@@ -715,6 +724,10 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
     match &run.faults {
         None => text += "- not stated\n",
         Some(rows) => {
+            let cases = BTreeSet::from_iter(run.isolation.iter().map(|record| record.case));
+            let mut found = Vec::from_iter(cases.iter().map(|case| ISOLATION_CASES[case - 1]));
+            found.extend(run.older_store.then_some("older-store"));
+            text += &format!("{WHAT_THE_FAULT_CASES_ARE} {}.\n\n", names(&found));
             text += "| case | evidence | runs | exercises | gap | closes |\n";
             text += "| --- | --- | --- | --- | --- | --- |\n";
             for row in rows {
@@ -768,8 +781,8 @@ fn the_isolation_cases(cases: &[Case], counts: &[(&str, usize)]) -> String {
     if cases.iter().all(|case| case.daemons.is_empty()) {
         return text + "- not stated\n";
     }
-    text += "| case | records | not run | records differ | stands |\n";
-    text += "| --- | --- | --- | --- | --- |\n";
+    text +=
+        "| case | records | not run | records differ | stands |\n| --- | --- | --- | --- | --- |\n";
     for case in cases {
         let (daemons, not_run) = (list(case.daemons.iter().map(flat)), flat(case.not_run()));
         let stands = if case.stands() { "yes" } else { "no" };
@@ -797,16 +810,12 @@ fn what_looked(cases: &[Case]) -> String {
         let (case, number) = name.split_once('.').unwrap_or((name, ""));
         (case, number.parse().unwrap_or(u32::MAX))
     });
-    let named = |names: &[&str]| match names {
-        [] => "none".to_string(),
-        _ => list(names.iter().map(|name| plain(name))),
-    };
     let fixture = |(_, (_, record)): &&(&str, Read)| record.daemon == IsolationDaemon::Fixture;
     let fixture = Vec::from_iter(read.iter().filter(fixture).map(|(name, _)| *name));
     let mut text = "- probes read from the fixture daemon's record: ".to_string();
     text += &match fixture.len() {
-        0 => named(&fixture),
-        count => format!("{count} ({})", named(&fixture)),
+        0 => names(&fixture),
+        count => format!("{count} ({})", names(&fixture)),
     };
     text += "\n- probes that looked for what an act leaves behind: ";
     let mut looked = Vec::new();
@@ -824,12 +833,12 @@ fn what_looked(cases: &[Case]) -> String {
     let settled = looked
         .iter()
         .filter(|at| matches!(at.1, ProbeReport::Ruled(_)));
-    let settled = named(&Vec::from_iter(settled.map(|at| at.0)));
+    let settled = names(&Vec::from_iter(settled.map(|at| at.0)));
     let looked = Vec::from_iter(looked.iter().map(|at| at.0));
     text += &format!(
         "{} ({}), in {}; ",
         looked.len(),
-        named(&looked),
+        names(&looked),
         places.join(", ")
     );
     text + &format!("settled by a sentence of the contract: {settled}\n\n{HOW_THEY_LOOKED}\n\n")
@@ -877,6 +886,12 @@ fn and_list(names: &[String]) -> String {
 const NO_BOUND: &str = "No bound was given: no figure here is held against one.";
 
 const NOT_COUNTED: &str = "not counted (a case is short)";
+
+/// Ahead of the names of the tests whose results the run's directory holds, and of the table.
+const WHAT_THE_FAULT_CASES_ARE: &str = "This table is the checkout's list of its tests and no record of this run. An arm \
+of the run can meet a condition outside these rows, such as an arm with Eidnara off or a task whose value was corrected, \
+and the tables above show those. Of the checkout's tests a run can start the isolation cases and the older-store test \
+alone, and this report found results of:";
 
 /// Behind the line of the probes that looked, where it has a number.
 const HOW_THEY_LOOKED: &str = "Each of these looks comes right behind its act, but for 1.30, which looks again behind \

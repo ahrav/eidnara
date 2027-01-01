@@ -5011,10 +5011,11 @@ by the task whose prompt differs or that one of them lacks.
 `eval_runner compare-report --run <dir> --scores <file> --out <dir>` writes a run's
 report and, for a run of record, the gate's report object, from the run's directory
 and its scores alone. The directory holds `records/` with the manifest and the
-records, `isolation/` with the isolation target's case records, and
-`fault-cases.tsv`, a copy of the fault registry; the last two may be absent. The
-step reads no file of a checkout, refuses a file that stands in `--out`, and refuses
-two records of one case on one daemon by the case and the daemon.
+records, `isolation/` with the isolation target's case records,
+`fault-cases.tsv`, a copy of the fault registry, and `older-store.xml`, the
+older-store test's result; the last three may be absent. The step reads no file
+of a checkout, refuses a file that stands in `--out`, and refuses two records of
+one case on one daemon by the case and the daemon.
 
 The report (`report.md`) says what the run was, from the manifest's members, and
 prints "not stated" for one that the manifest lacks. A manifest that states a host
@@ -5035,16 +5036,18 @@ which they are not. It says of each arm what its head's `run` holds and which li
 share (`correctness`, `missed_evidence`, `stale_answers`) as numerator over
 denominator, each percentile of a latency whose `bound` is `lower` as "at least",
 and each other score as the count, the sum or the reading that the scores hold; and
-prints the misses by stage as the scores count them, the fault registry's rows, the
-verdicts and the three counts, and above them the probes that were read from the
-fixture daemon's record and those that looked for what an act leaves. Where a
-case is short, the three counts are printed as not counted, and where no case
-left a record the section says `not stated`. Where the records hold a ruled
-probe, it says behind the counts for how many probes of the records a sentence
-of the contract settles the answer, and names those that serve or tell a party
-outside the case; those of a text that stays have a sentence of their own. It
-takes no answer, no stage text, no label and no value of a bound from its
-inputs; the names, keys, reasons and open values that it prints are unscreened.
+prints the misses by stage as the scores count them, the fault registry's rows,
+behind a sentence that they are no record of the run and that names the
+isolation cases and the older-store test whose results it found, the verdicts
+and the three counts, and above them the probes that were read from the fixture
+daemon's record and those that looked for what an act leaves. Where a case is
+short, the three counts are printed as not counted, and where no case left a
+record the section says `not stated`. Where the records hold a ruled probe, it
+says behind the counts for how many probes of the records a sentence of the
+contract settles the answer, and names those that serve or tell a party outside
+the case; those of a text that stays have a sentence of their own. It takes no
+answer, no stage text, no label and no value of a bound from its inputs; the
+names, keys, reasons and open values that it prints are unscreened.
 
 The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
 names a directory: the case, the daemon (`build` or `fixture`), and each probe with

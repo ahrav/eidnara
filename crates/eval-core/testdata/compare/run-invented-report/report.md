@@ -192,6 +192,8 @@ A task with no answer is not correct and is not stale. A stopped task is not cor
 
 ### Fault cases
 
+This table is the checkout's list of its tests and no record of this run. An arm of the run can meet a condition outside these rows, such as an arm with Eidnara off or a task whose value was corrected, and the tables above show those. Of the checkout's tests a run can start the isolation cases and the older-store test alone, and this report found results of: two-users, two-overlapping-teams, two-organizations, shared-project, revoked-membership, identical-names-across-organizations.
+
 | case | evidence | runs | exercises | gap | closes |
 | --- | --- | --- | --- | --- | --- |
 | invented-crash | invented/tests/crash.rs::a_killed_child_recovers | gates | Kills an invented child \| and opens its store again. | - | - |

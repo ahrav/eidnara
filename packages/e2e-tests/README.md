@@ -633,8 +633,9 @@ the fixture daemon alone, where a case is short, or where two records of a cell 
 refuses such records, and the command ends there with that step's line and status.
 
 Where an arm ends the run, the command starts nothing more but the two steps over the records that stand: `broken-arm.txt`
-holds what ended the run, and such a run has no gate object. The command does not look for a changed checkout or binary there,
-and neither does a report that is made by hand over such a run. What the arms ahead of it lack stands in the report alone.
+holds what ended the run, and such a run has no gate object. Its report prints the checkout's list of fault cases and says
+that it found no result of them. The command does not look for a changed checkout or binary there, and neither does a report
+that is made by hand over such a run. What the arms ahead of it lack stands in the report alone.
 Ahead of the first arm the scoring step runs once over the manifest alone. Where it refuses the labels or the thresholds, the
 command ends with its line and status, and the same `--out` serves again; labels with a task more or less than the workflow's
 are told behind the arms. A run that was stopped from outside, or that ended in one line behind its manifest, has no report.

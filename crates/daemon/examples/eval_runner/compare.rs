@@ -97,6 +97,7 @@ pub fn report(args: impl Iterator<Item = String>) -> io::Result<Value> {
         faults: (faults.try_exists()?)
             .then(|| read(&faults, parse_fault_registry))
             .transpose()?,
+        older_store: run.join("older-store.xml").try_exists()?,
     });
     let reported = reported.map_err(|error| {
         let said = match error {
@@ -325,6 +326,16 @@ mod tests {
         assert_eq!(refused, format!("{run:?}: {fault} beside {scores:?}"));
         assert!(!out.exists());
         fs::write(&manifest, text).unwrap();
+        // A run whose first arm ended it started no test, and has the registry's copy all the same.
+        fs::copy(stored.join("fault-cases.tsv"), run.join("fault-cases.tsv")).unwrap();
+        for (out, found) in [("no-test", "none"), ("one-test", "older-store")] {
+            let out = dir.path().join(out);
+            report_into(&run, &out).unwrap();
+            let text = fs::read_to_string(out.join("report.md")).unwrap();
+            let said = format!("this report found results of: {found}.\n\n| case | evidence |");
+            assert!(text.contains(&said), "{text}");
+            fs::write(run.join("older-store.xml"), "An invented result.").unwrap();
+        }
         // The scores have no part in a second record of one case and daemon.
         let isolation = run.join("isolation");
         fs::create_dir(&isolation).unwrap();

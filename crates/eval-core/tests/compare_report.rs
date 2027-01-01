@@ -50,6 +50,7 @@ fn run() -> ReportedRun {
             .map(|text| parse_isolation_record(text).unwrap())
             .into(),
         faults: Some(parse_fault_registry(stored!("fault-cases.tsv")).unwrap()),
+        older_store: false,
     }
 }
 
@@ -654,7 +655,28 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     let killed = "| invented-crash | invented/tests/crash.rs::a_killed_child_recovers | gates \
                   | Kills an invented child \\| and opens its store again. | - | - |";
     let gap = "| invented-replay | - | none | - | No invented test replays a turn. | #0 T0 |";
-    assert_eq!([faults[2], faults[4]], [killed, gap]);
+    assert_eq!([faults[3], faults[5]], [killed, gap]);
+    // The list is no record of the run, so the page says which of the tests left a result: each case once, whatever
+    // daemons its records are of, in the order of the cases, and the older-store test. An arm that ends a run leaves none.
+    let found = |plant: fn(&mut ReportedRun)| {
+        let text = text_of(plant);
+        let said = "This table is the checkout's list of its tests and no record of this run. An arm of the run can \
+                    meet a condition outside these rows, such as an arm with Eidnara off or a task whose value was \
+                    corrected, and the tables above show those. Of the checkout's tests a run can start the \
+                    isolation cases and the older-store test alone, and this report found results of: ";
+        let line = under(&text, "### Fault cases")[0];
+        line.strip_prefix(said)
+            .unwrap_or_else(|| panic!("{line}"))
+            .to_string()
+    };
+    assert_eq!(found(|run| run.isolation.clear()), "none.");
+    let two = found(|run| {
+        run.isolation.rotate_left(5);
+        run.isolation.retain(|record| [1, 5].contains(&record.case));
+        run.isolation[0].daemon = IsolationDaemon::Fixture;
+        run.older_store = true;
+    });
+    assert_eq!(two, "two-users, revoked-membership, older-store.");
 
     let bare = text_of(|run| {
         (run.faults, run.scores.verdicts) = (None, None);
