@@ -5543,6 +5543,21 @@ describe("capture work has a lane of its own", () => {
         await expect(prompt).resolves.toEqual({ method: "transform" });
     });
 
+    test("no pass of the session is sent until the stop of its summary is answered", async () => {
+        const { call, sent, open, answer } = capturing("session.summary.cancel");
+        const stop = call("session.summary.cancel");
+        open();
+        await Bun.sleep(0);
+        const pass = call("transform");
+        await Bun.sleep(0);
+        // The daemon answers the stop behind the run's end, so a pass behind that answer does not meet the run as it ends.
+        expect(sent).toEqual(["session.summary.cancel"]);
+        answer({ ok: true, cancelled: true });
+        await stop;
+        await expect(pass).resolves.toEqual({ method: "transform" });
+        expect(sent).toEqual(["session.summary.cancel", "transform"]);
+    });
+
     test.each([
         ["memory.capture.drop", "memory.capture.drop"],
         ["memory.capture.submit", "memory.capture.next"],

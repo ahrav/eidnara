@@ -713,7 +713,7 @@
         {
             "path": "tests/stop-ends-the-awaited-summary.test.ts",
             "tier": "rust-only",
-            "rationale": "the stop key ends the summary that the stopped request waits for (`session.summary.cancel`): over a real daemon and the plugin's own transport the model's call is cancelled and the session has no run and no summary, and the next request, sent at once, stands behind the answer to the stop, begins the summary anew, waits for it and goes out with it",
+            "rationale": "the stop key ends the summary that the stopped request waits for (`session.summary.cancel`): over a real daemon and the plugin's own transport the model's call is cancelled and its run is written as stopped, and the next request, sent at once, meets no run, begins the summary anew, waits for it and goes out with it",
             "contract_refs": [
                 "U5-PORT"
             ]

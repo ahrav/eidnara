@@ -1,11 +1,11 @@
 /**
  * The stop key ends the summary that the stopped request waits for (`session.summary.cancel`, Section 7.10.5 of the wire
- * document). Over a real daemon and the plugin's own transport, in OpenCode's transform: the model's call is cancelled,
- * the session has no run and no summary, and the next request, sent at once, begins the summary anew, waits for it
- * and goes out with it.
+ * document). Over a real daemon and the plugin's own transport, in OpenCode's transform: the model's call is cancelled
+ * and its run is written as stopped, and the next request, sent at once, meets no run, begins the summary anew, waits
+ * for it and goes out with it.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,6 +16,7 @@ import {
     segmentRanges,
     textOf,
 } from "../src/pi-runner/rust-fixture";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -61,7 +62,8 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
     }, 600_000);
 
     beforeEach(async () => {
-        root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-stopped-wait-")));
+        // Noted where it is made, and under the name that the sweep of left fixtures reads.
+        root = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "opencode-e2e-stop-"))));
         const dataDir = join(root, "data");
         mkdirSync(dataDir);
         stack = await HermeticHostStack.start({ dataDir, fixtureBin, startTimeoutMs: 120_000 });
@@ -72,7 +74,8 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
         close?.();
         close = undefined;
         await stack?.stop();
-        rmSync(root, { recursive: true, force: true });
+        // Behind the host's end, and only the directory that was noted: one that the stack left stays.
+        removeFixtureRoot(root);
     });
 
     const status = async (): Promise<Status> =>
@@ -102,10 +105,11 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
                 const answered = connected.call(args);
                 if (args.method === "session.summary.cancel") stops.push(args.body);
                 const answer = (await answered) as {
-                    history_summarizer?: { fired?: boolean; no_fire?: string };
+                    history_summarizer?: { fired?: unknown; no_fire?: string };
                 };
                 const run = answer.history_summarizer;
-                if (args.method === "transform") passes.push(run?.fired ? "fired" : run?.no_fire);
+                if (args.method === "transform")
+                    passes.push(run?.fired === true ? "fired" : run?.no_fire);
                 return answer;
             },
             endBackoff: () => connected.endBackoff(),
@@ -131,10 +135,10 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
             { moduleClient, projectRoot: root },
         );
         let length = 199;
+        const script = () => stack.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
         /** One request behind the next prompt, and the text that goes to the model. */
         const ask = async (): Promise<string[]> => {
             length += 2;
-            await stack.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
             const usage = { percentage: (USED / WINDOW) * 100, inputTokens: USED };
             contextUsageMap.set(SESSION, { usage, updatedAt: Date.now() });
             const messages: unknown[] = Array.from({ length }, (_, index) => {
@@ -161,6 +165,7 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
         let stopped: Promise<string[]> | undefined;
         for (let tries = 0; !waits.includes("begins"); tries += 1) {
             if (tries === 10) throw new Error("no request waited for a summary");
+            await script();
             let isOver = false;
             stopped = ask().finally(() => {
                 isOver = true;
@@ -170,7 +175,9 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
         await until(async () => (await stack.backendCounters()).blocked === 1, "the model's call");
         expect((await status()).history_summarizer.run_alive).toBe(true);
 
-        // The person presses the stop key, and sends the next message at once.
+        // The person presses the stop key, and sends the next message at once. Its answers are scripted ahead of the
+        // stop, so nothing but the plugin's own calls stands between the two.
+        await script();
         const behind = passes.length;
         transform.turnOver(SESSION);
         await stopped;
@@ -179,12 +186,17 @@ describe.skipIf(!prereqs.ok)("a request that waits for a summary and is stopped"
         expect(stops).toEqual([{ method: "session.summary.cancel", session_id: SESSION }]);
         // One call of the model was cancelled, and a later one gave the summary.
         expect((await stack.backendCounters()).cancelled).toBe(1);
-        const ended = (await status()).history_summarizer.recent_firings.map(
-            ({ outcome }) => outcome?.class ?? outcome?.kind,
-        );
-        expect(ended.slice(0, 2)).toEqual(["invalidated", "published"]);
-        // The pass of the next request stood behind the answer to the stop, so it met no run and began its own,
-        // and the request waited for that one and went out with its summary.
+        const ended = (await status()).history_summarizer.recent_firings.map(({ outcome }) => [
+            outcome?.kind,
+            outcome?.class,
+        ]);
+        expect(ended.slice(0, 2)).toEqual([
+            ["abandoned", "invalidated"],
+            ["published", undefined],
+        ]);
+        // The pass of the next request began a run of its own, so it met none: the model's first call was held until
+        // the stop, and a pass ahead of the stop's answer would have met that run as `busy`. The request waited for
+        // the new run and went out with its summary.
         expect([passes[behind - 1], passes[behind]]).toEqual(["fired", "fired"]);
         expect(segmentRanges(history)).not.toEqual([]);
         expect(waits).toEqual(["begins", "begins"]);

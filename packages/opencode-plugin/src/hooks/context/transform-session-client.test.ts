@@ -2307,8 +2307,9 @@ describe("a request that would pass the model's limit", () => {
         expect(told).toEqual([]);
     });
 
-    // Rejects a stop that is placed behind the end of its pass, which the next request's pass could overtake.
-    it("places the stop ahead of the pass of the next request, whose answer decides what that pass meets", async () => {
+    // Rejects a stop that is placed behind the end of its pass, which the next request's pass could overtake. That this
+    // pass is sent only behind the stop's answer is the session's lane of the transport, held in its own test.
+    it("places the stop ahead of the pass of the next request", async () => {
         const host = edgeHost(LIMIT - 200);
         const stopping: Reply = (body) => {
             setTimeout(() => turn.abort(), 0);

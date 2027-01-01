@@ -6563,7 +6563,8 @@ impl HandlerCore {
     }
 
     /// Marks the run of `token` as waited for, and says whether a request has waited for it before. A run that has ended
-    /// has no entry to mark, and the wait for it ends at once.
+    /// has no entry to mark, and the wait for it ends at once. A run that is told to stop counts as waited for by nobody:
+    /// it only ends, so the pass that meets it waits for that end and can begin the next run for its own request.
     fn mark_history_summarizer_run_waited_for(&self, session_id: &str, token: &Arc<()>) -> bool {
         let mut live = self
             .live_history_summarizer_sessions
@@ -6571,7 +6572,9 @@ impl HandlerCore {
             .expect("live history_summarizer mutex");
         live.get_mut(session_id)
             .filter(|run| Arc::ptr_eq(&run.token, token))
-            .is_some_and(|run| std::mem::replace(&mut run.waited_for, true))
+            .is_some_and(|run| {
+                std::mem::replace(&mut run.waited_for, true) && !run.stopped.is_cancelled()
+            })
     }
 
     fn try_claim_live_history_summarizer_session(
@@ -7937,6 +7940,8 @@ impl HandlerCore {
                 as Box<dyn history_summarizer::HistorySummarizerProducerDriver + Send>),
             None => tokio::select! { biased;
                 () = cancel.cancelled() => return Err(history_summarizer::HistorySummarizerDriveError::Cancelled),
+                // A stop of the request that waits ends a run that still connects: no call has begun and no row is written.
+                () = stopped.cancelled() => return Err(history_summarizer::HistorySummarizerStateError::Stopped.into()),
                 connected = factory.connect(&project_root, &harness, &credential_fingerprints, &provider_addresses) => {
                     connected
                 }
@@ -8699,13 +8704,17 @@ impl HandlerCore {
     /// Ends the run of the session's summary that this process began and that is live, for a request that waited for it and
     /// that its person stopped, by the run's token `stopped`. `cancelled` says whether there was such a run, whose end the
     /// answer waits for within [`history_summarizer::CANCELLED_RUN_BOUND`], so that the next pass can begin a run. A run of
-    /// an earlier process that is followed here goes on. The lineage question is asked once more ahead of the act.
+    /// an earlier process that is followed here goes on. The lineage question is asked once more ahead of the act. The run
+    /// to end is the one that is live as the call comes in: one that has the session's place behind the questions was
+    /// asked of nobody, and goes on.
     async fn handle_summary_cancel(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
         let asked = Some(self.first_marks());
+        let named = request.get("session_id").and_then(Value::as_str);
+        let waited = named.and_then(|session| self.live_history_summarizer_run(session));
         let bound = self.bound_session(channel, request, "session.summary.cancel");
         let (session_id, binding) = match bound.await {
             Ok(scope) => scope,
@@ -8718,9 +8727,11 @@ impl HandlerCore {
         let ended = live
             .expect("live history_summarizer mutex")
             .get(&session_id)
-            .map(|run| {
+            .zip(waited)
+            .filter(|(run, (token, _))| Arc::ptr_eq(token, &run.token))
+            .map(|(run, (_, ended))| {
                 run.stopped.cancel();
-                Arc::clone(&run.completion).notified_owned()
+                ended
             });
         let cancelled = ended.is_some();
         if let Some(ended) = ended {
@@ -60057,8 +60068,9 @@ mod tests {
     /// a name: once its start has answered, while its answer is waited for, and in the second look behind a wait that
     /// timed out. The answer comes behind the run's end: the row is idle with no pause, says why in words of its own
     /// and counts no failure of a model, and the next pass begins the summary anew, which is stored and served. It
-    /// rejects a stop by the token of a delete, which writes no row, one under the class and the words of a wrapup's
-    /// snapshot, one that the second look does not see, and an answer ahead of the run's end.
+    /// rejects a stop by the token of a delete, which writes no row, one under the words of a wrapup's snapshot or a
+    /// class other than `Invalidated`, one that the second look does not see, an answer ahead of the run's end, and a
+    /// stop that ends the live run of another session too.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stop_of_the_request_that_waits_ends_its_run_wherever_the_run_stands() {
         for (held, asked) in [
@@ -60092,8 +60104,14 @@ mod tests {
                 wait_for_count(&producer.await_outputs, 2).await;
             }
             // A start that is held has no name yet, so the run is cancelled once the start has answered.
+            let live = &handler.live_history_summarizer_sessions;
+            let mut beside = live.lock().unwrap().get("ses").cloned().unwrap();
+            (beside.retired, beside.stopped) = Default::default();
+            live.lock().unwrap().insert("other".into(), beside.clone());
             let stopped = stopped_ses_while(&handler, &producer, &producer.block_start).await;
             assert_eq!(stopped, json!({ "ok": true, "cancelled": true }), "{held}");
+            let told = [&beside.stopped, &beside.retired, &beside.cancel];
+            assert!(told.iter().all(|token| !token.is_cancelled()), "{held}");
             assert_eq!(
                 *producer.cancels.lock().unwrap(),
                 [first_run(&producer)],
@@ -60110,6 +60128,10 @@ mod tests {
             assert_eq!(ended.last_failure.as_deref(), Some(why), "{held}");
             assert_eq!(ended.failure_backoff_at_ms, None, "{held}");
             assert_eq!(ended.counters.invalidated, 1, "{held}");
+            let class = memory_store::summarizer_timeline::AbandonClass::Invalidated;
+            let outcome = ended.recent_firings.last().and_then(|run| run.outcome);
+            let abandoned = memory_store::summarizer_timeline::FiringOutcome::Abandoned { class };
+            assert_eq!(outcome, Some(abandoned), "{held}");
             assert!(ended.model_failures.is_none(), "{held}");
             assert!(store.load_history_segments("ses").unwrap().is_empty());
 
@@ -60133,7 +60155,8 @@ mod tests {
     /// the run that is still ending and wait for it, and one that waits without end. The clock is paused.
     #[tokio::test(flavor = "current_thread")]
     async fn the_answer_to_a_stop_waits_for_the_end_of_the_run_and_for_the_bound_alone() {
-        let bound = history_summarizer::CANCELLED_RUN_BOUND;
+        // The two seconds of Section 7.10.5 of the wire document, and not the constant that the handler reads.
+        let bound = Duration::from_secs(2);
         for held_for in [Duration::from_secs(1), bound * 2] {
             let producer = Arc::new(ProducerState::default());
             producer.block_cancel.store(true, Ordering::SeqCst);
@@ -60179,6 +60202,55 @@ mod tests {
             (stored.last_failure, stored.counters.invalidated),
             (None, 0)
         );
+    }
+
+    /// A stop that meets its run while the run still connects to the runner ends it there, with the connect held: no call
+    /// of a model begins, the runner is told nothing, and no pause and no failure is written, so the next pass begins the
+    /// summary. It rejects a stop that the connect outlasts, behind which a connect that fails would write a pause.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stop_ends_a_run_that_still_connects_and_leaves_nothing_behind() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_connect.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let fired = call_transform(&handler, big_messages()).await;
+        assert_eq!(fired["history_summarizer"]["fired"], json!(true), "{fired}");
+        wait_for_count(&producer.connects, 1).await;
+        let stopped = stopped_ses(&handler).await;
+        assert_eq!(stopped, json!({ "ok": true, "cancelled": true }));
+        let live = &handler.live_history_summarizer_sessions;
+        assert!(live.lock().unwrap().is_empty());
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0);
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        let left = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(left.state, HistorySummarizerPhase::Idle);
+        assert_eq!(left.failure_backoff_at_ms, None);
+        assert!(left.model_failures.is_none());
+        producer.block_connect.store(false, Ordering::SeqCst);
+        let next = call_transform(&handler, big_messages()).await;
+        assert_eq!(next["history_summarizer"]["fired"], json!(true), "{next}");
+    }
+
+    /// A run that the stop meets between the model's answer and its publication is stored as well: the token is cancelled
+    /// in the poll that hands the answer over, behind the firing's look at it. It rejects a look at the token behind the answer.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stop_between_the_answer_of_the_model_and_its_publication_takes_nothing_back() {
+        let producer = Arc::new(ProducerState::default());
+        producer.block_start.store(true, Ordering::SeqCst);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        call_transform(&handler, big_messages()).await;
+        wait_for_count(&producer.starts, 1).await;
+        let live = &handler.live_history_summarizer_sessions;
+        let stopped = live.lock().unwrap().get("ses").unwrap().stopped.clone();
+        *producer.on_await_output.lock().unwrap() = Some(Box::new(move || stopped.cancel()));
+        producer.block_start.store(false, Ordering::SeqCst);
+        producer.notify.notify_waiters();
+        first_segment_title(&store).await;
+        join_transform_firing(&handler).await;
+        assert!(producer.cancels.lock().unwrap().is_empty());
+        let stored = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(stored.counters.invalidated, 0);
     }
 
     /// A stop ends no run that this process did not begin, and writes nothing: a run that an earlier process began goes
@@ -60246,8 +60318,8 @@ mod tests {
     }
 
     /// The call names no run, so a stop that comes behind the end of the run which its request waited for ends the run
-    /// that another pass of the session has begun since, as Section 7.10.5 of the wire document says of a second harness
-    /// on the session. A call that named the run would reject this.
+    /// that another pass of the session has begun since, as Section 7.10.5 of the wire document says of the request's own
+    /// next pass and of a second consumer on the session. A call that named the run would reject this.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stop_that_comes_late_ends_the_run_that_another_pass_has_begun() {
         let producer = Arc::new(ProducerState::default());
@@ -60256,10 +60328,9 @@ mod tests {
         call_transform(&handler, big_messages()).await;
         first_segment_title(&store).await;
         wait_for_count(&producer.closes, 1).await;
+        join_transform_firing(&handler).await;
         let live = &handler.live_history_summarizer_sessions;
-        while live.lock().unwrap().contains_key("ses") {
-            tokio::time::sleep(TEST_WAIT_POLL).await;
-        }
+        assert!(!live.lock().unwrap().contains_key("ses"));
         producer.block_output.store(true, Ordering::SeqCst);
         let another = call_transform(&handler, big_messages()).await;
         assert_eq!(
@@ -60537,7 +60608,8 @@ mod tests {
         assert!(handler.tasks.is_empty());
     }
 
-    /// The three ends of a run that is retired while its model works, each under words and a class of its own. A stop of
+    /// The three ends of a run that is retired while its model works, each under the words and the class that say it. A
+    /// stop of
     /// the request that waited ends a wrapup's run, which has a fence of its caller, and a run that has none. A run whose
     /// session has had no route for the bound ends as that. It rejects an end that reads the fence ahead of the stop, and
     /// a stop under the words of the bound.
@@ -61828,6 +61900,22 @@ mod tests {
                 "second is answered at once"
             ]
         );
+        // A run that is told to stop only ends, and its runner can take longer for that than the answer to the stop waits.
+        // The request behind the stop waits its own time for that end, though the stopped one has waited for the run, and
+        // begins the next run in the same pass. It rejects a mark that counts for such a run, behind which the request
+        // would wait for the end alone and go out with no summary.
+        window.producer.block_cancel.store(true, Ordering::SeqCst);
+        let live = &window.handler.live_history_summarizer_sessions;
+        live.lock().unwrap()[window.session].stopped.cancel();
+        let mut next = Box::pin(window.request("next", FullWindow::AT_THE_WALL));
+        tokio::select! {
+            answer = &mut next => panic!("{answer}"),
+            () = window.comes_to("next waits") => {}
+        }
+        window.producer.block_cancel.store(false, Ordering::SeqCst);
+        window.producer.notify.notify_waiters();
+        let next = next.await;
+        assert_eq!(next["history_summarizer"]["fired"], true, "{next}");
     }
 
     /// Rejects a mark by the session's id alone: a request that met a run which has ended by its wait marks no newer one.
@@ -63386,6 +63474,11 @@ mod tests {
         let ended = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(ended.state, HistorySummarizerPhase::Idle);
         assert_eq!(ended.failure_backoff_at_ms, None);
+        // The class of a snapshot that was retired, and not the one of a stop, with which it shares a counter.
+        let class = memory_store::summarizer_timeline::AbandonClass::CallerFenceRejected;
+        let outcome = ended.recent_firings.last().and_then(|run| run.outcome);
+        let abandoned = memory_store::summarizer_timeline::FiringOutcome::Abandoned { class };
+        assert_eq!(outcome, Some(abandoned));
     }
 
     /// The summary of a wrapup is stored under the snapshot that it was made from, and a pass retires that. So the
