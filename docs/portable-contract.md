@@ -2106,8 +2106,9 @@ says so.
   mark. None of
   these facts alone prevents a `retire`. A mark that is set after that Read and before the `correct` takes effect can
   still come off. While an earlier send of the same `correct` is still at work, the same `correct` sent again can be
-  refused with `record_protected` and the earlier send can still take effect. The revision that a `correct` writes has
-  the label `inferred` from its write on,
+  refused with `record_protected` and the earlier send can still take effect, so a host that gets this answer for a
+  `correct` it has sent before reads the record again. The revision that a `correct` writes has
+  the label `inferred` from its write on, or `outdated` where its `rationale` has a form that gives a `put` that label,
   whatever label the record had. A `put` or a `correct` whose binding names a principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string
