@@ -2213,6 +2213,9 @@ pub struct BlockIdentityDelta {
     /// The messages of the pass whose rows hold the fixed word of a transient block. A row of theirs that a reset kept takes
     /// the version of this pass, also where nothing else of it changes. These alone are no write.
     pub shown: BTreeSet<String>,
+    /// The digests of the calls whose results the pass withholds for a cause that stays. By them a session that the store does
+    /// not know withholds the same results ([`MemoryStore::withheld_among`]). These alone are no write either.
+    pub withheld_calls: BTreeSet<String>,
 }
 
 impl BlockIdentityDelta {
@@ -2692,6 +2695,11 @@ pub struct ModuleMeta {
     /// names no tool any more, so where the daemon asks whether a route lists a tool, it asks this too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_withheld: bool,
+    /// Set while each window of the session, from its very first pass on, was cut ahead of the array's end. Its later windows then
+    /// show messages that came into the session with that first pass, so each asks what an earlier session of the project
+    /// withheld ([`MemoryStore::withheld_among`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end_unseen: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
@@ -2889,6 +2897,21 @@ pub struct CaptureMark {
 const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
 const CAPTURE_MARK_SELECT: &str =
     "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
+
+/// Begins the key under which `block_identities` holds the calls whose results a project's sessions have withheld. The digest
+/// of the project's root stands behind it. A row's `mid` is the digest of a call, a colon and the session that withheld its
+/// result. No session has such a key, as none has [`CAPTURE_MARK_ROW`], and a build that knows nothing of these rows reads
+/// each session's as before.
+const WITHHELD_CALLS: &str = "eidnara\0withheld-call:";
+/// The first key behind all that [`WITHHELD_CALLS`] begins.
+const BEHIND_WITHHELD_CALLS: &str = "eidnara\0withheld-call;";
+
+fn withheld_calls_key(project_root: &str) -> String {
+    format!(
+        "{WITHHELD_CALLS}{:x}",
+        Sha256::digest(project_root.as_bytes())
+    )
+}
 
 /// Maximum disjoint runs of certified history identities kept in one session's metadata.
 pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
@@ -5888,6 +5911,26 @@ fn apply_block_identity_delta(
         }
     }
     BLOCK_IDENTITY_ROWS.retire_owners(tx, session_id, unreferenced)
+}
+
+/// Stores that `session_id` has withheld the results of `calls`. As the copy of a descent does, a row names no scanned
+/// document: it holds digests and the session's id alone.
+fn keep_withheld_calls(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    project_root: &str,
+    calls: &BTreeSet<String>,
+) -> rusqlite::Result<()> {
+    if calls.is_empty() {
+        return Ok(());
+    }
+    let calls = serde_json::to_string(calls).map_err(stored_row_serde_error)?;
+    tx.prepare_cached(
+        "INSERT OR IGNORE INTO block_identities (session_id, mid, identities)
+         SELECT ?1, value || ':' || ?2, '[]' FROM json_each(?3)",
+    )?
+    .execute(params![withheld_calls_key(project_root), session_id, calls])?;
+    Ok(())
 }
 
 fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
@@ -10064,7 +10107,8 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Delete the session's rows: those of each table with a column `session_id`. Of `notes` it takes the type `session`
+    /// Delete the session's rows: those of each table with a column `session_id`, and those of the calls that it withheld,
+    /// under each project. Of `notes` it takes the type `session`
     /// under `project_path`, with a condition or without; a note of the type `smart` stays, also one that names the
     /// session, and so does a session note under another project. Project memories stay. Of `facade_mutation_ledger` the
     /// session's rows under `project_path` lose their answers and keep their keys, which name the session, the project,
@@ -10164,6 +10208,12 @@ impl MemoryStore {
                     });
                 }
             }
+            // The session stands behind the first colon, and the digest holds none.
+            deleted = deleted.saturating_add(tx.execute(
+                "DELETE FROM block_identities
+                  WHERE session_id >= ?1 AND session_id < ?2 AND substr(mid, instr(mid, ':') + 1) = ?3",
+                params![WITHHELD_CALLS, BEHIND_WITHHELD_CALLS, session_id],
+            )?);
             // A stored answer that outlived the delete would tell a later session of the same id that a deleted note is
             // saved, and in its words. The keys stay, so a command delivered again behind the delete acts no second time.
             // Each takes the time of the delete, less a millisecond for each later one, so the cap goes on by their order.
@@ -10410,6 +10460,27 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
+    /// Which of `calls` some session of the project has withheld the results of ([`BlockIdentityDelta::withheld_calls`]), by the
+    /// project's canonical root, as a commit writes it. One seek for each.
+    pub fn withheld_among(
+        &self,
+        project_root: &str,
+        calls: &BTreeSet<String>,
+    ) -> Result<BTreeSet<String>, MemoryStoreError> {
+        let asked = serde_json::to_string(calls)
+            .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT value FROM json_each(?2) WHERE EXISTS(SELECT 1 FROM block_identities
+                  WHERE session_id = ?1 AND mid > value || ':' AND mid < value || ';')",
+            )?
+            .query_map(params![withheld_calls_key(project_root), asked], |row| {
+                row.get(0)
+            })?
+            .collect()
+        })?)
+    }
+
     /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
     /// either, or no row. A row that holds the word of a transient answer is no content: a session that the harness folds has
     /// no other. It looks at no other table, and the `meta` itself can hold text of the session. One statement
@@ -10463,10 +10534,18 @@ impl MemoryStore {
             .expect("covered system messages read")
     }
 
-    /// Returns default metadata for an absent row; invalid `meta` JSON returns
+    /// [`Self::load_stored_meta`], with default metadata for an absent row.
+    pub fn load_meta(&self, session_id: &str) -> Result<ModuleMeta, MemoryStoreError> {
+        Ok(self.load_stored_meta(session_id)?.unwrap_or_default())
+    }
+
+    /// Returns `None` for an absent row; invalid `meta` JSON returns
     /// [`MemoryStoreError::Serde`]. `core_state` is neither read nor validated, so a row
     /// whose core is corrupt still answers here where [`Self::load`] fails.
-    pub fn load_meta(&self, session_id: &str) -> Result<ModuleMeta, MemoryStoreError> {
+    pub fn load_stored_meta(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<ModuleMeta>, MemoryStoreError> {
         let meta_json = self.inner.with_conn(|conn| {
             let probe = self.lock_row_memo().meta_version(session_id);
             let row = conn
@@ -10480,12 +10559,10 @@ impl MemoryStore {
             })
             .transpose()
         })?;
-        match meta_json {
-            None => Ok(ModuleMeta::default()),
-            Some(meta_json) => {
-                serde_json::from_str(&meta_json).map_err(|e| MemoryStoreError::Serde(e.to_string()))
-            }
-        }
+        meta_json
+            .map(|meta_json| serde_json::from_str(&meta_json))
+            .transpose()
+            .map_err(|e| MemoryStoreError::Serde(e.to_string()))
     }
 
     /// One `meta` field read by SQL JSON extraction, decoded by `decode` from the JSON type
@@ -13149,6 +13226,9 @@ impl MemoryStore {
             if let Some(identities) = identities {
                 apply_block_identity_delta(coordinated, session_id, next as i64, identities)?;
             }
+            if let Some((identities, root)) = identities.zip(canonical_project_root.as_deref()) {
+                keep_withheld_calls(tx, session_id, root, &identities.withheld_calls)?;
+            }
             if let Some(covered_systems) = covered_systems {
                 apply_covered_system_message_delta(
                     coordinated,
@@ -15598,6 +15678,7 @@ impl MemoryStore {
                 history_summarizer: prior_meta.history_summarizer.cleared_of_in_flight_firing(),
                 eidnara_folds: replacement_authority.or(prior_meta.eidnara_folds),
                 has_withheld: prior_meta.has_withheld,
+                end_unseen: prior_meta.end_unseen,
                 // Whose answer is withheld is no matter of the folds.
                 transient_behind: prior_meta.transient_behind.map(|behind| {
                     let first = prior_meta.first_message_digest.as_deref();

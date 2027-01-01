@@ -1040,6 +1040,9 @@ pub struct TransformRequest {
     /// The model's answers to their results in the window that the pass came in with.
     #[serde(skip)]
     pub(crate) transient_answers: TransientAnswers,
+    /// Whether the pass asks what an earlier session of the project withheld ([`crate::transient::state_ahead_of`]).
+    #[serde(skip)]
+    pub(crate) asks_ahead: bool,
     /// The v2 wire requires `serializer_profile`; parsing it as a string permits typed errors for missing values.
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
@@ -1400,6 +1403,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
+            asks_ahead: false,
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
             render_config: wire.render_config,
@@ -7742,6 +7746,7 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    meta.end_unseen = req.suffix_follows && req.asks_ahead;
     meta.transient_behind =
         crate::transient::stored_wait(&req.transient_answers, req.suffix_follows);
     meta.has_withheld |=
@@ -7804,6 +7809,7 @@ fn new_answer_identities(
         return Ok(rows);
     }
     let own = &projection.identity_by_mid;
+    rows.withheld_calls = crate::transient::withheld_calls(projection);
     let mids: Vec<&str> = own.keys().map(String::as_str).collect();
     let stored = store.load_block_identities(&req.session_id, &mids)?;
     for (mid, vector) in own {
@@ -7888,6 +7894,7 @@ fn apply_ingress_identities(
         }
         meta.block_identity_basis = BlockIdentityBasis::Typed;
     }
+    identities.delta.withheld_calls = crate::transient::withheld_calls(projection);
     for (mid, vector) in &projection.identity_by_mid {
         if vector.iter().any(tells_of_a_withheld_one) {
             identities.delta.shown.insert(mid.clone());
@@ -16688,6 +16695,7 @@ pub(crate) mod tests {
             coverage: None,
             transient_tools: TransientTools::default(),
             transient_answers: TransientAnswers::default(),
+            asks_ahead: false,
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
             render_config: cfg.to_string(),

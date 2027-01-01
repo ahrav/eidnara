@@ -19,6 +19,11 @@
 //! What a pass has withheld stays so whatever the list names later, by the fixed word in its stored identity, once the
 //! session's state says that a pass has withheld something ([`ModuleMeta::has_withheld`]). A word that stands for want of a
 //! readable list alone has a mark ([`BlockIdentity::unread_list`]), by which it is let go of behind the repair.
+//!
+//! A fork, a clone and an edit are sessions of their own, for which the store holds no such word. So each withheld result of a
+//! call that has the word for good leaves a digest of that call in the store, and a session that the store does not know asks
+//! by it what an earlier session of the project withheld, until a window of it has reached the end of the array
+//! ([`state_ahead_of`]).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -34,7 +39,7 @@ use crate::memory_capture::execution_id;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
 use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
-use crate::wire::{BlockKind, IngressMessage, WireBlock};
+use crate::wire::{BlockKind, FlatProjection, IngressMessage, WireBlock};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
@@ -216,7 +221,7 @@ impl TransientTools {
     }
 }
 
-/// What the last committed pass left of a session.
+/// What the last committed pass left of a session, and what other sessions left that is of its window.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct LastWindow<'a> {
     /// The last message of its window, by its [`place_of`], where that window held a transient result that no assistant message answered.
@@ -225,6 +230,8 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) first: Option<&'a str>,
     /// Whether the folds were reset since.
     pub(crate) is_reset: bool,
+    /// The calls of the window whose results an earlier session withheld, where the pass asks for them ([`state_ahead_of`]).
+    pub(crate) withheld_ahead: Option<&'a BTreeSet<String>>,
 }
 
 /// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept. A result that brings what a transient one held stands here too, since no list names its tool.
@@ -265,7 +272,7 @@ impl TransientAnswers {
         Self::walk(messages, native, tools, known, last, &|_| false, None)
     }
 
-    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window.
+    /// Walks `messages` in their order. `native` holds the harness's own rows. `known` holds the stored identities of the messages: where a fold, or the harness's own compaction, has taken the result or a part of its run, the answer is known by the word that a pass has stored of it, also once the user's list leaves its tool out or names no tool any more. A session that has withheld nothing on a route that lists no tool has none, and is not walked unless another session withheld a call of its window. `waits` says whether a session waits for the answer to a transient result. It is asked of the session that a result names as its subagent's until a pass has stored the result, since that session can go on later. Behind the repair of a list that could not be read, a result that was withheld for want of one alone is let go of unless something else withholds it, and so is each answer behind such a result. With `read` it goes by that part of `tools` alone, by which the messages have their ids, and tells what stays withheld whatever the repaired list names. So no word that has the mark of an unreadable list counts then, and the file counts to which any result was saved that no pass has kept, since no later pass can tell whose copy a call has read once the result has left the window.
     ///
     /// The person's messages between a result and its answer change nothing, and neither does a step that the provider refused, that the person aborted or that ended with its process: nothing of it is kept, and the next one answers.
     fn walk(
@@ -386,8 +393,13 @@ impl TransientAnswers {
                     };
                     // What a pass has withheld stays so once a fold has taken the file's name, or the list its tool.
                     let is_known = !tools.marks(block) && !is_of_an_answer;
+                    let is_among = |ahead: &BTreeSet<String>| {
+                        call_digest(block).is_some_and(|call| ahead.contains(&call))
+                    };
                     let brings_one = names_one
-                        || (is_known && was_withheld(content, stored, index))
+                        || (is_known
+                            && (was_withheld(content, stored, index)
+                                || last.withheld_ahead.is_some_and(is_among)))
                         || (is_new && reporting_session(row, part).is_some_and(waits));
                     if is_of_an_answer || brings_one {
                         withheld.insert(index);
@@ -505,11 +517,12 @@ impl TransientAnswers {
         }
     }
 
-    /// The answers in the window of `request`, by what `store` holds of its session.
+    /// The answers in the window of `request`, by what `store` holds of its session and by what was withheld `ahead` of that ([`state_ahead_of`]).
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
+        ahead: &BTreeSet<String>,
     ) -> Result<Self, MemoryStoreError> {
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let mids: Vec<_> = mids.collect();
@@ -535,6 +548,7 @@ impl TransientAnswers {
         let mut last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         // A new key begins behind a compaction, whatever its summary looks like.
         last.is_reset &= taken_over.is_none();
+        last.withheld_ahead = Some(ahead).filter(|ahead| !ahead.is_empty());
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
         // A state that cannot be read counts as one that waits.
@@ -681,6 +695,7 @@ impl<'a> LastWindow<'a> {
                 None => meta.first_message_digest.as_deref(),
             },
             is_reset: kept.is_some(),
+            withheld_ahead: None,
         }
     }
 
@@ -780,6 +795,53 @@ pub(crate) fn is_held(stored: &BlockIdentity) -> bool {
 /// Whether the stored identity is of what the model said in a transient answer.
 fn is_of_an_answer(stored: &BlockIdentity) -> bool {
     stored.kind_tag != "tool_result" && is_the_word(stored)
+}
+
+/// The digest by which the store names the call of a result: of its id and of the name of its tool as the result itself holds it. `None` for any other block.
+fn call_digest(block: &WireBlock) -> Option<String> {
+    let BlockKind::ToolResult { id, tool_name, .. } = block.kind() else {
+        return None;
+    };
+    let call = Value::from(vec![execution_id(block, id), tool_name]);
+    Some(crate::wire::fingerprint(&call.to_string()))
+}
+
+/// The calls whose results `projection` withholds for a cause that stays.
+pub(crate) fn withheld_calls(projection: &FlatProjection) -> BTreeSet<String> {
+    let transient = projection.blocks.iter().filter(|block| block.transient);
+    let withheld = transient.filter(|block| {
+        let message = projection.identity_by_mid.get(&block.mid);
+        let own = message.and_then(|blocks| blocks.get(block.block_index));
+        own.is_some_and(is_held)
+    });
+    withheld
+        .filter_map(|block| call_digest(&block.wire))
+        .collect()
+}
+
+/// What `store` holds of the state of a session ahead of the pass of `request`, and the calls of its window whose results some session of the project has withheld, by its canonical `root`. Those are asked for only where the store has no state of the session, as of a fork, a clone and an edit, or where each window so far was cut ahead of the array's end ([`ModuleMeta::end_unseen`]), and not for a window without a result. It is no part of the handler's future, which has no room for a second state.
+pub(crate) fn state_ahead_of(
+    store: &MemoryStore,
+    root: &Path,
+    request: &mut TransformRequest,
+) -> (
+    Result<ModuleMeta, MemoryStoreError>,
+    Result<BTreeSet<String>, MemoryStoreError>,
+) {
+    let state = store.load_stored_meta(&request.session_id);
+    request.asks_ahead =
+        matches!(&state, Ok(state) if state.as_ref().is_none_or(|meta| meta.end_unseen));
+    let blocks = request
+        .messages
+        .iter()
+        .filter(|_| request.asks_ahead)
+        .flat_map(|message| message.ck.content());
+    let calls: BTreeSet<String> = blocks.filter_map(call_digest).collect();
+    let ahead = match calls.is_empty() {
+        true => Ok(calls),
+        false => store.withheld_among(&root.to_string_lossy(), &calls),
+    };
+    (state.map(Option::unwrap_or_default), ahead)
 }
 
 /// Whether the blocks of `content` are those that a pass has `stored`, and what came behind them.

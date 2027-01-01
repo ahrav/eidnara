@@ -3942,7 +3942,7 @@ fn is_passed_through(response: &transform::TransformResponse) -> bool {
     response.action == memory_store::PassAction::Passthrough.as_str()
 }
 
-/// What capture takes of a pass on a route with a transient tool, or of a session that has withheld something, once it has committed.
+/// What capture takes of a pass on a route with a transient tool, or over a window in which something can be withheld, once it has committed.
 struct AfterCommit {
     checkpoint: Option<memory_capture::CaptureCheckpoint>,
     shown: memory_capture::Shown,
@@ -11170,9 +11170,10 @@ impl HandlerCore {
         // transform takes its own snapshot as its linearization point, and consumers that
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
-        let pass_load = store.load_meta(&parsed.session_id);
+        let (pass_load, ahead) = transient::state_ahead_of(&store, &lineage_root, &mut parsed);
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let withholds = !parsed.transient_tools.is_empty()
+            || ahead.as_ref().map_or(true, |calls| !calls.is_empty())
             || pass_load.as_ref().map_or(true, |meta| meta.has_withheld);
         // A state that does not decode is refused by the transform, with its own code. It can hide that an answer is awaited, so no source and no fact is made of the window beside that.
         let is_unknown = parsed.transient_tools.is_empty()
@@ -11180,7 +11181,8 @@ impl HandlerCore {
         if withholds && !is_unknown {
             let answers = pass_load.as_ref().map_err(ToString::to_string);
             let answers = answers.and_then(|meta| {
-                TransientAnswers::in_window(&store, &parsed, meta)
+                let ahead = ahead.map_err(|error| error.to_string())?;
+                TransientAnswers::in_window(&store, &parsed, meta, &ahead)
                     .map_err(|error| error.to_string())
             });
             parsed.transient_answers = match answers {
@@ -11210,7 +11212,7 @@ impl HandlerCore {
             parsed.messages.len(),
             entry.meter.reserve(),
         );
-        // On a route with a transient tool, and in a session that has withheld something, no message is a source until a pass that holds it has committed.
+        // On a route with a transient tool, and where this session or an earlier one of the project has withheld something of the window, no message is a source until a pass that holds it has committed.
         // What an offer left here while the root held no lineage of the session waits for one too.
         let hold = self.route_hold(channel).unwrap_or_default();
         let after_commit = if !withholds && memory_capture::lock_hold(&hold).held_ids().is_empty() {
