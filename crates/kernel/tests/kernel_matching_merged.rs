@@ -610,3 +610,63 @@ fn a_scope_whose_terms_do_not_load_fails_the_walk_that_lists_its_decision_and_no
     let (_, served) = both(&store, &everyone, tip, Some(&behind), UNBOUNDED, "behind");
     assert_eq!((ids(&served), served.by_scope), (Vec::new(), true));
 }
+
+/// A row that stands out of the order of the commits sends the merged walk to the commit index, as it sends the walk
+/// of one scope, and the candidates are those that the rows give. The store holds two shared scopes with one decision
+/// each in one commit and two later commits of two decisions under the first scope; the newest decision is then given
+/// the oldest commit, by a write that the kernel's own writer never makes.
+///
+/// Rejects a merged walk that trusts the order of the rows: it lists the moved decision in the newest commit's
+/// place, ahead of decisions of newer commits, or leaves it out where it ends at a snapshot between the two.
+#[test]
+fn a_row_out_of_the_order_of_the_commits_sends_the_merged_walk_to_the_commit_index() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 2);
+    let oldest = store.tip().unwrap();
+    let mut later = Vec::new();
+    for commit in ["later-1", "later-2"] {
+        let objects = [format!("object-{commit}-a"), format!("object-{commit}-b")];
+        store
+            .commit(intent(commit), |envelope| {
+                for object in &objects {
+                    insert(envelope, object, Some(&format!("{SHARED}-0")), true)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+        later.push((store.tip().unwrap(), objects));
+    }
+    let moved = "object-later-2-b";
+    let changed = rusqlite::Connection::open(root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
+            rusqlite::params![oldest, moved],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+    // By hand: the newest commit keeps one decision, the one behind it two, and the oldest holds the moved one
+    // beside the two shared scopes' own, in the order of their ids.
+    let by_hand = vec![
+        (later[1].0, "object-later-2-a".to_string()),
+        (later[0].0, "object-later-1-a".to_string()),
+        (later[0].0, "object-later-1-b".to_string()),
+        (oldest, moved.to_string()),
+        (oldest, format!("object-{SHARED}-0")),
+        (oldest, format!("object-{SHARED}-1")),
+    ];
+    for (as_of, listed) in [
+        (store.tip().unwrap(), &by_hand[..]),
+        (later[0].0, &by_hand[1..]),
+    ] {
+        let what = format!("at {as_of}");
+        let (_, by_rows) = both(&store, &everyone, as_of, None, UNBOUNDED, &what);
+        assert_eq!(
+            (ids(&by_rows), by_rows.by_scope),
+            (listed.to_vec(), false),
+            "{what}"
+        );
+    }
+}
