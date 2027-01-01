@@ -1,13 +1,4 @@
-import {
-    afterEach,
-    beforeEach,
-    describe,
-    expect,
-    jest,
-    setSystemTime,
-    spyOn,
-    test,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,14 +16,12 @@ import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
 import { freshPluginServer, HOST_CONFIG_ENV, isolateEnv } from "../../testing/plugin-server";
-import { onStoppedClock } from "../../testing/stopped-clock";
 import { createEidnaraSearchTools } from "../eidnara-search/tools";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
     EIDNARA_MEMORY_DEFAULT_ACTIONS,
     type EidnaraMemoryAction,
-    type EidnaraMemoryToolDeps,
     eidnaraMemoryActions,
 } from "./types";
 
@@ -3132,6 +3121,7 @@ describe("eidnara_memory on an install whose user file names a person", () => {
 });
 
 describe("eidnara_memory under a permission rule of OpenCode", () => {
+    type Deps = Partial<Parameters<typeof createEidnaraMemoryTools>[0]>;
     /** The tool with every action admitted unless `deps` says otherwise, in a context whose `ask` records each question and then answers it. */
     function asking(
         answer: () => void = () => {},
@@ -3140,7 +3130,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             directory?: string,
             isRead?: boolean,
         ) => Promise<string> = async () => ROOT,
-        deps: Partial<EidnaraMemoryToolDeps> = {},
+        deps: Deps = {},
     ) {
         const { kernel, kernelClient, transport } = harness();
         const roots: string[] = [];
@@ -3274,6 +3264,9 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
             asked.push(question);
             return answer.promise;
         };
+        // Imported here, and not at the head of the file: documents cite the tests above by their lines.
+        const { jest } = await import("bun:test");
+        const { onStoppedClock } = await import("../../testing/stopped-clock");
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const written = tool.execute(createArgs("Left open."), "call-ask-open", undefined, {
                 ask,
@@ -3422,7 +3415,7 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
                 { resolveProjectPath: () => undefined },
             ],
         ] as const) {
-            const tool = asking(undefined, undefined, deps as Partial<EidnaraMemoryToolDeps>);
+            const tool = asking(undefined, undefined, deps as Deps);
             expect(await tool.execute(args, callID, undefined, context)).toContain(error);
             expect(tool.asked).toEqual([]);
             expect(tool.transport.calls).toHaveLength(0);
