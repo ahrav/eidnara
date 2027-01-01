@@ -1,0 +1,6 @@
+run proto-cancelled-n32-b1000-r32768-1: arm cancelled, n 32, part 1000 bytes, room 32768 bytes, limit 60 s; 2027-01-01T15:45:22Z; bun 1.3.14
+program sha256: 1674c0e3c48b119b6858ec7679b8776971c4671da0c376f3dffbe2d4081376d6
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.curre
+drive ended with status 0
+daemon's log, its lines that name capture:
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect

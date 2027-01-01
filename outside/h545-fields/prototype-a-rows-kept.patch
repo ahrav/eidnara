@@ -1,0 +1,323 @@
+diff --git a/crates/daemon/src/memory_capture.rs b/crates/daemon/src/memory_capture.rs
+index bbd7c8608a..28fe3a2345 100644
+--- a/crates/daemon/src/memory_capture.rs
++++ b/crates/daemon/src/memory_capture.rs
+@@ -3276,6 +3276,9 @@ struct CaptureWork {
+     /// Whether the client runs an extraction on a model of its own: that of an observational route, while the user's file
+     /// leaves it one.
+     runs_its_own: bool,
++    /// A prototype of the outside seat h545: the bytes of a piece's system text and prompt together that the caller of
++    /// this claim can take, where it said so. No piece that is larger is prepared for it.
++    room: Option<usize>,
+     /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
+     reading: crate::config::StatementReadingConfig,
+     /// The leases and the readings held for sources awaiting extraction.
+diff --git a/crates/daemon/src/memory_capture/native.rs b/crates/daemon/src/memory_capture/native.rs
+index 2b7bd8903f..f8229dd9f1 100644
+--- a/crates/daemon/src/memory_capture/native.rs
++++ b/crates/daemon/src/memory_capture/native.rs
+@@ -654,6 +654,7 @@ impl HandlerCore {
+         };
+         CaptureWork {
+             runs_its_own,
++            room: None,
+             store,
+             kernel: Arc::clone(&self.kernel),
+             models,
+@@ -729,7 +730,7 @@ impl HandlerCore {
+             channel,
+             request,
+             "memory.capture.next",
+-            &["model", "unattended"],
++            &["model", "unattended", "room_bytes"],
+         ) {
+             Ok(bound) => bound,
+             Err(error) => return error,
+@@ -737,6 +738,14 @@ impl HandlerCore {
+         let Some(is_unattended) = is_unattended(request) else {
+             return unattended_refusal();
+         };
++        // A prototype of the outside seat h545: what the caller can take in one piece.
++        let room = match request.get("room_bytes") {
++            None => None,
++            Some(room) => match room.as_u64().filter(|room| *room > 0) {
++                Some(room) => Some(usize::try_from(room).unwrap_or(usize::MAX)),
++                None => return invalid_params_error("capture room must be a count of bytes above 0"),
++            },
++        };
+         if !capture_enabled(&binding) {
+             return respond(json!({"state":"disabled"}));
+         }
+@@ -825,6 +834,7 @@ impl HandlerCore {
+             .for_session(&binding.config.session_keys);
+         let last_restore = self.last_restore(&binding);
+         let mut work = self.native_capture_work(store, binding);
++        work.room = room;
+         let wanted = Arc::new(AtomicBool::new(true));
+         let _watch = DeliveryWatch(Arc::clone(&wanted));
+         let state = Arc::clone(&self.native_capture);
+@@ -2201,6 +2211,37 @@ impl CaptureWork {
+         Ok(Some(model.clone()))
+     }
+ 
++    /// The most bytes of a prompt beside the system text `system`: the build's own bound and, as a prototype of the
++    /// outside seat h545, what the room that the caller stated leaves of it.
++    fn prompt_bound(&self, system: &str) -> usize {
++        self.room.map_or(MAX_NATIVE_PROMPT_BYTES, |room| {
++            (room.saturating_sub(system.len())).min(MAX_NATIVE_PROMPT_BYTES)
++        })
++    }
++
++    /// The stored rows that a piece of `jobs` is compared with and, at the stage of two, the rows left out of them.
++    fn candidate_rows(
++        &self,
++        messages: &[CaptureMessage],
++        jobs: &[CaptureJob],
++        stage: u32,
++    ) -> Result<
++        (
++            Vec<ExistingCaptureMemory>,
++            Option<Vec<ExistingCaptureMemory>>,
++        ),
++        &'static str,
++    > {
++        let existing = self.existing_memories(messages, jobs)?;
++        if stage < 2 {
++            return Ok((existing, None));
++        }
++        let (kept, mut left_out) = keep_replaceable(existing);
++        // A row that a named person's capture may not change answers for none of the person's words.
++        left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
++        Ok((kept, Some(left_out)))
++    }
++
+     fn next_native_plan(
+         &self,
+         compact_references: bool,
+@@ -2341,7 +2382,7 @@ impl CaptureWork {
+                 let prompt = super::reading::render_reading_prompt(&job.text);
+                 // So is a message whose reading request would pass the
+                 // prompt ceiling.
+-                if prompt.len() > MAX_NATIVE_PROMPT_BYTES {
++                if prompt.len() > self.prompt_bound(super::reading::STATEMENT_READING_SYSTEM_PROMPT) {
+                     state.readings.record(job.rowid, Vec::new());
+                     continue;
+                 }
+@@ -2384,7 +2425,9 @@ impl CaptureWork {
+                     // A message with no delivered statement to compare
+                     // with, and one whose request would pass the prompt
+                     // ceiling, has no change reading.
+-                    if delivered.is_empty() || prompt.len() > MAX_NATIVE_PROMPT_BYTES {
++                    if delivered.is_empty()
++                        || prompt.len() > self.prompt_bound(super::reading::STATEMENT_CHANGE_SYSTEM_PROMPT)
++                    {
+                         self.native
+                             .lock()
+                             .expect("native capture leases mutex")
+@@ -2410,21 +2453,45 @@ impl CaptureWork {
+                 }
+             }
+         }
+-        let mut messages = messages_for(&unprepared);
+-        let mut existing = self.existing_memories(&messages, &unprepared)?;
+-        let mut withheld = None;
+-        if stage >= 2 {
+-            let (kept, mut left_out) = keep_replaceable(existing);
+-            existing = kept;
+-            // A row that a named person's capture may not change answers for none of the person's words.
+-            left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
+-            withheld = Some(left_out);
++        // A prototype of the outside seat h545. Where the caller stated its room, the piece is cut to it: a source that
++        // does not fit alone, with no stored row beside it, is handed to this caller in no piece and waits for one with
++        // more room, and the sources behind it have their turn. No dispatch and no failure is recorded for it.
++        let bound = self.prompt_bound(CAPTURE_SYSTEM_PROMPT);
++        if self.room.is_some() {
++            let mut fitting = Vec::with_capacity(unprepared.len());
++            for job in unprepared {
++                let alone = messages_for(std::slice::from_ref(&job));
++                if render_capture_prompt_with_existing(&alone, &[])?.len() <= bound {
++                    fitting.push(job);
++                }
++            }
++            unprepared = fitting;
++            if unprepared.is_empty() {
++                return nothing_new;
++            }
++            // The sources alone say how many of them a piece can hold at most, with no look at the store.
++            while unprepared.len() > 1
++                && render_capture_prompt_with_existing(&messages_for(&unprepared), &[])?.len()
++                    > bound
++            {
++                unprepared.pop();
++            }
+         }
++        let mut messages = messages_for(&unprepared);
++        let (mut existing, mut withheld) = self.candidate_rows(&messages, &unprepared, stage)?;
+         let prompt = loop {
+             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
+-            if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
++            if prompt.len() <= bound {
+                 break prompt;
+             }
++            // Under a room the piece gives up its last source before it gives up a stored row: the rows are what its
++            // sources are compared with, and the source that is left out comes in the next piece.
++            if self.room.is_some() && unprepared.len() > 1 {
++                unprepared.pop();
++                messages = messages_for(&unprepared);
++                (existing, withheld) = self.candidate_rows(&messages, &unprepared, stage)?;
++                continue;
++            }
+             if let Some(row) = existing.pop() {
+                 if let Some(withheld) = &mut withheld {
+                     // A dropped row keeps its place ahead of the other rows
+diff --git a/crates/daemon/tests/portable_gateway/reach.rs b/crates/daemon/tests/portable_gateway/reach.rs
+index 8bf5a35fc7..de7eb79aa0 100644
+--- a/crates/daemon/tests/portable_gateway/reach.rs
++++ b/crates/daemon/tests/portable_gateway/reach.rs
+@@ -372,7 +372,7 @@ impl Seam for Workspaces {
+         store.elapsed += takes.unwrap_or_default();
+         let step = match step {
+             CaptureStep::HandIn(messages) => json!({ "messages": messages }),
+-            CaptureStep::Next => json!("next"),
++            CaptureStep::Next { .. } => json!("next"),
+             CaptureStep::Submit { lease, result } => match result {
+                 Ok(output) => json!({"lease": lease, "output": output}),
+                 Err(error) => json!({"lease": lease, "error": error}),
+diff --git a/crates/portable-conformance/src/scripted.rs b/crates/portable-conformance/src/scripted.rs
+index 61ff0da6f4..03e467f068 100644
+--- a/crates/portable-conformance/src/scripted.rs
++++ b/crates/portable-conformance/src/scripted.rs
+@@ -1259,7 +1259,7 @@ impl Provider for ScriptedProvider {
+                         }
+                         CaptureOutcome::Accepted
+                     }
+-                    CaptureForm::Work(WorkForm {}) => self.lease(of)?,
++                    CaptureForm::Work(WorkForm { .. }) => self.lease(of)?,
+                     CaptureForm::Result(result) => self.take(&of, &owner, &result)?,
+                 }
+             }
+diff --git a/crates/portable-contract/src/request.rs b/crates/portable-contract/src/request.rs
+index f517dbc3c0..d472be9e58 100644
+--- a/crates/portable-contract/src/request.rs
++++ b/crates/portable-contract/src/request.rs
+@@ -24,7 +24,8 @@ use crate::{
+     DEADLINE_MS, HANDLE_BYTES, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, KEY_BYTES, LIMIT,
+     MAX_CANDIDATE_FIELDS, MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES,
+     MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS, MAX_OFFER_TEXT_BYTES, MAX_QUERY_BYTES,
+-    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WRITE_CONTENT_BYTES,
++    MAX_REFERENCE_FIELDS_TOTAL_BYTES, MAX_REVISION, MAX_WORK_OUTPUT_BYTES, MAX_WORK_PROMPT_BYTES,
++    MAX_WORK_SYSTEM_BYTES, MAX_WRITE_CONTENT_BYTES,
+     NAME_BYTES, PART_ID_BYTES, REQUEST_ID_BYTES, WORD_BYTES, WORK_ID_BYTES, WRITE_CATEGORY_BYTES,
+     WRITE_ID_BYTES,
+ };
+@@ -357,10 +358,19 @@ pub struct Part {
+     pub source: Option<String>,
+ }
+ 
+-/// The request for a piece of model work, which holds no member.
+-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
++/// The request for a piece of model work.
++#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+-pub struct WorkForm {}
++pub struct WorkForm {
++    /// A prototype of the outside seat h545, which no release of the contract names: the bytes of `system` and `prompt`
++    /// together that the host can take in one piece. A provider that reads it hands out no piece that is larger.
++    #[serde(
++        default,
++        skip_serializing_if = "Option::is_none",
++        deserialize_with = "present"
++    )]
++    pub room_bytes: Option<u32>,
++}
+ 
+ /// What came of the host's work on a leased piece.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+@@ -1152,7 +1162,11 @@ impl CaptureForm {
+     fn in_range(&self) -> bool {
+         let parts = match self {
+             Self::Offer(OfferForm { parts }) => parts,
+-            Self::Work(WorkForm {}) => return true,
++            Self::Work(WorkForm { room_bytes }) => {
++                return room_bytes.is_none_or(|room| {
++                    (1..=MAX_WORK_SYSTEM_BYTES + MAX_WORK_PROMPT_BYTES).contains(&(room as usize))
++                });
++            }
+             Self::Result(ResultForm { work_id, result }) => {
+                 let is_within = match result {
+                     WorkResult::Output(output) => output.len() <= MAX_WORK_OUTPUT_BYTES,
+diff --git a/crates/portable-contract/tests/requests.rs b/crates/portable-contract/tests/requests.rs
+index 92c6d188f9..dfb7bc3f57 100644
+--- a/crates/portable-contract/tests/requests.rs
++++ b/crates/portable-contract/tests/requests.rs
+@@ -794,7 +794,7 @@ fn a_work_and_a_result_decode_to_their_forms_and_encode_back() {
+             form,
+         })
+     };
+-    let work = request(CaptureForm::Work(WorkForm {}));
++    let work = request(CaptureForm::Work(WorkForm::default()));
+     assert_eq!(decoded(&capture_of(WORK)), work);
+     let result = |result| {
+         let work_id = "w".to_owned();
+diff --git a/crates/portable-gateway/src/capture.rs b/crates/portable-gateway/src/capture.rs
+index 81a73e96ac..3c5f8ec58c 100644
+--- a/crates/portable-gateway/src/capture.rs
++++ b/crates/portable-gateway/src/capture.rs
+@@ -63,7 +63,9 @@ pub(crate) async fn capture<D: Daemon>(
+             }
+             CaptureStep::HandIn(&messages)
+         }
+-        CaptureForm::Work(WorkForm {}) => CaptureStep::Next,
++        CaptureForm::Work(WorkForm { room_bytes }) => CaptureStep::Next {
++            room_bytes: *room_bytes,
++        },
+         CaptureForm::Result(ResultForm { work_id, result }) => {
+             if !is_lease(work_id) {
+                 return CaptureOutcome::Expired;
+@@ -153,14 +155,14 @@ impl StepAnswer {
+         Some(match (step, self.state.as_str()) {
+             (_, "disabled") => CaptureOutcome::Denied,
+             (CaptureStep::HandIn(_), "accepted") => CaptureOutcome::Accepted,
+-            (CaptureStep::Next, "work") => CaptureOutcome::Work(LeasedWork {
++            (CaptureStep::Next { .. }, "work") => CaptureOutcome::Work(LeasedWork {
+                 work_id: self.lease?,
+                 system: self.system?,
+                 prompt: self.prompt?,
+                 max_output_tokens: self.max_output_tokens?,
+                 lease_ms: LEASE_MS,
+             }),
+-            (CaptureStep::Next, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
++            (CaptureStep::Next { .. }, "ready" | "pending" | "stale") => CaptureOutcome::Idle,
+             (CaptureStep::Submit { .. }, "processed") => CaptureOutcome::Taken,
+             (CaptureStep::Submit { result: Err(_), .. }, "pending") if !self.settling => {
+                 CaptureOutcome::Taken
+diff --git a/crates/portable-gateway/src/route.rs b/crates/portable-gateway/src/route.rs
+index 6cb54171b6..def364f652 100644
+--- a/crates/portable-gateway/src/route.rs
++++ b/crates/portable-gateway/src/route.rs
+@@ -328,8 +328,9 @@ pub struct Commit<'a> {
+ pub enum CaptureStep<'a> {
+     /// `memory.capture`: queues the messages, 1 to 32 of them.
+     HandIn(&'a [HandedIn<'a>]),
+-    /// `memory.capture.next`: leases a piece of the model work that the queue needs.
+-    Next,
++    /// `memory.capture.next`: leases a piece of the model work that the queue needs. `room_bytes` is the prototype of
++    /// the outside seat h545: the bytes of the piece's `system` and `prompt` together that the host can take.
++    Next { room_bytes: Option<u32> },
+     /// `memory.capture.submit`: hands back what came of the piece under `lease`, a model's output or, as the error, the
+     /// daemon's word for why there is none.
+     Submit {
+@@ -576,9 +577,12 @@ impl Daemon for Wire {
+                 body["messages"] = json!(messages);
+                 body
+             }
+-            CaptureStep::Next => {
++            CaptureStep::Next { room_bytes } => {
+                 let mut body = route.body("memory.capture.next");
+                 body["unattended"] = json!(true);
++                if let Some(room) = room_bytes {
++                    body["room_bytes"] = json!(room);
++                }
+                 body
+             }
+             CaptureStep::Submit { lease, result } => {

@@ -1,0 +1,76 @@
+loss t-loss-2: arm refused, room 16384, second room 0; 2027-01-01T15:38:58Z; program sha256 b169861268622c03625f81ee70d8d492a70612c5eb43c0be8695ecd546ec836a
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 1, 15:39:02Z
+-- 2027-01-01T15:39:02.982Z t-loss-2: arm refused, room 16384; the large part is part 3 (7978 bytes, mark zqbcgx)
+offer of 8 parts -> accepted
+0.0 s: a piece of 8 (zqbcdx,zqbcex,zqbcfx,zqbcgx,zqbchx,zqbcix,zqbcjx,zqbckx), 21366 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 1 1 980 0 0 0 model_failed
+1.1 s: a piece of 1 (zqbcdx), 11408 bytes: called -> taken
+1.1 s: a piece of 1 (zqbcex), 11608 bytes: called -> taken
+1.1 s: a piece of 1 (zqbcfx), 11803 bytes: called -> taken
+1.1 s: a piece of 1 (zqbcgx), 19692 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 2 2 1997 0 0 0 model_failed
+1.2 s: a piece of 1 (zqbchx), 12011 bytes: called -> taken
+1.2 s: a piece of 1 (zqbcix), 12199 bytes: called -> taken
+1.2 s: a piece of 1 (zqbcjx), 12394 bytes: called -> taken
+1.2 s: a piece of 1 (zqbckx), 12588 bytes: called -> taken
+3.3 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 3 3 3997 21599997 0 0 model_failed
+round ended with every waiting part paused: 7 calls (84011 bytes in), 3 refusals (61553 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  46b8eda0 0 2 1 0 0 1 0 -
+  01f9fe4c 0 2 1 0 0 1 0 -
+  79894db8 0 2 1 0 0 1 0 -
+  1f06503c 7978 3 3 3982 21599982 0 0 model_failed
+  1ed33371 0 2 1 0 0 1 0 -
+  d95ee893 0 2 1 0 0 1 0 -
+  b953f553 0 2 1 0 0 1 0 -
+  148072fe 0 2 1 0 0 1 0 -
+-- every part that waits is paused: the daemon is stopped and started again, 15:39:06Z
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 2, 15:39:06Z
+-- 2027-01-01T15:39:06.943Z t-loss-2: arm refused, room 16384; the large part is part 3 (7978 bytes, mark zqbcgx)
+3.4 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 4 4 7997 0 0 0 model_failed
+11.7 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 5 5 15997 0 0 0 model_failed
+27.7 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 6 6 31997 21599997 0 0 model_failed
+round ended with every waiting part paused: 0 calls (0 bytes in), 3 refusals (61485 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  46b8eda0 0 2 1 0 0 1 0 -
+  01f9fe4c 0 2 1 0 0 1 0 -
+  79894db8 0 2 1 0 0 1 0 -
+  1f06503c 7978 6 6 31982 21599982 0 0 model_failed
+  1ed33371 0 2 1 0 0 1 0 -
+  d95ee893 0 2 1 0 0 1 0 -
+  b953f553 0 2 1 0 0 1 0 -
+  148072fe 0 2 1 0 0 1 0 -
+-- every part that waits is paused: the daemon is stopped and started again, 15:39:34Z
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 3, 15:39:35Z
+-- 2027-01-01T15:39:35.324Z t-loss-2: arm refused, room 16384; the large part is part 3 (7978 bytes, mark zqbcgx)
+31.4 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 7 7 63997 0 0 0 model_failed
+95.6 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 7978 8 8 127997 0 0 0 model_failed
+223.8 s: a piece of 1 (zqbcgx), 20495 bytes: refused -> taken
+  the large part's row: 1f06503c 0 9 9 127997 0 0 1 model_failed
+round ended with nothing waiting: 0 calls (0 bytes in), 3 refusals (61485 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  46b8eda0 0 2 1 0 0 1 0 -
+  01f9fe4c 0 2 1 0 0 1 0 -
+  79894db8 0 2 1 0 0 1 0 -
+  1f06503c 0 9 9 127986 0 0 1 model_failed
+  1ed33371 0 2 1 0 0 1 0 -
+  d95ee893 0 2 1 0 0 1 0 -
+  b953f553 0 2 1 0 0 1 0 -
+  148072fe 0 2 1 0 0 1 0 -
+== the end, 15:43:19Z; the last round ended with status 0
+workspace show -> {"memories":7,"kept_for_one_person":7,"state":"open"}
+the reader's Find by each part's mark, results: part 0 (zqbcdx): 1; part 1 (zqbcex): 1; part 2 (zqbcfx): 1; part 3 (zqbcgx): 0; part 4 (zqbchx): 1; part 5 (zqbcix): 1; part 6 (zqbcjx): 1; part 7 (zqbckx): 1
+the daemon's log, its lines that name a source given up or a capture failure:
+  2027-01-01T15:43:19Z daemon: memory capture source abandoned: model_failed
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu
