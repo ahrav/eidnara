@@ -14,8 +14,10 @@ export const FLUSH_INTERVAL_MS = 500;
 const BUFFER_SIZE_LIMIT = 50;
 const MAX_FIELD_CHARS = 2048;
 /**
- * A log of this size is set aside, in the place of the one before it, so two of them are the most that a harness
- * keeps. A temporary directory can be memory. By a pass's lines of some 1.4 KB that is about twenty thousand passes.
+ * A managed log that has reached this size is set aside, in the place of the one before it, so a harness keeps two of
+ * them for each data home that a launch named, and nothing takes away those of a data home that is gone. A log at a
+ * path that the caller chose is never set aside. A temporary directory can be memory. By a pass's lines of some 1.4 KB
+ * that is about twenty thousand passes.
  */
 export const MAX_LOG_BYTES = 16 * 1024 * 1024;
 
@@ -147,8 +149,9 @@ function ensureLogDir(dir: string): boolean {
         fs.mkdirSync(dir, { recursive: true });
         return false;
     }
-    fs.mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
+    // Each directory is made behind the check of the one above it, so nothing is made below one that fails it.
     for (const owned of chain) {
+        fs.mkdirSync(owned, { recursive: true, mode: PRIVATE_DIR_MODE });
         assertPrivateDir(owned);
     }
     return true;

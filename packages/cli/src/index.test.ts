@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     mkdirSync,
     mkdtempSync,
@@ -400,17 +401,24 @@ describe("import-safe CLI dispatch", () => {
 
     /** The standard output of `cmd` in a process of its own: a launch of one login, whose files lie below `home`, under `dataHome` where it names one. */
     async function launched(home: string, dataHome: string | undefined, cmd: string[]) {
-        const { XDG_DATA_HOME: _named, EIDNARA_LOG_PATH: _chosen, ...login } = process.env;
+        const {
+            XDG_DATA_HOME: _named,
+            EIDNARA_LOG_PATH: _chosen,
+            EIDNARA_TEST_DATA_DIR: _suite,
+            ...login
+        } = process.env;
         const child = Bun.spawn({
             cmd: [process.execPath, ...cmd],
             cwd: join(import.meta.dir, ".."),
             env: {
                 ...login,
-                // The logger writes nothing under `test`.
+                // The logger writes nothing under `test`, and a session's line from `info` on.
                 NODE_ENV: "production",
+                EIDNARA_LOG_LEVEL: "info",
                 HOME: home,
                 TMPDIR: join(home, "tmp"),
-                PATH: `${join(home, "bin")}:${process.env.PATH}`,
+                // The doctor looks for the harness there, and no test depends on the install of this machine.
+                PATH: join(home, "bin"),
                 XDG_CONFIG_HOME: join(home, ".config"),
                 PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
                 OPENCODE_CONFIG_DIR: join(home, ".config", "opencode"),
@@ -425,12 +433,13 @@ describe("import-safe CLI dispatch", () => {
     }
 
     // Two launches that name a data home each and one that names none write a line of one session id through the plugins'
-    // logger. The doctor of each then names a log of its own, which holds the line of its launch and no other.
+    // logger. The doctor of each and the collector of its `--issue` report then name a log of its own, which holds the
+    // line of its launch and no other. The paths hold a space.
     test.each([
         "pi",
         "opencode",
     ] as const)("two data homes of one login keep a %s log each, and the doctor of each reads its own", async (harness) => {
-        const home = mkdtempSync(join(entrypointHome, "logs-"));
+        const home = mkdtempSync(join(entrypointHome, "two logs-"));
         for (const made of ["tmp", "bin"]) mkdirSync(join(home, made));
         // The doctor of OpenCode goes on only where it finds the harness.
         writeFileSync(join(home, "bin", "opencode"), "#!/bin/sh\necho 1.19.6\n", { mode: 0o755 });
@@ -442,28 +451,39 @@ describe("import-safe CLI dispatch", () => {
             const script = `import { setHarness } from "@eidnara/opencode/shared/harness";\nimport { flushLogger, sessionLog } from "@eidnara/opencode/shared/logger";\n${line}`;
             await launched(home, dataHome, ["--eval", script]);
         }
-        const logs = new Set<string>();
+        const collector = join(import.meta.dir, "lib", `diagnostics-${harness}.ts`);
+        const collect = `import { collectDiagnostics } from ${JSON.stringify(collector)};\nconsole.log(JSON.stringify((await collectDiagnostics(${JSON.stringify(home)})).logFile));`;
+        const harnessDir = join(home, "tmp", `eidnara-${process.getuid?.()}`, harness);
         for (const [who, dataHome] of launches) {
+            // Where the log stands by the rule, and not by the function that the doctor asks.
+            const digits = dataHome && createHash("sha256").update(dataHome).digest("hex");
+            const logDir = digits
+                ? join(harnessDir, `data-home-${digits.slice(0, 16)}`)
+                : harnessDir;
+            const log = join(logDir, "eidnara.log");
+            const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
+            expect(lines.map((line) => line.replace(/^\[[^\]]+\] /, ""))).toEqual([
+                `[eidnara][s1] pass of ${who}`,
+            ]);
+            // The directory of a data home is private, as the harness's own is.
+            expect(statSync(logDir).mode & 0o777).toBe(0o700);
             const doctor = await launched(home, dataHome, [
                 "src/index.ts",
                 "doctor",
                 "--harness",
                 harness,
             ]);
-            const log = /Log file: (\S+) \(0 KB\)/.exec(doctor)?.[1] ?? "";
-            const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
-            expect(lines.map((line) => line.replace(/^\[[^\]]+\] /, ""))).toEqual([
-                `[eidnara][s1] pass of ${who}`,
-            ]);
+            expect(doctor).toContain(`Log file: ${log} (0 KB)`);
             if (harness === "pi")
                 expect(doctor.match(/Last plugin log line: .*/g)).toEqual([
                     expect.stringMatching(new RegExp(`\\[s1\\] pass of ${who}$`)),
                 ]);
-            // The directory of a data home is private, as the harness's own is.
-            expect(statSync(dirname(log)).mode & 0o777).toBe(0o700);
-            logs.add(log);
+            const collected = await launched(home, dataHome, ["--eval", collect]);
+            expect(JSON.parse(collected.trim().split("\n").at(-1) ?? "null")).toMatchObject({
+                path: log,
+                exists: true,
+            });
         }
-        expect(logs.size).toBe(launches.length);
     }, 60_000);
 
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {

@@ -299,7 +299,8 @@ describe("data-path", () => {
     test("getEidnaraLogPath gives each data home that a launch names a directory of its own, and the one it has without a name the harness's", () => {
         const owner = process.getuid?.() ?? os.userInfo().username;
         const shared = path.join(os.tmpdir(), `eidnara-${owner}`, "pi");
-        // The digits are the first sixteen of `printf %s <path> | sha256sum`.
+        // The digits are the first sixteen of `printf %s <path> | sha256sum`: of the plain path, and of the one spelling
+        // that goes up, which the daemon takes for no data root, as it is written.
         const [acme, globex] = ["data-home-474431a66a6f255e", "data-home-c562920cc83d9bf2"];
         const unnamed = path.join(process.env.HOME ?? "", ".local", "share");
         for (const [dataHome, directory] of [
@@ -310,7 +311,8 @@ describe("data-path", () => {
             [`${unnamed}/`, ""],
             ["/srv/acme/data", acme],
             ["/srv/acme/data/", acme],
-            ["/srv/acme/./logs/../data", acme],
+            ["/srv/acme/./data", acme],
+            ["/srv/acme/./logs/../data", "data-home-2e1376a4c60c57f1"],
             ["/srv/globex/data", globex],
         ] as const) {
             if (dataHome === undefined) delete process.env.XDG_DATA_HOME;

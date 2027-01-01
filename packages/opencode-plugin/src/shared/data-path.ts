@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getHarness, type HarnessId } from "./harness";
 import { MANAGED_SUBTREE, STORAGE_SUBDIRECTORY } from "./host-release-layout";
+import { hasParentPathComponent } from "./path-spelling";
 
 /**
  * The absolute `XDG_DATA_HOME` override, or `null` when the variable is
@@ -65,16 +66,20 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
  * Where this launch's log stands. A launch that names a data home of its own has a daemon and a store there, and its
  * lines stand in a directory for that data home, so two data homes of one login hold no line of each other. The
  * directory is named by the first 16 hexadecimal digits of the SHA-256 of the path as written, with a last slash and
- * each `.` and `..` folded out; a link is not followed. A launch that names none, or names the one that it would have
- * without, writes into the harness's directory, where the log stood before a data home had one of its own.
+ * each `.` folded out. A spelling that goes up with `..`, from which no data root is taken, has a directory of its own.
+ * A link is not followed: a data home spelled once through a link and once without has two logs, and a link that is
+ * turned to another directory keeps its log. A launch that names none, or names the one that it would have without,
+ * writes into the harness's directory, where the log stood before a data home had one of its own; launches that differ
+ * in `HOME` alone share it. The variable is read at each flush, as `EIDNARA_LOG_PATH` is.
  */
 function getEidnaraLogDir(harness: HarnessId): string {
     const shared = getEidnaraTempDir(harness);
     const dataHome = configuredDataHome();
+    if (dataHome === null) return shared;
+    const named = hasParentPathComponent(dataHome) ? dataHome : path.resolve(dataHome);
     const unnamed = homeDataDir();
-    if (dataHome === null || (unnamed !== null && path.resolve(dataHome) === path.resolve(unnamed)))
-        return shared;
-    const digest = createHash("sha256").update(path.resolve(dataHome)).digest("hex");
+    if (unnamed !== null && named === path.resolve(unnamed)) return shared;
+    const digest = createHash("sha256").update(named).digest("hex");
     return path.join(shared, `data-home-${digest.slice(0, 16)}`);
 }
 
