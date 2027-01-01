@@ -1713,9 +1713,9 @@ pub fn new_id(kind: &str, here: &str, old: &str) -> String {
     format!("{kind}_{}", &sha256_hex(&hashed)[..32])
 }
 
-/// `rows` of a file with each of their ids anew for the workspace `workspace`, as [`new_id`] gives it.
-fn anew(mut rows: Vec<Value>, workspace: &str) -> Vec<Value> {
-    let here = term_of(&unmapped_root(workspace));
+/// `rows` of a file with each of their ids anew for the workspace or the project at `root`, as [`new_id`] gives it.
+fn anew(mut rows: Vec<Value>, root: &Path) -> Vec<Value> {
+    let here = term_of(root);
     for row in &mut rows {
         for member in ["object_id", "decision_id", "replaces"] {
             let kind = if member == "decision_id" {
@@ -1755,7 +1755,7 @@ async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() 
     let here = term_of(&unmapped_root(RECEIVER));
     assert_eq!(moved.lines().next(), Some(&*head(&here)));
     let moved = revisions(&moved);
-    assert_eq!(moved, anew(revisions(&file), RECEIVER));
+    assert_eq!(moved, anew(revisions(&file), &unmapped_root(RECEIVER)));
     let shared0 = json!([
         "mem_4dfd2ffa0a3821c2b2029b751fc57c8f",
         "dec_ca35145ca6e2b079552ffcab89958bba",
@@ -1809,8 +1809,8 @@ async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_rec
     assert_eq!(import_in(&roots.from, &back, &BOTH), whole);
     let again = roots.state.path().join("again");
     let returned = revisions(&exported(&roots.from, &NAMED, &again));
-    let twice = anew(anew(revisions(&file), RECEIVER), SUBJECT);
-    assert_eq!(returned, twice);
+    let once = anew(revisions(&file), &unmapped_root(RECEIVER));
+    assert_eq!(returned, anew(once, &unmapped_root(SUBJECT)));
 
     assert_eq!(live(&roots.to, &INTO), 14);
     assert_eq!(there(&again), whole);
@@ -1853,7 +1853,10 @@ async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
         let ended = import_of(&roots.to, &INTO, &roots.file, &[]);
         assert_eq!(ended, done([3, lines.len(), 0], 0));
         let moved = exported(&roots.to, &INTO, &roots.state.path().join(name));
-        assert_eq!(revisions(&moved), anew(revisions(&file), RECEIVER));
+        assert_eq!(
+            revisions(&moved),
+            anew(revisions(&file), &unmapped_root(RECEIVER))
+        );
     }
     let key = new_id("mem", &here, "first");
     let members = json!({"workspace": RECEIVER});
@@ -1927,9 +1930,10 @@ async fn the_memories_that_a_captured_one_names_are_named_by_their_new_keys() {
 
 /// A project's file is read in through a link to that project's root, beside another id, and keeps its keys. Once the link
 /// points to another project, each key is new. The project's file gives new keys in the unmapped workspace `desk`, and that
-/// workspace's file in a project beside `desk`. Each record keeps its two revisions.
+/// workspace's file in a project beside `desk`. Each record keeps the rest of its two revisions, and an export through the
+/// link names the project that it points to.
 ///
-/// Rejects an import that compares the paths as they are given, and one that compares the ids.
+/// Rejects an import or an export that takes the paths as they are given, and an import that compares the ids.
 #[tokio::test]
 async fn a_file_keeps_its_keys_by_the_real_root_whatever_id_stands_beside_it() {
     let roots = roots();
@@ -1959,13 +1963,11 @@ async fn a_file_keeps_its_keys_by_the_real_root_whatever_id_stands_beside_it() {
         let ended = import_of(&roots.to, &named, &roots.file, &[]);
         assert_eq!(ended, done([1, 2, 0], 0));
         let to = tempfile::tempdir().unwrap();
-        let stands = revisions(&exported(&roots.to, &named, &to.path().join("to")));
-        for (row, (id, revision)) in stands.iter().zip([("first", 1), ("second", 2)]) {
-            let new = new_id("mem", &term_of(into), id);
-            let key = if from == into { id } else { &new };
-            let told = json!([row["object_id"], row["revision"]]);
-            assert_eq!(told, json!([key, revision]), "{into:?}");
-        }
+        let moved = exported(&roots.to, &named, &to.path().join("to"));
+        assert_eq!(moved.lines().next(), Some(&*head(&term_of(into))));
+        let rows = revisions(&file);
+        let expected = if from == into { rows } else { anew(rows, into) };
+        assert_eq!(revisions(&moved), expected, "{into:?}");
     }
     daemon.shutdown();
 }
@@ -1986,9 +1988,8 @@ async fn an_erase_reaches_no_copy_and_no_file() {
         let ended = import_of(root, &named, &roots.file, &[]);
         assert_eq!(ended, done([2, 2, 0], 0));
     }
-    let args = [&NAMED[..], &["--key", "one", "--operator", OPERATOR]].concat();
-    let (status, _, stderr) = ended(workspace_command(&roots.from, "erase-record", &args));
-    assert_eq!(status, 0, "{stderr}");
+    let one = [&NAMED[..], &["--key", "one"]].concat();
+    set(&roots.from, "erase-record", &one);
     let read = |root: &Path, id: &str, key: &str| {
         let keys = [(key.to_owned(), 1)];
         parsed(&read_as(root, &json!({"workspace": id}), "ada", &keys)).remove(0)
