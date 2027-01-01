@@ -163,7 +163,8 @@ async fn case6_identical_names() {
     table.same(
         "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
-        "answered with acme's key and revision, nothing written: the two writes are one record",
+        "answered with acme's key and revision, the bytes that a first write gives, and nothing written: the two \
+         writes are one record",
         &both_hosts_write,
     );
     table.same(

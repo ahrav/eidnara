@@ -1978,17 +1978,24 @@ async fn what_is_typed_beside_anothers_first_pass_gives_the_session_its_one_owne
     }
 }
 
-/// The first to-do list of another route lands behind a pass's lineage question and ahead of its commit: the session is the
-/// other's. The commit meets that row, and the pass is asked about again ahead of its second one and refused. Nothing of it
-/// is stored, and the owner is served; a pass of her own beside her list commits. Fails for a retry that goes on from the
-/// row it finds: the session then has the lineage of both.
+/// The first to-do list of another route lands behind a pass's lineage question: the session is the other's. It stands ahead
+/// of the pass's first read of the session, which finds that row, or behind it, where the pass's commit meets the row. The
+/// pass is asked about again in both and refused. Nothing of it is stored, and the owner is served; a pass of her own beside
+/// her list commits. Fails for a pass that goes on from the row it finds at either place: the session then has two owners.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pass_that_anothers_first_state_overtakes_is_refused_ahead_of_its_second_commit() {
+async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
     // The hook stands under the session's name for the whole process.
-    for (session, passes) in [
-        ("overtaken-by-another-project", "another project"),
-        ("overtaken-by-another-person", "another person"),
-        ("overtaken-by-her-own-list", "her own"),
+    for (session, passes, is_read) in [
+        ("overtaken-by-another-project", "another project", true),
+        ("overtaken-by-another-person", "another person", true),
+        ("overtaken-by-her-own-list", "her own", true),
+        (
+            "another-project-ahead-of-the-read",
+            "another project",
+            false,
+        ),
+        ("another-person-ahead-of-the-read", "another person", false),
+        ("her-own-list-ahead-of-the-read", "her own", false),
     ] {
         let rig = Rig::new().await;
         let hers = (41, session, ALICE.2);
@@ -2004,14 +2011,19 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused_ahead_of_its_seco
             _ => rig.open(passing),
         }
         let (store, reader) = (Arc::clone(&rig.store), rig.reader(hers));
-        crate::transform::install_transform_attempt_hook(
-            &format!("fold_authority:{session}"),
-            move || {
-                let route = route_lineage(&reader);
-                let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
-                set.unwrap();
-            },
-        );
+        let first_list = move || {
+            let route = route_lineage(&reader);
+            let set = store.set_todo_state_by_route(session, "[]", "m1", "hash", route);
+            set.unwrap();
+        };
+        if is_read {
+            let behind_the_read = format!("fold_authority:{session}");
+            crate::transform::install_transform_attempt_hook(&behind_the_read, first_list);
+        } else {
+            let ahead_of_it = format!("transform_run:{session}");
+            let mut hooks = rig.handler.step_hooks.lock().unwrap();
+            hooks.insert(ahead_of_it, Box::new(first_list));
+        }
         let mut pass = request(vec![ck("x-1", 1, "Please tidy the README headings.")]);
         pass["session_id"] = json!(session);
         let first = (rig.handler)
@@ -2022,9 +2034,9 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused_ahead_of_its_seco
         } else {
             let (code, message) = error_frame(first);
             let refused = format!("{code}: {message}");
-            assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{passes}");
+            assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{session}");
             let refusals = rig.refusals(passing).await;
-            assert_eq!(refusals, [ANOTHER_ROOTS_SESSION; 4], "{passes}");
+            assert_eq!(refusals, [ANOTHER_ROOTS_SESSION; 4], "{session}");
         }
         let served = serve(&rig.handler, hers.0, session).await;
         assert_eq!(served["status"], "ok", "{passes}: {served}");

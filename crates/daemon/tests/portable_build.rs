@@ -68,7 +68,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, ReferForm, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
+    ReadRequest, ReferForm, Refusal, Request, RetireForm, SourceReport, WriteForm, WriteRequest,
+    decode_request,
 };
 use sequences::sent;
 use serde_json::{Map, Value};
@@ -466,7 +467,7 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
     let mut real = build.provider();
     let began = Instant::now();
     for seed in 0..sequences::SEQUENCES {
-        let mut scripted = ScriptedProvider::memory_only().with_write();
+        let mut scripted = ScriptedProvider::memory_only().with_capture().with_write();
         if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
             panic!(
                 "{difference}\na rerun of the lane repeats its seeds from 0, in order, on one real build"
@@ -4384,7 +4385,7 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `select`,
 /// `summarize` and `edit` and no `host_references`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
@@ -4440,6 +4441,48 @@ fn version_2s_cases_give_the_same_results_through_a_program_on_a_real_build() {
     assert_eq!(through.bound_versions, direct.bound_versions);
     assert_eq!(through.passed_over, direct.passed_over);
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// The pinned build defines no `capture`: it refuses a well-formed line of each form with `malformed_request` and the
+/// request id that the line yields, on a gateway that is bound.
+#[test]
+fn the_pinned_build_refuses_a_well_formed_capture_under_its_request_id() {
+    let build = Build::new();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let provider = BuildProvider::from_release(&repository, &build.data_root());
+    let mut provider = provider.expect("the pinned build");
+    provider.open(None).expect("the daemon starts");
+    let operations = ["find", "read", "capture", "infer"];
+    let request = BindRequest {
+        operations: operations.map(str::to_owned).to_vec(),
+        ..bind_ws()
+    };
+    let extra = Map::new();
+    let bound = provider.bind("g", &Sent { request, extra });
+    let BindBody::Bound { handle, .. } = bound.expect("an answer").body else {
+        panic!("the Bind is refused");
+    };
+    let part = serde_json::json!({"id": "a-kite", "by": "user", "text": "a paper kite"});
+    let result = serde_json::json!({"work_id": "0".repeat(32), "output": "an output"});
+    for (form, body) in [
+        ("offer", serde_json::json!({ "parts": [part] })),
+        ("work", serde_json::json!({})),
+        ("result", result),
+    ] {
+        let capture = SentCapture {
+            request_id: format!("c-{form}"),
+            handle: handle.clone(),
+            deadline_ms: 5_000,
+            form: Map::from_iter([(form.to_owned(), body)]),
+        };
+        let line = decode_request(&capture.line());
+        assert!(matches!(line, Ok(Request::Capture(_))), "{line:?}");
+        let answer = provider.capture("g", &capture).expect("an answer");
+        let refused =
+            serde_json::json!({"request_id": capture.request_id, "refusal": "malformed_request"});
+        assert_eq!(serde_json::json!(answer), refused);
+    }
+    provider.stop().expect("the daemon stops");
 }
 
 #[test]

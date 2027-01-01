@@ -952,7 +952,7 @@ pub(crate) fn lineage_rows(
 /// Gives a session with no lineage that of the route whose source or session note is its first: the root's row and the person's mark, both
 /// dated `now_ms`. With no stored state beside it a mark that is dated 0, as a pass writes it, would go at the next opening
 /// of the store. The receipt is of the kind and owner that an accepted pass gives a root. A root that the scan takes for a
-/// credential is not stored; no pass on it is accepted either. `first_marks` moves where the route names a person.
+/// credential is not stored; no pass on it is accepted either. `first_marks` moves by one for each row.
 pub(crate) fn give_lineage(
     tx: &GuardedConn<'_>,
     first_marks: &AtomicU64,
@@ -973,8 +973,8 @@ pub(crate) fn give_lineage(
             "INSERT INTO transform_session_roots(session_id,project_root,observed_at) VALUES (?1,?2,?3)",
             params![session_id, value.to_string_lossy(), now_ms],
         )?;
+        first_marks.fetch_add(1, Ordering::SeqCst);
     }
-    first_marks.fetch_add(route.person.is_some().into(), Ordering::SeqCst);
     Ok(())
 }
 
@@ -8363,7 +8363,7 @@ mod tests {
         }
         let counted = store.first_marks();
         accepted(hand_in(&store, hers, "typed"));
-        assert_eq!(store.first_marks(), counted + 1, "the mark is her first");
+        assert_eq!(store.first_marks(), counted + 2, "her root and her mark");
         assert_eq!(lineage_of(&store), given);
         assert_eq!(store.load("session").unwrap().row_version, None);
         assert!(store.knows_session("session").unwrap());
