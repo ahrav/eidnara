@@ -230,11 +230,15 @@ impl SearchProjection {
 
     /// Bounds the page cache and keeps transient sort and index storage in
     /// memory, where the bound applies, rather than in unowned temp files.
+    /// `secure_delete` has SQLite zero every page and cell that it frees, as
+    /// the Kernel's store and the Memory Store have it, so a row that a
+    /// cleanup reclaims leaves no bytes behind it in the file.
     fn pin_connection(&self) -> Result<(), SearchProjectionError> {
         self.store.with_conn_unfenced(|conn| {
             conn.pragma_update(None, "cache_size", -i64::from(CACHE_KIB))?;
             conn.pragma_update(None, "temp_store", TEMP_STORE_MEMORY)?;
             conn.pragma_update(None, "mmap_size", MMAP_BYTES)?;
+            conn.pragma_update(None, "secure_delete", "ON")?;
             Ok(())
         })?;
         Ok(())

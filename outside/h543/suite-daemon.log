@@ -1,0 +1,359 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.94s
+────────────
+ Nextest run ID 46d508a2-7707-478e-b954-a32664bc1278 with nextest profile: ci
+    Starting 350 tests across 5 binaries (5 tests skipped)
+        PASS [   0.028s] (  1/350) daemon::projection_lifecycle control_lock_refuses_without_waiting_and_allows_explicit_retry
+        PASS [   0.029s] (  2/350) daemon::projection_lifecycle concurrent_duplicate_requests_leave_exactly_one_intent
+        PASS [   0.032s] (  3/350) daemon::projection_lifecycle a_request_with_no_runnable_episode_is_refused
+        PASS [   0.035s] (  4/350) daemon::projection_lifecycle fixing_a_target_preserves_original_request_replay_and_never_moves_it
+        PASS [   0.043s] (  5/350) daemon::projection_lifecycle a_shared_handle_serializes_its_own_threads
+        PASS [   0.043s] (  6/350) daemon::projection_lifecycle capture_and_target_writes_keep_upstream_revocation_and_size_guards
+        PASS [   0.044s] (  7/350) daemon::projection_lifecycle replays_reconcile_to_one_intent_and_conflicts_change_nothing
+        PASS [   0.072s] (  8/350) daemon::projection_lifecycle reopening_keeps_an_owner_only_control_directory_unchanged_and_tightens_a_widened_one
+        PASS [   0.078s] (  9/350) daemon::projection_lifecycle capture_replacement_and_stage_reversal_require_owned_cleanup
+        PASS [   0.087s] ( 10/350) daemon::projection_lifecycle pinning_validates_digest_spelling_and_binds_a_prepared_certificate
+        PASS [   0.116s] ( 11/350) daemon::projection_lifecycle process_cuts_at_every_write_barrier_leave_a_complete_prior_or_new_record
+        PASS [   0.162s] ( 12/350) daemon::projection_lifecycle intent_survives_deleting_the_disposable_family_and_matches_the_ledger_after_reopen
+        PASS [   0.213s] ( 13/350) daemon::projection_lifecycle private_cleanup_preserves_live_families_and_revoked_lease_handoffs
+        PASS [   0.255s] ( 14/350) daemon::search_lifecycle_owner a_foreign_kernel_request_keeps_a_record_over_the_duration_bound_closed
+        PASS [   0.256s] ( 15/350) daemon::search_lifecycle_owner a_held_manager_may_hold_a_family_and_a_free_one_without_a_family_does_not
+        PASS [   0.263s] ( 16/350) daemon::search_lifecycle_owner a_disable_with_no_family_completes_without_admission_records
+        PASS [   0.266s] ( 17/350) daemon::search_lifecycle_owner a_kernel_tip_unread_after_preparation_is_named_in_status
+        PASS [   0.272s] ( 18/350) daemon::search_lifecycle_owner a_foreign_kernel_request_still_installs_the_reloaded_records
+        PASS [   0.297s] ( 19/350) daemon::search_lifecycle_owner a_rebuild_request_is_admitted_as_an_explicit_action
+        PASS [   0.305s] ( 20/350) daemon::search_lifecycle_owner a_rebuild_request_under_unboundable_limits_records_nothing
+        PASS [   0.304s] ( 21/350) daemon::search_lifecycle_owner a_request_before_the_first_slice_is_judged_on_the_records
+        PASS [   0.317s] ( 22/350) daemon::search_lifecycle_owner a_lowered_duration_bound_blocks_an_active_record
+        PASS [   0.340s] ( 23/350) daemon::search_lifecycle_owner a_foreign_kernel_request_keeps_an_unfit_operation_closed
+        PASS [   0.341s] ( 24/350) daemon::search_lifecycle_owner a_duration_refusal_keeps_the_evidence_a_cleanup_needs
+        PASS [   0.346s] ( 25/350) daemon::search_lifecycle_owner a_rebuild_request_naming_another_kernel_incarnation_records_nothing
+        PASS [   0.348s] ( 26/350) daemon::search_lifecycle_owner a_request_inside_the_start_margin_is_refused
+        PASS [   0.348s] ( 27/350) daemon::search_lifecycle_owner a_request_with_no_remaining_duration_is_refused
+        PASS [   0.370s] ( 28/350) daemon::search_lifecycle_owner a_registration_takes_the_largest_allowance_the_installed_limits_bound
+        PASS [   0.374s] ( 29/350) daemon::search_lifecycle_owner a_request_wakes_an_idle_slice_loop
+        PASS [   0.379s] ( 30/350) daemon::search_lifecycle_owner a_rebuild_request_past_its_transition_bound_records_nothing
+        PASS [   0.401s] ( 31/350) daemon::search_lifecycle_owner a_disable_waiting_for_the_manager_ends_with_its_budget
+        PASS [   0.191s] ( 32/350) daemon::search_lifecycle_owner a_slice_asks_for_the_model_only_behind_both_admission_records
+        PASS [   0.151s] ( 33/350) daemon::search_lifecycle_owner a_slice_waiting_for_the_manager_ends_with_its_budget
+        PASS [   0.183s] ( 34/350) daemon::search_lifecycle_owner a_slice_refused_on_the_lane_names_the_lane_in_status_and_pin_refusals
+        PASS [   0.543s] ( 35/350) daemon::search_lifecycle_owner a_request_waiting_for_a_running_slice_ends_with_its_budget
+        PASS [   0.587s] ( 36/350) daemon::search_lifecycle_owner a_request_refused_for_its_own_sizing_leaves_admission_open
+        PASS [   0.598s] ( 37/350) daemon::search_lifecycle_owner a_manifest_that_changes_the_coverage_bounds_refreshes_the_selection
+        PASS [   0.597s] ( 38/350) daemon::search_lifecycle_owner a_request_after_an_identity_change_is_judged_under_the_new_identity
+        PASS [   0.588s] ( 39/350) daemon::search_lifecycle_owner a_request_without_current_records_is_refused_and_closes_admission
+        PASS [   0.612s] ( 40/350) daemon::search_lifecycle_owner a_replacement_that_fits_reduced_limits_is_recorded_when_the_current_operation_no_longer_does
+        PASS [   0.625s] ( 41/350) daemon::search_lifecycle_owner a_disabled_record_reports_no_checkpoint
+        PASS [   0.625s] ( 42/350) daemon::search_lifecycle_owner a_refused_request_over_an_unreadable_record_closes_admission
+        PASS [   0.630s] ( 43/350) daemon::search_lifecycle_owner a_refused_request_still_installs_the_records_it_read
+        PASS [   0.637s] ( 44/350) daemon::search_lifecycle_owner a_recorded_rebuild_reaches_current_across_scheduled_slices
+        PASS [   0.639s] ( 45/350) daemon::search_lifecycle_owner a_message_cleanup_over_a_damaged_family_earns_its_corruption_rebuild
+        PASS [   0.646s] ( 46/350) daemon::search_lifecycle_owner a_refused_request_over_an_unbounded_record_names_the_limits
+        PASS [   0.647s] ( 47/350) daemon::search_lifecycle_owner a_manifest_that_changes_the_maintenance_bounds_rotates_the_supervisor
+        PASS [   0.646s] ( 48/350) daemon::search_lifecycle_owner a_request_is_judged_on_the_records_it_reads_not_on_cached_evidence
+        PASS [   0.663s] ( 49/350) daemon::search_lifecycle_owner a_manifest_that_lowers_the_recovery_bound_rotates_the_supervisor
+        PASS [   0.665s] ( 50/350) daemon::search_lifecycle_owner a_renewal_with_no_time_past_the_start_margin_is_refused
+        PASS [   0.667s] ( 51/350) daemon::search_lifecycle_owner a_refused_manifest_closes_admission_before_maintenance_drains
+        PASS [   0.673s] ( 52/350) daemon::search_lifecycle_owner a_catch_up_window_spans_the_pages_its_rows_need
+        PASS [   0.669s] ( 53/350) daemon::search_lifecycle_owner a_request_over_running_foreign_maintenance_closes_admission_until_rotation
+        PASS [   0.675s] ( 54/350) daemon::search_lifecycle_owner a_pin_refused_while_maintenance_drains_names_the_records_refusal
+        PASS [   0.009s] ( 55/350) daemon::search_lifecycle_owner every_recorded_cause_keeps_the_name_a_lifecycle_record_stores
+        PASS [   0.010s] ( 56/350) daemon::search_lifecycle_owner identity_constants_match_the_construction_contract
+        PASS [   0.685s] ( 57/350) daemon::search_lifecycle_owner a_refused_renewal_leaves_the_expired_record_and_admits_no_reader
+        PASS [   0.703s] ( 58/350) daemon::search_lifecycle_owner a_replay_after_the_deadline_still_reconciles_the_record
+        PASS [   0.685s] ( 59/350) daemon::search_lifecycle_owner a_restart_asks_for_the_rebuild_where_the_next_commit_is_refused
+        PASS [   0.717s] ( 60/350) daemon::projection_lifecycle the_lifecycle_entry_is_gated_and_control_state_never_enables_a_hook
+        PASS [   0.733s] ( 61/350) daemon::message_cleanup a_lost_write_reply_is_reconciled_from_the_rows_not_reported_as_unchanged
+        PASS [   0.691s] ( 62/350) daemon::search_lifecycle_owner a_restart_resumes_current_and_refuses_another_kernel
+        PASS [   0.481s] ( 63/350) daemon::search_lifecycle_owner a_scheduled_slice_waits_for_the_manager_within_the_slice_bound
+        PASS [   0.622s] ( 64/350) daemon::search_lifecycle_owner a_retried_operator_recovery_reopens_the_admission_an_unsynced_record_latched
+        PASS [   0.744s] ( 65/350) daemon::search_lifecycle_owner a_current_family_that_trails_the_kernel_past_the_limit_is_refused_to_readers_and_caught_up
+        PASS [   0.479s] ( 66/350) daemon::search_lifecycle_owner a_selected_family_that_refuses_its_pin_is_named_apart_from_no_family
+        PASS [   0.745s] ( 67/350) daemon::search_lifecycle_owner a_blocked_catch_up_still_reconciles_maintenance
+        PASS [   0.762s] ( 68/350) daemon::search_lifecycle_owner a_quarantined_family_keeps_earning_its_rebuild_until_one_is_recorded
+        PASS [   0.782s] ( 69/350) daemon::message_cleanup a_quarantined_projection_refuses_a_slice_before_it_reads
+        PASS [   0.167s] ( 70/350) daemon::search_lifecycle_owner an_expired_disable_does_not_take_a_free_manager
+        PASS [   0.786s] ( 71/350) daemon::message_cleanup a_short_final_page_exhausts_the_scan_without_a_further_read
+        PASS [   0.788s] ( 72/350) daemon::search_lifecycle_owner a_current_family_catches_up_under_its_hold_until_the_lease_changes
+        PASS [   0.487s] ( 73/350) daemon::search_lifecycle_owner a_slice_installs_the_manifest_it_derived_its_bounds_from
+        PASS [   0.836s] ( 74/350) daemon::message_cleanup cleanup_removes_exactly_the_eligible_rows_and_replays_resurrect_nothing
+        PASS [   0.174s] ( 75/350) daemon::search_lifecycle_owner disabling_an_unregistered_home_completes
+        PASS [   0.530s] ( 76/350) daemon::search_lifecycle_owner a_slice_over_a_disabled_record_with_the_kernel_unread_reports_no_checkpoint
+        PASS [   0.488s] ( 77/350) daemon::search_lifecycle_owner admission_recovers_in_process_after_the_gate_denies_the_selected_family
+        PASS [   0.874s] ( 78/350) daemon::search_lifecycle_owner a_current_family_answers_direct_fts_probes_with_the_authored_rows
+        PASS [   0.537s] ( 79/350) daemon::search_lifecycle_owner a_slice_that_finds_a_disable_reconciling_reports_no_checkpoint
+        PASS [   0.197s] ( 80/350) daemon::search_lifecycle_owner limits_too_small_to_bound_a_slice_refuse_the_specification
+        PASS [   0.895s] ( 81/350) daemon::search_lifecycle_owner a_rebuild_beside_a_temp_that_cannot_be_removed_reaches_current_and_names_it
+        PASS [   0.187s] ( 82/350) daemon::search_lifecycle_owner records_that_deny_the_bootstrap_register_nothing
+        PASS [   0.168s] ( 83/350) daemon::search_lifecycle_owner shutdown_with_no_grace_releases_a_free_manager
+        PASS [   0.917s] ( 84/350) daemon::search_lifecycle_owner a_current_family_over_its_coverage_bound_blocks_without_a_corruption_rebuild
+        PASS [   0.920s] ( 85/350) daemon::message_cleanup lost_write_reconciliation_stops_at_the_deadline
+        PASS [   0.689s] ( 86/350) daemon::search_lifecycle_owner a_search_consumer_registered_behind_a_prune_catches_up
+        PASS [   0.799s] ( 87/350) daemon::search_lifecycle_owner a_revoked_grant_stops_a_running_catch_up_episode
+        PASS [   0.191s] ( 88/350) daemon::search_lifecycle_owner status_reports_no_family_until_a_family_is_selected
+        PASS [   0.685s] ( 89/350) daemon::search_lifecycle_owner a_window_of_rows_created_and_invalidated_within_it_catches_up
+        PASS [   0.690s] ( 90/350) daemon::search_lifecycle_owner absent_records_register_nothing
+        PASS [   1.043s] ( 91/350) daemon::search_lifecycle_owner a_rebuild_recorded_ahead_of_a_clock_stepped_back_is_renewed_from_the_current_clock
+        PASS [   1.047s] ( 92/350) daemon::search_lifecycle_owner a_current_family_whose_coverage_turns_corrupt_records_its_corruption_rebuild
+        PASS [   0.541s] ( 93/350) daemon::search_lifecycle_owner an_at_tip_family_still_reconciles_a_lost_acknowledgement
+        PASS [   0.487s] ( 94/350) daemon::search_lifecycle_owner an_expired_rebuild_holding_an_unselected_staged_seed_is_left_for_the_operator
+        PASS [   1.102s] ( 95/350) daemon::search_lifecycle_owner a_drain_after_the_records_vanish_keeps_the_approved_grace
+        PASS [   0.472s] ( 96/350) daemon::search_lifecycle_owner an_operator_recovery_of_an_unfinished_build_keeps_its_registered_consumer
+        PASS [   1.115s] ( 97/350) daemon::search_lifecycle_owner a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certified_again
+        PASS [   0.487s] ( 98/350) daemon::search_lifecycle_owner an_idle_slice_on_a_held_current_family_reopens_nothing
+        PASS [   1.113s] ( 99/350) daemon::search_lifecycle_owner a_rebuild_over_a_maintained_family_stops_maintenance_first
+        PASS [   0.522s] (100/350) daemon::search_lifecycle_owner an_expired_authorized_recovery_is_left_for_the_operator
+        PASS [   1.124s] (101/350) daemon::search_lifecycle_owner a_family_quarantined_while_selected_records_its_corruption_rebuild
+        PASS [   0.253s] (102/350) daemon::search_replacement a_registration_receipt_does_not_recreate_a_deregistered_consumer
+        PASS [   0.210s] (103/350) daemon::search_replacement a_spent_rebuild_keeps_its_target
+        PASS [   0.311s] (104/350) daemon::search_replacement a_changed_closed_file_is_removed_without_pinning_or_releasing_a_live_family
+        PASS [   0.513s] (105/350) daemon::search_lifecycle_owner catch_up_progress_is_reported_when_maintenance_cannot_start
+        PASS [   0.668s] (106/350) daemon::search_lifecycle_owner an_abandonment_waits_for_the_local_release_and_retries_replay
+        PASS [   0.526s] (107/350) daemon::search_lifecycle_owner corrupt_records_and_reconciling_disables_admit_nothing
+        PASS [   0.482s] (108/350) daemon::search_lifecycle_owner shutdown_reports_a_manager_held_past_the_grace
+        PASS [   1.203s] (109/350) daemon::search_lifecycle_owner a_restart_over_a_damaged_family_rebuilds_for_corruption
+        PASS [   1.244s] (110/350) daemon::search_lifecycle_owner a_rebuild_expired_by_a_clock_step_is_renewed_and_its_consumer_reaches_the_tip
+        PASS [   1.246s] (111/350) daemon::search_lifecycle_owner a_released_catch_up_hold_asks_for_a_rebuild_within_one_lease
+        PASS [   0.372s] (112/350) daemon::search_replacement a_rebuild_target_at_the_tip_is_released_and_fixed_again_past_it
+        PASS [   0.398s] (113/350) daemon::search_replacement a_hold_whose_record_was_refused_is_released_by_cleanup_in_the_same_epoch
+        PASS [   0.457s] (114/350) daemon::search_lifecycle_owner the_slice_bound_covers_the_wait_for_the_manager_and_the_work
+        PASS [   1.226s] (115/350) daemon::search_lifecycle_owner a_restarted_family_that_trails_the_kernel_rebuilds_to_current
+        PASS [   0.570s] (116/350) daemon::search_lifecycle_owner shutdown_releases_the_owners_kernel_lease_to_a_successor
+        PASS [   1.225s] (117/350) daemon::search_lifecycle_owner a_restore_predating_the_current_consumer_still_rebuilds_to_current
+        PASS [   1.290s] (118/350) daemon::search_lifecycle_owner a_restart_over_a_family_missing_a_canonical_row_rebuilds_for_corruption
+        PASS [   0.486s] (119/350) daemon::search_replacement a_same_process_failure_before_recording_the_capture_still_cleans_up_and_retries
+        PASS [   1.413s] (120/350) daemon::search_lifecycle_owner a_commit_between_selection_and_retirement_still_completes_the_rebuild
+        PASS [   0.774s] (121/350) daemon::search_lifecycle_owner an_operator_disable_completes_under_a_cleanup_bound_shorter_than_its_request
+        PASS [   0.330s] (122/350) daemon::search_replacement encoded_window_admission_is_distinct_from_page_capacity
+        PASS [   0.680s] (123/350) daemon::search_lifecycle_owner the_running_daemon_converges_a_recorded_rebuild_and_pins_it
+        PASS [   0.852s] (124/350) daemon::search_lifecycle_owner an_operator_abandonment_releases_a_consumer_the_disable_left_pending
+        PASS [   1.425s] (125/350) daemon::search_lifecycle_owner a_restore_behind_the_selected_checkpoint_records_a_kernel_restore_rebuild
+        PASS [   1.295s] (126/350) daemon::search_lifecycle_owner a_same_lineage_kernel_restore_records_a_rebuild_of_the_current_family
+        PASS [   1.570s] (127/350) daemon::search_lifecycle_owner a_request_that_waited_for_the_manager_is_judged_after_the_wait
+        PASS [   1.539s] (128/350) daemon::search_lifecycle_owner a_restarted_family_past_the_freshness_limit_rebuilds_to_current
+        PASS [   1.211s] (129/350) daemon::search_lifecycle_owner an_abandonment_serializes_with_a_concurrent_authorized_recovery
+        PASS [   0.366s] (130/350) daemon::search_replacement pending_bytes_charge_every_non_null_column_of_a_queued_job
+        PASS [   0.778s] (131/350) daemon::search_replacement a_foreign_restored_lineage_refuses_the_recorded_intent_before_acknowledgement
+        PASS [   0.860s] (132/350) daemon::search_lifecycle_owner the_component_reports_an_owner_that_did_not_drain
+        PASS [   0.920s] (133/350) daemon::search_lifecycle_owner shutdown_waits_for_an_in_flight_disable
+        PASS [   1.663s] (134/350) daemon::search_lifecycle_owner a_drain_bound_read_on_the_rotation_path_is_retained
+        PASS [   0.977s] (135/350) daemon::search_lifecycle_owner maintenance_rotates_one_supervisor_across_bound_projects
+        PASS [   0.777s] (136/350) daemon::search_replacement a_retry_with_s_beyond_the_recorded_target_recaptures_and_fixes_a_later_t
+        PASS [   0.566s] (137/350) daemon::search_replacement construction_refuses_to_adopt_a_registered_consumer_it_does_not_inherit
+        PASS [   0.664s] (138/350) daemon::search_replacement cancellation_after_pinning_preserves_the_candidate_but_refuses_selection_eligibility
+        PASS [   0.816s] (139/350) daemon::search_replacement a_replaced_grant_inside_catchup_stops_the_episode_without_cancelling_the_caller_budget
+        PASS [   1.011s] (140/350) daemon::search_lifecycle_owner shutdown_and_disable_join_the_running_supervisor
+        PASS [   1.060s] (141/350) daemon::search_lifecycle_owner message_cleanup_waits_for_its_hook_and_the_other_work_goes_on
+        PASS [   0.661s] (142/350) daemon::search_replacement cleanup_refusal_keeps_the_hold_and_exclusive_family_until_retried
+        PASS [   0.763s] (143/350) daemon::search_replacement cancellation_inside_catchup_rolls_back_without_quarantine_or_acknowledgement
+        PASS [   1.442s] (144/350) daemon::search_lifecycle_owner an_abandonment_is_refused_where_the_kernel_is_restored_behind_its_snapshot
+        PASS [   1.196s] (145/350) daemon::search_lifecycle_owner disable_persists_across_restart_and_authorized_recovery_reaches_current
+        PASS [   1.204s] (146/350) daemon::search_lifecycle_owner commit_pages_are_bounded_by_the_batch_row_capacity
+        PASS [   0.712s] (147/350) daemon::search_replacement invalid_attempt_budgets_do_not_consume_the_lifecycle_allowance
+        PASS [   1.234s] (148/350) daemon::search_lifecycle_owner an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes
+        PASS [   0.867s] (149/350) daemon::search_replacement checkpoint_wait_is_charged_for_every_attempt_of_every_episode
+        PASS [   1.970s] (150/350) daemon::search_lifecycle_owner a_disable_sweeps_behind_its_look_at_the_budget_and_outside_the_receipts_transaction
+        PASS [   1.054s] (151/350) daemon::search_replacement a_same_lineage_restore_from_before_the_capture_lets_cleanup_release_the_missing_hold
+        PASS [   1.301s] (152/350) daemon::search_lifecycle_owner status_judges_the_recovered_family_on_its_transition_hook
+        PASS [   0.976s] (153/350) daemon::search_replacement cleanup_finishes_a_capture_clear_whose_directory_sync_never_returned
+        PASS [   0.338s] (154/350) daemon::search_replacement selection::disable::empty_disabled_selection_completes_without_a_consumer_prefix_or_envelope
+        PASS [   2.160s] (155/350) daemon::search_lifecycle_owner a_cancelled_loop_leaves_the_drain_to_shutdown
+        PASS [   1.071s] (156/350) daemon::search_replacement cleanup_releases_a_capture_the_restored_history_never_held
+        PASS [   1.235s] (157/350) daemon::search_replacement an_unrecorded_stage_certificate_does_not_block_cleanup_or_restaging
+        PASS [   0.752s] (158/350) daemon::search_replacement selection::copy_cancellation_is_observed_before_selection
+        PASS [   0.916s] (159/350) daemon::search_replacement selection::a_registry_revision_that_disagrees_with_its_descriptor_is_refused_on_reopen
+        PASS [   0.909s] (160/350) daemon::search_replacement selection::a_umask_that_masks_owner_bits_does_not_break_family_creation
+        PASS [   0.995s] (161/350) daemon::search_replacement one_complete_commit_can_span_multiple_source_pages
+        PASS [   0.737s] (162/350) daemon::search_replacement selection::disable::a_record_file_with_drifted_mode_latches_the_gate_closed
+        PASS [   1.303s] (163/350) daemon::search_replacement authorized_recovery_requires_both_transition_and_construction_grants
+        PASS [   0.852s] (164/350) daemon::search_replacement selection::disable::a_finished_maintenance_owner_releases_selection_and_restart
+        PASS [   0.752s] (165/350) daemon::search_replacement selection::disable::absent_limits_and_unauthorized_recovery_preserve_disabled_obligations
+        PASS [   1.244s] (166/350) daemon::search_replacement interrupted_export_restarts_at_fresh_s_without_renewing_allowance
+        PASS [   1.726s] (167/350) daemon::search_lifecycle_owner installed_records_register_the_projection_and_a_restart_resumes_it
+        PASS [   2.420s] (168/350) daemon::search_lifecycle_owner a_request_refused_on_the_manifest_closes_admission
+        PASS [   0.774s] (169/350) daemon::search_replacement selection::disable::an_unreadable_record_denies_per_call_without_latching_the_gate
+        PASS [   0.936s] (170/350) daemon::search_replacement selection::disable::a_deregistration_committed_on_the_last_attempt_completes_without_a_new_episode
+        PASS [   0.748s] (171/350) daemon::search_replacement selection::disable::disabled_cleanup_refuses_a_foreign_gate
+        PASS [   2.494s] (172/350) daemon::search_lifecycle_owner a_refresh_that_ends_inside_the_margin_starts_no_recovery
+        PASS [   0.879s] (173/350) daemon::search_replacement selection::disable::a_supervisor_stopped_before_disable_still_reconciles
+        PASS [   1.694s] (174/350) daemon::search_lifecycle_owner the_slice_loop_renews_an_expired_rebuild_found_after_a_restart
+        PASS [   2.540s] (175/350) daemon::search_lifecycle_owner a_rebuild_cut_at_the_removal_of_the_replaced_seed_goes_on_at_the_next_start
+        PASS [   0.889s] (176/350) daemon::search_replacement selection::disable::cancelled_caller_budget_does_not_consume_an_episode_or_install_an_envelope
+        PASS [   0.869s] (177/350) daemon::search_replacement selection::disable::cleanup_charges_the_retirement_walk_per_page_like_construction
+        PASS [   0.752s] (178/350) daemon::search_replacement selection::disable::maintenance_refuses_bounds_larger_than_the_manifest_limits
+        PASS [   1.307s] (179/350) daemon::search_replacement selection::an_oversized_certificate_is_refused_before_a_family_is_created
+        PASS [   0.864s] (180/350) daemon::search_replacement selection::disable::missing_handoff_with_a_selected_profile_is_not_empty_completion
+        PASS [   1.514s] (181/350) daemon::search_replacement inventory_refuses_before_the_local_write_when_rows_exceed_the_mutation_bound
+        PASS [   1.566s] (182/350) daemon::search_replacement inventory_enforces_the_admitted_window_encoded_budget
+        PASS [   1.875s] (183/350) daemon::search_replacement admission_bounds_and_fixed_target_refuse_without_a_candidate
+        PASS [   2.099s] (184/350) daemon::search_lifecycle_owner slices_are_bounded_by_the_records_deadline_and_a_restart_renews_nothing
+        PASS [   1.945s] (185/350) daemon::search_replacement a_restore_cannot_rebind_the_target_even_when_it_reuses_the_sequence
+        PASS [   1.039s] (186/350) daemon::search_replacement selection::disable::held_local_transaction_blocks_ack_until_its_actual_release
+        PASS [   2.113s] (187/350) daemon::search_lifecycle_owner shutdown_spends_one_grace_across_the_disable_wait_and_the_drain
+        PASS [   1.454s] (188/350) daemon::search_replacement selection::concurrent_queries_observe_one_family_for_rows_checkpoint_and_job_set
+        PASS [   1.385s] (189/350) daemon::search_replacement selection::disable::a_deregistered_record_refuses_a_consumer_the_kernel_holds_again
+        PASS [   0.975s] (190/350) daemon::search_replacement selection::evidence_binding_corruption_is_refused_on_reopen
+        PASS [   1.356s] (191/350) daemon::search_replacement selection::disable::a_restore_before_the_completion_write_refuses_to_persist_deregistration
+        PASS [   1.358s] (192/350) daemon::search_replacement selection::disable::a_restore_before_the_retry_deregistration_is_refused_without_a_validated_family
+        PASS [   1.008s] (193/350) daemon::search_replacement selection::disable::selection_and_maintenance_refuse_foreign_bindings
+        PASS [   2.988s] (194/350) daemon::message_cleanup bounds_and_the_original_budget_stop_admission_without_partial_pages
+        PASS [   2.249s] (195/350) daemon::search_lifecycle_owner the_operator_surface_rebuilds_disables_and_recovers_the_projection
+        PASS [   1.467s] (196/350) daemon::search_replacement selection::disable::a_restore_after_local_release_refuses_the_acknowledgement
+        PASS [   0.896s] (197/350) daemon::search_replacement selection::observation_timestamps_that_disagree_with_the_registry_are_refused_on_reopen
+        PASS [   0.598s] (198/350) daemon::search_replacement selection::recovery::an_inherited_handoff_consumer_must_have_registered_before_construction_adopts_it
+        PASS [   1.246s] (199/350) daemon::search_replacement selection::disable::selecting_a_replacement_is_refused_while_maintenance_is_bound
+        PASS [   0.694s] (200/350) daemon::search_replacement selection::recovery::an_inherited_registration_does_not_recreate_a_deregistered_consumer_on_retry
+        PASS [   1.478s] (201/350) daemon::search_replacement selection::disable::grace_expiry_counts_only_the_held_slice_for_pinned_maintenance
+        PASS [   2.142s] (202/350) daemon::search_replacement construction_exports_five_classes_at_s_and_stages_exactly_t_without_selection
+        PASS [   0.952s] (203/350) daemon::search_replacement selection::recovery::a_completed_target_past_the_family_checkpoint_is_refused
+        PASS [   1.303s] (204/350) daemon::search_replacement selection::foreign_partial_certificate_refuses_cleanup_and_preserves_candidate_ownership
+        PASS [   1.279s] (205/350) daemon::search_replacement selection::incomplete_candidate_with_incompatible_prior_remains_unavailable_and_gates_stay_closed
+        PASS [   1.510s] (206/350) daemon::search_replacement selection::disable::production_gate_construction_requires_a_home_and_external_stops_cancel_existing_grants
+        PASS [   0.974s] (207/350) daemon::search_replacement selection::recovery::an_active_record_with_corrupt_prior_disabled_evidence_is_unavailable
+        PASS [   1.260s] (208/350) daemon::search_replacement selection::partial_recovery_refuses_a_family_with_residual_entries
+        PASS [   1.264s] (209/350) daemon::search_replacement selection::pinned_reader_rejudges_changed_canonical_eligibility
+        PASS [   1.808s] (210/350) daemon::search_replacement selection::disable::commit_between_ack_and_deregister_stays_blocked_without_renewing_target_or_budget
+        PASS [   2.404s] (211/350) daemon::search_replacement construction_caps_are_checked_against_manifest_limits_before_registration
+        PASS [   0.809s] (212/350) daemon::search_replacement selection::recovery::completion_decoder_rejects_ambiguous_schema_and_invalid_accounting
+        PASS [   1.383s] (213/350) daemon::search_replacement selection::lost_selector_reply_reconciles_durable_pointer
+        PASS [   2.394s] (214/350) daemon::search_replacement exhausted_budget_refuses_before_kernel_readers_and_defers_cleanup
+        PASS [   0.988s] (215/350) daemon::search_replacement selection::recovery::authorized_recovery_refusals_name_the_exhausted_allowance_or_expired_deadline
+        PASS [   2.368s] (216/350) daemon::search_replacement restore_while_down_rebuilds_current_authority_at_the_unchanged_objective
+        PASS [   1.349s] (217/350) daemon::search_replacement selection::readers_pin_complete_old_or_new_prefix_and_keep_cancelled_physical_workers_owned
+        PASS [   2.653s] (218/350) daemon::search_replacement certificates_reject_cancelled_budgets_and_replaced_grants
+        PASS [   0.966s] (219/350) daemon::search_replacement selection::recovery::completed_observation_accepts_historical_deadline_without_writes_or_old_target_ack
+        PASS [   0.777s] (220/350) daemon::search_replacement selection::recovery::raced_operation_cannot_debit_the_replacement_record
+        PASS [   3.808s] (221/350) daemon::message_cleanup a_slice_stops_at_its_deadline_while_another_operation_holds_the_connection
+        PASS [   1.944s] (222/350) daemon::search_replacement selection::disable::reader_and_validation_refusals_keep_the_same_selection_owner_for_retry
+        PASS [   0.812s] (223/350) daemon::search_replacement selection::registry_and_observation_sensitivity_must_match_on_reopen
+        PASS [   1.447s] (224/350) daemon::search_replacement selection::recovery::a_family_changed_after_retirement_is_validated_again_before_current
+        PASS [   0.829s] (225/350) daemon::search_replacement selection::registry_source_id_must_match_descriptor_lineage_on_reopen
+        PASS [   1.144s] (226/350) daemon::search_replacement selection::recovery::current_keeps_dispatched_vectors_and_remaining_pending_across_restart
+        PASS [   0.837s] (227/350) daemon::search_replacement selection::reopen_admits_the_hook_named_by_the_certificate_transition
+        PASS [   3.940s] (228/350) daemon::search_lifecycle_owner a_disable_is_refused_while_a_temp_that_cannot_be_removed_stands
+        PASS [   0.813s] (229/350) daemon::search_replacement selection::reopen_rejects_an_exhausted_budget_before_waiting_for_the_lifecycle_lock
+        PASS [   1.608s] (230/350) daemon::search_replacement selection::recovery::a_deregistered_predecessor_stays_retirable_across_an_aborted_recovery
+        PASS [   1.555s] (231/350) daemon::search_replacement selection::recovery::authorization_waits_for_an_unrecorded_disable_deregistration
+        PASS [   1.691s] (232/350) daemon::search_replacement selection::recovery::a_tip_that_moves_during_retirement_completes_in_the_same_slice
+        PASS [   1.659s] (233/350) daemon::search_replacement selection::recovery::an_advancing_tip_recertifies_the_target_and_retires_the_predecessor_at_it
+        PASS [   1.819s] (234/350) daemon::search_replacement selection::recovery::a_stop_observed_before_authorization_does_not_close_the_recovered_gate
+        PASS [   3.203s] (235/350) daemon::search_replacement exact_inventory_capacity_handles_empty_catchup_and_invalidation_overlays
+        PASS [   4.175s] (236/350) daemon::search_lifecycle_owner a_slice_bounds_its_kernel_reader_wait_by_the_manifest_deadline
+        PASS [   4.465s] (237/350) daemon::search_lifecycle_owner a_message_cleanup_cancelled_between_two_pages_goes_on_behind_the_page
+        PASS [   1.536s] (238/350) daemon::search_replacement selection::recovery::repeated_aborted_recoveries_keep_one_prior_handoff_and_a_fixed_record_size
+        PASS [   1.548s] (239/350) daemon::search_replacement selection::recovery::recertification_stops_when_the_allowance_is_spent
+        PASS [   1.307s] (240/350) daemon::search_replacement selection::retirement::a_maximal_obligation_bound_is_refused_before_the_gate_is_charged
+        PASS [   1.837s] (241/350) daemon::search_replacement selection::recovery::cleanup_revocation_and_changed_hold_preserve_owned_files_and_capture
+        PASS [   4.614s] (242/350) daemon::search_lifecycle_owner a_cancelled_certificate_issuance_stops_waiting_for_a_held_projection
+        PASS [   1.367s] (243/350) daemon::search_replacement selection::retirement::a_stale_inspection_copy_of_the_old_database_is_owned_residue_not_a_permanent_wedge
+        PASS [   4.626s] (244/350) daemon::search_lifecycle_owner a_pin_waits_for_the_owner_only_within_its_budget
+        PASS [   1.802s] (245/350) daemon::search_replacement selection::recovery::deletion_after_confirmed_pruning_rebuilds_all_search_state
+        PASS [   4.641s] (246/350) daemon::search_lifecycle_owner a_partial_reload_does_not_change_the_drain_grace
+        PASS [   3.996s] (247/350) daemon::search_lifecycle_owner caller_cancellation_interrupts_a_catch_up_waiting_for_a_kernel_reader
+        PASS [   0.007s] (248/350) daemon::search_seed a_replacement_capture_holding_a_schema_one_certificate_reads
+        PASS [   0.007s] (249/350) daemon::search_seed a_report_whose_fields_disagree_with_its_schema_is_malformed
+        PASS [   0.007s] (250/350) daemon::search_seed a_schema_one_report_reads_reproduces_its_digests_and_is_incompatible
+        PASS [   0.826s] (251/350) daemon::search_replacement selection::revoked_gate_refuses_existing_pins_without_releasing_the_family
+        PASS [   0.827s] (252/350) daemon::search_replacement selection::same_manager_identity_corruption_withdraws_existing_and_new_pins
+        PASS [   0.808s] (253/350) daemon::search_replacement selection::same_manager_reopen_reuses_live_pins_and_quarantines_corruption
+        PASS [   0.007s] (254/350) daemon::search_seed compatibility_digest_separates_fields_that_contain_newlines
+        PASS [   0.806s] (255/350) daemon::search_replacement selection::same_manager_reopen_revalidates_the_retained_generation
+        PASS [   0.823s] (256/350) daemon::search_replacement selection::same_manager_reopen_revalidates_the_durable_certificate
+        PASS [   2.511s] (257/350) daemon::search_replacement selection::postpublication_validation_failure_withdraws_old_selection
+        PASS [   4.027s] (258/350) daemon::search_lifecycle_owner retirement_verifies_a_long_commit_span_page_by_page
+        PASS [   1.502s] (259/350) daemon::search_replacement selection::retirement::a_projection_upgraded_during_retirement_blocks_local_release
+        PASS [   0.819s] (260/350) daemon::search_replacement selection::same_manager_reopen_withdraws_when_the_durable_certificate_is_missing
+        PASS [   4.775s] (261/350) daemon::search_lifecycle_owner a_cancelled_status_request_stops_waiting_for_a_kernel_reader
+        PASS [   0.839s] (262/350) daemon::search_replacement selection::same_manager_reopen_scans_the_cached_family_pages
+        PASS [   1.412s] (263/350) daemon::search_replacement selection::retirement::a_tip_between_ack_and_deregister_retires_the_consumer_under_the_fixed_receipt
+        PASS [   1.439s] (264/350) daemon::search_replacement selection::retirement::census_bound_is_independent_of_the_per_batch_persist_limit
+        PASS [   1.303s] (265/350) daemon::search_replacement selection::retirement::inventory_bounds_and_cancelled_acknowledgement_preserve_old_checkpoint
+        PASS [   0.844s] (266/350) daemon::search_replacement selection::same_manager_retries_a_transient_certificate_read_failure_with_an_old_reader_alive
+        PASS [   1.994s] (267/350) daemon::search_replacement selection::recovery::positive_lag_five_class_ledger_requires_the_next_scheduled_slice
+        PASS [   1.401s] (268/350) daemon::search_replacement selection::retirement::completeness_walk_requires_every_page_before_certifying_exact_target
+        PASS [   4.267s] (269/350) daemon::search_lifecycle_owner an_expired_active_record_is_still_judged_on_the_current_observation
+        PASS [   2.367s] (270/350) daemon::search_replacement selection::recovery::an_episode_deadline_passing_after_retirement_is_refused_before_current
+        PASS [   4.887s] (271/350) daemon::search_lifecycle_owner a_restart_under_another_lane_rebuilds_with_the_dimension_it_changed
+        PASS [   0.829s] (272/350) daemon::search_replacement selection::same_manager_retries_a_transient_generation_read_failure_with_an_old_reader_alive
+        PASS [   1.488s] (273/350) daemon::search_replacement selection::retirement::default_disable_uses_certified_retirement_then_preserves_the_selected_pending_obligation
+        PASS [   1.301s] (274/350) daemon::search_replacement selection::retirement::ownership_certificate_survives_a_missing_database_before_replacement_selection
+        PASS [   0.833s] (275/350) daemon::search_replacement selection::selection_accepts_an_owner_owned_nonwritable_standard_data_root
+        PASS [   3.807s] (276/350) daemon::search_replacement expired_degraded_and_missing_source_holds_abort_owned_construction
+        PASS [   1.438s] (277/350) daemon::search_replacement selection::retirement::lost_ack_response_replays_receipt_while_old_consumer_remains_registered
+        PASS [   1.417s] (278/350) daemon::search_replacement selection::retirement::native_worker_cancellation_and_cleanup_failure_do_not_certify_removal
+        PASS [   1.525s] (279/350) daemon::search_replacement selection::retirement::disabled_receipt_refusal_retains_the_selected_owner_and_original_target
+        PASS [   1.397s] (280/350) daemon::search_replacement selection::retirement::quarantined_selector_preserves_old_bytes_before_any_removal
+        PASS [   1.282s] (281/350) daemon::search_replacement selection::retirement::the_receipt_transaction_charge_covers_every_disposition_row
+        PASS [   1.417s] (282/350) daemon::search_replacement selection::retirement::receipt_ack_waits_for_local_release_and_gate_denial_keeps_obligations
+        PASS [   1.302s] (283/350) daemon::search_replacement selection::retirement::the_receipt_transaction_charge_covers_the_set_a_supersession_deletes
+        PASS [   3.123s] (284/350) daemon::search_replacement selection::first_active_commit_recovers_its_own_wal_twice_without_seed_digest_comparison
+        PASS [   0.620s] (285/350) daemon::search_seed a_grant_revoked_after_admission_cancels_the_quiesce
+        PASS [   4.623s] (286/350) daemon::search_lifecycle_owner an_expired_record_keeps_the_evidence_a_disable_needs
+        PASS [   0.793s] (287/350) daemon::search_replacement selection::sweep_retains_a_dangling_symlink_under_a_family_name
+        PASS [   0.609s] (288/350) daemon::search_seed active_handles_workers_and_a_closed_gate_refuse_the_seed
+        PASS [   0.589s] (289/350) daemon::search_seed cancellation_during_the_checkpoint_hands_the_projection_back_open
+        PASS [   2.285s] (290/350) daemon::search_replacement selection::recovery::restart_pending_and_pinned_candidate_recover_without_resetting_the_envelope
+        PASS [   0.616s] (291/350) daemon::search_seed cancellation_after_the_close_ends_verification_and_releases_the_lease
+        PASS [   0.649s] (292/350) daemon::search_seed a_checkpoint_blocking_reader_bounds_progress_and_a_retry_succeeds
+        PASS [   1.127s] (293/350) daemon::search_replacement selection::selection_refuses_to_reuse_a_family_with_residual_entries
+        PASS [   0.741s] (294/350) daemon::search_replacement stage_reply_reconciliation_reuses_closed_bytes_and_the_original_hold
+        PASS [   0.806s] (295/350) daemon::search_replacement selection::within_tip_checkpoint_without_source_application_is_not_a_complete_prefix
+        PASS [   3.894s] (296/350) daemon::search_replacement selection::disable::a_completed_replay_stops_waiting_for_a_kernel_reader_at_its_budget
+        PASS [   2.963s] (297/350) daemon::search_replacement selection::recovery::a_matching_authorization_reconciles_a_recovered_record_whose_sync_failed
+        PASS [   1.082s] (298/350) daemon::search_replacement selection::sweep_reclaims_an_abandoned_schema_one_family
+        PASS [   2.219s] (299/350) daemon::search_replacement selection::retention_loss_at_the_final_selector_boundary_cannot_publish_a_candidate
+        PASS [   3.772s] (300/350) daemon::search_replacement selection::disable::cancelled_shutdown_and_owner_drop_retain_native_permits_and_pins_until_exit
+        PASS [   0.812s] (301/350) daemon::search_seed a_quiesced_seed_reopens_without_its_wal_and_stages_exactly_its_verified_bytes
+        PASS [   2.925s] (302/350) daemon::search_replacement selection::recovery::an_interrupted_recertification_resumes_or_retires_only_what_the_family_applied
+        PASS [   0.897s] (303/350) daemon::search_seed a_blocked_checkpoint_attempt_ends_at_the_budget_deadline
+        PASS [   3.102s] (304/350) daemon::search_replacement selection::recovery::a_restart_never_strands_a_recertified_target_the_family_cannot_reach
+        PASS [   4.256s] (305/350) daemon::search_replacement restarted_capture_and_staging_cuts_rebuild_at_a_fresh_fence_without_moving_t
+        PASS [   2.711s] (306/350) daemon::search_replacement selection::recovery::explicit_recovery_replaces_a_disabled_follow_up_over_a_live_selection
+        PASS [   3.457s] (307/350) daemon::search_replacement selection::preparation_failure_retains_candidate_and_retries_only_its_owned_partial_family
+        PASS [   1.001s] (308/350) daemon::search_seed corrupt_identity_missing_work_or_truncated_bytes_fail_without_selecting_anything
+        PASS [   2.222s] (309/350) daemon::search_replacement selection::retirement::disabled_cleanup_charges_the_retirement_bounds_before_retiring
+        PASS [   3.486s] (310/350) daemon::search_replacement selection::preparation_process_cuts_recover_using_the_durable_certificate_twice
+        PASS [   1.290s] (311/350) daemon::search_replacement selection::sweep_reclaims_unreferenced_families_and_retains_selected_protected_and_leased_ones
+        PASS [   2.099s] (312/350) daemon::search_replacement selection::retirement::retirement_and_active_open_require_full_certificates_not_matching_prefixes
+        PASS [   4.525s] (313/350) daemon::search_replacement selection::all_five_identity_changes_require_rebuild_on_selection_and_reopen
+        PASS [   1.311s] (314/350) daemon::search_seed process_cuts_at_every_quiesce_barrier_reopen_to_the_ledger
+        PASS [   2.685s] (315/350) daemon::search_replacement selection::retirement::a_tampered_retiring_binding_never_becomes_available_after_reopen
+        PASS [   2.771s] (316/350) daemon::search_replacement selection::retirement::a_superseded_receipt_past_the_obligation_bound_is_refused_before_retirement
+        PASS [   6.123s] (317/350) daemon::search_lifecycle_owner a_disable_wakes_an_idle_slice_loop
+        PASS [   4.837s] (318/350) daemon::search_replacement selection::active_vector_coverage_survives_reopen_and_invalid_vectors_are_refused
+        PASS [   5.390s] (319/350) daemon::search_lifecycle_owner the_running_daemon_publishes_memories_from_before_and_after_it_started
+        PASS [   6.198s] (320/350) daemon::search_lifecycle_owner a_large_source_backlog_shares_the_maintenance_loop_with_lifecycle_slices
+        PASS [   2.704s] (321/350) daemon::search_replacement selection::retirement::missing_corrupt_and_healthy_old_databases_retire_from_authority_not_new_checkpoint
+        PASS [   5.084s] (322/350) daemon::search_replacement process_cuts_preserve_the_ledger_and_rebuild_through_the_original_target
+        PASS [   5.513s] (323/350) daemon::search_replacement changed_bytes_same_count_replacement_and_noncurrent_jobs_fail_construction
+        PASS [   3.777s] (324/350) daemon::search_replacement selection::recovery::explicit_recovery_bootstraps_deregistered_and_pending_disabled_consumers
+        PASS [   4.756s] (325/350) daemon::search_replacement selection::disable::maintenance_startup_waits_for_a_kernel_reader_only_within_the_callers_budget
+        PASS [   6.098s] (326/350) daemon::search_lifecycle_owner an_abandonment_whose_release_waits_into_the_last_second_marks_the_record
+        PASS [   5.005s] (327/350) daemon::search_replacement selection::disable::disable_registration_and_barrier_matrix_uses_only_the_released_local_prefix
+        PASS [   6.729s] (328/350) daemon::search_lifecycle_owner a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once
+        PASS [   5.444s] (329/350) daemon::search_replacement revalidation_does_not_renew_the_successful_attempt_deadline
+        PASS [   6.758s] (330/350) daemon::search_lifecycle_owner a_rebuild_of_a_record_that_is_not_current_leaves_the_slice_loop_idle
+        PASS [   2.241s] (331/350) daemon::search_replacement selection::transient_reopen_failures_keep_the_live_family_without_quarantine
+        PASS [   6.472s] (332/350) daemon::search_lifecycle_owner a_slice_ends_by_the_records_deadline_while_the_projection_is_held
+        PASS [   6.489s] (333/350) daemon::search_lifecycle_owner a_slice_inside_the_deadline_margin_is_bounded_by_the_record_deadline
+        PASS [   2.434s] (334/350) daemon::search_replacement selection::tampered_certificate_intent_never_becomes_available_after_reopen
+        PASS [   5.254s] (335/350) daemon::search_replacement selection::disable::disable_process_cuts_and_lost_ack_reconcile_twice_without_reenable
+        PASS [   3.506s] (336/350) daemon::search_replacement selection::retirement::incomplete_or_corrupt_receipts_and_missing_authority_refuse_acknowledgement
+        PASS [   6.599s] (337/350) daemon::search_lifecycle_owner an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released
+        PASS [   6.678s] (338/350) daemon::search_lifecycle_owner an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment
+        PASS [   6.992s] (339/350) daemon::search_lifecycle_owner an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_and_marks_the_record
+        PASS [   6.151s] (340/350) daemon::search_replacement kernel_writer_wait_ends_at_the_deadline_and_a_released_holder_allows_construction
+        PASS [   4.637s] (341/350) daemon::search_replacement selection::recovery::immutable_binding_and_local_prefix_refuse_before_retiring_old_bytes
+        PASS [   4.208s] (342/350) daemon::search_replacement selection::selector_process_cuts_reopen_twice_without_releasing_old_consumers
+        PASS [   4.861s] (343/350) daemon::search_replacement selection::retirement::receipt_process_cuts_recover_twice_and_replay_lost_ack_response
+        PASS [   6.489s] (344/350) daemon::search_replacement selection::readable_semantic_corruption_never_becomes_available_after_reopen
+        PASS [   6.000s] (345/350) daemon::search_replacement selection::recovery::interrupted_export_and_same_lineage_restore_complete_from_fresh_authority
+        PASS [   9.029s] (346/350) daemon::search_lifecycle_owner a_lone_supervisor_is_renewed_when_its_grant_expires
+        PASS [   6.102s] (347/350) daemon::search_replacement selection::recovery::real_process_cuts_reconcile_twice_without_renewing_authority_target_or_allowance
+        PASS [   7.743s] (348/350) daemon::search_replacement selection::recovery::every_identity_mismatch_and_each_class_corruption_rebuilds_to_current
+        PASS [  11.160s] (349/350) daemon::search_lifecycle_owner a_deleted_message_leaves_once_the_job_that_kept_it_has_ended
+        PASS [  13.711s] (350/350) daemon::search_lifecycle_owner a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_ended
+────────────
+     Summary [  13.715s] 350 tests run: 350 passed, 5 skipped
+exit 0

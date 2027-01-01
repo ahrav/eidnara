@@ -1060,3 +1060,22 @@ fn the_keys_that_exact_lookup_holds_of_an_ended_claim() {
     }
     println!("rows: {}", keys.len());
 }
+
+/// The wiring of the second part: a family that this build installs has FTS5's `secure-delete` set, so every later
+/// tombstone takes its row's terms out of the segments.
+#[test]
+fn a_family_installed_by_this_build_takes_terms_out_at_delete() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    install(&store);
+    let set: i64 = store
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT v FROM lexical_config WHERE k='secure-delete'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(set, 1);
+}

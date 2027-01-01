@@ -1,0 +1,17 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.34s
+────────────
+ Nextest run ID 6599768c-ab35-4f25-bedd-92cd2d753b42 with nextest profile: ci
+    Starting 1 test across 1 binary (7 tests skipped)
+       START [         ] (1/1) daemon::message_cleanup h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+
+running 1 test
+h543: hits (main file, log) of the text and of the word: ahead of the cleanup ((0, 2), (0, 3)), behind it and a truncated log ((0, 0), (0, 0))
+test h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.19s
+
+        PASS [   0.197s] (1/1) daemon::message_cleanup h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+────────────
+     Summary [   0.197s] 1 test run: 1 passed, 7 skipped
+exit 0

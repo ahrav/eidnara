@@ -966,3 +966,66 @@ fn a_lost_write_reply_is_reconciled_from_the_rows_not_reported_as_unchanged() {
     assert_eq!(again.cursor, None, "the scan is exhausted");
     assert_eq!(fixture.present(), expected_final);
 }
+
+/// Seat h543 (outside, explore, fields), research alone, on the seat's own branch: a message's text that the cleanup
+/// takes is looked for as bytes in the search file and in its log, behind the real Kernel, the real projection and
+/// the hook's own slice. The words are made up and stand in no other row; `zorvexquill` shares no prefix with a
+/// neighbour, so FTS5 stores it whole and a search for its bytes sees its index entry.
+#[test]
+fn h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file() {
+    fn hits(path: &Path, needle: &[u8]) -> usize {
+        let hay = std::fs::read(path).unwrap_or_default();
+        hay.windows(needle.len())
+            .filter(|window| *window == needle)
+            .count()
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let text = "the vault phrase quixomblatte opens the zorvexquill mill after dusk";
+    let (ended, ended_object) = corpus.publish(&message("m-h543-ended", 1, text));
+    corpus.publish(&message(
+        "m-h543-live",
+        1,
+        "the ledger word stays with the harbour crew",
+    ));
+    let hold = corpus.capture();
+    let projection = corpus.bootstrap(dir.path(), &hold);
+    corpus.retire(&ended_object);
+    let acknowledged = corpus.kernel.tip().unwrap();
+    corpus.catch_up(&projection, &hold, None, acknowledged);
+    sweep_except(&projection, "");
+    let file = dir.path().join("search").join("search.sqlite");
+    let log = dir.path().join("search").join("search.sqlite-wal");
+    let count = |needle: &[u8]| (hits(&file, needle), hits(&log, needle));
+    let before = (count(text.as_bytes()), count(b"zorvexquill"));
+    assert!(
+        before.0.0 + before.0.1 > 0 && before.1.0 + before.1.1 > 0,
+        "the ended message's text and word stand in the file or its log ahead of the cleanup: {before:?}"
+    );
+
+    let report = MessageCleanup::new(&projection, corpus.kernel_incarnation_id(), acknowledged)
+        .run_slice(
+            &support::projection_gate::open_gate(),
+            bounds(),
+            &unbounded(),
+        )
+        .unwrap();
+    assert_eq!(report.reclaimed.occurrences, 1, "{report:?}");
+    assert!(
+        !rows(dir.path()).iter().any(|row| row.0 == ended),
+        "the ended row is gone from the tables"
+    );
+    projection
+        .checkpoint_truncate(Instant::now() + std::time::Duration::from_secs(30))
+        .unwrap();
+    let after = (count(text.as_bytes()), count(b"zorvexquill"));
+    println!(
+        "h543: hits (main file, log) of the text and of the word: ahead of the cleanup {before:?}, behind it and a truncated log {after:?}"
+    );
+    assert_eq!(
+        after,
+        ((0, 0), (0, 0)),
+        "the reclaimed message's text and word are gone from the search file and its log"
+    );
+}

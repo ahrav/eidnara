@@ -389,6 +389,9 @@ pub fn install_identity(
             installed_at,
         ],
     )?;
+    // A family is installed once, so the option is set once: from here on a tombstone's delete of the lexical row
+    // takes the row's terms out of the index's segments in its own transaction.
+    lexical::index::take_terms_out_at_delete(conn)?;
     Ok(())
 }
 

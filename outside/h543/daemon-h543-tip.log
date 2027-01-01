@@ -1,0 +1,31 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.94s
+────────────
+ Nextest run ID df2254ea-1281-4ab9-b7e2-1abd412b9d73 with nextest profile: ci
+    Starting 1 test across 1 binary (7 tests skipped)
+       START [         ] (1/1) daemon::message_cleanup h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+
+running 1 test
+h543: hits (main file, log) of the text and of the word: ahead of the cleanup ((0, 3), (0, 6)), behind it and a truncated log ((2, 0), (4, 0))
+
+thread 'h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file' (92247) panicked at crates/daemon/tests/message_cleanup.rs:1026:5:
+assertion `left == right` failed: the reclaimed message's text and word are gone from the search file and its log
+  left: ((2, 0), (4, 0))
+ right: ((0, 0), (0, 0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file ... FAILED
+
+failures:
+
+failures:
+    h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.20s
+
+        FAIL [   0.207s] (1/1) daemon::message_cleanup h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+────────────
+     Summary [   0.208s] 1 test run: 0 passed, 1 failed, 7 skipped
+        FAIL [   0.207s] (1/1) daemon::message_cleanup h543_a_reclaimed_message_leaves_none_of_its_words_in_the_search_file
+error: test run failed
+exit 100
