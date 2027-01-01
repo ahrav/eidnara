@@ -1861,8 +1861,8 @@ describe("project-docs parity fixture", () => {
 describe("what a file turns off stays off in both loaders", () => {
     const loaders = {
         opencode: (cwd: string) => {
-            const { config } = loadPluginConfigDetailed(cwd);
-            return { config, warnings: config.configWarnings ?? [] };
+            const { config, loadOutcome } = loadPluginConfigDetailed(cwd);
+            return { config, warnings: config.configWarnings ?? [], loadOutcome };
         },
         pi: (cwd: string) => loadPiConfigDetailed({ cwd }),
     };
@@ -2406,8 +2406,9 @@ describe("what a file turns off stays off in both loaders", () => {
         tier: "user" | "project",
         make: (jsonc: string, home: string) => void,
     ) {
-        const home = makeTempRoot("eidnara-pi-home-");
-        const cwd = makeTempRoot("eidnara-pi-cwd-");
+        // The roots hold a `.jsonc` in their names: the second name is the file's own, less its last letter, and no other part's.
+        const home = makeTempRoot("eidnara-pi.jsonc-home-");
+        const cwd = makeTempRoot("eidnara-pi.jsonc-cwd-");
         withHome(home);
         const noCapture = '{ "memory": { "auto_capture": false } }';
         const json =
@@ -2418,11 +2419,11 @@ describe("what a file turns off stays off in both loaders", () => {
         symlinkSync("eidnara.json", join(json, "../to-json"));
         symlinkSync("eidnara.jsonc", join(json, "../to-jsonc"));
         make(`${json}c`, home);
-        const { config, warnings } = load(cwd);
+        const { config, warnings, loadOutcome } = load(cwd);
         const line = `[${tier} config] ${json}c: the eidnara.json beside it is not read. Move what it sets into this file.`;
         const on =
             (config.memory.auto_capture ? "c" : "") + (config.memory.auto_promote ? "p" : "");
-        return { on, warnings, line };
+        return { on, warnings, line, loadOutcome };
     }
 
     // Rejects a line behind the files' own warnings or behind those on switches that are no boolean, of which the doctor prints the
@@ -2434,8 +2435,9 @@ describe("what a file turns off stays off in both loaders", () => {
         for (const [loader, load] of Object.entries(loaders)) {
             for (const tier of ["user", "project"] as const) {
                 const whole = loadPair(load, tier, (jsonc) => writeConfig(jsonc, "{}"));
-                const { on, line: alone } = whole;
-                expect([loader, tier, on, ...whole.warnings]).toEqual([loader, tier, "cp", alone]);
+                const { on, line: alone, loadOutcome } = whole;
+                const said = [loader, tier, on, loadOutcome, ...whole.warnings];
+                expect(said).toEqual([loader, tier, "cp", "ok", alone]);
                 const { warnings, line } = loadPair(load, tier, (jsonc, home) => {
                     writeUserConfig(home, "{}", "json");
                     for (const path of [jsonc, join(home, ".config/eidnara/eidnara.jsonc")])
@@ -2462,7 +2464,8 @@ describe("what a file turns off stays off in both loaders", () => {
 
     // Rejects a line beside a file that cannot be read, where a `false` of the `eidnara.json` can count, a look that finds nothing at a
     // link that leads nowhere, a line on an `eidnara.json` that leads to the file that was read, whose settings are in force, and a
-    // stat, an open, or a look by `existsSync` or `realpathSync.native` at the `eidnara.json` where the `eidnara.jsonc` was read.
+    // stat, an open, a read, a look by `existsSync`, `accessSync`, `realpathSync` or its `native` at the `eidnara.json` where the
+    // `eidnara.jsonc` was read.
     it("an_unread_json_beside_a_jsonc_is_named_where_the_jsonc_gives_an_object_that_is_not_refused_whole", () => {
         const text = (written: string | Buffer) => (path: string) => writeFileSync(path, written);
         const kept = "kept/eidnara.json";
@@ -2473,13 +2476,22 @@ describe("what a file turns off stays off in both loaders", () => {
             symlinkSync(latin("\u00e8"), path);
         };
         const link = (to: string) => (path: string) => symlinkSync(join(path, "..", to), path);
-        const besideLink =
-            (target: string | Buffer, make = text("{}")) =>
+        const beside =
+            (put: (json: string) => void, make = text("{}")) =>
             (path: string) => {
                 rmSync(path.slice(0, -1));
-                symlinkSync(target, path.slice(0, -1));
+                put(path.slice(0, -1));
                 make(path);
             };
+        const besideLink = (target: string | Buffer, make = text("{}")) =>
+            beside((json) => symlinkSync(target, json), make);
+        const unset = '{ "toast_duration_ms": "{env:EIDNARA_TEST_PI_UNSET}" }';
+        const sealed = (json: string) => writeFileSync(json, "{}", { mode: 0 });
+        const linked = (make: (jsonc: string) => void) => (path: string) => {
+            fs.renameSync(join(path, ".."), join(path, "../../real"));
+            symlinkSync("real", join(path, ".."));
+            make(path);
+        };
         type Row = [string, (jsonc: string) => void, user: string, project: string, on: string];
         const rows: Row[] = [
             [
@@ -2493,6 +2505,11 @@ describe("what a file turns off stays off in both loaders", () => {
             ["beside a link to a third file", besideLink(kept), "line", "line", "cp"],
             ["beside a link to nothing", besideLink("gone"), "line", "line", "cp"],
             ["beside a link to itself", besideLink("eidnara.json"), "line", "line", "cp"],
+            // Anything at the name is told of, whatever it is and holds, and a token with no value leaves the file a JSON object.
+            ["beside a directory", beside((json) => mkdirSync(json)), "line", "line", "cp"],
+            ["beside an empty file", beside(text("")), "line", "line", "cp"],
+            ["beside a file of no access", beside(sealed), "line", "line", "cp"],
+            ["a token with no value", text(unset), "line", "line", "cp"],
             ["empty", text(""), "refusal", "refusal", ""],
             ["no JSONC", text("{"), "refusal", "refusal", ""],
             [
@@ -2508,6 +2525,9 @@ describe("what a file turns off stays off in both loaders", () => {
             ["a directory", (path) => mkdirSync(path), "refusal", "refusal", ""],
             ["a link to nothing", link("gone"), "refusal", "refusal", ""],
             ["one file", (path) => linkSync(path.slice(0, -1), path), "", "", "p"],
+            // A second name of the file that is read is not the `eidnara.json`, and a directory behind a link is the same one.
+            ["one file with a third", (p) => linkSync(join(p, "..", kept), p), "line", "line", "c"],
+            ["in a linked directory", linked(besideLink("./eidnara.jsonc")), "", "", "cp"],
             ["a link to it", link("eidnara.json"), "", "refusal", "p"],
             ["beside a link to it", besideLink("./eidnara.jsonc"), "", "", "cp"],
             ["a link to a link to it", link("to-json"), "", "refusal", "p"],
@@ -2524,12 +2544,18 @@ describe("what a file turns off stays off in both loaders", () => {
             ["absent", (path) => writeFileSync(path.slice(0, -2), ""), "", "", "p"],
         ];
         const readsTheJson = ["over 1 MiB", "a directory", "a link to nothing", "absent"];
+        const real = fs.realpathSync;
         const follows = [
             spyOn(fs, "statSync"),
             spyOn(fs, "existsSync"),
-            spyOn(fs.realpathSync, "native"),
+            spyOn(fs, "accessSync"),
+            spyOn(fs, "readFileSync"),
             spyOn(fs, "openSync"),
+            spyOn(real, "native"),
+            spyOn(fs, "realpathSync"),
         ];
+        // The spy of `realpathSync` has no `native` of its own, and gets the watched one.
+        Object.assign(fs.realpathSync, { native: real.native });
         process.env.EIDNARA_TEST_PI_SWITCH = "true";
         try {
             for (const [loader, load] of Object.entries(loaders)) {
