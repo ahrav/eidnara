@@ -14,7 +14,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
-use crate::export::{MOST_BYTES, page_of};
+use crate::export::{BEGINNINGS, MOVED, page_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
 use crate::memory_file::{Revision, RevisionState, read};
@@ -94,13 +94,31 @@ fn because(reason: &str) -> String {
     format!("import refused: {reason}; nothing was written")
 }
 
-/// The bytes at `from`, cut behind the first one that no export writes.
-fn bounded(from: &Path) -> io::Result<Vec<u8>> {
+/// The bytes at `from`, cut behind the first one past `most`, which stands in no file that is read.
+fn bounded(from: &Path, most: u64) -> io::Result<Vec<u8>> {
     let mut file = Vec::new();
-    File::open(from)?
-        .take(MOST_BYTES + 1)
-        .read_to_end(&mut file)?;
+    File::open(from)?.take(most + 1).read_to_end(&mut file)?;
     Ok(file)
+}
+
+/// Whether the workspace behind `route` is archived, and every revision that it shows, read in pages of one state. Where
+/// it changes between two pages the read begins again; `None` says that it changed behind each beginning.
+async fn shown(route: &Route) -> Result<Option<(bool, Vec<Revision>)>, String> {
+    'anew: for _ in 0..BEGINNINGS {
+        let mut page = page_of(route, None).await?;
+        let mut rows = Vec::new();
+        loop {
+            rows.append(&mut page.rows);
+            let Some(next) = &page.next else {
+                return Ok(Some((page.is_archived, rows)));
+            };
+            page = match page_of(route, Some((next, &page.snapshot))).await {
+                Err(word) if word == MOVED => continue 'anew,
+                page => page?,
+            };
+        }
+    }
+    Ok(None)
 }
 
 impl WorkspaceImport {
@@ -113,14 +131,15 @@ impl WorkspaceImport {
     /// answered from its receipt where this import names each person that the one which stored it named, by the same names.
     /// A record that no import stored has no receipt: one that stood here ahead of the first import is passed over while the
     /// workspace shows it, and once it is hidden the same import stops at its line on every run, with nothing of it written.
-    /// The connection is as a [`seed`](crate::seed) call's.
+    /// The connection is as a [`seed`](crate::seed) call's. `most` is the longest file in bytes,
+    /// [`MOST_BYTES`](crate::MOST_BYTES) for an operator.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<Imported, String> {
-        let file = bounded(&self.from).map_err(|_| refused_with(ACT, "file_not_read"))?;
-        let (from, mut rows) = read(&file).map_err(because)?;
+    pub async fn send(&self, config: &GatewayConfig, most: u64) -> Result<Imported, String> {
+        let file = bounded(&self.from, most).map_err(|_| refused_with(ACT, "file_not_read"))?;
+        let (from, mut rows) = read(&file, most).map_err(because)?;
         let mut people = People::new();
         for (old, new) in &self.principals {
             if people.insert(principal_term(old), new).is_some() {
@@ -160,12 +179,12 @@ impl WorkspaceImport {
         people: &People<'_>,
     ) -> Result<(), String> {
         let refused = |word: &str| refused_with(ACT, word);
-        let page = page_of(route).await.map_err(|word| refused(&word))?;
-        if page.is_archived {
+        let shown = shown(route).await.map_err(|word| refused(&word))?;
+        let changed = "import refused: the workspace changed while it was read; nothing was written; run the same command again";
+        let (is_archived, held) = shown.ok_or(changed)?;
+        if is_archived {
             return Err(because("the workspace is archived"));
         }
-        let (held, _) = (page.held)
-            .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored) = compared(carried, &held, people).map_err(because)?;
         let is_long = |row: &Revision| {
             row.object_id.len() > ID_BYTES

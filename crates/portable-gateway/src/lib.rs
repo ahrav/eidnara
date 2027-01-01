@@ -253,11 +253,11 @@ use subtle::ConstantTimeEq as _;
 pub use capture::LEASE_MS;
 pub use delete::{MemoryAct, MemoryOrder, Settled};
 pub use erase::RecordErase;
-pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
+pub use export::{Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use import::{Imported, WorkspaceImport};
-pub use memory_file::{Revision, RevisionState};
+pub use memory_file::{MOST_BYTES, Revision, RevisionState};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{

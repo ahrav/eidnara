@@ -9,10 +9,11 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::export::{EXPORT_BOUNDS, MOST_BYTES};
+/// The bytes of the longest file that an operator's export writes and that an import reads, whole and into memory.
+pub const MOST_BYTES: u64 = 4 << 30;
 
 /// The first line around its term: the word by which a reader knows the file, and a version, the one that a reader takes.
-const HEAD: [&str; 2] = [
+pub(crate) const HEAD: [&str; 2] = [
     "{\"form\":\"eidnara-workspace-memory\",\"version\":1,\"workspace\":\"",
     "\"}\n",
 ];
@@ -64,26 +65,20 @@ pub enum RevisionState {
     Retired,
 }
 
-/// The whole file of `revisions` of the workspace that the [`shared_scope`](crate::identity::shared_scope) `workspace`
-/// names. The digest in its last line is the SHA-256 over the bytes of every line before that one, each with its line feed.
-pub(crate) fn written(workspace: &str, revisions: &[Revision]) -> String {
-    let mut file = HEAD.join(workspace);
-    for revision in revisions {
-        file += &serde_json::to_string(revision).expect("strings and numbers serialize");
-        file.push('\n');
-    }
-    let last = last_line(revisions.len(), &file);
-    file + &last
+/// The line of `revision`, with its line feed.
+pub(crate) fn line(revision: &Revision) -> String {
+    serde_json::to_string(revision).expect("strings and numbers serialize") + "\n"
 }
 
-/// The last line of a file of `lines` revisions whose every line ahead of it stands in `ahead`.
-fn last_line(lines: usize, ahead: &str) -> String {
-    let digest = Sha256::digest(ahead);
+/// The last line of a file of `lines` revisions. The digest in it is the SHA-256 over the bytes of every line before that
+/// one, each with its line feed, which `ahead` was given.
+pub(crate) fn last_line(lines: usize, ahead: &Sha256) -> String {
+    let digest = ahead.clone().finalize();
     format!("{{\"lines\":{lines},\"sha256\":\"{digest:x}\"}}\n")
 }
 
 /// Why a file gives no revisions, in the operator's words: bytes of it are gone, further or changed since an export wrote
-/// it, or it is longer than any that an export writes; or its first line names another form or version or no workspace, or a
+/// it, or it is longer than the `most` bytes of its reader; or its first line names another form or version or no workspace, or a
 /// line behind that one is none that an export writes.
 const NOT_WHOLE: &str = "the file is not whole";
 const ANOTHER_FORM: &str = "the file is of another form";
@@ -95,30 +90,29 @@ fn is_term(term: &str, kind: &str) -> bool {
 }
 
 /// The term of the workspace that the whole file `file` was written from, and its revisions in the file's order.
-pub(crate) fn read(file: &[u8]) -> Result<(&str, Vec<Revision>), &'static str> {
+pub(crate) fn read(file: &[u8], most: u64) -> Result<(&str, Vec<Revision>), &'static str> {
     if !file.starts_with(HEAD[0].as_bytes()) {
         let is_cut = HEAD[0].as_bytes().starts_with(file);
         return Err(if is_cut { NOT_WHOLE } else { ANOTHER_FORM });
     }
     let whole = || {
-        let is_short = file.len() as u64 <= MOST_BYTES;
+        let is_short = file.len() as u64 <= most;
         let file = std::str::from_utf8(file).ok().filter(|_| is_short)?;
         let last = file.strip_suffix('\n')?.rfind('\n')? + 1;
         let (ahead, last) = file.split_at(last);
         let (workspace, lines) = ahead[HEAD[0].len()..].split_once(HEAD[1])?;
-        let lines = lines.split_terminator('\n');
-        let count = lines.clone().take(EXPORT_BOUNDS[0] + 1).count();
-        let is_whole = count <= EXPORT_BOUNDS[0] && last == last_line(count, ahead);
-        is_whole.then_some((workspace, lines))
+        let lines = lines.split_inclusive('\n');
+        let ahead = &Sha256::new_with_prefix(ahead);
+        (last == last_line(lines.clone().count(), ahead)).then_some((workspace, lines))
     };
     let (workspace, lines) = whole().ok_or(NOT_WHOLE)?;
-    let revisions: Result<Vec<Revision>, _> = lines.map(serde_json::from_str).collect();
+    let revisions: Result<Vec<Revision>, _> = lines.clone().map(serde_json::from_str).collect();
     match revisions {
         // The decoder takes a member that is `null`, members in another order and an array in an object's place too.
         Ok(revisions)
             if is_term(workspace, "project:")
                 && are_records(&revisions)
-                && written(workspace, &revisions).as_bytes() == file =>
+                && revisions.iter().map(line).eq(lines) =>
         {
             Ok((workspace, revisions))
         }

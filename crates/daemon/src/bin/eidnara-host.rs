@@ -1283,7 +1283,7 @@ fn export_workspace(export: &portable_gateway::WorkspaceExport) -> i32 {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let sent = export.send(&config, print_line);
+        let sent = export.send(&config, portable_gateway::MOST_BYTES, print_line);
         let written = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
         written
@@ -1307,7 +1307,8 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
         let (_, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let imported = runtime.inner.block_on(import.send(&config));
+        let imported = import.send(&config, portable_gateway::MOST_BYTES);
+        let imported = runtime.inner.block_on(imported);
         runtime.inner.shutdown_background();
         let imported = imported?;
         print_line(&imported).map_err(|error| {

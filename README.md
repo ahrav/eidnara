@@ -2209,7 +2209,14 @@ says. Read the workspace first with `eidnara-host workspace show`: an id under w
 well and then gives a file that holds no memory. For a project that a harness works in, give the
 archive and the export `--directory` with the project's root, which then names the project in the id's place. Name a
 place on a file system that has hard links, which FAT and exFAT have not, and carry the file from there. One file
-carries at most 8,192 revisions or 8 MiB of them; a correction and a retired memory each count. The file holds
+carries every revision of the memories that the command does not leave out, up to 4 GiB, which is the most that
+`workspace import` takes; a correction and a retired memory each count as a revision. A workspace whose file would be
+longer is refused, and nothing is written. Where the workspace changes while the command reads, as by an erase, it
+begins again, up to three times; if that happens once more, it ends with nothing written: run it again when the changes
+have stopped. Where the workspace is restored meanwhile, archive it and run the command again. A command that was
+killed can leave a file `.eidnara-export-...` beside the place that you named; it holds memories, so delete it. The
+import needs about three times the file's length in memory. A build before this one refuses a file of more than 8,192
+revisions, or of more than 8 MiB, with "the file is not whole". The file holds
 each memory that it carries under its key with every revision, the retired ones and the earlier texts among them. It
 holds no memory of another workspace and nothing that was typed and is no memory, and outside the words of the memories,
 their keys and second ids, and the kind and the lineage that a writer gave them, it names no person; a memory that is
@@ -2240,7 +2247,8 @@ a workspace that holds none of them. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
 keeps its author only where the import that stores it names that person. No count tells of an author that was dropped,
-and a later import does not give it back, so name each person in the first import. A live memory that
+and a later import does not give it back, so name each person in the first import. The import reads what its target
+holds as one state, and stores line by line behind it. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

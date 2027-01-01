@@ -26,7 +26,7 @@ use super::support::gateway_process::{
 };
 use super::workspaces::{missing, parsed, rows};
 
-const NAMED: [&str; 2] = ["--workspace", SUBJECT];
+pub const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
 const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred\n";
@@ -37,14 +37,14 @@ const LEFT_BEHIND: &str =
 const ADA: &str = "principal:87edf5f6150809ab8038697aa85808565cdbe2d21424f6be8bb46a04678fea6d";
 
 /// Two data roots, and the place of a file that goes from the first to the second.
-struct Roots {
-    from: PathBuf,
-    to: PathBuf,
-    file: PathBuf,
-    state: tempfile::TempDir,
+pub struct Roots {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub file: PathBuf,
+    pub state: tempfile::TempDir,
 }
 
-fn roots() -> Roots {
+pub fn roots() -> Roots {
     let state = private_dir();
     let root = root_of(&state);
     let [from, to] = ["a", "b"].map(|name| {
@@ -63,7 +63,7 @@ fn roots() -> Roots {
 }
 
 /// `daemon` once its store is open: until then a read of it is refused.
-async fn opened(daemon: FixtureProcess) -> FixtureProcess {
+pub async fn opened(daemon: FixtureProcess) -> FixtureProcess {
     let project = unmapped_root(SUBJECT);
     let request = read_request(&project, "operator", "explicit_search", None);
     send(&daemon, &project, request).await;
@@ -88,7 +88,7 @@ pub fn import_in(root: &Path, from: &Path, persons: &[&str]) -> Ended {
 }
 
 /// The end of an import that carried `[records, revisions, kept for one person]`, and left `left_behind` behind.
-fn done([records, revisions, kept]: [usize; 3], left_behind: usize) -> Ended {
+pub fn done([records, revisions, kept]: [usize; 3], left_behind: usize) -> Ended {
     let line = format!(
         "{{\"records\":{records},\"revisions\":{revisions},\"carried_for_one_person\":{kept},\"left_behind\":{left_behind},\"state\":\"done\"}}\n"
     );
@@ -101,7 +101,7 @@ pub fn because(reason: &str) -> Ended {
 }
 
 /// Archives the workspace that `named` names under `root`, writes its memory to `to` and ends the archive.
-fn exported(root: &Path, named: &[&str], to: &Path) -> String {
+pub fn exported(root: &Path, named: &[&str], to: &Path) -> String {
     set(root, "archive", named);
     let (status, _, stderr) = export_of(root, named, to);
     assert_eq!(status, 0, "{stderr}");
@@ -110,7 +110,7 @@ fn exported(root: &Path, named: &[&str], to: &Path) -> String {
 }
 
 /// The file of an export of the subject whose revisions are `lines`, with a last line that holds.
-fn whole(lines: &[String]) -> String {
+pub fn whole(lines: &[String]) -> String {
     whole_of(SUBJECT, lines)
 }
 
@@ -717,7 +717,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
             from: from.clone(),
             principals: named.collect(),
         };
-        let malformed = import.send(&config).await.err();
+        let malformed = import.send(&config, MOST).await.err();
         let said = "import refused with malformed_request; nothing was written";
         assert_eq!(malformed.as_deref(), Some(said), "{names:?}");
     }
@@ -902,7 +902,7 @@ async fn an_import_sent_again_stops_at_a_memory_that_stood_here_first_and_is_hid
     let lines = ["note", "beside"].map(|id| line(id, 1, "", "live", ""));
     std::fs::write(&roots.file, whole(&lines)).unwrap();
     let import = || import_in(&roots.to, &roots.file, &[]);
-    assert_eq!(import(), done([2, 2, 0], 0));
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([2, 2, 0], 0));
     put(&daemon, &project, "stale", vec![mark("note", "mark_stale")]).await;
     assert_unshown(&daemon, 1, &["note"]).await;
     let before = stored(&roots.to);
@@ -1208,9 +1208,9 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
 /// The longest key and the longest lineage that this build stores come along, and a file with one byte more in either is
 /// refused whole, though the line stands behind one that fits. The store of an earlier build can hold such a memory. In a
 /// memory that is left behind it refuses nothing, and neither where the workspace holds the memory already; nor does a
-/// longer key under another workspace, whose own it gets; there a rationale counts with the new keys in it. The longest
-/// file of an export, whose rows fill the daemon's page, is read, and one of as many revisions as a page holds. One that
-/// is longer than any is not, also where what a reader took of it is whole, and neither is one of a revision more.
+/// longer key under another workspace, whose own it gets; there a rationale counts with the new keys in it. A file of
+/// more revisions than a page of the daemon holds is read, and one of the bytes of the reader's bound, which a test
+/// gives. One that is longer is not, also where what a reader took of it is whole.
 ///
 /// Rejects an import that stops at such a line with the ones ahead of it stored, a bound that leaves out what fits, a
 /// read of a file whatever its size, and one that takes the first bytes of a longer file for all of it.
@@ -1259,39 +1259,30 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     assert_eq!(stored(&roots.to), before);
     assert_eq!(grown(512 << 10), done([2, 2, 0], 0));
     assert_eq!(run(long(512, 8192, "")), done([2, 2, 0], 0));
-    let filled = |bytes: usize| {
-        let row = line("left", 1, "", "live", ALICE);
-        let pad = "p".repeat(bytes - row.len());
-        let row = row.replacen("\"rationale\":\"", &format!("\"rationale\":\"{pad}"), 1);
-        std::fs::write(&roots.file, whole(&[row])).unwrap();
-        import_in(&roots.to, &roots.file, &[])
+    let config = portable_gateway::GatewayConfig::new(roots.to.join("eidnara/run/connection.json"));
+    let import = portable_gateway::WorkspaceImport {
+        workspace: SUBJECT.to_owned(),
+        directory: None,
+        from: roots.file.clone(),
+        principals: Vec::new(),
     };
-    // The page's two brackets stand around the row.
-    assert_eq!(filled((8 << 20) - 2), done([0, 0, 0], 1));
-    let cut = because("the file is not whole");
-    assert_eq!(filled((8 << 20) + 256), cut);
-
-    let import = || import_in(&roots.to, &roots.file, &[]);
-    let longest = (8 << 20) | 256;
-    let padded = |pad: usize| {
-        let left = line("left", 1, "", "live", ALICE);
-        let pad = format!("\"rationale\":\"{}", "p".repeat(pad));
-        let left = left.replacen("\"rationale\":\"", &pad, 1);
-        whole(&[line("new", 1, "", "live", ""), left])
-    };
-    let whole_ahead = padded(longest + 1 - padded(0).len());
-    assert_eq!(whole_ahead.len(), longest + 1);
-    let before = stored(&roots.to);
-    std::fs::write(&roots.file, whole_ahead + "zebrine\n").unwrap();
-    assert_eq!(import(), cut);
-    let many = |count: usize| {
-        let left = (0..count).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
-        std::fs::write(&roots.file, whole(&left.collect::<Vec<_>>())).unwrap();
-    };
-    many(8_193);
-    assert_eq!(import(), cut);
-    many(8_192);
-    assert_eq!(import(), done([0, 0, 0], 8_192));
+    let left = whole(&[line("left", 1, "", "live", ALICE)]);
+    let (bytes, before) = (left.len() as u64, stored(&roots.to));
+    let cut = "import refused: the file is not whole; nothing was written";
+    // The reader takes one byte past its bound: of the first file that is all of a whole one, which further bytes follow.
+    for file in [format!("{left}zebrine\n"), left.clone()] {
+        std::fs::write(&roots.file, file).unwrap();
+        let read = import.send(&config, bytes - 1).await;
+        assert_eq!(read.err().as_deref(), Some(cut));
+    }
+    let read = import.send(&config, bytes).await;
+    assert_eq!(read.map(|told| told.left_behind), Ok(1));
+    let many = (0..8_193).map(|at| line(&format!("left{at}"), 1, "", "live", ALICE));
+    std::fs::write(&roots.file, whole(&many.collect::<Vec<_>>())).unwrap();
+    assert_eq!(
+        import_in(&roots.to, &roots.file, &[]),
+        done([0, 0, 0], 8_193)
+    );
     assert_eq!(stored(&roots.to), before);
 
     daemon.shutdown();
@@ -1318,7 +1309,7 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
     let older = long(513, 8193, "").replacen("dec-id", "dec-older", 1);
     let lines = [older, line("beside", 1, "", "live", "")];
     std::fs::write(&roots.file, whole(&lines)).unwrap();
-    assert_eq!(import(), done([2, 2, 0], 0));
+    assert_eq!(import_in(&roots.to, &roots.file, &[]), done([2, 2, 0], 0));
     daemon.shutdown();
 }
 
@@ -1626,8 +1617,8 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
 }
 
 /// The workspace under the second root that a file is read in under another id by, which held nothing.
-const RECEIVER: &str = "workspace-in";
-const INTO: [&str; 2] = ["--workspace", RECEIVER];
+pub const RECEIVER: &str = "workspace-in";
+pub const INTO: [&str; 2] = ["--workspace", RECEIVER];
 
 /// What the seeding mode says to a statement with no author, which puts a memory of `words` under `name` in the subject.
 fn seeded(root: &Path, name: &str, words: &str) -> Ended {
@@ -1710,7 +1701,7 @@ pub fn new_id(kind: &str, here: &str, old: &str) -> String {
 }
 
 /// `rows` of a file with each of their ids anew for the workspace or the project at `root`, as [`new_id`] gives it.
-fn anew(mut rows: Vec<Value>, root: &Path) -> Vec<Value> {
+pub fn anew(mut rows: Vec<Value>, root: &Path) -> Vec<Value> {
     let here = term_of(root);
     for row in &mut rows {
         for member in ["object_id", "decision_id", "replaces"] {

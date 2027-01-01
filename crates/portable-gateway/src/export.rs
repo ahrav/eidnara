@@ -1,4 +1,4 @@
-//! The export of one archived workspace's memory for an operator: one `kernel.project.export` for the workspace or the
+//! The export of one archived workspace's memory for an operator: `kernel.project.export` in pages for the workspace or the
 //! existing project that a Bind names, and the file that holds its answer. It is no operation of the contract.
 //! `docs/host-wire-protocol.md` states the method in Section 7.23, and the module `memory_file` the file's form.
 
@@ -8,21 +8,22 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest as _, Sha256};
 
 use crate::delete::{Words, archived, open_for, refused_with};
 use crate::identity::{new_handle, shared_scope};
-use crate::memory_file::{Revision, RevisionState, written};
+use crate::memory_file::{HEAD, Revision, RevisionState, last_line, line};
 use crate::route::{Failure, Route};
 use crate::seed::worded;
 use crate::{AVAILABLE, GatewayConfig};
 
 const WORDS: Words = ("export", "workspace_export", ["write", " to a file"]);
 
-/// The most revisions that the daemon answers in one page, and the most MiB of them.
-pub const EXPORT_BOUNDS: [usize; 2] = [8_192, 8];
-
-/// The bytes of the longest file that an export writes: a page of revisions, and under 256 for the two lines around them.
-pub(crate) const MOST_BYTES: u64 = (EXPORT_BOUNDS[1] as u64) << 20 | 256;
+/// How often an export or an import reads a workspace from its first page, and the reason of the daemon's answer to a
+/// page of another state of the memory than the pages ahead of it, behind which they read it again.
+pub(crate) const BEGINNINGS: usize = 4;
+pub(crate) const MOVED: &str = "known_as_of_advanced";
 
 /// One export. It has no `Debug`, since no log line may hold its values.
 pub struct WorkspaceExport {
@@ -49,7 +50,7 @@ pub struct LeftOut {
 }
 
 /// What an export wrote and left out, with the members of the operator's line in their order.
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Exported {
     records: usize,
     revisions: usize,
@@ -78,7 +79,8 @@ impl WorkspaceExport {
     /// Reads the workspace's memory over a route of its own, makes the file, readable by its owner alone, and hands `tell`
     /// the operator's JSON line behind it. The error is the operator's line for every other end, `tell`'s failure among
     /// them, and then this call takes its file back, or the line says that one may remain. The connection is as a
-    /// [`seed`](crate::seed) call's.
+    /// [`seed`](crate::seed) call's. Where the memory changes between two pages, the export begins again under a new name
+    /// beside the place. `most` is the longest file in bytes, [`MOST_BYTES`](crate::MOST_BYTES) for an operator.
     ///
     /// # Panics
     ///
@@ -86,29 +88,40 @@ impl WorkspaceExport {
     pub async fn send(
         &self,
         config: &GatewayConfig,
+        most: u64,
         tell: impl FnOnce(&Exported) -> io::Result<()>,
     ) -> Result<(), String> {
         let directory = self.directory.as_deref();
         let route = open_for(config, WORDS, &self.workspace, directory).await?;
-        let page = page_of(&route).await;
-        let workspace = shared_scope(route.project_root());
+        let (mut placed, mut left) = (Ok(None), 0..BEGINNINGS);
+        while let (Ok(None), Some(_)) = (&placed, left.next()) {
+            placed = place(&route, &self.to, most).await;
+        }
         route.close().await;
-        let (file, line) = held(&workspace, page.map_err(|word| refused(&word))?)?;
-        let placed = place(file.as_bytes(), &self.to)?;
+        let changed = "the workspace changed while it was read; nothing was written; run the command again when nothing is changed there";
+        let (placed, line) = placed?.ok_or(changed)?;
         tell(&line).map_err(|_| ended("line_not_printed", withdraw(&placed, &self.to)))
     }
 }
 
-/// What the daemon answers of a route's memory.
+/// One page of what the daemon answers of a route's memory.
 pub(crate) struct Page {
     pub is_archived: bool,
-    /// The revisions and the count of the records left out, or the bound of a page that they pass.
-    pub held: Result<(Vec<Revision>, LeftOut), String>,
+    pub rows: Vec<Revision>,
+    left_out: LeftOut,
+    /// The row behind which the next page begins, on each page but the last, and the name of the state that all are of.
+    pub next: Option<String>,
+    pub snapshot: String,
 }
 
-/// The page of `route`'s memory, or the word for why there is none.
-pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
-    let answer = route.request(&route.body("kernel.project.export")).await;
+/// The page of `route`'s memory behind the row and of the state that `behind` names, the first page without them, or
+/// the word for why there is none. The daemon judges the whole memory for every page and gives that read an hour.
+pub(crate) async fn page_of(route: &Route, behind: Option<(&str, &str)>) -> Result<Page, String> {
+    let mut body = route.body("kernel.project.export");
+    let (after, of) = behind.unzip();
+    (body["after"], body["snapshot"]) = (json!(after), json!(of));
+    let hour = std::time::Duration::from_secs(60 * 60);
+    let answer = route.request_in(&body, hour).await;
     let mut answer =
         answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| worded(&code))?;
     let state = &answer["state"];
@@ -117,56 +130,33 @@ pub(crate) async fn page_of(route: &Route) -> Result<Page, String> {
         let reason = state["reason"].as_str().unwrap_or(UNRECOGNIZED);
         return Err(worded(reason));
     };
-    let [rows, mebibytes] = EXPORT_BOUNDS;
-    let held = match answer["over"].as_str() {
-        Some("rows") => Err(format!("{rows} revisions")),
-        Some("bytes") => Err(format!("{mebibytes} MiB of revisions")),
-        _ => {
-            let rows = serde_json::from_value(answer["rows"].take());
-            let left_out = serde_json::from_value(answer["left_out"].take());
-            let (Ok(rows), Ok(left_out)) = (rows, left_out) else {
-                return Err(UNRECOGNIZED.to_owned());
-            };
-            Ok((rows, left_out))
-        }
+    let rows = serde_json::from_value(answer["rows"].take());
+    let left_out = serde_json::from_value(answer["left_out"].take());
+    let snapshot = answer["snapshot"].as_str().map(str::to_owned);
+    let (Ok(rows), Ok(left_out), Some(snapshot)) = (rows, left_out, snapshot) else {
+        return Err(UNRECOGNIZED.to_owned());
     };
     Ok(Page {
         is_archived: archive.is_some(),
-        held,
+        rows,
+        left_out,
+        next: answer["next"].as_str().map(str::to_owned),
+        snapshot,
     })
 }
 
 const UNRECOGNIZED: &str = "unrecognized_answer";
 
-/// The file and the operator's line for the page of the archived workspace that the term `workspace` names.
-fn held(workspace: &str, page: Page) -> Result<(String, Exported), String> {
+/// Reads the archived memory behind `route` once, a page at a time, into a file of `most` bytes at the most, under a
+/// name of its own beside `to`, and puts it at `to` once it is whole on the disk; `None` where the memory changed
+/// between two pages and that name is gone, so that the caller begins again. With the operator's line it gives the file
+/// back. A link takes the place and no rename, so a file or a link that stands there is never replaced. The mode is set
+/// ahead of the first byte, since a mask of the process can take from the one that the open asks for.
+async fn place(route: &Route, to: &Path, most: u64) -> Result<Option<(File, Exported)>, String> {
+    let mut page = page_of(route, None).await.map_err(|word| refused(&word))?;
     if !page.is_archived {
         return Err("archive the workspace first; nothing was written".to_owned());
     }
-    let (rows, left_out) = page.held.map_err(|most| {
-        format!(
-            "the workspace holds more than one export can carry ({most} at most); nothing was written"
-        )
-    })?;
-    let firsts = || rows.iter().filter(|row| row.replaces.is_none());
-    let retired = rows
-        .iter()
-        .filter(|row| row.state == RevisionState::Retired);
-    let line = Exported {
-        records: firsts().count(),
-        revisions: rows.len(),
-        retired: retired.count(),
-        kept_for_one_person: firsts().filter(|row| row.own.is_some()).count(),
-        left_out,
-        state: "written",
-    };
-    Ok((written(workspace, &rows), line))
-}
-
-/// Puts `file` at `to` once it is whole on the disk, under a name of its own beside it until then, and gives the file
-/// back. A link takes the place and no rename, so a file or a link that stands there is never replaced. The mode is set
-/// ahead of the first byte, since a mask of the process can take from the one that the open asks for.
-fn place(file: &[u8], to: &Path) -> Result<File, String> {
     let unwritten = |taken| ended("file_not_written", taken);
     let beside = to.parent().filter(|path| !path.as_os_str().is_empty());
     let beside = beside.unwrap_or(Path::new("."));
@@ -177,22 +167,62 @@ fn place(file: &[u8], to: &Path) -> Result<File, String> {
         .mode(0o600)
         .open(&part)
         .map_err(|_| unwritten(true))?;
-    let linked = (opened.set_permissions(Permissions::from_mode(0o600)))
-        .and_then(|()| opened.write_all(file))
-        .and_then(|()| opened.sync_all())
-        .and_then(|()| fs::hard_link(&part, to));
+    // The inner error is the daemon's word where a later page has no answer, and none ahead of a write past `most`.
+    let linked = async {
+        opened.set_permissions(Permissions::from_mode(0o600))?;
+        let mut text = HEAD.join(&shared_scope(route.project_root()));
+        let (mut ahead, mut bytes) = (Sha256::new(), 0);
+        let mut told = Exported::default();
+        loop {
+            for row in &page.rows {
+                let is_first = row.replaces.is_none();
+                told.records += usize::from(is_first);
+                told.retired += usize::from(row.state == RevisionState::Retired);
+                told.kept_for_one_person += usize::from(is_first && row.own.is_some());
+                text += &line(row);
+            }
+            ahead.update(&text);
+            told.revisions += page.rows.len();
+            if page.next.is_none() {
+                text += &last_line(told.revisions, &ahead);
+            }
+            bytes += text.len() as u64;
+            if bytes > most {
+                return Ok(Err(None));
+            }
+            opened.write_all(text.as_bytes())?;
+            text.clear();
+            let Some(next) = &page.next else { break };
+            page = match page_of(route, Some((next, &page.snapshot))).await {
+                Ok(page) => page,
+                Err(word) => return Ok(Err(Some(word))),
+            };
+        }
+        (told.left_out, told.state) = (std::mem::take(&mut page.left_out), "written");
+        opened.sync_all()?;
+        fs::hard_link(&part, to)?;
+        io::Result::Ok(Ok(told))
+    };
+    let linked = linked.await;
     let cleared = fs::remove_file(&part);
     let taken = cleared.is_ok();
-    linked.map_err(|error| match error.kind() {
+    let told = linked.map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists if taken => "the file exists; nothing was written".to_owned(),
         _ => unwritten(taken),
     })?;
+    let long = "the workspace's memory is longer than the 4 GiB that one import takes; nothing was written";
+    let told = match told {
+        Ok(told) => told,
+        Err(Some(word)) if word == MOVED && taken => return Ok(None),
+        Err(None) if taken => return Err(long.to_owned()),
+        Err(word) => return Err(ended(word.as_deref().unwrap_or("file_too_long"), taken)),
+    };
     let settled = cleared.and_then(|()| File::open(beside)?.sync_all());
     settled.map_err(|_| {
         let back = withdraw(&opened, to);
         unwritten(back && taken)
     })?;
-    Ok(opened)
+    Ok(Some((opened, told)))
 }
 
 /// Takes `placed` away from `to`, unless another file stands there by now, and says whether it did. A look and a removal
