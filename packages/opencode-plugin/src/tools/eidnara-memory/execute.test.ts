@@ -921,6 +921,27 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
+    // Rejects a revise that keeps whatever category a record has: another writer's can be any text. Of the seven names that
+    // the refusal lists, the one of a rejected approach converts no positive record.
+    test("a revise of a record under a category of no list wants one of the names of a positive memory", async () => {
+        const { kernel, client } = harness();
+        const row = { object_id: "mem_a", decision_kind: "a free word", summary: "port 4321" };
+        kernel.seedDecision(row);
+        const revise = (args: EidnaraMemoryArgs) =>
+            run(client, "revise", { objectId: "mem_a", ...args }, "call-r");
+        const names =
+            "PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH";
+        await expect(revise({ content: CONTENT })).rejects.toThrow(
+            `unknown claim category: a free word (expected one of ${names})`,
+        );
+        const antiMemory = { trigger: "a", rejectedStrategy: "b", rejectionReason: "c" };
+        await expect(revise({ category: "REJECTED_APPROACH", antiMemory })).rejects.toThrow(
+            "revise cannot convert a positive memory into a REJECTED_APPROACH memory",
+        );
+        const revised = await revise({ content: CONTENT, category: "NAMING" });
+        expect((JSON.parse(revised) as CommitReply).outcome).toBe("applied");
+    });
+
     test("create rejects a category outside the writable taxonomy", async () => {
         const { kernel, client } = harness();
         await expect(

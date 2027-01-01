@@ -86,6 +86,8 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_gateway/tool_writes.rs"]
+mod tool_writes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
 #[path = "portable_gateway/version_2.rs"]
