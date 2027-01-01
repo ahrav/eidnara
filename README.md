@@ -478,7 +478,8 @@ directory above it holds a `.git`, one that holds an empty `.git` of its own; an
 archived, with `workspace archive` and that `--directory`), and a link at the old path does not bring
 them back. Once the import says `done`, end the archive with `workspace restore` for the old path, or end the memory
 there with `workspace delete-memory` and then `workspace restore`: while the archive stands, a folder at the old path
-has memory off, what is typed there is not read into memory later, and only `workspace show` says why. Give the folder
+has memory off, what is typed there is not read into memory later, and `eidnara-host workspace show` names the
+archive. Give the folder
 its old name again and they are there again, with no command, unless you archived or deleted them there.
 
 To take the memory to another machine:
