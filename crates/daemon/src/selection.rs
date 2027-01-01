@@ -1770,7 +1770,7 @@ mod tests {
     /// an emergency that leaves an answer to the question tool in the window fails here. The window's one exchange is old
     /// and large, so each selection takes its call and its result.
     #[test]
-    fn an_agent_drop_of_an_answer_is_refused_and_the_daemons_own_selection_still_takes_it() {
+    fn the_selection_by_age_and_at_an_emergency_takes_an_answer_to_the_question_tool() {
         let mut answer = tool_result("asked", 1, "question", 40_000);
         answer.token_count = Some(10_000);
         let items = vec![

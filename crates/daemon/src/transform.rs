@@ -32919,9 +32919,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// A dropped result leaves its call where that call stands as a skeleton, and takes it along otherwise. Two exchanges can
-    /// have one call id. A daemon that reads the call's kind under that id spares the later exchange for the skeleton of the
-    /// earlier one, and one that finds no call's kind takes the skeleton out.
+    /// A dropped result leaves its call where that call stands as a skeleton or as an edit marker, and takes it along
+    /// otherwise. Two exchanges can have one call id. A daemon that reads the call's kind under that id spares the later
+    /// exchange for the skeleton of the earlier one, and one that finds no call's kind takes the skeleton out.
     #[test]
     fn an_agent_drop_of_a_result_goes_by_the_kind_of_its_own_call() {
         let mut messages = Vec::new();
