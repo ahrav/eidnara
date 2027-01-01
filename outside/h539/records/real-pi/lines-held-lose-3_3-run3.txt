@@ -1,0 +1,17 @@
+h539pi arm=held turn 28 | provider: 35496 tokens, 31 messages, 2 summaries (1-14..15-26) | daemon rendered: seq 2, stored segments 3
+h539pi arm=held turn 29 | provider: 23231 tokens, 19 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 30 | provider: 25279 tokens, 21 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 31 | provider: 27326 tokens, 23 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 32 | provider: 29374 tokens, 25 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 33 | provider: 31422 tokens, 27 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 34 | provider: 33470 tokens, 29 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 35 | provider: 35517 tokens, 31 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 3, stored segments 4
+h539pi arm=held turn 36 | provider: 37541 tokens, 33 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 37 | provider: 39586 tokens, 35 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 38 | provider: 41630 tokens, 37 messages, 3 summaries (1-14..27-40) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 39 | provider: 31444 tokens, 27 messages, 4 summaries (1-14..41-52) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 40 | provider: 33491 tokens, 29 messages, 4 summaries (1-14..41-52) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 41 | provider: 35539 tokens, 31 messages, 4 summaries (1-14..41-52) | daemon rendered: seq 4, stored segments 5
+h539pi arm=held turn 42 | provider: 23274 tokens, 19 messages, 5 summaries (1-14..53-66) | daemon rendered: seq 5, stored segments 6
+h539pi arm=held turn 43 | provider: 25322 tokens, 21 messages, 5 summaries (1-14..53-66) | daemon rendered: seq 5, stored segments 6
+h539pi arm=held turn 44 | provider: 27370 tokens, 23 messages, 5 summaries (1-14..53-66) | daemon rendered: seq 5, stored segments 6

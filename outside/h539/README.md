@@ -51,3 +51,13 @@ Added with the run in a real OpenCode:
   (the plugin's dist must be built behind the instrument: `bun run --cwd packages/opencode-plugin build`).
 - `outside/h539/records/real-opencode/`: the lines of 36 runs (three arms, no answer lost and one, two and three
   lost, three runs each) and `table.txt`, the lines of each cell without the plugin's own pass lines.
+
+Added with the run in a real Pi:
+
+- `packages/e2e-tests/outside-h539/pi-real.ts`: one conversation in a real Pi (the repository's pinned Pi 1.10.0 in
+  RPC mode, the repository's plugin, the fixture daemon, a scripted provider), after seat h365's
+  `outside-h365/real-pi.ts`.
+  `cd packages/e2e-tests && H539_UNDECLARED_ADVANCE=<arm> H539_LOSE_ADVANCING_ANSWERS=3:1 H539_TURNS=44 H539_PRINT_FROM=28 bun outside-h539/pi-real.ts | grep '^h539pi'`
+- `outside/h539/records/real-pi/`: the lines of 36 runs (three arms, no answer lost and one, two and three lost,
+  three runs each) and `table.txt`; `outside/h539/records/real-opencode/lines-advances-daemon-stands-still-three-turns.txt`
+  is the OpenCode run in which the daemon stood still for three prompts.
