@@ -1298,7 +1298,7 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
 
 /// `refused` records why `apply` returns `KernelError::Conflict`, since the
 /// kernel raises that same error for storage constraints. `overwrote` is
-/// set where the text of a host's reference was overwritten.
+/// set where the text of a host's reference was overwritten, and by each erase of a record.
 fn apply(
     envelope: &mut Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -1443,6 +1443,7 @@ fn apply(
                 operator_id,
             } => {
                 let retired = super::erase::erase(envelope, filter, object_id, operator_id)?;
+                *overwrote = true;
                 result.touched.extend(retired);
             }
             // Its rows are taken behind this commit, in commits of their own.
@@ -1510,7 +1511,7 @@ fn apply(
 /// Behind the overwrite of a host's reference it runs the truncating checkpoint once, whatever the commit answers: one that
 /// stands can answer an error, and its repeat runs none. The truncation is owed from the commit on, so that the store's
 /// maintenance tries again where this one is held back or does not run: in each of its calls whose steps all answered
-/// and whose walk counted no failed candidate.
+/// and whose walk counted no failed candidate. Behind an erase it marks alone: the settlement has the tries.
 fn run(
     store: &KernelStore,
     plan: &CommitPlan,
@@ -1548,6 +1549,8 @@ fn run(
     );
     if overwrote {
         store.owe_log_truncation();
+    }
+    if overwrote && !(plan.operations.iter()).any(|operation| operation.order().is_some()) {
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
             .deadline()
