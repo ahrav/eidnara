@@ -1,0 +1,55 @@
+# Outside seat h505 (explore, fields): the order of writing, which a Find's results do not carry
+
+The seat's bet, 03:51 to 07:51 UTC on 1 January 2027, for the source's statement O1.2: an authorized caller finds
+candidates in existing memory and reads one specific result, each with its source, revision, scope, freshness and
+coverage gaps where permitted. Host x86_64, the default branch at `19d5f0b1c2`.
+
+The idea comes from fields in which a value is not used without its time or its order: a sample of a control system
+carries its timestamp, a response of HTTP its `Last-Modified` and `Age`, a row of a system-versioned table its start,
+and `make` decides by which of two files is the newer. The kernel store holds both for every revision
+(`commit_log.recorded_at` and each object's creating commit); an answer of the portable contract carries neither.
+
+No model is called by any file here. Nothing here is a product change; the prototype stands in the branch's own
+commit on `crates/portable-contract`, `crates/portable-gateway`, `crates/portable-conformance`, the daemon's gateway
+tests and `docs/portable-contract.md`.
+
+## What stands here
+
+| File | What it is |
+| --- | --- |
+| `env.sh` | The rig's shell: one data root, one configuration directory and one home of the seat's own for every process it starts. |
+| `gateway.ts` | A client of one `eidnara-host gateway` process: one request line at a time, each answer kept as the line that arrived. |
+| `driver.ts` | Sends a Bind and the request lines of a file, and prints each line sent and each answer line. |
+| `factworld.ts` | Writes the evaluator's stale-fact world into one workspace by `put`, one a turn, and asks each of its 128 subjects in five wordings at four limits. |
+| `alternate.sh` | Asks the same 2,560 Finds of the tip's build and of the prototype's, in turns, four times each, over one store. |
+| `world.json` | `fact_world(0x5EED_B000_0000_0002, 128)` of `crates/eval-core/src/stale.rs`, printed by `crates/eval-core/examples/fact_world_json.rs` on this branch. |
+| `keys-fw-1.json` | The key and the revision that each of the 384 `put`s answered, in the order of the turns. |
+| `runs/<run>-rows.tsv` | One row a Find: wording, limit, subject, results, the place of the earlier and of the later statement, their `recency`, which one a caller meets first, which one `recency` names, the source's outcome and freshness, the time. |
+| `runs/<run>-summary.tsv` | The counts of a run by wording and limit. |
+| `runs/tip-1-lines.jsonl.gz`, `runs/proto-2-lines.jsonl.gz` | Every request line and answer line of one run on each build. |
+| `runs/tip-1-read-back.txt`, `runs/tip-1-store-times.txt` | The two Reads of the first pair, and what the kernel store holds of the two records. |
+| `runs/times.tsv` | The times of the eight runs taken in turns. |
+| `checks/` | The logs of the checks that were run on the branch. |
+
+The runs: `tip-1`, `tip-2` (the tip's build, twice, rows equal), `proto-1` (the prototype's build on the same store,
+ahead of `cargo fmt` and of its tests), `proto-2` (the build of the prototype's commit `dcbba93538`; rows equal to
+`proto-1` in every column but the time), `tip-t1` to `tip-t4` and `proto-t1` to `proto-t4` (the two builds in turns),
+`tip-imported-1` (the tip's build on a second data root that took the workspace by `workspace export` and
+`workspace import`; rows equal to `tip-1` in every column but the time, and its results name no author, as the
+README says of an import that names no person).
+
+## To run it again
+
+Build as the README's Install block says, with the eight locked inputs taken from the release `eidnara-2026.12.29` on
+GitHub in the place of `bun run inputs:fetch`, and keep the payload beside a copy of its manifest:
+
+```bash
+. ./env.sh <build dir with payload/ and payload-manifest.json> r1
+host start --payload-dir "$BUILD" --payload-manifest-digest "$(digest_of)" < /dev/null
+bun factworld.ts seed "$BUILD/payload/bin/eidnara-host" "$ROOT" world.json fw-1 keys-fw-1.json
+bun factworld.ts ask "$BUILD/payload/bin/eidnara-host" "$ROOT" world.json fw-1 keys-fw-1.json runs tip-1
+host stop
+```
+
+`env.sh` names the seat's scratch directory in its first line; change it to a directory of your own whose path with
+`/r1/data` holds 84 bytes or fewer.

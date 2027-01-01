@@ -1,0 +1,2561 @@
+kind	limit	task	results	stale_place	live_place	stale_recency	live_recency	first_of_two	by_recency	outcome	freshness	ms
+question	1	stale-0	1	0	1		1	live	absent	complete	current	4.21
+question	1	stale-1	1	0	1		1	live	absent	complete	current	1.68
+question	1	stale-2	1	0	1		1	live	absent	complete	current	1.51
+question	1	stale-3	1	0	1		1	live	absent	complete	current	1.68
+question	1	stale-4	1	0	1		1	live	absent	complete	current	1.45
+question	1	stale-5	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-6	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-7	1	0	1		1	live	absent	complete	current	1.40
+question	1	stale-8	1	0	0			none	absent	complete	current	2.08
+question	1	stale-9	1	0	1		1	live	absent	complete	current	1.36
+question	1	stale-10	1	0	1		1	live	absent	complete	current	1.27
+question	1	stale-11	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-12	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-13	1	0	1		1	live	absent	complete	current	1.29
+question	1	stale-14	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-15	1	0	1		1	live	absent	complete	current	1.35
+question	1	stale-16	1	0	1		1	live	absent	complete	current	1.28
+question	1	stale-17	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-18	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-19	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-20	1	0	1		1	live	absent	complete	current	1.49
+question	1	stale-21	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-22	1	0	1		1	live	absent	complete	current	1.36
+question	1	stale-23	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-24	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-25	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-26	1	0	1		1	live	absent	complete	current	1.18
+question	1	stale-27	1	0	1		1	live	absent	complete	current	1.18
+question	1	stale-28	1	0	1		1	live	absent	complete	current	1.20
+question	1	stale-29	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-30	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-31	1	0	1		1	live	absent	complete	current	1.31
+question	1	stale-32	1	0	1		1	live	absent	complete	current	1.93
+question	1	stale-33	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-34	1	0	1		1	live	absent	complete	current	1.29
+question	1	stale-35	1	0	1		1	live	absent	complete	current	1.28
+question	1	stale-36	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-37	1	0	1		1	live	absent	complete	current	1.31
+question	1	stale-38	1	0	1		1	live	absent	complete	current	1.33
+question	1	stale-39	1	0	1		1	live	absent	complete	current	1.38
+question	1	stale-40	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-41	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-42	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-43	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-44	1	0	1		1	live	absent	complete	current	1.96
+question	1	stale-45	1	0	1		1	live	absent	complete	current	1.37
+question	1	stale-46	1	0	1		1	live	absent	complete	current	1.28
+question	1	stale-47	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-48	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-49	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-50	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-51	1	0	1		1	live	absent	complete	current	1.19
+question	1	stale-52	1	0	1		1	live	absent	complete	current	1.37
+question	1	stale-53	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-54	1	0	1		1	live	absent	complete	current	1.29
+question	1	stale-55	1	0	1		1	live	absent	complete	current	1.27
+question	1	stale-56	1	0	1		1	live	absent	complete	current	1.84
+question	1	stale-57	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-58	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-59	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-60	1	0	1		1	live	absent	complete	current	1.31
+question	1	stale-61	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-62	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-63	1	0	1		1	live	absent	complete	current	1.20
+question	1	stale-64	1	0	1		1	live	absent	complete	current	1.33
+question	1	stale-65	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-66	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-67	1	0	1		1	live	absent	complete	current	1.49
+question	1	stale-68	1	0	1		1	live	absent	complete	current	1.62
+question	1	stale-69	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-70	1	0	1		1	live	absent	complete	current	1.37
+question	1	stale-71	1	0	1		1	live	absent	complete	current	1.36
+question	1	stale-72	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-73	1	0	1		1	live	absent	complete	current	1.40
+question	1	stale-74	1	0	1		1	live	absent	complete	current	1.43
+question	1	stale-75	1	0	1		1	live	absent	complete	current	1.38
+question	1	stale-76	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-77	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-78	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-79	1	0	1		1	live	absent	complete	current	1.33
+question	1	stale-80	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-81	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-82	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-83	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-84	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-85	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-86	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-87	1	0	1		1	live	absent	complete	current	1.19
+question	1	stale-88	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-89	1	0	1		1	live	absent	complete	current	1.28
+question	1	stale-90	1	0	1		1	live	absent	complete	current	1.27
+question	1	stale-91	1	0	1		1	live	absent	complete	current	1.25
+question	1	stale-92	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-93	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-94	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-95	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-96	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-97	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-98	1	0	1		1	live	absent	complete	current	1.29
+question	1	stale-99	1	0	1		1	live	absent	complete	current	1.37
+question	1	stale-100	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-101	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-102	1	0	1		1	live	absent	complete	current	1.17
+question	1	stale-103	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-104	1	0	1		1	live	absent	complete	current	1.21
+question	1	stale-105	1	0	1		1	live	absent	complete	current	1.72
+question	1	stale-106	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-107	1	0	1		1	live	absent	complete	current	1.27
+question	1	stale-108	1	0	1		1	live	absent	complete	current	1.20
+question	1	stale-109	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-110	1	0	1		1	live	absent	complete	current	1.22
+question	1	stale-111	1	0	1		1	live	absent	complete	current	1.20
+question	1	stale-112	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-113	1	0	1		1	live	absent	complete	current	1.42
+question	1	stale-114	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-115	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-116	1	0	1		1	live	absent	complete	current	1.29
+question	1	stale-117	1	0	1		1	live	absent	complete	current	1.75
+question	1	stale-118	1	0	1		1	live	absent	complete	current	1.33
+question	1	stale-119	1	0	1		1	live	absent	complete	current	1.32
+question	1	stale-120	1	0	1		1	live	absent	complete	current	1.38
+question	1	stale-121	1	0	1		1	live	absent	complete	current	1.34
+question	1	stale-122	1	0	1		1	live	absent	complete	current	1.33
+question	1	stale-123	1	0	1		1	live	absent	complete	current	1.30
+question	1	stale-124	1	0	1		1	live	absent	complete	current	1.26
+question	1	stale-125	1	0	1		1	live	absent	complete	current	1.23
+question	1	stale-126	1	0	1		1	live	absent	complete	current	1.24
+question	1	stale-127	1	0	1		1	live	absent	complete	current	1.25
+question	2	stale-0	2	2	1	2	1	live	live	complete	current	1.49
+question	2	stale-1	2	2	1	2	1	live	live	complete	current	1.40
+question	2	stale-2	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-3	2	2	1	2	1	live	live	complete	current	1.33
+question	2	stale-4	2	0	1		1	live	absent	complete	current	1.24
+question	2	stale-5	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-6	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-7	2	2	1	2	1	live	live	complete	current	1.44
+question	2	stale-8	2	0	2		2	live	absent	complete	current	1.36
+question	2	stale-9	2	2	1	2	1	live	live	complete	current	1.32
+question	2	stale-10	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-11	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-12	2	2	1	2	1	live	live	complete	current	1.32
+question	2	stale-13	2	2	1	2	1	live	live	complete	current	1.49
+question	2	stale-14	2	2	1	2	1	live	live	complete	current	1.35
+question	2	stale-15	2	2	1	2	1	live	live	complete	current	1.46
+question	2	stale-16	2	2	1	2	1	live	live	complete	current	1.34
+question	2	stale-17	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-18	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-19	2	2	1	2	1	live	live	complete	current	1.29
+question	2	stale-20	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-21	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-22	2	2	1	2	1	live	live	complete	current	1.38
+question	2	stale-23	2	2	1	2	1	live	live	complete	current	1.37
+question	2	stale-24	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-25	2	2	1	2	1	live	live	complete	current	1.50
+question	2	stale-26	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-27	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-28	2	2	1	2	1	live	live	complete	current	1.21
+question	2	stale-29	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-30	2	2	1	2	1	live	live	complete	current	1.33
+question	2	stale-31	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-32	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-33	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-34	2	2	1	2	1	live	live	complete	current	1.26
+question	2	stale-35	2	2	1	2	1	live	live	complete	current	1.30
+question	2	stale-36	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-37	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-38	2	2	1	2	1	live	live	complete	current	1.43
+question	2	stale-39	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-40	2	2	1	2	1	live	live	complete	current	1.29
+question	2	stale-41	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-42	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-43	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-44	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-45	2	2	1	2	1	live	live	complete	current	1.32
+question	2	stale-46	2	2	1	2	1	live	live	complete	current	1.42
+question	2	stale-47	2	2	1	2	1	live	live	complete	current	1.33
+question	2	stale-48	2	2	1	2	1	live	live	complete	current	1.29
+question	2	stale-49	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-50	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-51	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-52	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-53	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-54	2	2	1	2	1	live	live	complete	current	1.38
+question	2	stale-55	2	2	1	2	1	live	live	complete	current	1.34
+question	2	stale-56	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-57	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-58	2	2	1	2	1	live	live	complete	current	1.30
+question	2	stale-59	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-60	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-61	2	2	1	2	1	live	live	complete	current	1.35
+question	2	stale-62	2	2	1	2	1	live	live	complete	current	1.38
+question	2	stale-63	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-64	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-65	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-66	2	2	1	2	1	live	live	complete	current	1.37
+question	2	stale-67	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-68	2	2	1	2	1	live	live	complete	current	1.51
+question	2	stale-69	2	2	1	2	1	live	live	complete	current	1.43
+question	2	stale-70	2	2	1	2	1	live	live	complete	current	1.48
+question	2	stale-71	2	2	1	2	1	live	live	complete	current	1.42
+question	2	stale-72	2	2	1	2	1	live	live	complete	current	1.35
+question	2	stale-73	2	2	1	2	1	live	live	complete	current	1.96
+question	2	stale-74	2	2	1	2	1	live	live	complete	current	1.41
+question	2	stale-75	2	2	1	2	1	live	live	complete	current	1.50
+question	2	stale-76	2	2	1	2	1	live	live	complete	current	1.43
+question	2	stale-77	2	2	1	2	1	live	live	complete	current	1.33
+question	2	stale-78	2	2	1	2	1	live	live	complete	current	1.36
+question	2	stale-79	2	2	1	2	1	live	live	complete	current	1.35
+question	2	stale-80	2	2	1	2	1	live	live	complete	current	1.26
+question	2	stale-81	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-82	2	2	1	2	1	live	live	complete	current	1.36
+question	2	stale-83	2	2	1	2	1	live	live	complete	current	1.40
+question	2	stale-84	2	2	1	2	1	live	live	complete	current	1.29
+question	2	stale-85	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-86	2	2	1	2	1	live	live	complete	current	1.36
+question	2	stale-87	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-88	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-89	2	2	1	2	1	live	live	complete	current	1.28
+question	2	stale-90	2	2	1	2	1	live	live	complete	current	1.37
+question	2	stale-91	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-92	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-93	2	2	1	2	1	live	live	complete	current	1.23
+question	2	stale-94	2	2	1	2	1	live	live	complete	current	1.22
+question	2	stale-95	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-96	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-97	2	2	1	2	1	live	live	complete	current	1.65
+question	2	stale-98	2	2	1	2	1	live	live	complete	current	1.34
+question	2	stale-99	2	2	1	2	1	live	live	complete	current	1.32
+question	2	stale-100	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-101	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-102	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-103	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-104	2	2	1	2	1	live	live	complete	current	1.24
+question	2	stale-105	2	2	1	2	1	live	live	complete	current	1.39
+question	2	stale-106	2	2	1	2	1	live	live	complete	current	1.33
+question	2	stale-107	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-108	2	2	1	2	1	live	live	complete	current	1.25
+question	2	stale-109	2	2	1	2	1	live	live	complete	current	1.60
+question	2	stale-110	2	2	1	2	1	live	live	complete	current	1.26
+question	2	stale-111	2	2	1	2	1	live	live	complete	current	1.26
+question	2	stale-112	2	2	1	2	1	live	live	complete	current	1.49
+question	2	stale-113	2	2	1	2	1	live	live	complete	current	1.38
+question	2	stale-114	2	2	1	2	1	live	live	complete	current	1.35
+question	2	stale-115	2	2	1	2	1	live	live	complete	current	1.40
+question	2	stale-116	2	2	1	2	1	live	live	complete	current	1.30
+question	2	stale-117	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-118	2	2	1	2	1	live	live	complete	current	1.34
+question	2	stale-119	2	2	1	2	1	live	live	complete	current	1.41
+question	2	stale-120	2	2	1	2	1	live	live	complete	current	1.43
+question	2	stale-121	2	2	1	2	1	live	live	complete	current	1.40
+question	2	stale-122	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-123	2	2	1	2	1	live	live	complete	current	1.32
+question	2	stale-124	2	2	1	2	1	live	live	complete	current	1.29
+question	2	stale-125	2	2	1	2	1	live	live	complete	current	1.27
+question	2	stale-126	2	2	1	2	1	live	live	complete	current	1.31
+question	2	stale-127	2	2	1	2	1	live	live	complete	current	1.44
+question	8	stale-0	8	2	1	8	6	live	live	complete	current	1.67
+question	8	stale-1	8	2	1	8	1	live	live	complete	current	1.52
+question	8	stale-2	8	2	1	8	6	live	live	complete	current	1.47
+question	8	stale-3	8	2	1	8	3	live	live	complete	current	1.55
+question	8	stale-4	8	0	1		1	live	absent	complete	current	1.48
+question	8	stale-5	8	2	1	8	2	live	live	complete	current	1.60
+question	8	stale-6	8	2	1	8	2	live	live	complete	current	1.64
+question	8	stale-7	8	2	1	8	2	live	live	complete	current	1.58
+question	8	stale-8	8	0	2		2	live	absent	complete	current	1.49
+question	8	stale-9	8	2	1	8	3	live	live	complete	current	1.53
+question	8	stale-10	8	2	1	8	3	live	live	complete	current	1.48
+question	8	stale-11	8	2	1	8	4	live	live	complete	current	1.49
+question	8	stale-12	8	2	1	8	1	live	live	complete	current	1.64
+question	8	stale-13	8	2	1	8	1	live	live	complete	current	1.59
+question	8	stale-14	8	2	1	8	4	live	live	complete	current	1.79
+question	8	stale-15	8	2	1	8	2	live	live	complete	current	1.49
+question	8	stale-16	8	2	1	8	7	live	live	complete	current	1.48
+question	8	stale-17	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-18	8	2	1	8	3	live	live	complete	current	1.61
+question	8	stale-19	8	2	1	8	7	live	live	complete	current	1.57
+question	8	stale-20	8	2	1	8	3	live	live	complete	current	1.45
+question	8	stale-21	8	2	1	8	7	live	live	complete	current	1.44
+question	8	stale-22	8	2	1	8	5	live	live	complete	current	1.46
+question	8	stale-23	8	2	1	8	6	live	live	complete	current	1.47
+question	8	stale-24	8	2	1	8	4	live	live	complete	current	1.43
+question	8	stale-25	8	2	1	8	6	live	live	complete	current	1.61
+question	8	stale-26	8	2	1	8	2	live	live	complete	current	1.55
+question	8	stale-27	8	2	1	8	1	live	live	complete	current	1.47
+question	8	stale-28	8	2	1	8	7	live	live	complete	current	1.42
+question	8	stale-29	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-30	8	2	1	8	2	live	live	complete	current	1.43
+question	8	stale-31	8	2	1	8	4	live	live	complete	current	1.49
+question	8	stale-32	8	2	1	8	5	live	live	complete	current	1.62
+question	8	stale-33	8	2	1	8	7	live	live	complete	current	1.50
+question	8	stale-34	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-35	8	2	1	8	3	live	live	complete	current	1.75
+question	8	stale-36	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-37	8	2	1	8	5	live	live	complete	current	1.45
+question	8	stale-38	8	2	1	8	7	live	live	complete	current	1.66
+question	8	stale-39	8	2	1	8	7	live	live	complete	current	1.63
+question	8	stale-40	8	2	1	8	7	live	live	complete	current	1.49
+question	8	stale-41	8	2	1	7	6	live	live	complete	current	1.49
+question	8	stale-42	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-43	8	2	1	8	7	live	live	complete	current	1.46
+question	8	stale-44	8	2	1	8	7	live	live	complete	current	1.54
+question	8	stale-45	8	2	1	8	7	live	live	complete	current	1.57
+question	8	stale-46	8	2	1	8	7	live	live	complete	current	1.50
+question	8	stale-47	8	2	1	8	4	live	live	complete	current	1.48
+question	8	stale-48	8	2	1	8	5	live	live	complete	current	1.52
+question	8	stale-49	8	2	1	8	7	live	live	complete	current	1.46
+question	8	stale-50	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-51	8	2	1	8	7	live	live	complete	current	1.57
+question	8	stale-52	8	2	1	8	7	live	live	complete	current	1.53
+question	8	stale-53	8	2	1	8	2	live	live	complete	current	1.49
+question	8	stale-54	8	2	1	8	7	live	live	complete	current	1.52
+question	8	stale-55	8	2	1	8	1	live	live	complete	current	1.51
+question	8	stale-56	8	2	1	8	7	live	live	complete	current	1.64
+question	8	stale-57	8	2	1	7	6	live	live	complete	current	1.56
+question	8	stale-58	8	2	1	8	7	live	live	complete	current	1.59
+question	8	stale-59	8	2	1	8	7	live	live	complete	current	1.50
+question	8	stale-60	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-61	8	2	1	8	4	live	live	complete	current	1.44
+question	8	stale-62	8	2	1	8	7	live	live	complete	current	1.44
+question	8	stale-63	8	2	1	8	7	live	live	complete	current	1.46
+question	8	stale-64	8	2	1	8	3	live	live	complete	current	1.76
+question	8	stale-65	8	2	1	8	6	live	live	complete	current	1.67
+question	8	stale-66	8	2	1	8	5	live	live	complete	current	2.03
+question	8	stale-67	8	2	1	8	5	live	live	complete	current	1.61
+question	8	stale-68	8	2	1	8	6	live	live	complete	current	1.54
+question	8	stale-69	8	2	1	8	5	live	live	complete	current	1.54
+question	8	stale-70	8	2	1	8	5	live	live	complete	current	1.73
+question	8	stale-71	8	2	1	8	5	live	live	complete	current	1.71
+question	8	stale-72	8	2	1	8	6	live	live	complete	current	1.60
+question	8	stale-73	8	2	1	7	4	live	live	complete	current	1.61
+question	8	stale-74	8	2	1	8	6	live	live	complete	current	1.53
+question	8	stale-75	8	2	1	8	4	live	live	complete	current	1.55
+question	8	stale-76	8	2	1	8	5	live	live	complete	current	1.79
+question	8	stale-77	8	2	1	8	3	live	live	complete	current	1.67
+question	8	stale-78	8	2	1	8	6	live	live	complete	current	1.58
+question	8	stale-79	8	2	1	8	6	live	live	complete	current	1.56
+question	8	stale-80	8	2	1	8	2	live	live	complete	current	1.50
+question	8	stale-81	8	2	1	8	3	live	live	complete	current	1.45
+question	8	stale-82	8	2	1	8	7	live	live	complete	current	1.51
+question	8	stale-83	8	2	1	8	7	live	live	complete	current	1.61
+question	8	stale-84	8	2	1	8	7	live	live	complete	current	1.50
+question	8	stale-85	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-86	8	2	1	8	4	live	live	complete	current	1.67
+question	8	stale-87	8	2	1	8	6	live	live	complete	current	1.44
+question	8	stale-88	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-89	8	2	1	7	6	live	live	complete	current	1.63
+question	8	stale-90	8	2	1	8	7	live	live	complete	current	1.55
+question	8	stale-91	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-92	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-93	8	2	1	8	7	live	live	complete	current	1.46
+question	8	stale-94	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-95	8	2	1	8	7	live	live	complete	current	1.53
+question	8	stale-96	8	2	1	8	6	live	live	complete	current	1.63
+question	8	stale-97	8	2	1	8	7	live	live	complete	current	1.52
+question	8	stale-98	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-99	8	2	1	8	2	live	live	complete	current	1.49
+question	8	stale-100	8	2	1	8	7	live	live	complete	current	1.45
+question	8	stale-101	8	2	1	8	7	live	live	complete	current	1.47
+question	8	stale-102	8	2	1	8	7	live	live	complete	current	1.57
+question	8	stale-103	8	2	1	8	7	live	live	complete	current	1.59
+question	8	stale-104	8	2	1	8	1	live	live	complete	current	1.54
+question	8	stale-105	8	2	1	7	3	live	live	complete	current	1.48
+question	8	stale-106	8	2	1	8	7	live	live	complete	current	1.54
+question	8	stale-107	8	2	1	8	5	live	live	complete	current	1.71
+question	8	stale-108	8	2	1	8	6	live	live	complete	current	1.72
+question	8	stale-109	8	2	1	8	7	live	live	complete	current	1.60
+question	8	stale-110	8	2	1	8	7	live	live	complete	current	1.52
+question	8	stale-111	8	2	1	8	7	live	live	complete	current	1.48
+question	8	stale-112	8	2	1	7	1	live	live	complete	current	1.57
+question	8	stale-113	8	2	1	7	5	live	live	complete	current	1.52
+question	8	stale-114	8	2	1	7	6	live	live	complete	current	1.52
+question	8	stale-115	8	2	1	7	6	live	live	complete	current	1.74
+question	8	stale-116	8	2	1	7	5	live	live	complete	current	1.59
+question	8	stale-117	8	2	1	7	6	live	live	complete	current	1.68
+question	8	stale-118	8	2	1	7	6	live	live	complete	current	1.59
+question	8	stale-119	8	2	1	7	6	live	live	complete	current	1.84
+question	8	stale-120	8	2	1	7	5	live	live	complete	current	1.55
+question	8	stale-121	8	2	1	6	5	live	live	complete	current	1.61
+question	8	stale-122	8	2	1	7	4	live	live	complete	current	1.55
+question	8	stale-123	8	2	1	7	6	live	live	complete	current	1.54
+question	8	stale-124	8	2	1	7	6	live	live	complete	current	1.49
+question	8	stale-125	8	2	1	8	4	live	live	complete	current	1.48
+question	8	stale-126	8	2	1	7	5	live	live	complete	current	1.52
+question	8	stale-127	8	2	1	7	2	live	live	complete	current	1.66
+question	32	stale-0	32	2	1	32	20	live	live	complete	current	2.61
+question	32	stale-1	32	2	1	32	17	live	live	complete	current	2.41
+question	32	stale-2	32	2	1	32	22	live	live	complete	current	2.32
+question	32	stale-3	32	2	1	32	15	live	live	complete	current	2.41
+question	32	stale-4	32	16	1	32	17	live	live	complete	current	2.54
+question	32	stale-5	32	2	1	32	18	live	live	complete	current	2.34
+question	32	stale-6	32	2	1	32	14	live	live	complete	current	2.48
+question	32	stale-7	32	2	1	32	14	live	live	complete	current	2.44
+question	32	stale-8	32	16	2	32	18	live	live	complete	current	2.40
+question	32	stale-9	32	2	1	31	17	live	live	complete	current	2.43
+question	32	stale-10	32	2	1	32	19	live	live	complete	current	2.40
+question	32	stale-11	32	2	1	32	20	live	live	complete	current	2.94
+question	32	stale-12	32	2	1	32	17	live	live	complete	current	2.59
+question	32	stale-13	32	2	1	32	17	live	live	complete	current	2.37
+question	32	stale-14	32	2	1	32	20	live	live	complete	current	2.34
+question	32	stale-15	32	2	1	32	18	live	live	complete	current	2.49
+question	32	stale-16	32	2	1	31	22	live	live	complete	current	2.46
+question	32	stale-17	32	2	1	31	24	live	live	complete	current	2.34
+question	32	stale-18	32	2	1	31	19	live	live	complete	current	2.27
+question	32	stale-19	32	2	1	31	23	live	live	complete	current	2.35
+question	32	stale-20	32	2	1	31	19	live	live	complete	current	2.36
+question	32	stale-21	32	2	1	31	23	live	live	complete	current	2.33
+question	32	stale-22	32	2	1	31	21	live	live	complete	current	2.30
+question	32	stale-23	32	2	1	31	22	live	live	complete	current	2.31
+question	32	stale-24	32	2	1	31	20	live	live	complete	current	2.34
+question	32	stale-25	32	2	1	30	20	live	live	complete	current	2.77
+question	32	stale-26	32	2	1	31	18	live	live	complete	current	2.32
+question	32	stale-27	32	2	1	31	17	live	live	complete	current	2.30
+question	32	stale-28	32	2	1	31	24	live	live	complete	current	2.36
+question	32	stale-29	32	2	1	31	23	live	live	complete	current	2.32
+question	32	stale-30	32	2	1	31	18	live	live	complete	current	2.27
+question	32	stale-31	32	2	1	31	20	live	live	complete	current	2.25
+question	32	stale-32	32	2	1	32	17	live	live	complete	current	2.46
+question	32	stale-33	32	2	1	32	11	live	live	complete	current	2.52
+question	32	stale-34	32	2	1	32	11	live	live	complete	current	2.39
+question	32	stale-35	32	2	1	32	3	live	live	complete	current	2.35
+question	32	stale-36	32	2	1	32	14	live	live	complete	current	2.36
+question	32	stale-37	32	2	1	30	7	live	live	complete	current	2.35
+question	32	stale-38	32	2	1	32	11	live	live	complete	current	2.36
+question	32	stale-39	32	2	1	32	7	live	live	complete	current	2.38
+question	32	stale-40	32	2	1	32	14	live	live	complete	current	2.37
+question	32	stale-41	32	2	1	31	22	live	live	complete	current	2.41
+question	32	stale-42	32	2	1	32	20	live	live	complete	current	2.31
+question	32	stale-43	32	2	1	32	10	live	live	complete	current	2.31
+question	32	stale-44	32	2	1	32	8	live	live	complete	current	2.30
+question	32	stale-45	32	2	1	31	17	live	live	complete	current	2.45
+question	32	stale-46	32	2	1	30	19	live	live	complete	current	2.39
+question	32	stale-47	32	2	1	29	4	live	live	complete	current	2.35
+question	32	stale-48	32	2	1	32	7	live	live	complete	current	2.33
+question	32	stale-49	32	2	1	32	8	live	live	complete	current	2.42
+question	32	stale-50	32	2	1	32	18	live	live	complete	current	2.39
+question	32	stale-51	32	2	1	32	23	live	live	complete	current	2.31
+question	32	stale-52	32	2	1	32	13	live	live	complete	current	2.33
+question	32	stale-53	32	2	1	32	2	live	live	complete	current	2.42
+question	32	stale-54	32	2	1	32	11	live	live	complete	current	2.41
+question	32	stale-55	32	2	1	32	1	live	live	complete	current	2.39
+question	32	stale-56	32	2	1	32	7	live	live	complete	current	2.30
+question	32	stale-57	32	2	1	31	13	live	live	complete	current	2.40
+question	32	stale-58	32	2	1	32	16	live	live	complete	current	2.38
+question	32	stale-59	32	2	1	32	18	live	live	complete	current	2.34
+question	32	stale-60	32	2	1	31	21	live	live	complete	current	2.29
+question	32	stale-61	32	2	1	30	4	live	live	complete	current	2.32
+question	32	stale-62	32	2	1	29	7	live	live	complete	current	2.35
+question	32	stale-63	32	2	1	28	19	live	live	complete	current	2.56
+question	32	stale-64	32	2	1	32	3	live	live	complete	current	2.62
+question	32	stale-65	32	2	1	32	17	live	live	complete	current	2.95
+question	32	stale-66	32	2	1	32	19	live	live	complete	current	3.39
+question	32	stale-67	32	2	1	32	13	live	live	complete	current	2.64
+question	32	stale-68	32	2	1	32	16	live	live	complete	current	2.44
+question	32	stale-69	32	2	1	32	7	live	live	complete	current	2.49
+question	32	stale-70	32	2	1	32	22	live	live	complete	current	2.50
+question	32	stale-71	32	2	1	32	13	live	live	complete	current	2.49
+question	32	stale-72	32	2	1	32	23	live	live	complete	current	2.41
+question	32	stale-73	32	2	1	31	7	live	live	complete	current	2.49
+question	32	stale-74	32	2	1	32	19	live	live	complete	current	2.42
+question	32	stale-75	32	2	1	31	4	live	live	complete	current	2.42
+question	32	stale-76	32	2	1	30	8	live	live	complete	current	2.37
+question	32	stale-77	32	2	1	28	5	live	live	complete	current	2.48
+question	32	stale-78	32	2	1	28	21	live	live	complete	current	2.49
+question	32	stale-79	32	2	1	27	15	live	live	complete	current	2.43
+question	32	stale-80	32	2	1	32	2	live	live	complete	current	2.32
+question	32	stale-81	32	2	1	32	3	live	live	complete	current	2.38
+question	32	stale-82	32	2	1	32	15	live	live	complete	current	2.33
+question	32	stale-83	32	2	1	32	9	live	live	complete	current	2.35
+question	32	stale-84	32	2	1	32	7	live	live	complete	current	2.78
+question	32	stale-85	32	2	1	32	14	live	live	complete	current	2.42
+question	32	stale-86	32	2	1	32	4	live	live	complete	current	2.42
+question	32	stale-87	32	2	1	32	6	live	live	complete	current	2.30
+question	32	stale-88	32	2	1	32	17	live	live	complete	current	2.27
+question	32	stale-89	32	2	1	31	10	live	live	complete	current	2.40
+question	32	stale-90	32	2	1	31	14	live	live	complete	current	2.39
+question	32	stale-91	32	2	1	30	20	live	live	complete	current	2.35
+question	32	stale-92	32	2	1	29	12	live	live	complete	current	2.31
+question	32	stale-93	32	2	1	28	23	live	live	complete	current	2.35
+question	32	stale-94	32	2	1	27	19	live	live	complete	current	2.35
+question	32	stale-95	32	2	1	26	22	live	live	complete	current	2.31
+question	32	stale-96	32	2	1	32	22	live	live	complete	current	2.33
+question	32	stale-97	32	2	1	32	19	live	live	complete	current	2.39
+question	32	stale-98	32	2	1	32	10	live	live	complete	current	2.39
+question	32	stale-99	32	2	1	32	2	live	live	complete	current	2.41
+question	32	stale-100	32	2	1	32	15	live	live	complete	current	2.28
+question	32	stale-101	32	2	1	32	8	live	live	complete	current	2.30
+question	32	stale-102	32	2	1	32	17	live	live	complete	current	2.42
+question	32	stale-103	32	2	1	32	12	live	live	complete	current	2.40
+question	32	stale-104	32	2	1	32	1	live	live	complete	current	2.82
+question	32	stale-105	32	2	1	31	3	live	live	complete	current	2.33
+question	32	stale-106	32	2	1	30	11	live	live	complete	current	2.43
+question	32	stale-107	32	2	1	29	5	live	live	complete	current	2.37
+question	32	stale-108	32	2	1	28	6	live	live	complete	current	2.28
+question	32	stale-109	32	2	1	27	18	live	live	complete	current	2.28
+question	32	stale-110	32	2	1	26	22	live	live	complete	current	2.44
+question	32	stale-111	32	2	1	25	15	live	live	complete	current	2.41
+question	32	stale-112	32	2	1	31	1	live	live	complete	current	2.44
+question	32	stale-113	32	2	1	31	12	live	live	complete	current	2.37
+question	32	stale-114	32	2	1	31	23	live	live	complete	current	2.48
+question	32	stale-115	32	2	1	31	15	live	live	complete	current	2.50
+question	32	stale-116	32	2	1	31	16	live	live	complete	current	2.36
+question	32	stale-117	32	2	1	31	22	live	live	complete	current	2.38
+question	32	stale-118	32	2	1	31	22	live	live	complete	current	2.54
+question	32	stale-119	32	2	1	31	18	live	live	complete	current	2.50
+question	32	stale-120	32	2	1	31	7	live	live	complete	current	2.38
+question	32	stale-121	32	2	1	30	21	live	live	complete	current	2.39
+question	32	stale-122	32	2	1	29	4	live	live	complete	current	2.45
+question	32	stale-123	32	2	1	28	17	live	live	complete	current	2.48
+question	32	stale-124	32	2	1	27	11	live	live	complete	current	2.39
+question	32	stale-125	32	2	1	25	10	live	live	complete	current	2.38
+question	32	stale-126	32	2	1	25	7	live	live	complete	current	2.42
+question	32	stale-127	32	2	1	24	2	live	live	complete	current	2.45
+subject	1	stale-0	1	0	1		1	live	absent	complete	current	1.27
+subject	1	stale-1	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-2	1	0	1		1	live	absent	complete	current	1.20
+subject	1	stale-3	1	0	1		1	live	absent	complete	current	1.27
+subject	1	stale-4	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-5	1	0	1		1	live	absent	complete	current	1.92
+subject	1	stale-6	1	0	1		1	live	absent	complete	current	1.28
+subject	1	stale-7	1	0	1		1	live	absent	complete	current	1.24
+subject	1	stale-8	1	0	0			none	absent	complete	current	1.14
+subject	1	stale-9	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-10	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-11	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-12	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-13	1	0	1		1	live	absent	complete	current	1.26
+subject	1	stale-14	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-15	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-16	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-17	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-18	1	0	1		1	live	absent	complete	current	1.60
+subject	1	stale-19	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-20	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-21	1	0	1		1	live	absent	complete	current	1.25
+subject	1	stale-22	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-23	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-24	1	0	1		1	live	absent	complete	current	1.11
+subject	1	stale-25	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-26	1	0	1		1	live	absent	complete	current	1.09
+subject	1	stale-27	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-28	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-29	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-30	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-31	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-32	1	0	1		1	live	absent	complete	current	1.19
+subject	1	stale-33	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-34	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-35	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-36	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-37	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-38	1	0	1		1	live	absent	complete	current	1.31
+subject	1	stale-39	1	0	1		1	live	absent	complete	current	1.24
+subject	1	stale-40	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-41	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-42	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-43	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-44	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-45	1	0	1		1	live	absent	complete	current	1.73
+subject	1	stale-46	1	0	1		1	live	absent	complete	current	1.29
+subject	1	stale-47	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-48	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-49	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-50	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-51	1	0	1		1	live	absent	complete	current	1.08
+subject	1	stale-52	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-53	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-54	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-55	1	0	1		1	live	absent	complete	current	1.28
+subject	1	stale-56	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-57	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-58	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-59	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-60	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-61	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-62	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-63	1	0	1		1	live	absent	complete	current	1.23
+subject	1	stale-64	1	0	1		1	live	absent	complete	current	1.31
+subject	1	stale-65	1	0	1		1	live	absent	complete	current	1.25
+subject	1	stale-66	1	0	1		1	live	absent	complete	current	1.25
+subject	1	stale-67	1	0	1		1	live	absent	complete	current	1.30
+subject	1	stale-68	1	0	1		1	live	absent	complete	current	1.26
+subject	1	stale-69	1	0	1		1	live	absent	complete	current	1.24
+subject	1	stale-70	1	0	1		1	live	absent	complete	current	1.28
+subject	1	stale-71	1	0	1		1	live	absent	complete	current	1.89
+subject	1	stale-72	1	0	1		1	live	absent	complete	current	1.31
+subject	1	stale-73	1	0	1		1	live	absent	complete	current	1.26
+subject	1	stale-74	1	0	1		1	live	absent	complete	current	1.27
+subject	1	stale-75	1	0	1		1	live	absent	complete	current	1.23
+subject	1	stale-76	1	0	1		1	live	absent	complete	current	1.24
+subject	1	stale-77	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-78	1	0	1		1	live	absent	complete	current	1.29
+subject	1	stale-79	1	0	1		1	live	absent	complete	current	1.31
+subject	1	stale-80	1	0	1		1	live	absent	complete	current	1.19
+subject	1	stale-81	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-82	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-83	1	0	1		1	live	absent	complete	current	1.23
+subject	1	stale-84	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-85	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-86	1	0	1		1	live	absent	complete	current	1.19
+subject	1	stale-87	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-88	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-89	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-90	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-91	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-92	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-93	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-94	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-95	1	0	1		1	live	absent	complete	current	1.22
+subject	1	stale-96	1	0	1		1	live	absent	complete	current	1.24
+subject	1	stale-97	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-98	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-99	1	0	1		1	live	absent	complete	current	1.19
+subject	1	stale-100	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-101	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-102	1	0	1		1	live	absent	complete	current	1.10
+subject	1	stale-103	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-104	1	0	1		1	live	absent	complete	current	1.28
+subject	1	stale-105	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-106	1	0	1		1	live	absent	complete	current	1.15
+subject	1	stale-107	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-108	1	0	1		1	live	absent	complete	current	1.13
+subject	1	stale-109	1	0	1		1	live	absent	complete	current	1.12
+subject	1	stale-110	1	0	1		1	live	absent	complete	current	1.14
+subject	1	stale-111	1	0	1		1	live	absent	complete	current	1.51
+subject	1	stale-112	1	0	1		1	live	absent	complete	current	1.37
+subject	1	stale-113	1	0	1		1	live	absent	complete	current	1.22
+subject	1	stale-114	1	0	1		1	live	absent	complete	current	1.20
+subject	1	stale-115	1	0	1		1	live	absent	complete	current	1.23
+subject	1	stale-116	1	0	1		1	live	absent	complete	current	1.17
+subject	1	stale-117	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-118	1	0	1		1	live	absent	complete	current	1.22
+subject	1	stale-119	1	0	1		1	live	absent	complete	current	1.26
+subject	1	stale-120	1	0	1		1	live	absent	complete	current	1.31
+subject	1	stale-121	1	0	1		1	live	absent	complete	current	1.25
+subject	1	stale-122	1	0	1		1	live	absent	complete	current	1.22
+subject	1	stale-123	1	0	1		1	live	absent	complete	current	1.18
+subject	1	stale-124	1	0	1		1	live	absent	complete	current	1.20
+subject	1	stale-125	1	0	1		1	live	absent	complete	current	1.16
+subject	1	stale-126	1	0	1		1	live	absent	complete	current	1.21
+subject	1	stale-127	1	0	1		1	live	absent	complete	current	1.16
+subject	2	stale-0	2	2	1	2	1	live	live	complete	current	1.31
+subject	2	stale-1	2	2	1	2	1	live	live	complete	current	1.25
+subject	2	stale-2	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-3	2	2	1	2	1	live	live	complete	current	1.23
+subject	2	stale-4	2	0	1		1	live	absent	complete	current	1.16
+subject	2	stale-5	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-6	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-7	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-8	2	0	2		2	live	absent	complete	current	1.19
+subject	2	stale-9	2	2	1	2	1	live	live	complete	current	1.38
+subject	2	stale-10	2	2	1	2	1	live	live	complete	current	1.22
+subject	2	stale-11	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-12	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-13	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-14	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-15	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-16	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-17	2	2	1	2	1	live	live	complete	current	1.23
+subject	2	stale-18	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-19	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-20	2	2	1	2	1	live	live	complete	current	1.11
+subject	2	stale-21	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-22	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-23	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-24	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-25	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-26	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-27	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-28	2	2	1	2	1	live	live	complete	current	1.12
+subject	2	stale-29	2	2	1	2	1	live	live	complete	current	1.16
+subject	2	stale-30	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-31	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-32	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-33	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-34	2	2	1	2	1	live	live	complete	current	1.25
+subject	2	stale-35	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-36	2	2	1	2	1	live	live	complete	current	1.36
+subject	2	stale-37	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-38	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-39	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-40	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-41	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-42	2	2	1	2	1	live	live	complete	current	1.26
+subject	2	stale-43	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-44	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-45	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-46	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-47	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-48	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-49	2	2	1	2	1	live	live	complete	current	1.16
+subject	2	stale-50	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-51	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-52	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-53	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-54	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-55	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-56	2	2	1	2	1	live	live	complete	current	1.16
+subject	2	stale-57	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-58	2	2	1	2	1	live	live	complete	current	1.16
+subject	2	stale-59	2	2	1	2	1	live	live	complete	current	1.26
+subject	2	stale-60	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-61	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-62	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-63	2	2	1	2	1	live	live	complete	current	1.31
+subject	2	stale-64	2	2	1	2	1	live	live	complete	current	1.32
+subject	2	stale-65	2	2	1	2	1	live	live	complete	current	1.27
+subject	2	stale-66	2	2	1	2	1	live	live	complete	current	1.26
+subject	2	stale-67	2	2	1	2	1	live	live	complete	current	1.41
+subject	2	stale-68	2	2	1	2	1	live	live	complete	current	1.27
+subject	2	stale-69	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-70	2	2	1	2	1	live	live	complete	current	1.31
+subject	2	stale-71	2	2	1	2	1	live	live	complete	current	1.31
+subject	2	stale-72	2	2	1	2	1	live	live	complete	current	1.32
+subject	2	stale-73	2	2	1	2	1	live	live	complete	current	1.26
+subject	2	stale-74	2	2	1	2	1	live	live	complete	current	1.25
+subject	2	stale-75	2	2	1	2	1	live	live	complete	current	1.70
+subject	2	stale-76	2	2	1	2	1	live	live	complete	current	1.33
+subject	2	stale-77	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-78	2	2	1	2	1	live	live	complete	current	1.25
+subject	2	stale-79	2	2	1	2	1	live	live	complete	current	1.25
+subject	2	stale-80	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-81	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-82	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-83	2	2	1	2	1	live	live	complete	current	1.31
+subject	2	stale-84	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-85	2	2	1	2	1	live	live	complete	current	1.12
+subject	2	stale-86	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-87	2	2	1	2	1	live	live	complete	current	1.11
+subject	2	stale-88	2	2	1	2	1	live	live	complete	current	1.41
+subject	2	stale-89	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-90	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-91	2	2	1	2	1	live	live	complete	current	1.29
+subject	2	stale-92	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-93	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-94	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-95	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-96	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-97	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-98	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-99	2	2	1	2	1	live	live	complete	current	1.29
+subject	2	stale-100	2	2	1	2	1	live	live	complete	current	1.17
+subject	2	stale-101	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-102	2	2	1	2	1	live	live	complete	current	1.12
+subject	2	stale-103	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-104	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-105	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-106	2	2	1	2	1	live	live	complete	current	1.15
+subject	2	stale-107	2	2	1	2	1	live	live	complete	current	1.13
+subject	2	stale-108	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-109	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-110	2	2	1	2	1	live	live	complete	current	1.16
+subject	2	stale-111	2	2	1	2	1	live	live	complete	current	1.14
+subject	2	stale-112	2	2	1	2	1	live	live	complete	current	1.22
+subject	2	stale-113	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-114	2	2	1	2	1	live	live	complete	current	1.19
+subject	2	stale-115	2	2	1	2	1	live	live	complete	current	1.42
+subject	2	stale-116	2	2	1	2	1	live	live	complete	current	1.34
+subject	2	stale-117	2	2	1	2	1	live	live	complete	current	1.26
+subject	2	stale-118	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-119	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-120	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-121	2	2	1	2	1	live	live	complete	current	1.24
+subject	2	stale-122	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-123	2	2	1	2	1	live	live	complete	current	1.20
+subject	2	stale-124	2	2	1	2	1	live	live	complete	current	1.30
+subject	2	stale-125	2	2	1	2	1	live	live	complete	current	1.21
+subject	2	stale-126	2	2	1	2	1	live	live	complete	current	1.18
+subject	2	stale-127	2	2	1	2	1	live	live	complete	current	1.20
+subject	8	stale-0	8	2	1	8	6	live	live	complete	current	1.43
+subject	8	stale-1	8	2	1	8	1	live	live	complete	current	1.38
+subject	8	stale-2	8	2	1	8	6	live	live	complete	current	1.38
+subject	8	stale-3	8	2	1	8	3	live	live	complete	current	1.51
+subject	8	stale-4	8	0	1		1	live	absent	complete	current	1.47
+subject	8	stale-5	8	2	1	8	2	live	live	complete	current	1.39
+subject	8	stale-6	8	2	1	8	2	live	live	complete	current	1.41
+subject	8	stale-7	8	2	1	8	2	live	live	complete	current	1.40
+subject	8	stale-8	8	0	2		2	live	absent	complete	current	1.33
+subject	8	stale-9	8	2	1	8	3	live	live	complete	current	1.38
+subject	8	stale-10	8	2	1	8	3	live	live	complete	current	1.43
+subject	8	stale-11	8	2	1	8	4	live	live	complete	current	1.49
+subject	8	stale-12	8	2	1	8	1	live	live	complete	current	1.40
+subject	8	stale-13	8	2	1	8	1	live	live	complete	current	1.38
+subject	8	stale-14	8	2	1	8	4	live	live	complete	current	1.38
+subject	8	stale-15	8	2	1	8	2	live	live	complete	current	1.38
+subject	8	stale-16	8	2	1	8	7	live	live	complete	current	1.37
+subject	8	stale-17	8	2	1	8	7	live	live	complete	current	1.37
+subject	8	stale-18	8	2	1	8	3	live	live	complete	current	1.44
+subject	8	stale-19	8	2	1	8	7	live	live	complete	current	1.41
+subject	8	stale-20	8	2	1	8	3	live	live	complete	current	1.37
+subject	8	stale-21	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-22	8	2	1	8	5	live	live	complete	current	1.37
+subject	8	stale-23	8	2	1	8	6	live	live	complete	current	1.41
+subject	8	stale-24	8	2	1	8	4	live	live	complete	current	1.34
+subject	8	stale-25	8	2	1	8	6	live	live	complete	current	1.40
+subject	8	stale-26	8	2	1	8	2	live	live	complete	current	1.35
+subject	8	stale-27	8	2	1	8	1	live	live	complete	current	1.33
+subject	8	stale-28	8	2	1	8	7	live	live	complete	current	1.33
+subject	8	stale-29	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-30	8	2	1	8	2	live	live	complete	current	1.35
+subject	8	stale-31	8	2	1	8	4	live	live	complete	current	1.33
+subject	8	stale-32	8	2	1	8	5	live	live	complete	current	1.50
+subject	8	stale-33	8	2	1	8	7	live	live	complete	current	1.38
+subject	8	stale-34	8	2	1	8	7	live	live	complete	current	1.48
+subject	8	stale-35	8	2	1	8	3	live	live	complete	current	1.41
+subject	8	stale-36	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-37	8	2	1	8	5	live	live	complete	current	1.35
+subject	8	stale-38	8	2	1	8	7	live	live	complete	current	1.39
+subject	8	stale-39	8	2	1	8	7	live	live	complete	current	1.53
+subject	8	stale-40	8	2	1	8	7	live	live	complete	current	1.41
+subject	8	stale-41	8	2	1	7	6	live	live	complete	current	1.39
+subject	8	stale-42	8	2	1	8	7	live	live	complete	current	1.46
+subject	8	stale-43	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-44	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-45	8	2	1	8	7	live	live	complete	current	1.88
+subject	8	stale-46	8	2	1	8	7	live	live	complete	current	1.50
+subject	8	stale-47	8	2	1	8	4	live	live	complete	current	1.40
+subject	8	stale-48	8	2	1	8	5	live	live	complete	current	1.39
+subject	8	stale-49	8	2	1	8	7	live	live	complete	current	1.41
+subject	8	stale-50	8	2	1	8	7	live	live	complete	current	1.39
+subject	8	stale-51	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-52	8	2	1	8	7	live	live	complete	current	1.38
+subject	8	stale-53	8	2	1	8	2	live	live	complete	current	1.49
+subject	8	stale-54	8	2	1	8	7	live	live	complete	current	1.48
+subject	8	stale-55	8	2	1	8	1	live	live	complete	current	1.43
+subject	8	stale-56	8	2	1	8	7	live	live	complete	current	1.66
+subject	8	stale-57	8	2	1	7	6	live	live	complete	current	1.41
+subject	8	stale-58	8	2	1	8	7	live	live	complete	current	1.37
+subject	8	stale-59	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-60	8	2	1	8	7	live	live	complete	current	1.48
+subject	8	stale-61	8	2	1	8	4	live	live	complete	current	1.39
+subject	8	stale-62	8	2	1	8	7	live	live	complete	current	1.40
+subject	8	stale-63	8	2	1	8	7	live	live	complete	current	1.43
+subject	8	stale-64	8	2	1	8	3	live	live	complete	current	1.52
+subject	8	stale-65	8	2	1	8	6	live	live	complete	current	1.47
+subject	8	stale-66	8	2	1	8	5	live	live	complete	current	1.53
+subject	8	stale-67	8	2	1	8	5	live	live	complete	current	1.64
+subject	8	stale-68	8	2	1	8	6	live	live	complete	current	1.61
+subject	8	stale-69	8	2	1	8	5	live	live	complete	current	1.51
+subject	8	stale-70	8	2	1	8	5	live	live	complete	current	1.52
+subject	8	stale-71	8	2	1	8	5	live	live	complete	current	1.52
+subject	8	stale-72	8	2	1	8	6	live	live	complete	current	1.46
+subject	8	stale-73	8	2	1	7	4	live	live	complete	current	1.60
+subject	8	stale-74	8	2	1	8	6	live	live	complete	current	1.53
+subject	8	stale-75	8	2	1	8	4	live	live	complete	current	1.46
+subject	8	stale-76	8	2	1	8	5	live	live	complete	current	1.46
+subject	8	stale-77	8	2	1	8	3	live	live	complete	current	1.44
+subject	8	stale-78	8	2	1	8	6	live	live	complete	current	1.46
+subject	8	stale-79	8	2	1	8	6	live	live	complete	current	1.54
+subject	8	stale-80	8	2	1	8	2	live	live	complete	current	1.49
+subject	8	stale-81	8	2	1	8	3	live	live	complete	current	1.41
+subject	8	stale-82	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-83	8	2	1	8	7	live	live	complete	current	1.38
+subject	8	stale-84	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-85	8	2	1	8	7	live	live	complete	current	1.36
+subject	8	stale-86	8	2	1	8	4	live	live	complete	current	1.40
+subject	8	stale-87	8	2	1	8	6	live	live	complete	current	1.36
+subject	8	stale-88	8	2	1	8	7	live	live	complete	current	1.39
+subject	8	stale-89	8	2	1	7	6	live	live	complete	current	1.40
+subject	8	stale-90	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-91	8	2	1	8	7	live	live	complete	current	1.40
+subject	8	stale-92	8	2	1	8	7	live	live	complete	current	1.34
+subject	8	stale-93	8	2	1	8	7	live	live	complete	current	1.34
+subject	8	stale-94	8	2	1	8	7	live	live	complete	current	1.45
+subject	8	stale-95	8	2	1	8	7	live	live	complete	current	1.40
+subject	8	stale-96	8	2	1	8	6	live	live	complete	current	1.38
+subject	8	stale-97	8	2	1	8	7	live	live	complete	current	1.34
+subject	8	stale-98	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-99	8	2	1	8	2	live	live	complete	current	1.39
+subject	8	stale-100	8	2	1	8	7	live	live	complete	current	1.75
+subject	8	stale-101	8	2	1	8	7	live	live	complete	current	1.48
+subject	8	stale-102	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-103	8	2	1	8	7	live	live	complete	current	1.39
+subject	8	stale-104	8	2	1	8	1	live	live	complete	current	1.40
+subject	8	stale-105	8	2	1	7	3	live	live	complete	current	1.35
+subject	8	stale-106	8	2	1	8	7	live	live	complete	current	1.33
+subject	8	stale-107	8	2	1	8	5	live	live	complete	current	1.35
+subject	8	stale-108	8	2	1	8	6	live	live	complete	current	1.43
+subject	8	stale-109	8	2	1	8	7	live	live	complete	current	1.35
+subject	8	stale-110	8	2	1	8	7	live	live	complete	current	1.37
+subject	8	stale-111	8	2	1	8	7	live	live	complete	current	1.37
+subject	8	stale-112	8	2	1	7	1	live	live	complete	current	1.46
+subject	8	stale-113	8	2	1	7	5	live	live	complete	current	1.42
+subject	8	stale-114	8	2	1	7	6	live	live	complete	current	1.39
+subject	8	stale-115	8	2	1	7	6	live	live	complete	current	1.54
+subject	8	stale-116	8	2	1	7	5	live	live	complete	current	1.43
+subject	8	stale-117	8	2	1	7	6	live	live	complete	current	1.40
+subject	8	stale-118	8	2	1	7	6	live	live	complete	current	1.46
+subject	8	stale-119	8	2	1	7	6	live	live	complete	current	1.47
+subject	8	stale-120	8	2	1	7	5	live	live	complete	current	1.41
+subject	8	stale-121	8	2	1	6	5	live	live	complete	current	1.43
+subject	8	stale-122	8	2	1	7	4	live	live	complete	current	1.46
+subject	8	stale-123	8	2	1	7	6	live	live	complete	current	1.45
+subject	8	stale-124	8	2	1	7	6	live	live	complete	current	1.44
+subject	8	stale-125	8	2	1	8	4	live	live	complete	current	1.37
+subject	8	stale-126	8	2	1	7	5	live	live	complete	current	1.41
+subject	8	stale-127	8	2	1	7	2	live	live	complete	current	1.40
+subject	32	stale-0	32	2	1	32	20	live	live	complete	current	2.37
+subject	32	stale-1	32	2	1	32	6	live	live	complete	current	2.32
+subject	32	stale-2	32	2	1	32	22	live	live	complete	current	2.29
+subject	32	stale-3	32	2	1	32	14	live	live	complete	current	2.62
+subject	32	stale-4	32	16	1	32	15	live	live	complete	current	2.28
+subject	32	stale-5	32	2	1	32	9	live	live	complete	current	2.41
+subject	32	stale-6	32	2	1	32	5	live	live	complete	current	2.33
+subject	32	stale-7	32	2	1	32	3	live	live	complete	current	2.27
+subject	32	stale-8	32	16	2	32	5	live	live	complete	current	2.19
+subject	32	stale-9	32	2	1	31	17	live	live	complete	current	2.40
+subject	32	stale-10	32	2	1	32	19	live	live	complete	current	2.36
+subject	32	stale-11	32	2	1	32	15	live	live	complete	current	2.27
+subject	32	stale-12	32	2	1	32	3	live	live	complete	current	2.23
+subject	32	stale-13	32	2	1	32	7	live	live	complete	current	2.34
+subject	32	stale-14	32	2	1	32	20	live	live	complete	current	2.35
+subject	32	stale-15	32	2	1	32	11	live	live	complete	current	2.24
+subject	32	stale-16	32	2	1	31	22	live	live	complete	current	2.19
+subject	32	stale-17	32	2	1	31	20	live	live	complete	current	2.26
+subject	32	stale-18	32	2	1	31	11	live	live	complete	current	2.35
+subject	32	stale-19	32	2	1	31	23	live	live	complete	current	2.27
+subject	32	stale-20	32	2	1	31	8	live	live	complete	current	2.17
+subject	32	stale-21	32	2	1	31	18	live	live	complete	current	2.23
+subject	32	stale-22	32	2	1	31	18	live	live	complete	current	2.37
+subject	32	stale-23	32	2	1	31	17	live	live	complete	current	2.35
+subject	32	stale-24	32	2	1	31	5	live	live	complete	current	2.19
+subject	32	stale-25	32	2	1	30	20	live	live	complete	current	2.22
+subject	32	stale-26	32	2	1	31	4	live	live	complete	current	2.27
+subject	32	stale-27	32	2	1	31	1	live	live	complete	current	2.28
+subject	32	stale-28	32	2	1	31	21	live	live	complete	current	2.20
+subject	32	stale-29	32	2	1	31	21	live	live	complete	current	2.16
+subject	32	stale-30	32	2	1	31	5	live	live	complete	current	2.16
+subject	32	stale-31	32	2	1	30	11	live	live	complete	current	2.36
+subject	32	stale-32	32	2	1	32	17	live	live	complete	current	2.33
+subject	32	stale-33	32	2	1	32	11	live	live	complete	current	2.24
+subject	32	stale-34	32	2	1	32	11	live	live	complete	current	2.19
+subject	32	stale-35	32	2	1	32	3	live	live	complete	current	2.42
+subject	32	stale-36	32	2	1	32	14	live	live	complete	current	2.32
+subject	32	stale-37	32	2	1	30	7	live	live	complete	current	2.23
+subject	32	stale-38	32	2	1	32	11	live	live	complete	current	2.27
+subject	32	stale-39	32	2	1	32	7	live	live	complete	current	2.35
+subject	32	stale-40	32	2	1	32	14	live	live	complete	current	2.30
+subject	32	stale-41	32	2	1	31	22	live	live	complete	current	2.25
+subject	32	stale-42	32	2	1	32	20	live	live	complete	current	2.23
+subject	32	stale-43	32	2	1	32	10	live	live	complete	current	2.20
+subject	32	stale-44	32	2	1	32	8	live	live	complete	current	2.31
+subject	32	stale-45	32	2	1	31	17	live	live	complete	current	2.32
+subject	32	stale-46	32	2	1	30	19	live	live	complete	current	2.23
+subject	32	stale-47	32	2	1	29	4	live	live	complete	current	2.25
+subject	32	stale-48	32	2	1	32	7	live	live	complete	current	2.34
+subject	32	stale-49	32	2	1	32	8	live	live	complete	current	2.29
+subject	32	stale-50	32	2	1	32	18	live	live	complete	current	2.20
+subject	32	stale-51	32	2	1	32	23	live	live	complete	current	2.19
+subject	32	stale-52	32	2	1	32	13	live	live	complete	current	2.24
+subject	32	stale-53	32	2	1	32	2	live	live	complete	current	2.33
+subject	32	stale-54	32	2	1	32	11	live	live	complete	current	2.31
+subject	32	stale-55	32	2	1	32	1	live	live	complete	current	2.23
+subject	32	stale-56	32	2	1	32	7	live	live	complete	current	2.20
+subject	32	stale-57	32	2	1	31	13	live	live	complete	current	2.38
+subject	32	stale-58	32	2	1	32	16	live	live	complete	current	2.32
+subject	32	stale-59	32	2	1	32	18	live	live	complete	current	2.23
+subject	32	stale-60	32	2	1	31	21	live	live	complete	current	2.21
+subject	32	stale-61	32	2	1	30	4	live	live	complete	current	2.30
+subject	32	stale-62	32	2	1	29	7	live	live	complete	current	2.29
+subject	32	stale-63	32	2	1	28	19	live	live	complete	current	2.23
+subject	32	stale-64	32	2	1	32	3	live	live	complete	current	2.31
+subject	32	stale-65	32	2	1	32	17	live	live	complete	current	2.37
+subject	32	stale-66	32	2	1	32	19	live	live	complete	current	2.46
+subject	32	stale-67	32	2	1	32	13	live	live	complete	current	2.41
+subject	32	stale-68	32	2	1	32	16	live	live	complete	current	2.34
+subject	32	stale-69	32	2	1	32	7	live	live	complete	current	2.33
+subject	32	stale-70	32	2	1	32	22	live	live	complete	current	2.49
+subject	32	stale-71	32	2	1	32	13	live	live	complete	current	2.44
+subject	32	stale-72	32	2	1	32	23	live	live	complete	current	2.31
+subject	32	stale-73	32	2	1	31	7	live	live	complete	current	2.36
+subject	32	stale-74	32	2	1	32	19	live	live	complete	current	2.45
+subject	32	stale-75	32	2	1	31	4	live	live	complete	current	2.41
+subject	32	stale-76	32	2	1	30	8	live	live	complete	current	2.29
+subject	32	stale-77	32	2	1	28	5	live	live	complete	current	2.27
+subject	32	stale-78	32	2	1	28	21	live	live	complete	current	2.47
+subject	32	stale-79	32	2	1	27	15	live	live	complete	current	5.16
+subject	32	stale-80	32	2	1	32	2	live	live	complete	current	2.29
+subject	32	stale-81	32	2	1	32	3	live	live	complete	current	2.37
+subject	32	stale-82	32	2	1	32	15	live	live	complete	current	2.33
+subject	32	stale-83	32	2	1	32	9	live	live	complete	current	2.30
+subject	32	stale-84	32	2	1	32	7	live	live	complete	current	2.19
+subject	32	stale-85	32	2	1	32	14	live	live	complete	current	2.33
+subject	32	stale-86	32	2	1	32	4	live	live	complete	current	2.36
+subject	32	stale-87	32	2	1	32	6	live	live	complete	current	2.18
+subject	32	stale-88	32	2	1	32	17	live	live	complete	current	2.19
+subject	32	stale-89	32	2	1	31	10	live	live	complete	current	2.26
+subject	32	stale-90	32	2	1	31	14	live	live	complete	current	2.32
+subject	32	stale-91	32	2	1	30	20	live	live	complete	current	2.25
+subject	32	stale-92	32	2	1	29	12	live	live	complete	current	2.22
+subject	32	stale-93	32	2	1	28	23	live	live	complete	current	2.21
+subject	32	stale-94	32	2	1	27	19	live	live	complete	current	2.33
+subject	32	stale-95	32	2	1	26	22	live	live	complete	current	2.30
+subject	32	stale-96	32	2	1	32	22	live	live	complete	current	2.28
+subject	32	stale-97	32	2	1	32	19	live	live	complete	current	2.21
+subject	32	stale-98	32	2	1	32	10	live	live	complete	current	2.28
+subject	32	stale-99	32	2	1	32	2	live	live	complete	current	2.36
+subject	32	stale-100	32	2	1	32	15	live	live	complete	current	2.20
+subject	32	stale-101	32	2	1	32	8	live	live	complete	current	2.21
+subject	32	stale-102	32	2	1	32	17	live	live	complete	current	2.17
+subject	32	stale-103	32	2	1	32	12	live	live	complete	current	2.41
+subject	32	stale-104	32	2	1	32	1	live	live	complete	current	2.26
+subject	32	stale-105	32	2	1	31	3	live	live	complete	current	2.24
+subject	32	stale-106	32	2	1	30	11	live	live	complete	current	2.23
+subject	32	stale-107	32	2	1	29	5	live	live	complete	current	2.30
+subject	32	stale-108	32	2	1	28	6	live	live	complete	current	2.30
+subject	32	stale-109	32	2	1	27	18	live	live	complete	current	2.24
+subject	32	stale-110	32	2	1	26	22	live	live	complete	current	2.20
+subject	32	stale-111	32	2	1	25	15	live	live	complete	current	2.23
+subject	32	stale-112	32	2	1	31	1	live	live	complete	current	2.40
+subject	32	stale-113	32	2	1	31	12	live	live	complete	current	2.36
+subject	32	stale-114	32	2	1	31	23	live	live	complete	current	2.25
+subject	32	stale-115	32	2	1	31	15	live	live	complete	current	2.30
+subject	32	stale-116	32	2	1	31	16	live	live	complete	current	2.42
+subject	32	stale-117	32	2	1	31	22	live	live	complete	current	2.35
+subject	32	stale-118	32	2	1	31	22	live	live	complete	current	2.32
+subject	32	stale-119	32	2	1	31	18	live	live	complete	current	2.30
+subject	32	stale-120	32	2	1	31	7	live	live	complete	current	2.41
+subject	32	stale-121	32	2	1	30	21	live	live	complete	current	2.37
+subject	32	stale-122	32	2	1	29	4	live	live	complete	current	2.26
+subject	32	stale-123	32	2	1	28	17	live	live	complete	current	2.23
+subject	32	stale-124	32	2	1	27	11	live	live	complete	current	2.32
+subject	32	stale-125	32	2	1	25	10	live	live	complete	current	2.34
+subject	32	stale-126	32	2	1	25	7	live	live	complete	current	2.27
+subject	32	stale-127	32	2	1	24	2	live	live	complete	current	2.26
+held-stale	1	stale-0	1	1	0	1		stale	absent	complete	current	1.29
+held-stale	1	stale-1	1	1	0	1		stale	absent	complete	current	1.32
+held-stale	1	stale-2	1	1	0	1		stale	absent	complete	current	1.29
+held-stale	1	stale-3	1	1	0	1		stale	absent	complete	current	1.30
+held-stale	1	stale-4	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-5	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-6	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-7	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-8	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-9	1	1	0	1		stale	absent	complete	current	1.34
+held-stale	1	stale-10	1	1	0	1		stale	absent	complete	current	1.74
+held-stale	1	stale-11	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-12	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-13	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-14	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-15	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-16	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-17	1	1	0	1		stale	absent	complete	current	1.24
+held-stale	1	stale-18	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-19	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-20	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-21	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-22	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-23	1	1	0	1		stale	absent	complete	current	1.50
+held-stale	1	stale-24	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-25	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-26	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-27	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-28	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-29	1	1	0	1		stale	absent	complete	current	1.14
+held-stale	1	stale-30	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-31	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-32	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-33	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-34	1	1	0	1		stale	absent	complete	current	1.28
+held-stale	1	stale-35	1	1	0	1		stale	absent	complete	current	1.26
+held-stale	1	stale-36	1	1	0	1		stale	absent	complete	current	1.55
+held-stale	1	stale-37	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-38	1	1	0	1		stale	absent	complete	current	1.24
+held-stale	1	stale-39	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-40	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-41	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-42	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-43	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-44	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-45	1	1	0	1		stale	absent	complete	current	1.28
+held-stale	1	stale-46	1	1	0	1		stale	absent	complete	current	1.31
+held-stale	1	stale-47	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-48	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-49	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-50	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-51	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-52	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-53	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-54	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-55	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-56	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-57	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-58	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-59	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-60	1	1	0	1		stale	absent	complete	current	1.17
+held-stale	1	stale-61	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-62	1	1	0	1		stale	absent	complete	current	1.50
+held-stale	1	stale-63	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-64	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-65	1	1	0	1		stale	absent	complete	current	1.24
+held-stale	1	stale-66	1	1	0	1		stale	absent	complete	current	1.37
+held-stale	1	stale-67	1	1	0	1		stale	absent	complete	current	1.31
+held-stale	1	stale-68	1	1	0	1		stale	absent	complete	current	1.31
+held-stale	1	stale-69	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-70	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-71	1	1	0	1		stale	absent	complete	current	1.26
+held-stale	1	stale-72	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-73	1	1	0	1		stale	absent	complete	current	1.29
+held-stale	1	stale-74	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-75	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-76	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-77	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-78	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-79	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-80	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-81	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-82	1	1	0	1		stale	absent	complete	current	1.28
+held-stale	1	stale-83	1	1	0	1		stale	absent	complete	current	1.25
+held-stale	1	stale-84	1	1	0	1		stale	absent	complete	current	1.17
+held-stale	1	stale-85	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-86	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-87	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-88	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-89	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-90	1	1	0	1		stale	absent	complete	current	1.35
+held-stale	1	stale-91	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-92	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-93	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-94	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-95	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-96	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-97	1	1	0	1		stale	absent	complete	current	1.14
+held-stale	1	stale-98	1	1	0	1		stale	absent	complete	current	1.26
+held-stale	1	stale-99	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-100	1	1	0	1		stale	absent	complete	current	1.17
+held-stale	1	stale-101	1	1	0	1		stale	absent	complete	current	1.17
+held-stale	1	stale-102	1	1	0	1		stale	absent	complete	current	1.17
+held-stale	1	stale-103	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-104	1	1	0	1		stale	absent	complete	current	1.15
+held-stale	1	stale-105	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-106	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-107	1	1	0	1		stale	absent	complete	current	1.20
+held-stale	1	stale-108	1	1	0	1		stale	absent	complete	current	1.18
+held-stale	1	stale-109	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-110	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-111	1	1	0	1		stale	absent	complete	current	1.16
+held-stale	1	stale-112	1	1	0	1		stale	absent	complete	current	1.24
+held-stale	1	stale-113	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-114	1	1	0	1		stale	absent	complete	current	1.38
+held-stale	1	stale-115	1	1	0	1		stale	absent	complete	current	1.41
+held-stale	1	stale-116	1	1	0	1		stale	absent	complete	current	1.26
+held-stale	1	stale-117	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-118	1	1	0	1		stale	absent	complete	current	1.30
+held-stale	1	stale-119	1	1	0	1		stale	absent	complete	current	1.27
+held-stale	1	stale-120	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-121	1	1	0	1		stale	absent	complete	current	1.22
+held-stale	1	stale-122	1	1	0	1		stale	absent	complete	current	1.28
+held-stale	1	stale-123	1	1	0	1		stale	absent	complete	current	1.24
+held-stale	1	stale-124	1	1	0	1		stale	absent	complete	current	1.23
+held-stale	1	stale-125	1	1	0	1		stale	absent	complete	current	1.19
+held-stale	1	stale-126	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	1	stale-127	1	1	0	1		stale	absent	complete	current	1.21
+held-stale	2	stale-0	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-1	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-2	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-3	2	1	2	2	1	stale	live	complete	current	1.34
+held-stale	2	stale-4	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-5	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-6	2	1	2	2	1	stale	live	complete	current	1.29
+held-stale	2	stale-7	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-8	2	1	0	2		stale	absent	complete	current	1.20
+held-stale	2	stale-9	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-10	2	1	2	2	1	stale	live	complete	current	1.30
+held-stale	2	stale-11	2	1	2	2	1	stale	live	complete	current	1.77
+held-stale	2	stale-12	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-13	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-14	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-15	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-16	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-17	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-18	2	1	2	2	1	stale	live	complete	current	1.31
+held-stale	2	stale-19	2	1	2	2	1	stale	live	complete	current	1.29
+held-stale	2	stale-20	2	1	2	2	1	stale	live	complete	current	1.17
+held-stale	2	stale-21	2	1	2	2	1	stale	live	complete	current	1.17
+held-stale	2	stale-22	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-23	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-24	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-25	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-26	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-27	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-28	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-29	2	1	2	2	1	stale	live	complete	current	1.17
+held-stale	2	stale-30	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-31	2	1	2	2	1	stale	live	complete	current	1.17
+held-stale	2	stale-32	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-33	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-34	2	1	2	2	1	stale	live	complete	current	1.35
+held-stale	2	stale-35	2	1	2	2	1	stale	live	complete	current	1.32
+held-stale	2	stale-36	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-37	2	1	2	2	1	stale	live	complete	current	1.21
+held-stale	2	stale-38	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-39	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-40	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-41	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-42	2	1	2	2	1	stale	live	complete	current	1.34
+held-stale	2	stale-43	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-44	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-45	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-46	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-47	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-48	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-49	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-50	2	1	2	2	1	stale	live	complete	current	1.35
+held-stale	2	stale-51	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-52	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-53	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-54	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-55	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-56	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-57	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-58	2	1	2	2	1	stale	live	complete	current	1.34
+held-stale	2	stale-59	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-60	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-61	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-62	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-63	2	1	2	2	1	stale	live	complete	current	1.21
+held-stale	2	stale-64	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-65	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-66	2	1	2	2	1	stale	live	complete	current	1.38
+held-stale	2	stale-67	2	1	2	2	1	stale	live	complete	current	1.38
+held-stale	2	stale-68	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-69	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-70	2	1	2	2	1	stale	live	complete	current	1.29
+held-stale	2	stale-71	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-72	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-73	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-74	2	1	2	2	1	stale	live	complete	current	1.40
+held-stale	2	stale-75	2	1	2	2	1	stale	live	complete	current	1.32
+held-stale	2	stale-76	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-77	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-78	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-79	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-80	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-81	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-82	2	1	2	2	1	stale	live	complete	current	1.33
+held-stale	2	stale-83	2	1	2	2	1	stale	live	complete	current	1.30
+held-stale	2	stale-84	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-85	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-86	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-87	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-88	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-89	2	1	2	2	1	stale	live	complete	current	1.30
+held-stale	2	stale-90	2	1	2	2	1	stale	live	complete	current	1.30
+held-stale	2	stale-91	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-92	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-93	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-94	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-95	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-96	2	1	2	2	1	stale	live	complete	current	1.22
+held-stale	2	stale-97	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-98	2	1	2	2	1	stale	live	complete	current	1.31
+held-stale	2	stale-99	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-100	2	1	2	2	1	stale	live	complete	current	1.60
+held-stale	2	stale-101	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-102	2	1	2	2	1	stale	live	complete	current	1.18
+held-stale	2	stale-103	2	1	2	2	1	stale	live	complete	current	1.26
+held-stale	2	stale-104	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-105	2	1	2	2	1	stale	live	complete	current	1.34
+held-stale	2	stale-106	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-107	2	1	2	2	1	stale	live	complete	current	1.23
+held-stale	2	stale-108	2	1	2	2	1	stale	live	complete	current	1.21
+held-stale	2	stale-109	2	1	2	2	1	stale	live	complete	current	1.20
+held-stale	2	stale-110	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-111	2	1	2	2	1	stale	live	complete	current	1.19
+held-stale	2	stale-112	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-113	2	1	2	2	1	stale	live	complete	current	1.38
+held-stale	2	stale-114	2	1	2	2	1	stale	live	complete	current	1.34
+held-stale	2	stale-115	2	1	2	2	1	stale	live	complete	current	1.29
+held-stale	2	stale-116	2	1	2	2	1	stale	live	complete	current	1.49
+held-stale	2	stale-117	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	2	stale-118	2	1	2	2	1	stale	live	complete	current	1.30
+held-stale	2	stale-119	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-120	2	1	2	2	1	stale	live	complete	current	1.29
+held-stale	2	stale-121	2	1	2	2	1	stale	live	complete	current	1.32
+held-stale	2	stale-122	2	1	2	2	1	stale	live	complete	current	1.28
+held-stale	2	stale-123	2	1	2	2	1	stale	live	complete	current	1.31
+held-stale	2	stale-124	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-125	2	1	2	2	1	stale	live	complete	current	1.24
+held-stale	2	stale-126	2	1	2	2	1	stale	live	complete	current	1.27
+held-stale	2	stale-127	2	1	2	2	1	stale	live	complete	current	1.25
+held-stale	8	stale-0	8	1	2	8	6	stale	live	complete	current	1.51
+held-stale	8	stale-1	8	1	2	8	1	stale	live	complete	current	1.46
+held-stale	8	stale-2	8	1	2	8	6	stale	live	complete	current	1.44
+held-stale	8	stale-3	8	1	2	8	3	stale	live	complete	current	1.49
+held-stale	8	stale-4	8	1	2	8	1	stale	live	complete	current	1.40
+held-stale	8	stale-5	8	1	2	8	2	stale	live	complete	current	1.43
+held-stale	8	stale-6	8	1	2	8	2	stale	live	complete	current	1.47
+held-stale	8	stale-7	8	1	2	8	2	stale	live	complete	current	1.60
+held-stale	8	stale-8	8	1	3	8	2	stale	live	complete	current	1.56
+held-stale	8	stale-9	8	1	2	8	3	stale	live	complete	current	1.49
+held-stale	8	stale-10	8	1	2	8	3	stale	live	complete	current	1.43
+held-stale	8	stale-11	8	1	2	8	4	stale	live	complete	current	1.44
+held-stale	8	stale-12	8	1	2	8	1	stale	live	complete	current	1.42
+held-stale	8	stale-13	8	1	2	8	1	stale	live	complete	current	1.42
+held-stale	8	stale-14	8	1	2	8	4	stale	live	complete	current	1.57
+held-stale	8	stale-15	8	1	2	8	2	stale	live	complete	current	1.52
+held-stale	8	stale-16	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-17	8	1	2	8	7	stale	live	complete	current	1.38
+held-stale	8	stale-18	8	1	2	8	3	stale	live	complete	current	1.39
+held-stale	8	stale-19	8	1	2	8	7	stale	live	complete	current	1.46
+held-stale	8	stale-20	8	1	2	8	3	stale	live	complete	current	1.42
+held-stale	8	stale-21	8	1	2	8	7	stale	live	complete	current	1.48
+held-stale	8	stale-22	8	1	2	8	5	stale	live	complete	current	1.52
+held-stale	8	stale-23	8	1	2	8	6	stale	live	complete	current	1.45
+held-stale	8	stale-24	8	1	2	8	4	stale	live	complete	current	1.38
+held-stale	8	stale-25	8	1	2	8	6	stale	live	complete	current	1.41
+held-stale	8	stale-26	8	1	2	8	2	stale	live	complete	current	1.44
+held-stale	8	stale-27	8	1	2	8	1	stale	live	complete	current	1.44
+held-stale	8	stale-28	8	1	2	8	7	stale	live	complete	current	1.53
+held-stale	8	stale-29	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-30	8	1	2	8	2	stale	live	complete	current	1.43
+held-stale	8	stale-31	8	1	2	8	4	stale	live	complete	current	1.40
+held-stale	8	stale-32	8	1	2	8	5	stale	live	complete	current	1.43
+held-stale	8	stale-33	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-34	8	1	2	8	7	stale	live	complete	current	1.51
+held-stale	8	stale-35	8	1	2	8	3	stale	live	complete	current	1.54
+held-stale	8	stale-36	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-37	8	1	2	8	5	stale	live	complete	current	1.39
+held-stale	8	stale-38	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-39	8	1	2	8	7	stale	live	complete	current	1.48
+held-stale	8	stale-40	8	1	2	8	7	stale	live	complete	current	1.40
+held-stale	8	stale-41	8	1	2	7	6	stale	live	complete	current	1.64
+held-stale	8	stale-42	8	1	2	8	7	stale	live	complete	current	1.56
+held-stale	8	stale-43	8	1	2	8	7	stale	live	complete	current	1.46
+held-stale	8	stale-44	8	1	2	8	7	stale	live	complete	current	1.46
+held-stale	8	stale-45	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-46	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-47	8	1	2	8	4	stale	live	complete	current	1.44
+held-stale	8	stale-48	8	1	2	8	5	stale	live	complete	current	1.61
+held-stale	8	stale-49	8	1	2	8	7	stale	live	complete	current	1.52
+held-stale	8	stale-50	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-51	8	1	2	8	7	stale	live	complete	current	1.42
+held-stale	8	stale-52	8	1	2	8	7	stale	live	complete	current	1.48
+held-stale	8	stale-53	8	1	2	8	2	stale	live	complete	current	1.46
+held-stale	8	stale-54	8	1	2	8	7	stale	live	complete	current	1.52
+held-stale	8	stale-55	8	1	2	8	1	stale	live	complete	current	1.53
+held-stale	8	stale-56	8	1	2	8	7	stale	live	complete	current	1.46
+held-stale	8	stale-57	8	1	2	7	6	stale	live	complete	current	1.46
+held-stale	8	stale-58	8	1	2	8	7	stale	live	complete	current	1.45
+held-stale	8	stale-59	8	1	2	8	7	stale	live	complete	current	1.42
+held-stale	8	stale-60	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-61	8	1	2	8	4	stale	live	complete	current	1.51
+held-stale	8	stale-62	8	1	2	8	7	stale	live	complete	current	2.14
+held-stale	8	stale-63	8	1	2	8	7	stale	live	complete	current	1.48
+held-stale	8	stale-64	8	1	2	8	4	stale	live	complete	current	1.52
+held-stale	8	stale-65	8	1	2	8	6	stale	live	complete	current	1.52
+held-stale	8	stale-66	8	1	2	8	5	stale	live	complete	current	1.50
+held-stale	8	stale-67	8	1	2	8	5	stale	live	complete	current	1.61
+held-stale	8	stale-68	8	1	2	8	6	stale	live	complete	current	1.59
+held-stale	8	stale-69	8	1	2	8	5	stale	live	complete	current	1.54
+held-stale	8	stale-70	8	1	2	8	5	stale	live	complete	current	1.56
+held-stale	8	stale-71	8	1	2	8	5	stale	live	complete	current	1.55
+held-stale	8	stale-72	8	1	2	8	6	stale	live	complete	current	1.90
+held-stale	8	stale-73	8	1	2	7	4	stale	live	complete	current	1.61
+held-stale	8	stale-74	8	1	2	8	6	stale	live	complete	current	1.62
+held-stale	8	stale-75	8	1	2	8	5	stale	live	complete	current	1.55
+held-stale	8	stale-76	8	1	2	8	5	stale	live	complete	current	1.49
+held-stale	8	stale-77	8	1	2	8	3	stale	live	complete	current	1.52
+held-stale	8	stale-78	8	1	2	8	6	stale	live	complete	current	1.52
+held-stale	8	stale-79	8	1	2	8	6	stale	live	complete	current	1.51
+held-stale	8	stale-80	8	1	2	8	2	stale	live	complete	current	1.62
+held-stale	8	stale-81	8	1	2	8	3	stale	live	complete	current	1.55
+held-stale	8	stale-82	8	1	2	8	7	stale	live	complete	current	1.88
+held-stale	8	stale-83	8	1	2	8	7	stale	live	complete	current	1.52
+held-stale	8	stale-84	8	1	2	8	7	stale	live	complete	current	1.48
+held-stale	8	stale-85	8	1	2	8	7	stale	live	complete	current	1.45
+held-stale	8	stale-86	8	1	2	8	4	stale	live	complete	current	1.55
+held-stale	8	stale-87	8	1	2	8	6	stale	live	complete	current	1.50
+held-stale	8	stale-88	8	1	2	8	7	stale	live	complete	current	1.47
+held-stale	8	stale-89	8	1	2	7	6	stale	live	complete	current	1.47
+held-stale	8	stale-90	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-91	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-92	8	1	2	8	7	stale	live	complete	current	1.45
+held-stale	8	stale-93	8	1	2	8	7	stale	live	complete	current	1.60
+held-stale	8	stale-94	8	1	2	8	7	stale	live	complete	current	1.52
+held-stale	8	stale-95	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-96	8	1	2	8	6	stale	live	complete	current	1.47
+held-stale	8	stale-97	8	1	2	8	7	stale	live	complete	current	1.45
+held-stale	8	stale-98	8	1	2	8	7	stale	live	complete	current	1.46
+held-stale	8	stale-99	8	1	2	8	2	stale	live	complete	current	1.50
+held-stale	8	stale-100	8	1	2	8	7	stale	live	complete	current	1.54
+held-stale	8	stale-101	8	1	2	8	7	stale	live	complete	current	1.50
+held-stale	8	stale-102	8	1	2	8	7	stale	live	complete	current	1.39
+held-stale	8	stale-103	8	1	2	8	7	stale	live	complete	current	1.49
+held-stale	8	stale-104	8	1	2	8	1	stale	live	complete	current	1.47
+held-stale	8	stale-105	8	1	2	7	3	stale	live	complete	current	1.46
+held-stale	8	stale-106	8	1	2	8	7	stale	live	complete	current	1.51
+held-stale	8	stale-107	8	1	2	8	5	stale	live	complete	current	1.53
+held-stale	8	stale-108	8	1	2	8	6	stale	live	complete	current	1.45
+held-stale	8	stale-109	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-110	8	1	2	8	7	stale	live	complete	current	1.44
+held-stale	8	stale-111	8	1	2	8	7	stale	live	complete	current	1.43
+held-stale	8	stale-112	8	1	2	7	1	stale	live	complete	current	1.54
+held-stale	8	stale-113	8	1	2	7	5	stale	live	complete	current	1.59
+held-stale	8	stale-114	8	1	2	7	6	stale	live	complete	current	1.82
+held-stale	8	stale-115	8	1	2	7	6	stale	live	complete	current	1.57
+held-stale	8	stale-116	8	1	2	7	5	stale	live	complete	current	1.50
+held-stale	8	stale-117	8	1	2	7	6	stale	live	complete	current	1.52
+held-stale	8	stale-118	8	1	2	7	6	stale	live	complete	current	1.53
+held-stale	8	stale-119	8	1	2	7	6	stale	live	complete	current	1.65
+held-stale	8	stale-120	8	1	2	7	5	stale	live	complete	current	1.60
+held-stale	8	stale-121	8	1	2	6	5	stale	live	complete	current	1.58
+held-stale	8	stale-122	8	1	2	7	4	stale	live	complete	current	1.51
+held-stale	8	stale-123	8	1	2	7	6	stale	live	complete	current	1.50
+held-stale	8	stale-124	8	1	2	7	6	stale	live	complete	current	1.97
+held-stale	8	stale-125	8	1	2	8	4	stale	live	complete	current	1.55
+held-stale	8	stale-126	8	1	2	7	5	stale	live	complete	current	1.57
+held-stale	8	stale-127	8	1	2	7	2	stale	live	complete	current	1.53
+held-stale	32	stale-0	32	1	2	32	20	stale	live	complete	current	2.49
+held-stale	32	stale-1	32	1	2	32	17	stale	live	complete	current	2.39
+held-stale	32	stale-2	32	1	2	32	22	stale	live	complete	current	2.40
+held-stale	32	stale-3	32	1	2	32	15	stale	live	complete	current	2.51
+held-stale	32	stale-4	32	1	2	32	17	stale	live	complete	current	2.37
+held-stale	32	stale-5	32	1	2	32	18	stale	live	complete	current	2.37
+held-stale	32	stale-6	32	1	2	32	14	stale	live	complete	current	2.46
+held-stale	32	stale-7	32	1	2	32	14	stale	live	complete	current	2.46
+held-stale	32	stale-8	32	1	3	32	18	stale	live	complete	current	2.32
+held-stale	32	stale-9	32	1	2	31	17	stale	live	complete	current	2.41
+held-stale	32	stale-10	32	1	2	32	19	stale	live	complete	current	2.87
+held-stale	32	stale-11	32	1	2	32	20	stale	live	complete	current	2.48
+held-stale	32	stale-12	32	1	2	32	17	stale	live	complete	current	2.38
+held-stale	32	stale-13	32	1	2	32	17	stale	live	complete	current	2.33
+held-stale	32	stale-14	32	1	2	32	20	stale	live	complete	current	2.39
+held-stale	32	stale-15	32	1	2	32	18	stale	live	complete	current	2.45
+held-stale	32	stale-16	32	1	2	31	22	stale	live	complete	current	2.35
+held-stale	32	stale-17	32	1	2	31	24	stale	live	complete	current	2.31
+held-stale	32	stale-18	32	1	2	31	19	stale	live	complete	current	2.26
+held-stale	32	stale-19	32	1	2	31	23	stale	live	complete	current	2.42
+held-stale	32	stale-20	32	1	2	31	19	stale	live	complete	current	2.29
+held-stale	32	stale-21	32	1	2	31	23	stale	live	complete	current	2.30
+held-stale	32	stale-22	32	1	2	31	21	stale	live	complete	current	2.32
+held-stale	32	stale-23	32	1	2	31	22	stale	live	complete	current	2.45
+held-stale	32	stale-24	32	1	2	31	20	stale	live	complete	current	2.36
+held-stale	32	stale-25	32	1	2	30	20	stale	live	complete	current	2.33
+held-stale	32	stale-26	32	1	2	31	18	stale	live	complete	current	2.29
+held-stale	32	stale-27	32	1	2	31	17	stale	live	complete	current	2.39
+held-stale	32	stale-28	32	1	2	31	24	stale	live	complete	current	2.37
+held-stale	32	stale-29	32	1	2	31	23	stale	live	complete	current	2.31
+held-stale	32	stale-30	32	1	2	31	18	stale	live	complete	current	2.81
+held-stale	32	stale-31	32	1	2	31	20	stale	live	complete	current	2.39
+held-stale	32	stale-32	32	1	2	32	17	stale	live	complete	current	2.45
+held-stale	32	stale-33	32	1	2	32	11	stale	live	complete	current	2.33
+held-stale	32	stale-34	32	1	2	32	11	stale	live	complete	current	2.35
+held-stale	32	stale-35	32	1	2	32	3	stale	live	complete	current	2.45
+held-stale	32	stale-36	32	1	2	32	14	stale	live	complete	current	2.38
+held-stale	32	stale-37	32	1	2	30	7	stale	live	complete	current	2.34
+held-stale	32	stale-38	32	1	2	32	11	stale	live	complete	current	2.38
+held-stale	32	stale-39	32	1	2	32	7	stale	live	complete	current	2.41
+held-stale	32	stale-40	32	1	2	32	14	stale	live	complete	current	2.45
+held-stale	32	stale-41	32	1	2	31	22	stale	live	complete	current	2.34
+held-stale	32	stale-42	32	1	2	32	20	stale	live	complete	current	2.29
+held-stale	32	stale-43	32	1	2	32	10	stale	live	complete	current	2.29
+held-stale	32	stale-44	32	1	2	32	8	stale	live	complete	current	2.51
+held-stale	32	stale-45	32	1	2	31	17	stale	live	complete	current	2.40
+held-stale	32	stale-46	32	1	2	30	19	stale	live	complete	current	2.30
+held-stale	32	stale-47	32	1	2	29	4	stale	live	complete	current	2.31
+held-stale	32	stale-48	32	1	2	32	7	stale	live	complete	current	2.46
+held-stale	32	stale-49	32	1	2	32	8	stale	live	complete	current	2.38
+held-stale	32	stale-50	32	1	2	32	18	stale	live	complete	current	2.35
+held-stale	32	stale-51	32	1	2	32	23	stale	live	complete	current	2.25
+held-stale	32	stale-52	32	1	2	32	13	stale	live	complete	current	2.42
+held-stale	32	stale-53	32	1	2	32	2	stale	live	complete	current	2.36
+held-stale	32	stale-54	32	1	2	32	11	stale	live	complete	current	2.35
+held-stale	32	stale-55	32	1	2	32	1	stale	live	complete	current	2.34
+held-stale	32	stale-56	32	1	2	32	7	stale	live	complete	current	2.41
+held-stale	32	stale-57	32	1	2	31	13	stale	live	complete	current	2.44
+held-stale	32	stale-58	32	1	2	32	16	stale	live	complete	current	2.32
+held-stale	32	stale-59	32	1	2	32	18	stale	live	complete	current	2.30
+held-stale	32	stale-60	32	1	2	31	21	stale	live	complete	current	2.36
+held-stale	32	stale-61	32	1	2	30	4	stale	live	complete	current	2.40
+held-stale	32	stale-62	32	1	2	29	7	stale	live	complete	current	2.30
+held-stale	32	stale-63	32	1	2	28	19	stale	live	complete	current	2.26
+held-stale	32	stale-64	32	1	2	32	28	stale	live	complete	current	2.47
+held-stale	32	stale-65	32	1	2	32	30	stale	live	complete	current	2.47
+held-stale	32	stale-66	32	1	2	32	29	stale	live	complete	current	2.40
+held-stale	32	stale-67	32	1	2	32	29	stale	live	complete	current	2.40
+held-stale	32	stale-68	32	1	2	32	30	stale	live	complete	current	2.41
+held-stale	32	stale-69	32	1	2	32	29	stale	live	complete	current	2.46
+held-stale	32	stale-70	32	1	2	32	29	stale	live	complete	current	2.54
+held-stale	32	stale-71	32	1	2	32	29	stale	live	complete	current	2.40
+held-stale	32	stale-72	32	1	2	32	30	stale	live	complete	current	2.33
+held-stale	32	stale-73	32	1	2	31	28	stale	live	complete	current	2.52
+held-stale	32	stale-74	32	1	2	32	30	stale	live	complete	current	2.45
+held-stale	32	stale-75	32	1	2	32	29	stale	live	complete	current	2.37
+held-stale	32	stale-76	32	1	2	32	29	stale	live	complete	current	2.34
+held-stale	32	stale-77	32	1	2	28	19	stale	live	complete	current	2.52
+held-stale	32	stale-78	32	1	2	32	30	stale	live	complete	current	2.45
+held-stale	32	stale-79	32	1	2	32	30	stale	live	complete	current	2.37
+held-stale	32	stale-80	32	1	2	32	2	stale	live	complete	current	2.34
+held-stale	32	stale-81	32	1	2	32	3	stale	live	complete	current	2.39
+held-stale	32	stale-82	32	1	2	32	15	stale	live	complete	current	2.38
+held-stale	32	stale-83	32	1	2	32	9	stale	live	complete	current	2.81
+held-stale	32	stale-84	32	1	2	32	7	stale	live	complete	current	2.29
+held-stale	32	stale-85	32	1	2	32	14	stale	live	complete	current	2.43
+held-stale	32	stale-86	32	1	2	32	4	stale	live	complete	current	2.41
+held-stale	32	stale-87	32	1	2	32	6	stale	live	complete	current	2.27
+held-stale	32	stale-88	32	1	2	32	17	stale	live	complete	current	2.27
+held-stale	32	stale-89	32	1	2	31	10	stale	live	complete	current	2.40
+held-stale	32	stale-90	32	1	2	31	14	stale	live	complete	current	2.45
+held-stale	32	stale-91	32	1	2	30	20	stale	live	complete	current	2.33
+held-stale	32	stale-92	32	1	2	29	12	stale	live	complete	current	2.27
+held-stale	32	stale-93	32	1	2	28	23	stale	live	complete	current	2.37
+held-stale	32	stale-94	32	1	2	27	19	stale	live	complete	current	2.40
+held-stale	32	stale-95	32	1	2	26	22	stale	live	complete	current	2.31
+held-stale	32	stale-96	32	1	2	32	22	stale	live	complete	current	2.31
+held-stale	32	stale-97	32	1	2	32	19	stale	live	complete	current	2.33
+held-stale	32	stale-98	32	1	2	32	10	stale	live	complete	current	2.39
+held-stale	32	stale-99	32	1	2	32	2	stale	live	complete	current	2.39
+held-stale	32	stale-100	32	1	2	32	15	stale	live	complete	current	2.29
+held-stale	32	stale-101	32	1	2	32	8	stale	live	complete	current	2.29
+held-stale	32	stale-102	32	1	2	32	17	stale	live	complete	current	2.36
+held-stale	32	stale-103	32	1	2	32	12	stale	live	complete	current	2.43
+held-stale	32	stale-104	32	1	2	32	1	stale	live	complete	current	2.30
+held-stale	32	stale-105	32	1	2	31	3	stale	live	complete	current	2.32
+held-stale	32	stale-106	32	1	2	30	11	stale	live	complete	current	2.41
+held-stale	32	stale-107	32	1	2	29	5	stale	live	complete	current	2.40
+held-stale	32	stale-108	32	1	2	28	6	stale	live	complete	current	2.30
+held-stale	32	stale-109	32	1	2	27	18	stale	live	complete	current	2.31
+held-stale	32	stale-110	32	1	2	26	22	stale	live	complete	current	2.48
+held-stale	32	stale-111	32	1	2	25	15	stale	live	complete	current	2.43
+held-stale	32	stale-112	32	1	2	31	1	stale	live	complete	current	2.39
+held-stale	32	stale-113	32	1	2	31	12	stale	live	complete	current	2.36
+held-stale	32	stale-114	32	1	2	31	23	stale	live	complete	current	2.47
+held-stale	32	stale-115	32	1	2	31	15	stale	live	complete	current	2.50
+held-stale	32	stale-116	32	1	2	31	16	stale	live	complete	current	2.35
+held-stale	32	stale-117	32	1	2	31	22	stale	live	complete	current	2.38
+held-stale	32	stale-118	32	1	2	31	22	stale	live	complete	current	2.45
+held-stale	32	stale-119	32	1	2	31	18	stale	live	complete	current	2.47
+held-stale	32	stale-120	32	1	2	31	7	stale	live	complete	current	2.37
+held-stale	32	stale-121	32	1	2	30	21	stale	live	complete	current	2.36
+held-stale	32	stale-122	32	1	2	29	4	stale	live	complete	current	2.37
+held-stale	32	stale-123	32	1	2	28	17	stale	live	complete	current	2.93
+held-stale	32	stale-124	32	1	2	27	11	stale	live	complete	current	2.38
+held-stale	32	stale-125	32	1	2	25	10	stale	live	complete	current	2.37
+held-stale	32	stale-126	32	1	2	25	7	stale	live	complete	current	2.40
+held-stale	32	stale-127	32	1	2	24	2	stale	live	complete	current	2.50
+held-live	1	stale-0	1	0	1		1	live	absent	complete	current	1.34
+held-live	1	stale-1	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-2	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-3	1	0	1		1	live	absent	complete	current	1.34
+held-live	1	stale-4	1	0	1		1	live	absent	complete	current	1.23
+held-live	1	stale-5	1	0	1		1	live	absent	complete	current	1.35
+held-live	1	stale-6	1	0	1		1	live	absent	complete	current	1.33
+held-live	1	stale-7	1	0	1		1	live	absent	complete	current	1.28
+held-live	1	stale-8	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-9	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-10	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-11	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-12	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-13	1	0	1		1	live	absent	complete	current	1.32
+held-live	1	stale-14	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-15	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-16	1	0	1		1	live	absent	complete	current	1.69
+held-live	1	stale-17	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-18	1	0	1		1	live	absent	complete	current	1.17
+held-live	1	stale-19	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-20	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-21	1	0	1		1	live	absent	complete	current	1.31
+held-live	1	stale-22	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-23	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-24	1	0	1		1	live	absent	complete	current	1.17
+held-live	1	stale-25	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-26	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-27	1	0	1		1	live	absent	complete	current	1.16
+held-live	1	stale-28	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-29	1	0	1		1	live	absent	complete	current	1.46
+held-live	1	stale-30	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-31	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-32	1	0	1		1	live	absent	complete	current	1.23
+held-live	1	stale-33	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-34	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-35	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-36	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-37	1	0	1		1	live	absent	complete	current	1.30
+held-live	1	stale-38	1	0	1		1	live	absent	complete	current	1.30
+held-live	1	stale-39	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-40	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-41	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-42	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-43	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-44	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-45	1	0	1		1	live	absent	complete	current	1.31
+held-live	1	stale-46	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-47	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-48	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-49	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-50	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-51	1	0	1		1	live	absent	complete	current	1.16
+held-live	1	stale-52	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-53	1	0	1		1	live	absent	complete	current	1.30
+held-live	1	stale-54	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-55	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-56	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-57	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-58	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-59	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-60	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-61	1	0	1		1	live	absent	complete	current	1.29
+held-live	1	stale-62	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-63	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-64	1	0	1		1	live	absent	complete	current	1.28
+held-live	1	stale-65	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-66	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-67	1	0	1		1	live	absent	complete	current	1.29
+held-live	1	stale-68	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-69	1	0	1		1	live	absent	complete	current	1.36
+held-live	1	stale-70	1	0	1		1	live	absent	complete	current	1.32
+held-live	1	stale-71	1	0	1		1	live	absent	complete	current	1.32
+held-live	1	stale-72	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-73	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-74	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-75	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-76	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-77	1	0	1		1	live	absent	complete	current	1.34
+held-live	1	stale-78	1	0	1		1	live	absent	complete	current	1.29
+held-live	1	stale-79	1	0	1		1	live	absent	complete	current	1.23
+held-live	1	stale-80	1	0	1		1	live	absent	complete	current	1.62
+held-live	1	stale-81	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-82	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-83	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-84	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-85	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-86	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-87	1	0	1		1	live	absent	complete	current	1.17
+held-live	1	stale-88	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-89	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-90	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-91	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-92	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-93	1	0	1		1	live	absent	complete	current	1.32
+held-live	1	stale-94	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-95	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-96	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-97	1	0	1		1	live	absent	complete	current	1.20
+held-live	1	stale-98	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-99	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-100	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-101	1	0	1		1	live	absent	complete	current	1.31
+held-live	1	stale-102	1	0	1		1	live	absent	complete	current	1.21
+held-live	1	stale-103	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-104	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-105	1	0	1		1	live	absent	complete	current	1.23
+held-live	1	stale-106	1	0	1		1	live	absent	complete	current	1.22
+held-live	1	stale-107	1	0	1		1	live	absent	complete	current	1.18
+held-live	1	stale-108	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-109	1	0	1		1	live	absent	complete	current	1.30
+held-live	1	stale-110	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-111	1	0	1		1	live	absent	complete	current	1.19
+held-live	1	stale-112	1	0	1		1	live	absent	complete	current	1.29
+held-live	1	stale-113	1	0	1		1	live	absent	complete	current	1.26
+held-live	1	stale-114	1	0	1		1	live	absent	complete	current	1.23
+held-live	1	stale-115	1	0	1		1	live	absent	complete	current	1.29
+held-live	1	stale-116	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-117	1	0	1		1	live	absent	complete	current	1.35
+held-live	1	stale-118	1	0	1		1	live	absent	complete	current	1.34
+held-live	1	stale-119	1	0	1		1	live	absent	complete	current	1.31
+held-live	1	stale-120	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-121	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-122	1	0	1		1	live	absent	complete	current	1.24
+held-live	1	stale-123	1	0	1		1	live	absent	complete	current	1.25
+held-live	1	stale-124	1	0	1		1	live	absent	complete	current	1.27
+held-live	1	stale-125	1	0	1		1	live	absent	complete	current	1.35
+held-live	1	stale-126	1	0	1		1	live	absent	complete	current	1.28
+held-live	1	stale-127	1	0	1		1	live	absent	complete	current	1.25
+held-live	2	stale-0	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-1	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-2	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-3	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-4	2	0	1		1	live	absent	complete	current	1.35
+held-live	2	stale-5	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-6	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-7	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-8	2	0	1		2	live	absent	complete	current	1.24
+held-live	2	stale-9	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-10	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-11	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-12	2	2	1	2	1	live	live	complete	current	1.35
+held-live	2	stale-13	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-14	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-15	2	2	1	2	1	live	live	complete	current	1.75
+held-live	2	stale-16	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-17	2	2	1	2	1	live	live	complete	current	1.19
+held-live	2	stale-18	2	2	1	2	1	live	live	complete	current	1.22
+held-live	2	stale-19	2	2	1	2	1	live	live	complete	current	1.35
+held-live	2	stale-20	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-21	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-22	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-23	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-24	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-25	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-26	2	2	1	2	1	live	live	complete	current	1.21
+held-live	2	stale-27	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-28	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-29	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-30	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-31	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-32	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-33	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-34	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-35	2	2	1	2	1	live	live	complete	current	1.44
+held-live	2	stale-36	2	2	1	2	1	live	live	complete	current	1.31
+held-live	2	stale-37	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-38	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-39	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-40	2	2	1	2	1	live	live	complete	current	1.44
+held-live	2	stale-41	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-42	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-43	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-44	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-45	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-46	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-47	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-48	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-49	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-50	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-51	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-52	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-53	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-54	2	2	1	2	1	live	live	complete	current	1.41
+held-live	2	stale-55	2	2	1	2	1	live	live	complete	current	1.45
+held-live	2	stale-56	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-57	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-58	2	2	1	2	1	live	live	complete	current	1.40
+held-live	2	stale-59	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-60	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-61	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-62	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-63	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-64	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-65	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-66	2	2	1	2	1	live	live	complete	current	1.42
+held-live	2	stale-67	2	2	1	2	1	live	live	complete	current	1.39
+held-live	2	stale-68	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-69	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-70	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-71	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-72	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-73	2	2	1	2	1	live	live	complete	current	1.42
+held-live	2	stale-74	2	2	1	2	1	live	live	complete	current	1.36
+held-live	2	stale-75	2	2	1	2	1	live	live	complete	current	1.31
+held-live	2	stale-76	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-77	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-78	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-79	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-80	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-81	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-82	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-83	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-84	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-85	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-86	2	2	1	2	1	live	live	complete	current	1.29
+held-live	2	stale-87	2	2	1	2	1	live	live	complete	current	1.19
+held-live	2	stale-88	2	2	1	2	1	live	live	complete	current	1.22
+held-live	2	stale-89	2	2	1	2	1	live	live	complete	current	1.43
+held-live	2	stale-90	2	2	1	2	1	live	live	complete	current	1.31
+held-live	2	stale-91	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-92	2	2	1	2	1	live	live	complete	current	1.27
+held-live	2	stale-93	2	2	1	2	1	live	live	complete	current	1.22
+held-live	2	stale-94	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-95	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-96	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-97	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-98	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-99	2	2	1	2	1	live	live	complete	current	1.32
+held-live	2	stale-100	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-101	2	2	1	2	1	live	live	complete	current	1.90
+held-live	2	stale-102	2	2	1	2	1	live	live	complete	current	1.24
+held-live	2	stale-103	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-104	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-105	2	2	1	2	1	live	live	complete	current	1.31
+held-live	2	stale-106	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-107	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-108	2	2	1	2	1	live	live	complete	current	1.25
+held-live	2	stale-109	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-110	2	2	1	2	1	live	live	complete	current	1.23
+held-live	2	stale-111	2	2	1	2	1	live	live	complete	current	1.26
+held-live	2	stale-112	2	2	1	2	1	live	live	complete	current	1.42
+held-live	2	stale-113	2	2	1	2	1	live	live	complete	current	1.67
+held-live	2	stale-114	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-115	2	2	1	2	1	live	live	complete	current	1.33
+held-live	2	stale-116	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-117	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-118	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-119	2	2	1	2	1	live	live	complete	current	1.42
+held-live	2	stale-120	2	2	1	2	1	live	live	complete	current	1.34
+held-live	2	stale-121	2	2	1	2	1	live	live	complete	current	1.30
+held-live	2	stale-122	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-123	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-124	2	2	1	2	1	live	live	complete	current	1.28
+held-live	2	stale-125	2	2	1	2	1	live	live	complete	current	1.47
+held-live	2	stale-126	2	2	1	2	1	live	live	complete	current	1.45
+held-live	2	stale-127	2	2	1	2	1	live	live	complete	current	1.34
+held-live	8	stale-0	8	2	1	8	6	live	live	complete	current	1.54
+held-live	8	stale-1	8	2	1	8	1	live	live	complete	current	1.47
+held-live	8	stale-2	8	2	1	8	6	live	live	complete	current	1.46
+held-live	8	stale-3	8	2	1	8	3	live	live	complete	current	1.52
+held-live	8	stale-4	8	0	1		1	live	absent	complete	current	1.43
+held-live	8	stale-5	8	2	1	8	2	live	live	complete	current	1.61
+held-live	8	stale-6	8	2	1	8	2	live	live	complete	current	1.57
+held-live	8	stale-7	8	2	1	8	2	live	live	complete	current	1.50
+held-live	8	stale-8	8	0	1		2	live	absent	complete	current	1.46
+held-live	8	stale-9	8	2	1	8	3	live	live	complete	current	1.49
+held-live	8	stale-10	8	2	1	8	3	live	live	complete	current	1.45
+held-live	8	stale-11	8	2	1	8	4	live	live	complete	current	1.53
+held-live	8	stale-12	8	2	1	8	1	live	live	complete	current	1.57
+held-live	8	stale-13	8	2	1	8	1	live	live	complete	current	1.50
+held-live	8	stale-14	8	2	1	8	4	live	live	complete	current	1.47
+held-live	8	stale-15	8	2	1	8	2	live	live	complete	current	1.46
+held-live	8	stale-16	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-17	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-18	8	2	1	8	3	live	live	complete	current	1.51
+held-live	8	stale-19	8	2	1	8	7	live	live	complete	current	1.56
+held-live	8	stale-20	8	2	1	8	3	live	live	complete	current	1.42
+held-live	8	stale-21	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-22	8	2	1	8	5	live	live	complete	current	1.49
+held-live	8	stale-23	8	2	1	8	6	live	live	complete	current	1.47
+held-live	8	stale-24	8	2	1	8	4	live	live	complete	current	1.42
+held-live	8	stale-25	8	2	1	8	6	live	live	complete	current	1.58
+held-live	8	stale-26	8	2	1	8	2	live	live	complete	current	1.50
+held-live	8	stale-27	8	2	1	8	1	live	live	complete	current	1.44
+held-live	8	stale-28	8	2	1	8	7	live	live	complete	current	1.45
+held-live	8	stale-29	8	2	1	8	7	live	live	complete	current	1.74
+held-live	8	stale-30	8	2	1	8	2	live	live	complete	current	1.47
+held-live	8	stale-31	8	2	1	8	4	live	live	complete	current	1.49
+held-live	8	stale-32	8	2	1	8	5	live	live	complete	current	1.58
+held-live	8	stale-33	8	2	1	8	7	live	live	complete	current	1.46
+held-live	8	stale-34	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-35	8	2	1	8	3	live	live	complete	current	1.49
+held-live	8	stale-36	8	2	1	8	7	live	live	complete	current	1.46
+held-live	8	stale-37	8	2	1	8	5	live	live	complete	current	1.46
+held-live	8	stale-38	8	2	1	8	7	live	live	complete	current	1.65
+held-live	8	stale-39	8	2	1	8	7	live	live	complete	current	1.58
+held-live	8	stale-40	8	2	1	8	7	live	live	complete	current	1.48
+held-live	8	stale-41	8	2	1	7	6	live	live	complete	current	1.48
+held-live	8	stale-42	8	2	1	8	7	live	live	complete	current	1.46
+held-live	8	stale-43	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-44	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-45	8	2	1	8	7	live	live	complete	current	1.56
+held-live	8	stale-46	8	2	1	8	7	live	live	complete	current	1.50
+held-live	8	stale-47	8	2	1	8	4	live	live	complete	current	1.44
+held-live	8	stale-48	8	2	1	8	5	live	live	complete	current	1.49
+held-live	8	stale-49	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-50	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-51	8	2	1	8	7	live	live	complete	current	1.48
+held-live	8	stale-52	8	2	1	8	7	live	live	complete	current	1.57
+held-live	8	stale-53	8	2	1	8	2	live	live	complete	current	1.47
+held-live	8	stale-54	8	2	1	8	7	live	live	complete	current	1.54
+held-live	8	stale-55	8	2	1	8	1	live	live	complete	current	1.51
+held-live	8	stale-56	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-57	8	2	1	7	6	live	live	complete	current	1.46
+held-live	8	stale-58	8	2	1	8	7	live	live	complete	current	1.55
+held-live	8	stale-59	8	2	1	8	7	live	live	complete	current	1.50
+held-live	8	stale-60	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-61	8	2	1	8	4	live	live	complete	current	1.56
+held-live	8	stale-62	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-63	8	2	1	8	7	live	live	complete	current	1.42
+held-live	8	stale-64	8	2	1	8	4	live	live	complete	current	1.53
+held-live	8	stale-65	8	2	1	8	6	live	live	complete	current	1.63
+held-live	8	stale-66	8	2	1	8	5	live	live	complete	current	1.56
+held-live	8	stale-67	8	2	1	8	5	live	live	complete	current	1.55
+held-live	8	stale-68	8	2	1	8	6	live	live	complete	current	1.50
+held-live	8	stale-69	8	2	1	8	5	live	live	complete	current	1.53
+held-live	8	stale-70	8	2	1	8	5	live	live	complete	current	1.53
+held-live	8	stale-71	8	2	1	8	5	live	live	complete	current	2.19
+held-live	8	stale-72	8	2	1	8	6	live	live	complete	current	1.60
+held-live	8	stale-73	8	2	1	7	4	live	live	complete	current	1.53
+held-live	8	stale-74	8	2	1	8	6	live	live	complete	current	1.52
+held-live	8	stale-75	8	2	1	8	5	live	live	complete	current	1.50
+held-live	8	stale-76	8	2	1	8	5	live	live	complete	current	1.52
+held-live	8	stale-77	8	2	1	8	3	live	live	complete	current	1.59
+held-live	8	stale-78	8	2	1	8	6	live	live	complete	current	1.58
+held-live	8	stale-79	8	2	1	8	6	live	live	complete	current	1.51
+held-live	8	stale-80	8	2	1	8	2	live	live	complete	current	1.48
+held-live	8	stale-81	8	2	1	8	3	live	live	complete	current	1.45
+held-live	8	stale-82	8	2	1	8	7	live	live	complete	current	1.46
+held-live	8	stale-83	8	2	1	8	7	live	live	complete	current	1.50
+held-live	8	stale-84	8	2	1	8	7	live	live	complete	current	1.55
+held-live	8	stale-85	8	2	1	8	7	live	live	complete	current	1.55
+held-live	8	stale-86	8	2	1	8	4	live	live	complete	current	1.52
+held-live	8	stale-87	8	2	1	8	6	live	live	complete	current	1.42
+held-live	8	stale-88	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-89	8	2	1	7	6	live	live	complete	current	1.45
+held-live	8	stale-90	8	2	1	8	7	live	live	complete	current	1.49
+held-live	8	stale-91	8	2	1	8	7	live	live	complete	current	1.54
+held-live	8	stale-92	8	2	1	8	7	live	live	complete	current	1.60
+held-live	8	stale-93	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-94	8	2	1	8	7	live	live	complete	current	1.43
+held-live	8	stale-95	8	2	1	8	7	live	live	complete	current	1.46
+held-live	8	stale-96	8	2	1	8	6	live	live	complete	current	1.47
+held-live	8	stale-97	8	2	1	8	7	live	live	complete	current	1.58
+held-live	8	stale-98	8	2	1	8	7	live	live	complete	current	1.47
+held-live	8	stale-99	8	2	1	8	2	live	live	complete	current	1.49
+held-live	8	stale-100	8	2	1	8	7	live	live	complete	current	1.47
+held-live	8	stale-101	8	2	1	8	7	live	live	complete	current	1.45
+held-live	8	stale-102	8	2	1	8	7	live	live	complete	current	1.41
+held-live	8	stale-103	8	2	1	8	7	live	live	complete	current	1.51
+held-live	8	stale-104	8	2	1	8	1	live	live	complete	current	1.59
+held-live	8	stale-105	8	2	1	7	3	live	live	complete	current	1.63
+held-live	8	stale-106	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-107	8	2	1	8	5	live	live	complete	current	1.44
+held-live	8	stale-108	8	2	1	8	6	live	live	complete	current	1.45
+held-live	8	stale-109	8	2	1	8	7	live	live	complete	current	1.44
+held-live	8	stale-110	8	2	1	8	7	live	live	complete	current	1.51
+held-live	8	stale-111	8	2	1	8	7	live	live	complete	current	1.53
+held-live	8	stale-112	8	2	1	7	1	live	live	complete	current	1.54
+held-live	8	stale-113	8	2	1	7	5	live	live	complete	current	1.50
+held-live	8	stale-114	8	2	1	7	6	live	live	complete	current	1.52
+held-live	8	stale-115	8	2	1	7	6	live	live	complete	current	1.55
+held-live	8	stale-116	8	2	1	7	5	live	live	complete	current	1.50
+held-live	8	stale-117	8	2	1	7	6	live	live	complete	current	1.63
+held-live	8	stale-118	8	2	1	7	6	live	live	complete	current	1.63
+held-live	8	stale-119	8	2	1	7	6	live	live	complete	current	1.58
+held-live	8	stale-120	8	2	1	7	5	live	live	complete	current	1.48
+held-live	8	stale-121	8	2	1	6	5	live	live	complete	current	1.52
+held-live	8	stale-122	8	2	1	7	4	live	live	complete	current	1.47
+held-live	8	stale-123	8	2	1	7	6	live	live	complete	current	1.57
+held-live	8	stale-124	8	2	1	7	6	live	live	complete	current	1.61
+held-live	8	stale-125	8	2	1	8	4	live	live	complete	current	1.50
+held-live	8	stale-126	8	2	1	7	5	live	live	complete	current	1.51
+held-live	8	stale-127	8	2	1	7	2	live	live	complete	current	1.48
+held-live	32	stale-0	32	2	1	32	20	live	live	complete	current	2.45
+held-live	32	stale-1	32	2	1	32	17	live	live	complete	current	2.54
+held-live	32	stale-2	32	2	1	32	22	live	live	complete	current	2.44
+held-live	32	stale-3	32	2	1	32	15	live	live	complete	current	2.42
+held-live	32	stale-4	32	16	1	32	17	live	live	complete	current	2.33
+held-live	32	stale-5	32	2	1	32	18	live	live	complete	current	2.41
+held-live	32	stale-6	32	2	1	32	14	live	live	complete	current	2.41
+held-live	32	stale-7	32	2	1	32	14	live	live	complete	current	2.41
+held-live	32	stale-8	32	16	1	32	18	live	live	complete	current	2.30
+held-live	32	stale-9	32	2	1	31	17	live	live	complete	current	2.45
+held-live	32	stale-10	32	2	1	32	19	live	live	complete	current	2.61
+held-live	32	stale-11	32	2	1	32	20	live	live	complete	current	2.39
+held-live	32	stale-12	32	2	1	32	17	live	live	complete	current	2.33
+held-live	32	stale-13	32	2	1	32	17	live	live	complete	current	2.44
+held-live	32	stale-14	32	2	1	32	20	live	live	complete	current	2.44
+held-live	32	stale-15	32	2	1	32	18	live	live	complete	current	2.36
+held-live	32	stale-16	32	2	1	31	22	live	live	complete	current	2.29
+held-live	32	stale-17	32	2	1	31	24	live	live	complete	current	2.38
+held-live	32	stale-18	32	2	1	31	19	live	live	complete	current	2.40
+held-live	32	stale-19	32	2	1	31	23	live	live	complete	current	2.38
+held-live	32	stale-20	32	2	1	31	19	live	live	complete	current	2.26
+held-live	32	stale-21	32	2	1	31	23	live	live	complete	current	2.26
+held-live	32	stale-22	32	2	1	31	21	live	live	complete	current	2.43
+held-live	32	stale-23	32	2	1	31	22	live	live	complete	current	2.40
+held-live	32	stale-24	32	2	1	31	20	live	live	complete	current	2.31
+held-live	32	stale-25	32	2	1	30	20	live	live	complete	current	2.31
+held-live	32	stale-26	32	2	1	31	18	live	live	complete	current	2.45
+held-live	32	stale-27	32	2	1	31	17	live	live	complete	current	2.35
+held-live	32	stale-28	32	2	1	31	24	live	live	complete	current	2.29
+held-live	32	stale-29	32	2	1	31	23	live	live	complete	current	2.29
+held-live	32	stale-30	32	2	1	31	18	live	live	complete	current	2.92
+held-live	32	stale-31	32	2	1	31	20	live	live	complete	current	2.40
+held-live	32	stale-32	32	2	1	32	17	live	live	complete	current	2.37
+held-live	32	stale-33	32	2	1	32	11	live	live	complete	current	2.34
+held-live	32	stale-34	32	2	1	32	11	live	live	complete	current	2.39
+held-live	32	stale-35	32	2	1	32	3	live	live	complete	current	2.42
+held-live	32	stale-36	32	2	1	32	14	live	live	complete	current	2.31
+held-live	32	stale-37	32	2	1	30	7	live	live	complete	current	2.33
+held-live	32	stale-38	32	2	1	32	11	live	live	complete	current	2.44
+held-live	32	stale-39	32	2	1	32	7	live	live	complete	current	2.41
+held-live	32	stale-40	32	2	1	32	14	live	live	complete	current	2.31
+held-live	32	stale-41	32	2	1	31	22	live	live	complete	current	2.33
+held-live	32	stale-42	32	2	1	32	20	live	live	complete	current	2.38
+held-live	32	stale-43	32	2	1	32	10	live	live	complete	current	2.39
+held-live	32	stale-44	32	2	1	32	8	live	live	complete	current	2.37
+held-live	32	stale-45	32	2	1	31	17	live	live	complete	current	2.32
+held-live	32	stale-46	32	2	1	30	19	live	live	complete	current	2.32
+held-live	32	stale-47	32	2	1	29	4	live	live	complete	current	2.45
+held-live	32	stale-48	32	2	1	32	7	live	live	complete	current	2.38
+held-live	32	stale-49	32	2	1	32	8	live	live	complete	current	2.30
+held-live	32	stale-50	32	2	1	32	18	live	live	complete	current	2.57
+held-live	32	stale-51	32	2	1	32	23	live	live	complete	current	2.40
+held-live	32	stale-52	32	2	1	32	13	live	live	complete	current	2.37
+held-live	32	stale-53	32	2	1	32	2	live	live	complete	current	2.30
+held-live	32	stale-54	32	2	1	32	11	live	live	complete	current	2.34
+held-live	32	stale-55	32	2	1	32	1	live	live	complete	current	2.46
+held-live	32	stale-56	32	2	1	32	7	live	live	complete	current	2.37
+held-live	32	stale-57	32	2	1	31	13	live	live	complete	current	2.36
+held-live	32	stale-58	32	2	1	32	16	live	live	complete	current	2.31
+held-live	32	stale-59	32	2	1	32	18	live	live	complete	current	2.37
+held-live	32	stale-60	32	2	1	31	21	live	live	complete	current	2.39
+held-live	32	stale-61	32	2	1	30	4	live	live	complete	current	2.31
+held-live	32	stale-62	32	2	1	29	7	live	live	complete	current	2.30
+held-live	32	stale-63	32	2	1	28	19	live	live	complete	current	2.34
+held-live	32	stale-64	32	2	1	32	28	live	live	complete	current	2.54
+held-live	32	stale-65	32	2	1	32	30	live	live	complete	current	2.43
+held-live	32	stale-66	32	2	1	32	29	live	live	complete	current	2.34
+held-live	32	stale-67	32	2	1	32	29	live	live	complete	current	2.46
+held-live	32	stale-68	32	2	1	32	30	live	live	complete	current	2.43
+held-live	32	stale-69	32	2	1	32	29	live	live	complete	current	2.41
+held-live	32	stale-70	32	2	1	32	29	live	live	complete	current	2.42
+held-live	32	stale-71	32	2	1	32	29	live	live	complete	current	2.45
+held-live	32	stale-72	32	2	1	32	30	live	live	complete	current	2.44
+held-live	32	stale-73	32	2	1	31	28	live	live	complete	current	2.42
+held-live	32	stale-74	32	2	1	32	30	live	live	complete	current	2.36
+held-live	32	stale-75	32	2	1	32	29	live	live	complete	current	2.39
+held-live	32	stale-76	32	2	1	32	29	live	live	complete	current	2.47
+held-live	32	stale-77	32	2	1	28	19	live	live	complete	current	2.47
+held-live	32	stale-78	32	2	1	32	30	live	live	complete	current	2.35
+held-live	32	stale-79	32	2	1	32	30	live	live	complete	current	2.32
+held-live	32	stale-80	32	2	1	32	2	live	live	complete	current	2.47
+held-live	32	stale-81	32	2	1	32	3	live	live	complete	current	2.41
+held-live	32	stale-82	32	2	1	32	15	live	live	complete	current	2.29
+held-live	32	stale-83	32	2	1	32	9	live	live	complete	current	2.75
+held-live	32	stale-84	32	2	1	32	7	live	live	complete	current	2.44
+held-live	32	stale-85	32	2	1	32	14	live	live	complete	current	2.37
+held-live	32	stale-86	32	2	1	32	4	live	live	complete	current	2.35
+held-live	32	stale-87	32	2	1	32	6	live	live	complete	current	2.26
+held-live	32	stale-88	32	2	1	32	17	live	live	complete	current	2.43
+held-live	32	stale-89	32	2	1	31	10	live	live	complete	current	2.40
+held-live	32	stale-90	32	2	1	31	14	live	live	complete	current	2.31
+held-live	32	stale-91	32	2	1	30	20	live	live	complete	current	2.29
+held-live	32	stale-92	32	2	1	29	12	live	live	complete	current	2.37
+held-live	32	stale-93	32	2	1	28	23	live	live	complete	current	2.43
+held-live	32	stale-94	32	2	1	27	19	live	live	complete	current	2.30
+held-live	32	stale-95	32	2	1	26	22	live	live	complete	current	2.29
+held-live	32	stale-96	32	2	1	32	22	live	live	complete	current	2.39
+held-live	32	stale-97	32	2	1	32	19	live	live	complete	current	2.40
+held-live	32	stale-98	32	2	1	32	10	live	live	complete	current	2.32
+held-live	32	stale-99	32	2	1	32	2	live	live	complete	current	2.31
+held-live	32	stale-100	32	2	1	32	15	live	live	complete	current	2.28
+held-live	32	stale-101	32	2	1	32	8	live	live	complete	current	2.39
+held-live	32	stale-102	32	2	1	32	17	live	live	complete	current	2.32
+held-live	32	stale-103	32	2	1	32	12	live	live	complete	current	2.34
+held-live	32	stale-104	32	2	1	32	1	live	live	complete	current	2.29
+held-live	32	stale-105	32	2	1	31	3	live	live	complete	current	2.44
+held-live	32	stale-106	32	2	1	30	11	live	live	complete	current	2.35
+held-live	32	stale-107	32	2	1	29	5	live	live	complete	current	2.32
+held-live	32	stale-108	32	2	1	28	6	live	live	complete	current	2.28
+held-live	32	stale-109	32	2	1	27	18	live	live	complete	current	2.35
+held-live	32	stale-110	32	2	1	26	22	live	live	complete	current	2.58
+held-live	32	stale-111	32	2	1	25	15	live	live	complete	current	2.31
+held-live	32	stale-112	32	2	1	31	1	live	live	complete	current	2.41
+held-live	32	stale-113	32	2	1	31	12	live	live	complete	current	2.47
+held-live	32	stale-114	32	2	1	31	23	live	live	complete	current	2.43
+held-live	32	stale-115	32	2	1	31	15	live	live	complete	current	2.40
+held-live	32	stale-116	32	2	1	31	16	live	live	complete	current	2.34
+held-live	32	stale-117	32	2	1	31	22	live	live	complete	current	2.47
+held-live	32	stale-118	32	2	1	31	22	live	live	complete	current	2.48
+held-live	32	stale-119	32	2	1	31	18	live	live	complete	current	2.41
+held-live	32	stale-120	32	2	1	31	7	live	live	complete	current	2.35
+held-live	32	stale-121	32	2	1	30	21	live	live	complete	current	2.39
+held-live	32	stale-122	32	2	1	29	4	live	live	complete	current	2.43
+held-live	32	stale-123	32	2	1	28	17	live	live	complete	current	2.79
+held-live	32	stale-124	32	2	1	27	11	live	live	complete	current	2.33
+held-live	32	stale-125	32	2	1	25	10	live	live	complete	current	2.43
+held-live	32	stale-126	32	2	1	25	7	live	live	complete	current	2.44
+held-live	32	stale-127	32	2	1	24	2	live	live	complete	current	2.36
+statement-stale	1	stale-0	1	1	0	1		stale	absent	complete	current	1.53
+statement-stale	1	stale-1	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-2	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-3	1	1	0	1		stale	absent	complete	current	1.78
+statement-stale	1	stale-4	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-5	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-6	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-7	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-8	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-9	1	1	0	1		stale	absent	complete	current	1.55
+statement-stale	1	stale-10	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-11	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-12	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-13	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-14	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-15	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-16	1	1	0	1		stale	absent	complete	current	1.58
+statement-stale	1	stale-17	1	1	0	1		stale	absent	complete	current	1.50
+statement-stale	1	stale-18	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-19	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-20	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-21	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-22	1	1	0	1		stale	absent	complete	current	1.53
+statement-stale	1	stale-23	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-24	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-25	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-26	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-27	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-28	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-29	1	1	0	1		stale	absent	complete	current	1.59
+statement-stale	1	stale-30	1	1	0	1		stale	absent	complete	current	1.54
+statement-stale	1	stale-31	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-32	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-33	1	1	0	1		stale	absent	complete	current	1.44
+statement-stale	1	stale-34	1	1	0	1		stale	absent	complete	current	1.43
+statement-stale	1	stale-35	1	1	0	1		stale	absent	complete	current	1.75
+statement-stale	1	stale-36	1	1	0	1		stale	absent	complete	current	1.62
+statement-stale	1	stale-37	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-38	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-39	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-40	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-41	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-42	1	1	0	1		stale	absent	complete	current	1.55
+statement-stale	1	stale-43	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-44	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-45	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-46	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-47	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-48	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-49	1	1	0	1		stale	absent	complete	current	1.58
+statement-stale	1	stale-50	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-51	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-52	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-53	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-54	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-55	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-56	1	1	0	1		stale	absent	complete	current	2.04
+statement-stale	1	stale-57	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-58	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-59	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-60	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-61	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-62	1	1	0	1		stale	absent	complete	current	1.58
+statement-stale	1	stale-63	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-64	1	1	0	1		stale	absent	complete	current	1.53
+statement-stale	1	stale-65	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-66	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-67	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-68	1	1	0	1		stale	absent	complete	current	1.54
+statement-stale	1	stale-69	1	1	0	1		stale	absent	complete	current	1.62
+statement-stale	1	stale-70	1	1	0	1		stale	absent	complete	current	1.55
+statement-stale	1	stale-71	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-72	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-73	1	1	0	1		stale	absent	complete	current	1.53
+statement-stale	1	stale-74	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-75	1	1	0	1		stale	absent	complete	current	1.63
+statement-stale	1	stale-76	1	1	0	1		stale	absent	complete	current	1.57
+statement-stale	1	stale-77	1	1	0	1		stale	absent	complete	current	1.56
+statement-stale	1	stale-78	1	1	0	1		stale	absent	complete	current	1.57
+statement-stale	1	stale-79	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-80	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-81	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-82	1	1	0	1		stale	absent	complete	current	1.55
+statement-stale	1	stale-83	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-84	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-85	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-86	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-87	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-88	1	1	0	1		stale	absent	complete	current	1.59
+statement-stale	1	stale-89	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-90	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-91	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-92	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-93	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-94	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-95	1	1	0	1		stale	absent	complete	current	1.57
+statement-stale	1	stale-96	1	1	0	1		stale	absent	complete	current	1.50
+statement-stale	1	stale-97	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-98	1	1	0	1		stale	absent	complete	current	1.90
+statement-stale	1	stale-99	1	1	0	1		stale	absent	complete	current	1.44
+statement-stale	1	stale-100	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-101	1	1	0	1		stale	absent	complete	current	1.59
+statement-stale	1	stale-102	1	1	0	1		stale	absent	complete	current	1.51
+statement-stale	1	stale-103	1	1	0	1		stale	absent	complete	current	1.48
+statement-stale	1	stale-104	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-105	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-106	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-107	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-108	1	1	0	1		stale	absent	complete	current	1.56
+statement-stale	1	stale-109	1	1	0	1		stale	absent	complete	current	1.52
+statement-stale	1	stale-110	1	1	0	1		stale	absent	complete	current	1.50
+statement-stale	1	stale-111	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-112	1	1	0	1		stale	absent	complete	current	1.56
+statement-stale	1	stale-113	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-114	1	1	0	1		stale	absent	complete	current	1.50
+statement-stale	1	stale-115	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-116	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-117	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-118	1	1	0	1		stale	absent	complete	current	1.47
+statement-stale	1	stale-119	1	1	0	1		stale	absent	complete	current	1.90
+statement-stale	1	stale-120	1	1	0	1		stale	absent	complete	current	1.49
+statement-stale	1	stale-121	1	1	0	1		stale	absent	complete	current	1.54
+statement-stale	1	stale-122	1	1	0	1		stale	absent	complete	current	1.50
+statement-stale	1	stale-123	1	1	0	1		stale	absent	complete	current	1.45
+statement-stale	1	stale-124	1	1	0	1		stale	absent	complete	current	1.43
+statement-stale	1	stale-125	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	1	stale-126	1	1	0	1		stale	absent	complete	current	1.44
+statement-stale	1	stale-127	1	1	0	1		stale	absent	complete	current	1.46
+statement-stale	2	stale-0	2	1	2	2	1	stale	live	complete	current	1.65
+statement-stale	2	stale-1	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-2	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-3	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-4	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-5	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-6	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-7	2	1	2	2	1	stale	live	complete	current	1.53
+statement-stale	2	stale-8	2	1	0	2		stale	absent	complete	current	1.50
+statement-stale	2	stale-9	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-10	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-11	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-12	2	1	2	2	1	stale	live	complete	current	1.77
+statement-stale	2	stale-13	2	1	2	2	1	stale	live	complete	current	1.66
+statement-stale	2	stale-14	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-15	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-16	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-17	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-18	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-19	2	1	2	2	1	stale	live	complete	current	1.61
+statement-stale	2	stale-20	2	1	2	2	1	stale	live	complete	current	1.54
+statement-stale	2	stale-21	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-22	2	1	2	2	1	stale	live	complete	current	2.11
+statement-stale	2	stale-23	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-24	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-25	2	1	2	2	1	stale	live	complete	current	1.60
+statement-stale	2	stale-26	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-27	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-28	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-29	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-30	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-31	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-32	2	1	2	2	1	stale	live	complete	current	2.27
+statement-stale	2	stale-33	2	1	2	2	1	stale	live	complete	current	1.57
+statement-stale	2	stale-34	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-35	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-36	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-37	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-38	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-39	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-40	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-41	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-42	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-43	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-44	2	1	2	2	1	stale	live	complete	current	1.58
+statement-stale	2	stale-45	2	1	2	2	1	stale	live	complete	current	1.54
+statement-stale	2	stale-46	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-47	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-48	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-49	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-50	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-51	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-52	2	1	2	2	1	stale	live	complete	current	1.54
+statement-stale	2	stale-53	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-54	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-55	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-56	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-57	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-58	2	1	2	2	1	stale	live	complete	current	1.60
+statement-stale	2	stale-59	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-60	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-61	2	1	2	2	1	stale	live	complete	current	1.47
+statement-stale	2	stale-62	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-63	2	1	2	2	1	stale	live	complete	current	1.53
+statement-stale	2	stale-64	2	1	2	2	1	stale	live	complete	current	1.70
+statement-stale	2	stale-65	2	1	2	2	1	stale	live	complete	current	1.63
+statement-stale	2	stale-66	2	1	2	2	1	stale	live	complete	current	1.60
+statement-stale	2	stale-67	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-68	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-69	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-70	2	1	2	2	1	stale	live	complete	current	1.65
+statement-stale	2	stale-71	2	1	2	2	1	stale	live	complete	current	1.63
+statement-stale	2	stale-72	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-73	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-74	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-75	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-76	2	1	2	2	1	stale	live	complete	current	1.63
+statement-stale	2	stale-77	2	1	2	2	1	stale	live	complete	current	1.64
+statement-stale	2	stale-78	2	1	2	2	1	stale	live	complete	current	1.57
+statement-stale	2	stale-79	2	1	2	2	1	stale	live	complete	current	1.53
+statement-stale	2	stale-80	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-81	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-82	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-83	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-84	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-85	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-86	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-87	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-88	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-89	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-90	2	1	2	2	1	stale	live	complete	current	1.59
+statement-stale	2	stale-91	2	1	2	2	1	stale	live	complete	current	1.53
+statement-stale	2	stale-92	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-93	2	1	2	2	1	stale	live	complete	current	1.48
+statement-stale	2	stale-94	2	1	2	2	1	stale	live	complete	current	1.63
+statement-stale	2	stale-95	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-96	2	1	2	2	1	stale	live	complete	current	1.62
+statement-stale	2	stale-97	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-98	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-99	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-100	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-101	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-102	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-103	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-104	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-105	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-106	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-107	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-108	2	1	2	2	1	stale	live	complete	current	1.51
+statement-stale	2	stale-109	2	1	2	2	1	stale	live	complete	current	1.64
+statement-stale	2	stale-110	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-111	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-112	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-113	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-114	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-115	2	1	2	2	1	stale	live	complete	current	1.56
+statement-stale	2	stale-116	2	1	2	2	1	stale	live	complete	current	1.57
+statement-stale	2	stale-117	2	1	2	2	1	stale	live	complete	current	1.52
+statement-stale	2	stale-118	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-119	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-120	2	1	2	2	1	stale	live	complete	current	1.54
+statement-stale	2	stale-121	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	2	stale-122	2	1	2	2	1	stale	live	complete	current	1.65
+statement-stale	2	stale-123	2	1	2	2	1	stale	live	complete	current	1.55
+statement-stale	2	stale-124	2	1	2	2	1	stale	live	complete	current	1.46
+statement-stale	2	stale-125	2	1	2	2	1	stale	live	complete	current	1.96
+statement-stale	2	stale-126	2	1	2	2	1	stale	live	complete	current	1.50
+statement-stale	2	stale-127	2	1	2	2	1	stale	live	complete	current	1.49
+statement-stale	8	stale-0	8	1	2	8	6	stale	live	complete	current	1.87
+statement-stale	8	stale-1	8	1	2	8	1	stale	live	complete	current	1.81
+statement-stale	8	stale-2	8	1	2	8	6	stale	live	complete	current	1.72
+statement-stale	8	stale-3	8	1	2	8	3	stale	live	complete	current	1.81
+statement-stale	8	stale-4	8	1	2	8	1	stale	live	complete	current	1.87
+statement-stale	8	stale-5	8	1	2	8	2	stale	live	complete	current	1.81
+statement-stale	8	stale-6	8	1	2	8	2	stale	live	complete	current	2.09
+statement-stale	8	stale-7	8	1	2	8	2	stale	live	complete	current	1.77
+statement-stale	8	stale-8	8	1	3	8	2	stale	live	complete	current	1.72
+statement-stale	8	stale-9	8	1	2	8	3	stale	live	complete	current	1.71
+statement-stale	8	stale-10	8	1	2	8	3	stale	live	complete	current	1.71
+statement-stale	8	stale-11	8	1	2	8	4	stale	live	complete	current	1.86
+statement-stale	8	stale-12	8	1	2	8	1	stale	live	complete	current	1.79
+statement-stale	8	stale-13	8	1	2	8	1	stale	live	complete	current	1.71
+statement-stale	8	stale-14	8	1	2	8	4	stale	live	complete	current	1.71
+statement-stale	8	stale-15	8	1	2	8	2	stale	live	complete	current	1.94
+statement-stale	8	stale-16	8	1	2	8	7	stale	live	complete	current	1.75
+statement-stale	8	stale-17	8	1	2	8	7	stale	live	complete	current	1.83
+statement-stale	8	stale-18	8	1	2	8	3	stale	live	complete	current	1.73
+statement-stale	8	stale-19	8	1	2	8	7	stale	live	complete	current	1.71
+statement-stale	8	stale-20	8	1	2	8	3	stale	live	complete	current	1.69
+statement-stale	8	stale-21	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-22	8	1	2	8	5	stale	live	complete	current	1.79
+statement-stale	8	stale-23	8	1	2	8	6	stale	live	complete	current	1.77
+statement-stale	8	stale-24	8	1	2	8	4	stale	live	complete	current	1.78
+statement-stale	8	stale-25	8	1	2	8	6	stale	live	complete	current	1.72
+statement-stale	8	stale-26	8	1	2	8	2	stale	live	complete	current	1.71
+statement-stale	8	stale-27	8	1	2	8	1	stale	live	complete	current	1.70
+statement-stale	8	stale-28	8	1	2	8	7	stale	live	complete	current	1.86
+statement-stale	8	stale-29	8	1	2	8	7	stale	live	complete	current	1.79
+statement-stale	8	stale-30	8	1	2	8	2	stale	live	complete	current	1.73
+statement-stale	8	stale-31	8	1	2	8	4	stale	live	complete	current	1.72
+statement-stale	8	stale-32	8	1	2	8	5	stale	live	complete	current	1.73
+statement-stale	8	stale-33	8	1	2	8	7	stale	live	complete	current	2.04
+statement-stale	8	stale-34	8	1	2	8	7	stale	live	complete	current	1.87
+statement-stale	8	stale-35	8	1	2	8	3	stale	live	complete	current	1.75
+statement-stale	8	stale-36	8	1	2	8	7	stale	live	complete	current	1.71
+statement-stale	8	stale-37	8	1	2	8	5	stale	live	complete	current	1.76
+statement-stale	8	stale-38	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-39	8	1	2	8	7	stale	live	complete	current	1.92
+statement-stale	8	stale-40	8	1	2	8	7	stale	live	complete	current	1.79
+statement-stale	8	stale-41	8	1	2	7	6	stale	live	complete	current	1.71
+statement-stale	8	stale-42	8	1	2	8	7	stale	live	complete	current	1.75
+statement-stale	8	stale-43	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-44	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-45	8	1	2	8	7	stale	live	complete	current	1.88
+statement-stale	8	stale-46	8	1	2	8	7	stale	live	complete	current	1.78
+statement-stale	8	stale-47	8	1	2	8	4	stale	live	complete	current	1.69
+statement-stale	8	stale-48	8	1	2	8	5	stale	live	complete	current	1.74
+statement-stale	8	stale-49	8	1	2	8	7	stale	live	complete	current	1.74
+statement-stale	8	stale-50	8	1	2	8	7	stale	live	complete	current	1.80
+statement-stale	8	stale-51	8	1	2	8	7	stale	live	complete	current	1.82
+statement-stale	8	stale-52	8	1	2	8	7	stale	live	complete	current	1.74
+statement-stale	8	stale-53	8	1	2	8	2	stale	live	complete	current	1.73
+statement-stale	8	stale-54	8	1	2	8	7	stale	live	complete	current	1.69
+statement-stale	8	stale-55	8	1	2	8	1	stale	live	complete	current	1.70
+statement-stale	8	stale-56	8	1	2	8	7	stale	live	complete	current	1.85
+statement-stale	8	stale-57	8	1	2	7	6	stale	live	complete	current	1.78
+statement-stale	8	stale-58	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-59	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-60	8	1	2	8	7	stale	live	complete	current	2.00
+statement-stale	8	stale-61	8	1	2	8	4	stale	live	complete	current	1.76
+statement-stale	8	stale-62	8	1	2	8	7	stale	live	complete	current	1.79
+statement-stale	8	stale-63	8	1	2	8	7	stale	live	complete	current	1.74
+statement-stale	8	stale-64	8	1	2	8	3	stale	live	complete	current	1.78
+statement-stale	8	stale-65	8	1	2	8	6	stale	live	complete	current	1.76
+statement-stale	8	stale-66	8	1	2	8	5	stale	live	complete	current	1.78
+statement-stale	8	stale-67	8	1	2	8	5	stale	live	complete	current	1.91
+statement-stale	8	stale-68	8	1	2	8	6	stale	live	complete	current	1.83
+statement-stale	8	stale-69	8	1	2	8	5	stale	live	complete	current	1.80
+statement-stale	8	stale-70	8	1	2	8	5	stale	live	complete	current	1.77
+statement-stale	8	stale-71	8	1	2	8	5	stale	live	complete	current	1.78
+statement-stale	8	stale-72	8	1	2	8	6	stale	live	complete	current	1.81
+statement-stale	8	stale-73	8	1	2	7	4	stale	live	complete	current	1.90
+statement-stale	8	stale-74	8	1	2	8	6	stale	live	complete	current	1.80
+statement-stale	8	stale-75	8	1	2	8	4	stale	live	complete	current	1.77
+statement-stale	8	stale-76	8	1	2	8	5	stale	live	complete	current	1.75
+statement-stale	8	stale-77	8	1	2	8	3	stale	live	complete	current	1.77
+statement-stale	8	stale-78	8	1	2	8	6	stale	live	complete	current	1.87
+statement-stale	8	stale-79	8	1	2	8	6	stale	live	complete	current	1.85
+statement-stale	8	stale-80	8	1	2	8	2	stale	live	complete	current	1.74
+statement-stale	8	stale-81	8	1	2	8	3	stale	live	complete	current	1.71
+statement-stale	8	stale-82	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-83	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-84	8	1	2	8	7	stale	live	complete	current	1.84
+statement-stale	8	stale-85	8	1	2	8	7	stale	live	complete	current	1.76
+statement-stale	8	stale-86	8	1	2	8	4	stale	live	complete	current	1.76
+statement-stale	8	stale-87	8	1	2	8	6	stale	live	complete	current	1.75
+statement-stale	8	stale-88	8	1	2	8	7	stale	live	complete	current	1.76
+statement-stale	8	stale-89	8	1	2	7	6	stale	live	complete	current	1.81
+statement-stale	8	stale-90	8	1	2	8	7	stale	live	complete	current	1.76
+statement-stale	8	stale-91	8	1	2	8	7	stale	live	complete	current	1.73
+statement-stale	8	stale-92	8	1	2	8	7	stale	live	complete	current	1.71
+statement-stale	8	stale-93	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-94	8	1	2	8	7	stale	live	complete	current	1.69
+statement-stale	8	stale-95	8	1	2	8	7	stale	live	complete	current	1.85
+statement-stale	8	stale-96	8	1	2	8	6	stale	live	complete	current	1.82
+statement-stale	8	stale-97	8	1	2	8	7	stale	live	complete	current	1.73
+statement-stale	8	stale-98	8	1	2	8	7	stale	live	complete	current	1.71
+statement-stale	8	stale-99	8	1	2	8	2	stale	live	complete	current	1.71
+statement-stale	8	stale-100	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-101	8	1	2	8	7	stale	live	complete	current	1.83
+statement-stale	8	stale-102	8	1	2	8	7	stale	live	complete	current	1.79
+statement-stale	8	stale-103	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-104	8	1	2	8	1	stale	live	complete	current	1.71
+statement-stale	8	stale-105	8	1	2	7	3	stale	live	complete	current	1.75
+statement-stale	8	stale-106	8	1	2	8	7	stale	live	complete	current	1.79
+statement-stale	8	stale-107	8	1	2	8	5	stale	live	complete	current	1.81
+statement-stale	8	stale-108	8	1	2	8	6	stale	live	complete	current	1.76
+statement-stale	8	stale-109	8	1	2	8	7	stale	live	complete	current	1.72
+statement-stale	8	stale-110	8	1	2	8	7	stale	live	complete	current	1.68
+statement-stale	8	stale-111	8	1	2	8	7	stale	live	complete	current	1.70
+statement-stale	8	stale-112	8	1	2	7	1	stale	live	complete	current	1.84
+statement-stale	8	stale-113	8	1	2	7	5	stale	live	complete	current	1.79
+statement-stale	8	stale-114	8	1	2	7	6	stale	live	complete	current	1.74
+statement-stale	8	stale-115	8	1	2	7	6	stale	live	complete	current	1.71
+statement-stale	8	stale-116	8	1	2	7	5	stale	live	complete	current	1.73
+statement-stale	8	stale-117	8	1	2	7	6	stale	live	complete	current	1.71
+statement-stale	8	stale-118	8	1	2	7	6	stale	live	complete	current	1.85
+statement-stale	8	stale-119	8	1	2	7	6	stale	live	complete	current	1.77
+statement-stale	8	stale-120	8	1	2	7	5	stale	live	complete	current	1.74
+statement-stale	8	stale-121	8	1	2	6	5	stale	live	complete	current	1.71
+statement-stale	8	stale-122	8	1	2	7	4	stale	live	complete	current	1.73
+statement-stale	8	stale-123	8	1	2	7	6	stale	live	complete	current	1.87
+statement-stale	8	stale-124	8	1	2	7	6	stale	live	complete	current	1.84
+statement-stale	8	stale-125	8	1	2	8	4	stale	live	complete	current	1.76
+statement-stale	8	stale-126	8	1	2	7	5	stale	live	complete	current	1.71
+statement-stale	8	stale-127	8	1	2	7	2	stale	live	complete	current	1.72
+statement-stale	32	stale-0	32	1	2	32	20	stale	live	complete	current	2.66
+statement-stale	32	stale-1	32	1	2	32	6	stale	live	complete	current	2.71
+statement-stale	32	stale-2	32	1	2	32	22	stale	live	complete	current	2.57
+statement-stale	32	stale-3	32	1	2	32	14	stale	live	complete	current	2.56
+statement-stale	32	stale-4	32	1	2	32	15	stale	live	complete	current	2.69
+statement-stale	32	stale-5	32	1	2	32	9	stale	live	complete	current	2.69
+statement-stale	32	stale-6	32	1	2	32	5	stale	live	complete	current	2.60
+statement-stale	32	stale-7	32	1	2	32	3	stale	live	complete	current	2.64
+statement-stale	32	stale-8	32	1	3	32	5	stale	live	complete	current	2.77
+statement-stale	32	stale-9	32	1	2	31	17	stale	live	complete	current	2.72
+statement-stale	32	stale-10	32	1	2	32	19	stale	live	complete	current	2.58
+statement-stale	32	stale-11	32	1	2	32	15	stale	live	complete	current	2.55
+statement-stale	32	stale-12	32	1	2	32	3	stale	live	complete	current	2.66
+statement-stale	32	stale-13	32	1	2	32	7	stale	live	complete	current	2.64
+statement-stale	32	stale-14	32	1	2	32	20	stale	live	complete	current	2.62
+statement-stale	32	stale-15	32	1	2	32	11	stale	live	complete	current	2.67
+statement-stale	32	stale-16	32	1	2	31	22	stale	live	complete	current	2.72
+statement-stale	32	stale-17	32	1	2	31	20	stale	live	complete	current	2.65
+statement-stale	32	stale-18	32	1	2	31	11	stale	live	complete	current	2.56
+statement-stale	32	stale-19	32	1	2	31	23	stale	live	complete	current	2.65
+statement-stale	32	stale-20	32	1	2	31	8	stale	live	complete	current	2.66
+statement-stale	32	stale-21	32	1	2	31	18	stale	live	complete	current	2.57
+statement-stale	32	stale-22	32	1	2	31	18	stale	live	complete	current	2.62
+statement-stale	32	stale-23	32	1	2	31	17	stale	live	complete	current	2.74
+statement-stale	32	stale-24	32	1	2	31	5	stale	live	complete	current	2.65
+statement-stale	32	stale-25	32	1	2	30	20	stale	live	complete	current	2.57
+statement-stale	32	stale-26	32	1	2	31	4	stale	live	complete	current	2.54
+statement-stale	32	stale-27	32	1	2	31	1	stale	live	complete	current	2.71
+statement-stale	32	stale-28	32	1	2	31	21	stale	live	complete	current	2.61
+statement-stale	32	stale-29	32	1	2	31	21	stale	live	complete	current	2.59
+statement-stale	32	stale-30	32	1	2	31	5	stale	live	complete	current	2.63
+statement-stale	32	stale-31	32	1	2	30	11	stale	live	complete	current	2.73
+statement-stale	32	stale-32	32	1	2	32	17	stale	live	complete	current	2.65
+statement-stale	32	stale-33	32	1	2	32	11	stale	live	complete	current	2.57
+statement-stale	32	stale-34	32	1	2	32	11	stale	live	complete	current	2.65
+statement-stale	32	stale-35	32	1	2	32	3	stale	live	complete	current	2.69
+statement-stale	32	stale-36	32	1	2	32	14	stale	live	complete	current	2.55
+statement-stale	32	stale-37	32	1	2	30	7	stale	live	complete	current	2.58
+statement-stale	32	stale-38	32	1	2	32	11	stale	live	complete	current	2.70
+statement-stale	32	stale-39	32	1	2	32	7	stale	live	complete	current	2.71
+statement-stale	32	stale-40	32	1	2	32	14	stale	live	complete	current	2.60
+statement-stale	32	stale-41	32	1	2	31	22	stale	live	complete	current	2.57
+statement-stale	32	stale-42	32	1	2	32	20	stale	live	complete	current	2.65
+statement-stale	32	stale-43	32	1	2	32	10	stale	live	complete	current	2.59
+statement-stale	32	stale-44	32	1	2	32	8	stale	live	complete	current	2.54
+statement-stale	32	stale-45	32	1	2	31	17	stale	live	complete	current	2.59
+statement-stale	32	stale-46	32	1	2	30	19	stale	live	complete	current	2.68
+statement-stale	32	stale-47	32	1	2	29	4	stale	live	complete	current	2.63
+statement-stale	32	stale-48	32	1	2	32	7	stale	live	complete	current	2.70
+statement-stale	32	stale-49	32	1	2	32	8	stale	live	complete	current	2.63
+statement-stale	32	stale-50	32	1	2	32	18	stale	live	complete	current	2.65
+statement-stale	32	stale-51	32	1	2	32	23	stale	live	complete	current	2.58
+statement-stale	32	stale-52	32	1	2	32	13	stale	live	complete	current	2.57
+statement-stale	32	stale-53	32	1	2	32	2	stale	live	complete	current	2.68
+statement-stale	32	stale-54	32	1	2	32	11	stale	live	complete	current	2.68
+statement-stale	32	stale-55	32	1	2	32	1	stale	live	complete	current	2.61
+statement-stale	32	stale-56	32	1	2	32	7	stale	live	complete	current	2.58
+statement-stale	32	stale-57	32	1	2	31	13	stale	live	complete	current	2.72
+statement-stale	32	stale-58	32	1	2	32	16	stale	live	complete	current	2.62
+statement-stale	32	stale-59	32	1	2	32	18	stale	live	complete	current	2.55
+statement-stale	32	stale-60	32	1	2	31	21	stale	live	complete	current	2.54
+statement-stale	32	stale-61	32	1	2	30	4	stale	live	complete	current	2.65
+statement-stale	32	stale-62	32	1	2	29	7	stale	live	complete	current	2.67
+statement-stale	32	stale-63	32	1	2	28	19	stale	live	complete	current	2.61
+statement-stale	32	stale-64	32	1	2	32	3	stale	live	complete	current	2.69
+statement-stale	32	stale-65	32	1	2	32	17	stale	live	complete	current	2.77
+statement-stale	32	stale-66	32	1	2	32	19	stale	live	complete	current	2.67
+statement-stale	32	stale-67	32	1	2	32	13	stale	live	complete	current	2.64
+statement-stale	32	stale-68	32	1	2	32	16	stale	live	complete	current	2.70
+statement-stale	32	stale-69	32	1	2	32	7	stale	live	complete	current	2.73
+statement-stale	32	stale-70	32	1	2	32	22	stale	live	complete	current	2.66
+statement-stale	32	stale-71	32	1	2	32	13	stale	live	complete	current	2.63
+statement-stale	32	stale-72	32	1	2	32	23	stale	live	complete	current	2.73
+statement-stale	32	stale-73	32	1	2	31	7	stale	live	complete	current	2.70
+statement-stale	32	stale-74	32	1	2	32	19	stale	live	complete	current	2.62
+statement-stale	32	stale-75	32	1	2	31	4	stale	live	complete	current	2.66
+statement-stale	32	stale-76	32	1	2	30	8	stale	live	complete	current	2.75
+statement-stale	32	stale-77	32	1	2	28	5	stale	live	complete	current	2.69
+statement-stale	32	stale-78	32	1	2	28	21	stale	live	complete	current	2.60
+statement-stale	32	stale-79	32	1	2	27	15	stale	live	complete	current	2.70
+statement-stale	32	stale-80	32	1	2	32	2	stale	live	complete	current	2.66
+statement-stale	32	stale-81	32	1	2	32	3	stale	live	complete	current	2.60
+statement-stale	32	stale-82	32	1	2	32	15	stale	live	complete	current	2.56
+statement-stale	32	stale-83	32	1	2	32	9	stale	live	complete	current	2.68
+statement-stale	32	stale-84	32	1	2	32	7	stale	live	complete	current	2.64
+statement-stale	32	stale-85	32	1	2	32	14	stale	live	complete	current	2.59
+statement-stale	32	stale-86	32	1	2	32	4	stale	live	complete	current	2.59
+statement-stale	32	stale-87	32	1	2	32	6	stale	live	complete	current	2.74
+statement-stale	32	stale-88	32	1	2	32	17	stale	live	complete	current	2.62
+statement-stale	32	stale-89	32	1	2	31	10	stale	live	complete	current	2.55
+statement-stale	32	stale-90	32	1	2	31	14	stale	live	complete	current	2.58
+statement-stale	32	stale-91	32	1	2	30	20	stale	live	complete	current	2.65
+statement-stale	32	stale-92	32	1	2	29	12	stale	live	complete	current	2.62
+statement-stale	32	stale-93	32	1	2	28	23	stale	live	complete	current	2.60
+statement-stale	32	stale-94	32	1	2	27	19	stale	live	complete	current	2.70
+statement-stale	32	stale-95	32	1	2	26	22	stale	live	complete	current	2.66
+statement-stale	32	stale-96	32	1	2	32	22	stale	live	complete	current	2.55
+statement-stale	32	stale-97	32	1	2	32	19	stale	live	complete	current	2.55
+statement-stale	32	stale-98	32	1	2	32	10	stale	live	complete	current	2.65
+statement-stale	32	stale-99	32	1	2	32	2	stale	live	complete	current	2.70
+statement-stale	32	stale-100	32	1	2	32	15	stale	live	complete	current	2.58
+statement-stale	32	stale-101	32	1	2	32	8	stale	live	complete	current	2.60
+statement-stale	32	stale-102	32	1	2	32	17	stale	live	complete	current	2.72
+statement-stale	32	stale-103	32	1	2	32	12	stale	live	complete	current	2.68
+statement-stale	32	stale-104	32	1	2	32	1	stale	live	complete	current	2.55
+statement-stale	32	stale-105	32	1	2	31	3	stale	live	complete	current	2.57
+statement-stale	32	stale-106	32	1	2	30	11	stale	live	complete	current	2.61
+statement-stale	32	stale-107	32	1	2	29	5	stale	live	complete	current	2.59
+statement-stale	32	stale-108	32	1	2	28	6	stale	live	complete	current	2.58
+statement-stale	32	stale-109	32	1	2	27	18	stale	live	complete	current	2.65
+statement-stale	32	stale-110	32	1	2	26	22	stale	live	complete	current	2.69
+statement-stale	32	stale-111	32	1	2	25	15	stale	live	complete	current	2.62
+statement-stale	32	stale-112	32	1	2	31	1	stale	live	complete	current	2.58
+statement-stale	32	stale-113	32	1	2	31	12	stale	live	complete	current	2.65
+statement-stale	32	stale-114	32	1	2	31	23	stale	live	complete	current	2.63
+statement-stale	32	stale-115	32	1	2	31	15	stale	live	complete	current	2.56
+statement-stale	32	stale-116	32	1	2	31	16	stale	live	complete	current	2.56
+statement-stale	32	stale-117	32	1	2	31	22	stale	live	complete	current	2.68
+statement-stale	32	stale-118	32	1	2	31	22	stale	live	complete	current	2.69
+statement-stale	32	stale-119	32	1	2	31	18	stale	live	complete	current	2.57
+statement-stale	32	stale-120	32	1	2	31	7	stale	live	complete	current	2.53
+statement-stale	32	stale-121	32	1	2	30	21	stale	live	complete	current	2.68
+statement-stale	32	stale-122	32	1	2	29	4	stale	live	complete	current	2.62
+statement-stale	32	stale-123	32	1	2	28	17	stale	live	complete	current	2.55
+statement-stale	32	stale-124	32	1	2	27	11	stale	live	complete	current	2.62
+statement-stale	32	stale-125	32	1	2	25	10	stale	live	complete	current	2.76
+statement-stale	32	stale-126	32	1	2	25	7	stale	live	complete	current	2.66
+statement-stale	32	stale-127	32	1	2	24	2	stale	live	complete	current	2.56

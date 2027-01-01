@@ -1,0 +1,22 @@
+    Checking power-cut v0.1.0 (/data/tsw/checkout/crates/power-cut)
+   Compiling tokenizer v0.1.0 (/data/tsw/checkout/crates/tokenizer)
+   Compiling shm-native v0.1.0 (/data/tsw/checkout/packages/shm-native)
+    Checking lease v0.3.0 (/data/tsw/checkout/crates/lease)
+    Checking storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+    Checking portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+    Checking cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+    Checking secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+    Checking shm-transport v0.1.0 (/data/tsw/checkout/crates/shm-transport)
+    Checking rusqlite v0.39.0
+    Checking host-runtime v0.1.0 (/data/tsw/checkout/crates/host-runtime)
+    Checking storage v0.3.2 (/data/tsw/checkout/crates/storage)
+    Checking context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+    Checking eval-core v0.1.0 (/data/tsw/checkout/crates/eval-core)
+    Checking kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+    Checking memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+    Checking portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Checking retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Checking daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 03s
+EXIT 0
