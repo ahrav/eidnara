@@ -7,6 +7,7 @@
 // its time, its results as `m:`/`h:` key@revision, the reports, the terms where the answer names them) and
 // runs/<run name>.stderr (the gateway's own log).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
 import { count, docTerms, refTerms } from "./terms";
 
 const [run, program, roadList, ...rest] = process.argv.slice(2);
@@ -57,6 +58,24 @@ function newest(terms: string[], most: number): number[] {
     return held;
 }
 
+// A service of the host's own that is a database: the records in a SQLite table (Bun's own binding, in memory), and
+// its best `limit` for the terms by one statement: the count of the terms that the lowered text holds (`instr`), then
+// the key in byte order (the column's binary collation). Made only where a road asks for it.
+let sql: Database | undefined;
+let sqlDiffers = 0;
+function bestBySql(terms: string[], most: number): number[] {
+    if (terms.length === 0) return [];
+    if (!sql) {
+        sql = new Database(":memory:");
+        sql.run("CREATE TABLE records (at INTEGER PRIMARY KEY, key TEXT NOT NULL, lowered TEXT NOT NULL)");
+        const insert = sql.prepare("INSERT INTO records VALUES (?, ?, ?)");
+        sql.transaction(() => records.forEach((record, at) => insert.run(at, record.key, lowered[at])))();
+    }
+    const held = terms.map(() => "(instr(lowered, ?) > 0)").join(" + ");
+    const rows = sql.query(`SELECT at FROM (SELECT at, key, ${held} AS held FROM records) WHERE held > 0 ORDER BY held DESC, key ASC LIMIT ?`).all(...terms, most) as { at: number }[];
+    return rows.map((row) => row.at);
+}
+
 const child = Bun.spawn([program, "gateway"], { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
 const errors = new Response(child.stderr).text();
 const decoder = new TextDecoder();
@@ -90,6 +109,8 @@ const lines: string[] = [JSON.stringify({ run, program, env: extra, roads, limit
 let asked = 0;
 // The limit of the road under way.
 let roadLimit = 0;
+// The time of the service's selection in the road under way, where the road measures it.
+let selectMs = -1;
 // One Find: `sources`, and the candidates whose JSON `candidates` holds, joined by commas, or no member where it is null.
 async function find(q: string, road: string, step: string, query: string, sources: string[], limit: number, candidates: string | null, sent: number): Promise<any> {
     const head = JSON.stringify({ request_id: `f${++asked}`, handle, query, sources, limit, deadline_ms: 5000 });
@@ -141,8 +162,18 @@ const ROADS: Record<string, (q: string, query: string, limit: number) => Promise
     },
     // The service's best `limit` by the terms that the contract's document states for this build.
     doc: async (q, query, limit) => {
+        const from = performance.now();
         const picked = best(docTerms(query), limit);
+        selectMs = performance.now() - from;
         await find(q, "doc", "final", query, BOTH, limit, pick(picked), picked.length);
+    },
+    // As `doc`, with the service a SQLite table: its statement's best `limit`, held against the driver's own scan.
+    sqldoc: async (q, query, limit) => {
+        const terms = docTerms(query);
+        const from = performance.now();
+        const picked = bestBySql(terms, limit);
+        selectMs = performance.now() - from;
+        await find(q, "sqldoc", "final", query, BOTH, limit, pick(picked), picked.length);
     },
     // Today's contract alone: a Find of `host_records` alone, which reaches no store, whose candidates are the terms
     // the host believes, one a candidate. A candidate is a result exactly where its text holds a term of the
@@ -203,11 +234,19 @@ for (let at = 0; at < queries.length; at += every) {
         for (let place = 0; place < roads.length; place++) {
             const road = roads[(place + turn) % roads.length];
             roadLimit = limit;
+            selectMs = -1;
             const from = performance.now();
             await ROADS[road](query.id, query.query, limit);
-            lines.push(JSON.stringify({ q: query.id, road, step: "road", limit, ms: Number((performance.now() - from).toFixed(3)) }));
+            lines.push(JSON.stringify({ q: query.id, road, step: "road", limit, ms: Number((performance.now() - from).toFixed(3)), ...(selectMs < 0 ? {} : { sel: Number(selectMs.toFixed(3)) }) }));
         }
         turn += 1;
+    }
+}
+// The database's best against the scan's, for every question and limit asked, outside every timed road.
+if (roads.includes("sqldoc")) {
+    for (let at = 0; at < queries.length; at += every) {
+        const terms = docTerms(queries[at].query);
+        for (const limit of LIMITS) if (bestBySql(terms, limit).join(" ") !== best(terms, limit).join(" ")) sqlDiffers += 1;
     }
 }
 child.stdin.end();
@@ -215,4 +254,4 @@ const status = await child.exited;
 mkdirSync(`${home}/runs`, { recursive: true });
 writeFileSync(`${home}/runs/${run}.jsonl`, `${lines.join("\n")}\n`);
 writeFileSync(`${home}/runs/${run}.stderr`, await errors);
-console.log(`${run}: ${asked} Finds in ${Date.now() - started} ms, gateway exit ${status}, bound at version ${bound.version ?? "?"}`);
+console.log(`${run}: ${asked} Finds in ${Date.now() - started} ms, gateway exit ${status}, bound at version ${bound.version ?? "?"}${roads.includes("sqldoc") ? `; the database's best differed from the scan's in ${sqlDiffers} selections` : ""}`);

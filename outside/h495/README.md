@@ -43,3 +43,17 @@ It is for measurement and not for landing.
 
 The scripts name the seat's own paths (`/home/tsw/research/outside`, the scratch directory in `scratch-path`, the
 builds under it) and run under Bun 1.3.14.
+
+Added behind the first commit of these records:
+
+- The second prototype commit, `bcc64bd992` (`crates/portable-contract/src/client.rs`,
+  `crates/portable-conformance/examples/live_question.rs`): the client keeps the `terms` an answer names, and the
+  example, where its service's answer is over the bound, asks the service for her best 32 records by those terms.
+  `cases/e04` to `e07` are its runs; `svc.ts` answers the ask `best`.
+- `drive.ts` has three roads more: `words100` and `words1024` (a host that asks its tracker with the question's
+  words) and `sqldoc` (the service a SQLite table). `series-w.sh` and `series-s.sh` are their runs; `sel.ts` gives the
+  time of the service's selection; `table-v1.md` is a version 1 binding.
+- `live.ts`, `bound.ts`, `stopped.ts`: whose records the whole remote's answers hold, a Find at the candidates' bound,
+  and a Find of `host_records` alone under a stopped daemon (`cases/l01`, `b01`, `d01`; `q01` is the database's time).
+- `corpus-q/` and `corpus-qc/` hold the one question of the example's cases, for the tournament that its results are
+  held against (`runs/q-tip`, `runs/qc-tip`); their records are those of `corpus/` and of the second remote.

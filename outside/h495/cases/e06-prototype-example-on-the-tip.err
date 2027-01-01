@@ -1,0 +1,23 @@
+{"event":"answered","request_id":"c1","outcome":"bound","duration_us":3434,"wait_us":379,"data_root":"/data/tsw/tmp/h495.ofwrpW/d1"}
+{"event":"answered","request_id":"c2","outcome":"complete","duration_us":23,"wait_us":15}
+live_question: the service's answer is over 1024 records or 8 MiB
+{"event":"answered","request_id":"c3","outcome":"unavailable","duration_us":2134,"wait_us":7}
+{"event":"answered","request_id":"c4","outcome":"content","duration_us":344,"wait_us":7}
+{"event":"answered","request_id":"c5","outcome":"content","duration_us":332,"wait_us":6}
+{"event":"answered","request_id":"c6","outcome":"content","duration_us":319,"wait_us":7}
+{"event":"answered","request_id":"c7","outcome":"content","duration_us":324,"wait_us":7}
+{"event":"answered","request_id":"c8","outcome":"content","duration_us":357,"wait_us":7}
+{"event":"answered","request_id":"c9","outcome":"content","duration_us":338,"wait_us":7}
+{"event":"answered","request_id":"c10","outcome":"content","duration_us":319,"wait_us":7}
+{"event":"answered","request_id":"c11","outcome":"content","duration_us":312,"wait_us":7}
+{"event":"answered","request_id":"c12","outcome":"content","duration_us":319,"wait_us":7}
+{"event":"answered","request_id":"c13","outcome":"content","duration_us":308,"wait_us":7}
+{"event":"answered","request_id":"c14","outcome":"content","duration_us":328,"wait_us":6}
+{"event":"answered","request_id":"c15","outcome":"content","duration_us":306,"wait_us":7}
+{"event":"answered","request_id":"c16","outcome":"content","duration_us":319,"wait_us":7}
+{"event":"answered","request_id":"c17","outcome":"content","duration_us":334,"wait_us":7}
+{"event":"answered","request_id":"c18","outcome":"content","duration_us":325,"wait_us":7}
+{"event":"answered","request_id":"c19","outcome":"content","duration_us":308,"wait_us":7}
+{"event":"answered","request_id":"c20","outcome":"content","duration_us":307,"wait_us":8}
+{"event":"answered","request_id":"c21","outcome":"content","duration_us":306,"wait_us":7}
+{"event":"input_ended"}

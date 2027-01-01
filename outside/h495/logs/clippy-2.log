@@ -1,0 +1,5 @@
+    Checking portable-contract v0.1.0 (/data/tsw/checkout/crates/portable-contract)
+    Checking portable-conformance v0.1.0 (/data/tsw/checkout/crates/portable-conformance)
+    Checking portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.66s
+clippy exit 0

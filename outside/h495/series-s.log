@@ -1,0 +1,6 @@
+Fri Jan  1 03:00:44 UTC 2027
+sql-tip-a: 48750 Finds in 156860 ms, gateway exit 0, bound at version 2; the database's best differed from the scan's in 0 selections
+sql-tip-b: 48750 Finds in 159506 ms, gateway exit 0, bound at version 2; the database's best differed from the scan's in 0 selections
+c-sql-tip-a: 15600 Finds in 108981 ms, gateway exit 0, bound at version 2; the database's best differed from the scan's in 0 selections
+c-sql-tip-b: 15600 Finds in 109803 ms, gateway exit 0, bound at version 2; the database's best differed from the scan's in 0 selections
+Fri Jan  1 03:09:42 UTC 2027

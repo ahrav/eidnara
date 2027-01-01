@@ -1,0 +1,3 @@
+722411b6607f73be0fef9fbbbd4347fc5087b856
+ M crates/portable-conformance/examples/live_question.rs
+ M crates/portable-contract/src/client.rs

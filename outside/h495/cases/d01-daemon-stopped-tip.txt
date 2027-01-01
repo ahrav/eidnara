@@ -1,0 +1,13 @@
+bound at version 2
+stop: exit 0, state stopped, reason stopped
+status: exit 1, state stopped, reason not_running
+> {"find":{"request_id":"f1","handle":"(handle)","query":"the scan bound of a Find","sources":["host_records"],"limit":1,"deadline_ms":5000,"candidates":[]}}
+< {"request_id":"f1","results":[],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f2","handle":"(handle)","query":"the scan bound of a Find","sources":["host_records"],"limit":32,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"t/0","revision":0,"fields":["the"]},{"source":"host_records","key":"t/1","revision":0,"fields":["scan"]},{"source":"host_records","key":"t/2","revision":0,"fields":["bound"]},{"source":"host_records","key":"t/3","revision":0,"fields":["of"]},{"source":"host_records","key":"t/4","revision":0,"fields":["find"]}]}}
+< {"request_id":"f2","results":[{"source":"host_records","key":"t/1","revision":0},{"source":"host_records","key":"t/2","revision":0},{"source":"host_records","key":"t/4","revision":0}],"sources":[{"source":"host_records","outcome":"complete","freshness":"current"}]}
+> {"find":{"request_id":"f3","handle":"(handle)","query":"the scan bound of a Find","sources":["memory","host_records"],"limit":32,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"t/0","revision":0,"fields":["the"]},{"source":"host_records","key":"t/1","revision":0,"fields":["scan"]},{"source":"host_records","key":"t/2","revision":0,"fields":["bound"]},{"source":"host_records","key":"t/3","revision":0,"fields":["of"]},{"source":"host_records","key":"t/4","revision":0,"fields":["find"]}]}}
+< {"request_id":"f3","results":[],"sources":[{"source":"memory","outcome":"unavailable"},{"source":"host_records","outcome":"unavailable"}]}
+> {"find":{"request_id":"f4","handle":"(handle)","query":"the scan bound of a Find","sources":["host_records"],"limit":32,"deadline_ms":5000,"candidates":[{"source":"host_records","key":"t/0","revision":0,"fields":["the"]},{"source":"host_records","key":"t/1","revision":0,"fields":["scan"]},{"source":"host_records","key":"t/2","revision":0,"fields":["bound"]},{"source":"host_records","key":"t/3","revision":0,"fields":["of"]},{"source":"host_records","key":"t/4","revision":0,"fields":["find"]}]}}
+< (the gateway's output ended)
+start: exit 0, state running, reason started
+status: exit 0, state running, reason healthy
