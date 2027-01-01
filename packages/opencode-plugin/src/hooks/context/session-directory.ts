@@ -119,6 +119,26 @@ export function askRootAgain(
     if (typeof root === "object") root.asksFor = Math.max(root.asksFor ?? 0, forMs);
 }
 
+/**
+ * For a step of a request that waits for the daemon in its own time, `began` by `Date.now()`, by which the question counts
+ * its own time. Where the question of
+ * the session's folder ran out of its time with no answer, as one that the typed message's offer opened does ahead of the
+ * step's own {@link FOLDER_ASK_MS}, it is asked once more for what is left of them, and for no longer where another
+ * caller's question is out. A daemon that answered at once that it is away is not asked a second time.
+ */
+export async function askRootOnceMore(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    began: number,
+): Promise<void> {
+    const held = deps.projectRootBySession?.get(sessionId);
+    const waitsFor = began + FOLDER_ASK_MS - Date.now();
+    const { code } = Object(typeof held === "object" ? held.cause : undefined);
+    if ((code !== "ETIMEDOUT" && code !== "storage_starting") || waitsFor <= 0) return;
+    askRootAgain(deps, sessionId, waitsFor);
+    await resolveSessionDirectory({ ...deps, waitsFor }, sessionId);
+}
+
 /** The root of a directory, by which it goes itself in a home directory that is no project. */
 export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): string {
     if (goesByHome(directory) && !withHome) return physical(directory);

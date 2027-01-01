@@ -115,7 +115,7 @@ import {
     REFUSED_UNFOLDED_ELSEWHERE_NOTICE,
     REFUSED_UNFOLDED_NOTICE,
 } from "./event-handler";
-import { createGuidanceFetcher, GUIDANCE_FETCH_TIMEOUT_MS } from "./guidance-fetch";
+import { createGuidanceFetcher } from "./guidance-fetch";
 import {
     createChatMessageHook,
     createCommandExecuteBeforeHook,
@@ -144,6 +144,7 @@ import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-
 import {
     answeredSessionRoot,
     askRootAgain,
+    askRootOnceMore,
     folderFileSaysNo,
     folderUse,
     knownSessionDirectory,
@@ -1609,17 +1610,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // asked again here, and once more for what is left where one that the typed message's offer opened runs out inside
         // them. So a quit right behind the answer finds a daemon on its way up. One that is away at once is not asked twice.
         projectRootForSession: async (sessionId) => {
-            const until = performance.now() + GUIDANCE_FETCH_TIMEOUT_MS;
+            const began = Date.now();
             askRootAgain(sessionDirectoryDeps, sessionId);
             try {
                 return await projectRootForLiveSession(sessionId);
             } catch (error) {
-                const waitsFor = until - performance.now();
-                const ranOut = ["ETIMEDOUT", "storage_starting"].includes(Object(error).code);
-                if (!ranOut || waitsFor <= 0) throw error;
-                // For what is left alone, also where the offer's next question is out for longer.
-                askRootAgain(sessionDirectoryDeps, sessionId, waitsFor);
-                await resolveSessionDirectory({ ...sessionDirectoryDeps, waitsFor }, sessionId);
+                await askRootOnceMore(sessionDirectoryDeps, sessionId, began);
                 if (!hasRoot(sessionId)) throw error;
                 return projectRootForLiveSession(sessionId);
             }

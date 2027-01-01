@@ -12156,13 +12156,21 @@ describe("eidnara hook", () => {
         }
     });
 
-    // Rejects a guidance call whose wait ends with a question of the folder that was open ahead of it, since the message's
-    // offer or the request's pass, and one that asks anew for a whole five seconds behind such a question. The daemon is on
-    // its way up: a question's calls wait, and end as the transport ends a call whose time is over.
+    // Rejects a step of a request, the guidance call or the transform step, whose wait ends with a question of the folder
+    // that was open ahead of it: the typed message's offer opens one, and where the launcher's offer of its files blocks the
+    // process for four seconds inside it, less than a second of it is left as the transform step begins. Rejects as well a
+    // step that asks anew for a whole five seconds behind such a question. The daemon is on its way up: a question's calls
+    // wait, and end as the transport ends a call whose time is over. The request's pass opens the question ahead of the
+    // guidance call, and a tool call ahead of the transform step.
     it.each([
-        ["is answered by a daemon that comes up inside them", true],
-        ["ends five seconds behind its own begin where no daemon comes", false],
-    ])("gives the guidance call its five seconds from its own begin where a question of the folder is open: it %s", async (_, comesUp) => {
+        ["the guidance call", "is answered by a daemon that comes up inside them", true],
+        [
+            "the guidance call",
+            "ends five seconds behind its own begin where no daemon comes",
+            false,
+        ],
+        ["the transform step", "is answered by a daemon that comes up inside them", true],
+    ])("gives %s its five seconds from its own begin where a question of the folder is open: it %s", async (step, _, comesUp) => {
         useTempDataHome("hook-guidance-own-");
         const tree = checkoutTree();
         try {
@@ -12180,25 +12188,31 @@ describe("eidnara hook", () => {
                 if (comesUp) return { memories: 1 };
                 throw late();
             };
-            const sessionID = `ses-guidance-own-${comesUp}`;
+            const sessionID = `ses-own-${step.length}-${comesUp}`;
             const client = createClientMock(undefined, tree.below);
             const deps = createDeps({ client, rustModeModuleClient: fake.client });
             const hook = requireHook(createEidnaraHook(deps));
-            const turn = runTurn(hook, sessionID);
+            const pass = () => runTurn(hook, sessionID);
+            const prompt = () =>
+                hook["experimental.chat.system.transform"]({ sessionID }, { system: ["host"] });
+            const reduce = { sessionId: sessionID, drop: "1", commandId: "c" };
+            const tool = () => hook.rustToolBackends.reduce(reduce).catch(() => undefined);
+            const [opens, steps] = step === "the guidance call" ? [pass, prompt] : [tool, pass];
+            const opened = opens();
             await Bun.sleep(100);
-            const prompt = { system: ["host"] };
-            const prompted = hook["experimental.chat.system.transform"]({ sessionID }, prompt);
-            // The question that was open ends without an answer one second into the call's five.
+            const stepped = steps();
+            // The question that was open ends without an answer one second into the step's five.
             await Bun.sleep(1_000);
             const ended = open;
             open = undefined;
             ended.reject(late());
-            await Promise.all([turn, prompted]);
+            await Promise.all([opened, stepped]);
             const guided = fake.calls.flatMap((asked) =>
                 asked.method === "guidance.get" ? [asked.projectRoot] : [],
             );
-            expect(guided).toEqual(comesUp ? [tree.below] : []);
-            // The call asked once more, for what was left of its five seconds.
+            const went = step === "the guidance call" ? guided : fake.folders.discovered;
+            expect(went).toEqual(comesUp ? [tree.below] : []);
+            // The step asked once more, for what was left of its five seconds.
             const [limit] = fake.folders.limits as number[];
             expect(limit).toBeWithin(3_700, 4_050);
         } finally {
