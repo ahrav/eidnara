@@ -24,6 +24,8 @@ import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/he
 const arm = process.env.H539_UNDECLARED_ADVANCE ?? "(unset: held)";
 const TURNS = Number(process.env.H539_TURNS ?? 36);
 const FROM = Number(process.env.H539_PRINT_FROM ?? 17);
+/** The tokens of ballast in each prompt. */
+const BALLAST = Number(process.env.H539_BALLAST ?? 2_000);
 const modelContextLimit = 60_000;
 
 mkdirSync(tmpdir(), { recursive: true });
@@ -126,7 +128,7 @@ try {
     for (let turn = 1; turn <= TURNS; turn += 1) {
         await host.scriptCases(Array.from({ length: 8 }, () => "filler:1"));
         const before = asked.length;
-        await prompt(`turn ${turn}: ${ballastProse(2_000)}`);
+        await prompt(`turn ${turn}: ${ballastProse(BALLAST)}`);
         await Bun.sleep(300);
         if (turn < FROM) continue;
         const requests =
