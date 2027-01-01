@@ -553,6 +553,44 @@ async fn lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
+/// A prototype of the outside seat h520. A gateway whose launch asks it to narrow the daemon's key to its Bind
+/// (`EIDNARA_GATEWAY_SCOPE=bind`) binds and serves its own workspace's memory as any gateway does, and a `reach` that
+/// names another workspace is refused at the daemon, whoever wrote it, where a gateway that holds the daemon's own key
+/// answers `reached`. A gateway that narrows nothing, or a daemon that holds a narrowed connection to no caveat, fails
+/// here: the second `reach` is then `reached` too.
+#[tokio::test]
+async fn a_gateway_that_narrows_its_key_reaches_no_workspace_beyond_its_bind() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let own = seeded(&daemon, &put("ws-own", "term", "term notes")).await;
+    let whole = json!({"request_id": "h-1", "outcome": "reached"});
+    let narrowed = json!({"request_id": "h-1", "refusal": "daemon_unreachable"});
+    for (scope, reached, sources) in [(None, whole, 2), (Some("bind"), narrowed, 1)] {
+        let mut command = gateway_command(daemon.fixture.root(), &[]);
+        if let Some(scope) = scope {
+            command.env("EIDNARA_GATEWAY_SCOPE", scope);
+        }
+        let mut process = Process::spawn(command);
+        let mut request = bind("b-1", "ws-own");
+        request["bind"]["versions"] = json!([2]);
+        request["bind"]["sources"] = json!(["memory", "team"]);
+        request["bind"]["operations"] = json!(["find", "read", "reach"]);
+        let handle = handle_of(&process.exchange(&request), "b-1");
+        let reach = json!({"reach": {"request_id": "h-1", "handle": handle,
+            "sources": [{"source": "team", "workspace": "ws-other"}]}});
+        assert_eq!(process.exchange(&reach), reached, "{scope:?}");
+        let mut asked = find("f-1", &handle, "term");
+        asked["find"]["sources"] = json!(["memory", "team"]);
+        let found = process.exchange(&asked);
+        assert_eq!(found["results"][0]["key"], own["object_id"], "{found}");
+        let served = found["sources"].as_array().expect("a report a source");
+        let complete = |report: &&Value| report["outcome"] == "complete";
+        assert_eq!(served.iter().filter(complete).count(), sources, "{found}");
+        let (status, left, _) = process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{scope:?}");
+    }
+}
+
 /// ID1: two processes answer equal Bind requests with different handles, and each denies the other's handle.
 #[tokio::test]
 async fn a_handle_of_one_process_is_denied_by_another() {
