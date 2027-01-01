@@ -118,3 +118,7 @@ B27 r6 (prog/run-compare-late.ts: the answer to task-007 is held 120 s, `task_de
 B28 Over the six runs: 195 misses (34, 37, 34, 70, 6, 14); each count of a page equals the hand list; the tip's
     pages and scores name 0 of 195 tasks; the prototype's name 195 of 195 at the hand list's stage. All six cells of
     `lost` were met; a loss at retrieval under `eidnara` was not.
+B29 The six hand lists by stage: capture 138, model_input 24, final_action 13, selection 10, retrieval 8,
+    indeterminate 2; 195 in all. `grep -c 'task-0'` over the tip's page and scores of each run: 0 twelve times.
+B30 Requests filed: bet, report-names-no-task, readme-leads-to-the-older-comparison, tools-of-a-means-by-refusal,
+    behind-a-capture-miss, result-table-1, result-table-2, result. Each answer so far: "received".
