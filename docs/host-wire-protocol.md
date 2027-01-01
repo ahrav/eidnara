@@ -3042,9 +3042,10 @@ at most three paths, newest commit first, each the path and the day of that comm
 is a markdown file at the repository root or one level under `docs/`, whose name the named-file recorder would store as
 written and that passes the named-file path check below. One compose reads at most 256 entries of the root and of
 `docs/` and asks history about the 56 such paths changed on disk last (a checkout or a pull sets that time; ties by
-path), so a document past either cap is not listed. A project with no memory row and no named-file row lists nothing;
-the beginning is the oldest such row, and this build writes none. A read of the file does not clear the line. The next
-element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the agent then used. Each
+path), so a document past either cap is not listed. Where the route reads no memory row and no named-file row,
+nothing is listed; the beginning is the oldest such row, and this build writes none. A read of the file does not clear
+the line. The next element, `<NAMED_FILES note="...">`, lists project files that a message of the user named and the
+agent then used. Each
 transform pass of a primary Pi session whose configuration permits memory capture, and whose request carries the empty
 `working_directory` (the session works in the project root), is observed before its window is resolved. The observation
 reads the last message of the user and the rows after it. A message of the user is a row that Pi gives the user role: a
