@@ -537,14 +537,33 @@ pub(super) fn without_id(mut answer: Value, id: &str) -> Value {
 
 /// `answer` less the `recency` of each of its results. The tests of these doubles that hold a found answer whole state
 /// the members a result had ahead of that one; [`the_places_by_writing_run_across_the_sources_of_one_find`] holds it on
-/// the doubles, and `a_version_2_result_carries_its_place_by_the_order_of_writing` on the fixture daemon.
+/// the doubles, and `a_version_2_result_carries_its_place_by_the_order_of_writing` on the fixture daemon. What every
+/// such answer is held to here, whatever its test wrote: a host's record has no place, the results of memory have
+/// one each or none at all, as on a version 1 binding, and the places run from 1 with none left out.
 pub(super) fn without_recency(mut answer: Value) -> Value {
     let results = answer.get_mut("results").and_then(Value::as_array_mut);
+    let (mut of_memory, mut placed, mut places) = (0, 0, BTreeSet::new());
     for result in results.into_iter().flatten() {
-        if let Some(result) = result.as_object_mut() {
-            result.remove("recency");
+        let is_hosts = result["source"] == HOST;
+        let place = result
+            .as_object_mut()
+            .and_then(|result| result.remove("recency"));
+        if is_hosts {
+            assert_eq!(place, None, "a host's record has no place");
+            continue;
+        }
+        of_memory += 1;
+        if let Some(place) = place {
+            placed += 1;
+            places.insert(place.as_u64().expect("a place is a count"));
         }
     }
+    assert!(
+        placed == 0 || placed == of_memory,
+        "each result of memory has a place, or none has"
+    );
+    let from_one: BTreeSet<u64> = (1..).take(places.len()).collect();
+    assert_eq!(places, from_one, "the places run from 1 with none left out");
     answer
 }
 

@@ -1,10 +1,7 @@
- 1 file changed, 1 insertion(+), 1 deletion(-)
+# Seat h505: four wrong builds of place_by_writing, each against the unit test of find.rs and the two gateway tests.
+# The first three lines are run.sh's own. Its patch of the fourth wrong build did not compile, so that build was made
+# by hand (M4-each-source-apart.diff) and run by the same two commands; its line is the last.
 M1-oldest-first: unit test failed=1; test reach::the_places_by_writing_run_across_the_sources_of_one_find ... FAILED;test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... FAILED;
- 1 file changed, 1 insertion(+), 1 deletion(-)
 M2-counts-a-left-out-place: unit test failed=1; test reach::the_places_by_writing_run_across_the_sources_of_one_find ... ok;test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... ok;
- 1 file changed, 1 insertion(+), 1 deletion(-)
 M3-commit-number: unit test failed=1; test reach::the_places_by_writing_run_across_the_sources_of_one_find ... FAILED;test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... FAILED;
- 1 file changed, 4 insertions(+), 2 deletions(-)
-M4-each-source-apart: unit test failed=0; 
-done 05:14:37
 M4-each-source-apart: unit: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 45 filtered out; finished in 0.00s; integration: test reach::the_places_by_writing_run_across_the_sources_of_one_find ... FAILED;test own::a_version_2_result_carries_its_place_by_the_order_of_writing ... ok;error: test failed, to rerun pass `-p daemon --test portable_gateway`;
