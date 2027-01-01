@@ -78,6 +78,8 @@ pub const ANOTHER_BUILD: &str =
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
 ///   `connection_retired` where the binding's connection had ended.
+/// - `gap` for a Find whose word is `partial`: the gap word of the least report, `scan_bound`, `deadline` or
+///   `read_interrupted`.
 /// - `cause` for a Find or a Read answered `denied` or `unavailable`: the word of the [`Why`], read from the gateway's
 ///   own state and clocks, by the first source that a Find names.
 ///
@@ -418,6 +420,8 @@ pub(crate) struct Answered {
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
     cause: Option<Logged>,
+    /// The gap word of a Find whose logged word is `partial`.
+    gap: Option<String>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -434,6 +438,7 @@ impl Answered {
             outcome,
             fault: None,
             cause: None,
+            gap: None,
             mapped: None,
         })
     }
@@ -708,10 +713,19 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 _ => None,
             };
+            // The gap of the least report, which is the one whose word the line holds.
+            let gap = match &answer.body {
+                FindBody::Found { sources, .. } => match least(sources) {
+                    Coverage::Partial { gap, .. } => Some(word(&gap)),
+                    _ => None,
+                },
+                FindBody::Refused { .. } => None,
+            };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered {
                 fault,
                 cause: cause.map(Logged::Why),
+                gap,
                 ..answered
             })
         }
@@ -763,6 +777,8 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Logged>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    gap: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wait_us: Option<u64>,
@@ -780,6 +796,7 @@ impl<'a> Note<'a> {
             outcome: Some(&answered.outcome),
             fault: answered.fault,
             cause: answered.cause,
+            gap: answered.gap.as_deref(),
             duration_us: Some(micros(took)),
             wait_us: Some(micros(waited)),
             data_root: None,
@@ -794,6 +811,7 @@ impl<'a> Note<'a> {
             outcome: None,
             fault: None,
             cause: None,
+            gap: None,
             duration_us: None,
             wait_us: None,
             data_root: None,

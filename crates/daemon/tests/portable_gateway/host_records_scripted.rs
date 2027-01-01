@@ -694,6 +694,10 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
         let left = fixture.double.script.lock().unwrap().steps.len();
         assert_eq!(left, 0, "every scripted call was made");
         let mut expected = json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0});
+        // The one `partial` row reads a page and then fails to resolve its record: `read_interrupted`.
+        if outcome == "partial" {
+            expected["gap"] = json!("read_interrupted");
+        }
         if let Some(cause) = cause {
             expected["cause"] = json!(cause);
         }

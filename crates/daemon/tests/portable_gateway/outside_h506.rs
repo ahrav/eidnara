@@ -19,6 +19,24 @@ use crate::support::gateway_process::{
     GatewayProcess as Process, bind, ended, find, handle_of, put, read, workspace_command,
 };
 
+/// A case behind its session: its name, its log line without id, times and data root, and its answer line.
+type Row = (&'static str, String, String);
+
+/// The gap that the contract's answer gives a Find's least report: that of its first `partial` report where no report
+/// is `unavailable`, and none for every other answer.
+fn gap_of(answer: &str) -> Value {
+    let answer: Value = serde_json::from_str(answer).expect("an answer line is JSON");
+    let reports = answer["sources"].as_array().cloned().unwrap_or_default();
+    if reports
+        .iter()
+        .any(|report| report["outcome"] == "unavailable")
+    {
+        return Value::Null;
+    }
+    let partial = reports.iter().find(|report| report["outcome"] == "partial");
+    partial.map_or(Value::Null, |report| report["gap"].clone())
+}
+
 /// One case: its name, the answer line as written, and the request id that finds its log line.
 struct Case {
     name: &'static str,
@@ -49,8 +67,8 @@ impl Session {
         parsed
     }
 
-    /// Prints each case beside its log line and returns `(case, log line without id and times)`.
-    fn report(self, title: &str, status: i32, stderr: &str) -> Vec<(&'static str, String)> {
+    /// Prints each case beside its log line and returns `(case, log line without id and times, answer line)`.
+    fn report(self, title: &str, status: i32, stderr: &str) -> Vec<Row> {
         let mut by_id: BTreeMap<String, String> = BTreeMap::new();
         let mut others = Vec::new();
         for line in stderr.lines() {
@@ -75,7 +93,7 @@ impl Session {
                 for member in ["request_id", "duration_us", "wait_us", "data_root"] {
                     members.remove(member);
                 }
-                stripped.push((case.name, note.to_string()));
+                stripped.push((case.name, note.to_string(), case.answer));
             }
         }
         for line in others {
@@ -120,7 +138,7 @@ const OTHER: &str = "ws-h506-other";
 
 /// Version 1, the default scan bound: the causes of `denied`, a Find with no match and with one, the deadline, a line
 /// that waited past its deadline and the grace, and the daemon's end.
-async fn first_session(daemon: &mut Daemon, key: &str) -> Vec<(&'static str, String)> {
+async fn first_session(daemon: &mut Daemon, key: &str) -> Vec<Row> {
     let mut session = Session::default();
     let mut process = started(daemon, &[]).await;
     let p = &mut process;
@@ -221,6 +239,28 @@ async fn first_session(daemon: &mut Daemon, key: &str) -> Vec<(&'static str, Str
         });
     }
 
+    // A deadline that ends a Find behind its first page gives `partial`; which one does is this host's speed, so the
+    // case tries 1 to 8 ms, ten Finds each, one line at a time, and keeps the first that answers `partial`, if any.
+    'tried: for deadline_ms in 1..=8_u64 {
+        for attempt in 0..10 {
+            let id = format!("a17-{deadline_ms}-{attempt}");
+            let request = find_of(&id, h, "harbor", &["memory"], deadline_ms);
+            process.send(request.to_string().as_bytes());
+            let answer = process.answer_line();
+            if answer.contains("\"partial\"") {
+                println!(
+                    "\na deadline of {deadline_ms} ms ended a Find behind its first page at attempt {attempt}"
+                );
+                session.cases.push(Case {
+                    name: "partial, deadline: a Find whose deadline ended behind its first page",
+                    request_id: id,
+                    answer,
+                });
+                break 'tried;
+            }
+        }
+    }
+
     daemon.fixture.kill();
     session.ask(
         &mut process,
@@ -262,7 +302,7 @@ async fn first_session(daemon: &mut Daemon, key: &str) -> Vec<(&'static str, Str
 }
 
 /// Version 1 with `--scan-bound 1`: the scan bound's gap.
-async fn bounded_session(daemon: &Daemon) -> Vec<(&'static str, String)> {
+async fn bounded_session(daemon: &Daemon) -> Vec<Row> {
     let mut session = Session::default();
     let mut process = started(daemon, &["--scan-bound", "1"]).await;
     let bound = session.ask(&mut process, "bound", &bind("b-bind", WORKSPACE));
@@ -278,7 +318,7 @@ async fn bounded_session(daemon: &Daemon) -> Vec<(&'static str, String)> {
 }
 
 /// Version 1 on a daemon whose user file turns memory off: the binding reaches no memory.
-async fn off_session(daemon: &Daemon, key: &str) -> Vec<(&'static str, String)> {
+async fn off_session(daemon: &Daemon, key: &str) -> Vec<Row> {
     let mut session = Session::default();
     let mut process = started(daemon, &[]).await;
     let bound = session.ask(
@@ -308,7 +348,7 @@ async fn off_session(daemon: &Daemon, key: &str) -> Vec<(&'static str, String)> 
 
 /// Version 2: an alias before its `reach`, behind it and behind its `end`, a source that takes candidates with none
 /// sent, and a binding that an `end` ended.
-async fn second_version_session(daemon: &Daemon, key: &str) -> Vec<(&'static str, String)> {
+async fn second_version_session(daemon: &Daemon, key: &str) -> Vec<Row> {
     let mut session = Session::default();
     let mut process = started(daemon, &[]).await;
     let p = &mut process;
@@ -413,7 +453,7 @@ async fn desk(daemon: &Daemon, act: &str) -> i32 {
 
 /// Version 2 with `write`: the causes that the contract folds into the `denied` of a `write`, and what a Find and a
 /// Read answer once the workspace is archived. `off` is a daemon whose user file turns memory off.
-async fn write_session(daemon: &Daemon, off: &Daemon) -> Vec<(&'static str, String)> {
+async fn write_session(daemon: &Daemon, off: &Daemon) -> Vec<Row> {
     let mut rows = Vec::new();
     let with_write = ["find", "read", "write"];
 
@@ -570,7 +610,7 @@ async fn outside_h506_the_log_line_of_each_cause() {
     rows.extend(off_session(&off, &off_key).await);
 
     let mut groups: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
-    for (name, line) in &rows {
+    for (name, line, _) in &rows {
         groups.entry(line.clone()).or_default().push(name);
     }
     println!(
@@ -587,7 +627,7 @@ async fn outside_h506_the_log_line_of_each_cause() {
         groups.len(),
         rows.len()
     );
-    for (name, line) in &rows {
+    for (name, line, answer) in &rows {
         let note: Value = serde_json::from_str(line).expect("a JSON line");
         let expected = CAUSES.iter().find(|(case, _)| case == name);
         let expected = expected.map_or(Value::Null, |(_, cause)| json!(cause));
@@ -595,5 +635,12 @@ async fn outside_h506_the_log_line_of_each_cause() {
             note["cause"], expected,
             "the cause of the case {name:?}: {line}"
         );
+        // The log's gap is the answer's: that of the least report, as the contract's answer line gives it. The case
+        // made with `--scan-bound 1` over two records that hold the term is held to `scan_bound` by hand as well.
+        let gap = gap_of(answer);
+        if name.starts_with("partial, scan_bound") {
+            assert_eq!(gap, json!("scan_bound"), "{answer}");
+        }
+        assert_eq!(note["gap"], gap, "the gap of the case {name:?}: {line}");
     }
 }

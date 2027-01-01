@@ -1187,7 +1187,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 
   On the line of a Find or a Read answered `denied` or `unavailable`, a gateway built from this checkout's source
   writes `cause` as well: one word read from the gateway's own state and clocks, with no call to the daemon, which
-  holds nothing of the request. For a Find that names several sources it goes by the first. Behind `denied`:
+  holds nothing of the request. For a Find that names several sources it goes by the first. On the line of a Find
+  whose word is `partial` it writes `gap`, the gap word of that report: `scan_bound`, `deadline` or
+  `read_interrupted`, each as [the contract](docs/portable-contract.md#the-callers-action-for-each-word) gives it.
+  Behind `denied`:
   - `no_binding`: the gateway holds no binding yet: send Bind first;
   - `unknown_handle`: the handle is not the binding's: send the handle that this gateway's Bind answered;
   - `binding_ended`: an `end` ended the binding: start a new gateway;
