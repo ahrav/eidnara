@@ -176,6 +176,7 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
+/** The file of an arm with Eidnara. It names what the first two runs had by default, so that a later run stands beside them (D142 in `docs/DECISIONS.md`). */
 function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
     return {
         enabled: true,
@@ -192,6 +193,8 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
             auto_search: { enabled: true },
             git_commit_indexing: { enabled: false },
         },
+        temporal_awareness: true,
+        todowrite: { enabled: true, overlay: true },
     };
 }
 

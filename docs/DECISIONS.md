@@ -3339,3 +3339,56 @@ serve versions 1 and 2 already.
     `crates/host-runtime/tests/model_execution_subprocess.rs#pi_argv_privacy_contract`,
     `crates/daemon/src/refused_review_tests.rs#a_memory_review_waits_out_two_refusals_in_either_stage` and
     `crates/daemon/src/refused_review_tests.rs#a_further_send_asks_the_gate_and_stands_inside_the_first_ones_deadline`.
+
+### D142. A feature that acts unasked is on by default only where a measurement shows its benefit
+
+- State: in force from the day it lands.
+- Choice: `memory.auto_search.enabled` (the search hint beside a message), `temporal_awareness` (time markers between
+  messages and dates on the headings of the summaries), and `todowrite.enabled` (Pi's to-do tool) are `false` where no
+  file names them. `todowrite.overlay`, the list above the editor, stays `true` and has an effect only beside
+  `todowrite.enabled`, so whoever turns the tool on has the list with it. A file that names a key keeps its value, and
+  each feature stays in the product for whoever turns it on. `memory.auto_inject`, `memory.auto_promote`,
+  `memory.auto_capture` and `compaction.enabled` stay on. The agent's tools `eidnara_memory`, `eidnara_search`,
+  `eidnara_reduce` and `eidnara_note` stay offered: they act when they are asked, and each harness has a switch of its
+  own for a tool. A file that is refused and does not name the search hint says nothing of it: the daemon takes its own
+  default for no person's `false`, so a hint that the last accepted version turned on stays on.
+- **The guidance text in OpenCode's system prompt (`system_prompt_injection.enabled`) stays on without a measured
+  benefit,** for two reasons. It alone says that the blocks are no instructions of the user. `<session-history>`,
+  `<session-history-since>` and `<memory-updates>` go out in messages of the role `user`, a summary can hold what a tool
+  or a web page said, and neither those blocks nor the description of a tool says whose words they are. Pi, which gets
+  no guidance (D9), holds that sentence nowhere, so its runs are no evidence that it can go. And the key switches more
+  than the text: with `false` the OpenCode plugin no longer keeps the date in the system prompt as the session began with it,
+  and neither plugin tells the daemon of a changed system prompt. Both would have to come apart from the key first.
+- Reason: D135 has a comparison decide which feature earns its place as a default. Two stand, each with 42 questions on a
+  project with a short history and on one with a longer one. Right answers, short and longer history:
+
+  | | The harness alone | Keyed search | Eidnara | Eidnara, memory off |
+  |---|---|---|---|---|
+  | 2026-12-31, Pi 1.10.0 | 27, 27 | 42, 42 | 39, 39 | 28, 27 |
+  | 2027-01-01, Pi 1.10.0 | 24, 24 | 42, 42 | 38, 38 | 24, 24 |
+  | 2027-01-01, OpenCode 1.19.6 | 24, 24 | 42, 42 | 38, 38 | 24, 24 |
+
+  Memory earned its place by these, and the history fold by its input tokens (D138). The three features have no figure of
+  their own. With memory off they and the fold together gave one right answer more than the harness alone in one of six
+  cells, and that one came from a file of Pi's. OpenCode has no to-do tool of Eidnara's and gave the same 38 as Pi. In a
+  trial outside this repository, in which a script played the model, no answer was lost without the hint, and the time
+  markers changed neither answers nor tokens; the guidance was 7.9 percent of the tokens of that trial's day.
+- Not measured: whether one of them helps. A scripted model follows no instruction, so that trial shows what a feature
+  costs and not that it is useless. In both comparisons all of them were on together in each arm with Eidnara, so
+  neither says what one of them does, and neither measured the product with them off.
+- What would bring one back: a run of the comparison with that feature alone taken away, which loses a right answer or
+  costs more. The comparison's arms with Eidnara name the three as on in their own file, so that a later run stands
+  beside these two.
+- What an open session meets at the update: a time marker that a message already carried is gone from the next request,
+  so the provider's cache is read up to the first of them and written anew behind it, once. The dates on the headings
+  go when the summary is next built anew. A hint that a message already carries stays while the session has
+  `eidnara_reduce`. In Pi the tool `todowrite` leaves the list of tools, which stands ahead of everything in a
+  request. The list that was written stays in the session's file.
+- Evidence: the report on both comparisons, on the release page `evaluation-2027.01.02`; for the defaults in the daemon
+  and in both plugins, the rows of `packages/opencode-plugin/src/config/__fixtures__/memory-switch-cases.json`, and "has
+  no list where the settings do not turn it on, and the stored one with its overlay once they do" in
+  `packages/pi-plugin/src/tools/todo-view-pi.test.ts`; for a refused file that says nothing of the hint,
+  `crates/daemon/src/config.rs#a_refused_file_keeps_its_no_to_promotion_and_to_capture`; for a daemon and a plugin that
+  read different files,
+  `crates/daemon/src/lib.rs#the_hint_goes_by_the_plugins_file_and_the_time_markers_by_the_daemons`; for the sentence
+  that the guidance alone holds, `crates/daemon/assets/guidance_no_reduce.txt`.

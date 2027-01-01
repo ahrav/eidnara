@@ -541,7 +541,9 @@ and tokens per caller, the scripted turns, and memory.
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
 - Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `pi-keyed`,
-  `oc-off`, `oc-on`, `oc-keyed`. Each Pi arm launches the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
+  `oc-off`, `oc-on`, `oc-keyed`. The file of an arm with Eidnara turns the search hint, the time markers and Pi's to-do
+  list on: these are the features of the published runs and no longer the product's defaults (D142 in
+  `docs/DECISIONS.md`). Each Pi arm launches the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
   the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
   daemon's Pi child runs. On `pi-on` and `oc-on` the
   closure gateway strips a temperature from the daemon's model calls, since
