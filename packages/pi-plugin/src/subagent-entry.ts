@@ -11,7 +11,7 @@
  * The subagent entry is unguarded because child Pi processes must load its scoped tools.
  *
  * The full entry must not load in subagents because its handlers can recursively spawn subagents and alter subagent prompts.
- * The full entry injects key files, project documentation, user profiles, and session history into subagent prompts.
+ * The full entry injects project documentation, project memory, and session history into subagent prompts.
  *
  * `--no-session` children receive `eidnara_search`; `todowrite` is enabled unless configuration disables it.
  * `eidnara_search` provides read-only search over shared project memories.
@@ -63,20 +63,23 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             environment: started,
         });
         try {
+            const startRoot = resolveProjectRootDirectory(process.cwd());
             const {
                 config: cfg,
                 person,
+                unreadUserFile: unreadAtStart,
                 registrationPromptSurface,
                 withholdsResults,
-            } = loadPiConfig({
-                cwd: resolveProjectRootDirectory(process.cwd()),
-            });
+            } = loadPiConfig({ cwd: startRoot });
             configurePrincipal(person);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(
-                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones.
-                    (projectRoot) => loadPiConfig({ cwd: projectRoot }).config,
+                    // The resolver loads configuration from `projectRoot`; a `/cd` into another project dials with that project's `memory.enabled` and connection file, not the startup ones. Where the start could not read the user's file and so named nobody, its own configuration, with memory off, holds at its root, and memory stays off at each other one while the file names a person.
+                    (projectRoot) =>
+                        unreadAtStart !== undefined && projectRoot === startRoot
+                            ? cfg
+                            : loadPiConfig({ cwd: projectRoot, unreadAtStart }).config,
                 ),
                 rustToolBackends: {},
                 resolveProjectIdentity: (ctx) =>

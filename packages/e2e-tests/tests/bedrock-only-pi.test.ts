@@ -29,6 +29,7 @@ import {
     waitFor,
 } from "../src/bedrock-peer/scenario";
 import { PiRpcClient, type PiRpcEvent } from "../src/pi-runner/rpc-client";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
@@ -116,6 +117,7 @@ describe.skipIf(!active)("bedrock-only callers: Pi", () => {
             daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
         });
         env = createPiIsolatedEnv();
+        await awaitStore(host, env.workdir);
         rpc = new PiRpcClient({
             mockProviderURL: peers.sentinel.http1Url,
             env,

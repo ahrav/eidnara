@@ -3,7 +3,7 @@
 //! hold what costs no call, what a refused `reach` leaves open, the end of one route and the one ranking. The tests
 //! against the fixture daemon take its count of connections and its own store as their witnesses.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -12,8 +12,8 @@ use portable_contract::{
     BindAnswer, BindRequest, Candidate, FindRequest, Operation, ReachRequest, ReachSource, Request,
 };
 use portable_gateway::{
-    CallFailed, Cause, Daemon as Seam, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
-    Wire, serve, unmapped_root,
+    CallFailed, CaptureStep, Cause, Daemon as Seam, Gateway, GatewayConfig, Received, Rows, Served,
+    Unreachable, Wire, serve, unmapped_root,
 };
 use serde_json::{Value, json};
 
@@ -97,15 +97,20 @@ pub(super) struct Store {
     /// The state each answered read was asked at, `None` for the tip.
     asked_at: Vec<Option<u64>>,
     behind: Option<Behind>,
+    /// Each step of the capture queue, by its route's root and what it carries, and the limit it was given.
+    pub(super) steps: Vec<(PathBuf, Value)>,
+    pub(super) step_limits: Vec<Duration>,
+    /// The answers to the next steps, the first one ahead.
+    pub(super) step_answers: VecDeque<Result<Value, CallFailed>>,
     /// What stands behind the shared scope's id in each row's, or, with no colon ahead of it, in its place.
     scope_behind: Option<&'static str>,
     /// The name that the payload of the row `own` holds as `null`.
     null_name: Option<&'static str>,
     /// The time a call takes on the clock, by its route's root.
-    takes: BTreeMap<PathBuf, Duration>,
+    pub(super) takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
     /// The time that passes behind each reading of the clock.
-    tick: Duration,
+    pub(super) tick: Duration,
 }
 
 /// A daemon that holds the memory of several workspaces, each under its root.
@@ -351,6 +356,28 @@ impl Seam for Workspaces {
         let chains: Vec<Value> = chains.collect();
         let answer = json!({"chains": chains, "state": {"kind": "available"}});
         Ok(self.answered(route, "chain", answer))
+    }
+
+    async fn capture(
+        &self,
+        route: &Opened,
+        step: CaptureStep<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut store = self.store();
+        store.seam_calls += 1;
+        store.step_limits.push(limit);
+        // The answer comes once the call's time has passed, also past its limit.
+        let takes = store.takes.get(&route.root).copied();
+        store.elapsed += takes.unwrap_or_default();
+        let step = match step {
+            CaptureStep::HandIn(messages) => json!({ "messages": messages }),
+            CaptureStep::Next => json!("next"),
+            CaptureStep::Submit { lease, output } => json!({"lease": lease, "output": output}),
+        };
+        store.steps.push((route.root.clone(), step));
+        let answer = store.step_answers.pop_front().expect("no step is expected");
+        answer.map(|answer| answer.to_string().into_bytes())
     }
 }
 
@@ -1511,8 +1538,9 @@ async fn a_reach_that_meets_or_causes_the_end_of_the_connection_ends_the_gateway
 }
 
 /// The line loop answers each `reach`, and its log names the answer's word, why a well-formed one is malformed and the
-/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the
-/// least report among the sources it searched, an alias's among them, and as `denied` where it searched none.
+/// step that failed behind `daemon_unreachable`, and no alias, workspace or handle. A Find is logged by the least report
+/// among the sources that it asks for and the binding serves, an alias's among them, and as `denied` where the binding
+/// serves none of those.
 #[tokio::test]
 async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
     let double = Workspaces::default();
@@ -1641,14 +1669,18 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         if let Some(at_bind) = at_bind {
             switch_memory(&daemon, &project, tier, at_bind).await;
         }
-        let mut gateway = daemon.gateway().with_clock(start);
+        let mut gateway = daemon.unhurried().with_clock(start);
         let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team"])).await);
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
         let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
-        let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
+        let look = wire.read(
+            &route,
+            Rows::Objects { ids, as_of },
+            Duration::from_secs(60),
+        );
         let look = decoded(&look.await.unwrap());
         assert_eq!(
             look["known_as_of"],

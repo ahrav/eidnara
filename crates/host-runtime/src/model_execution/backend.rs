@@ -160,6 +160,31 @@ pub const PI_CONTENT_FILTER_MESSAGE: &str = "pi provider's content filter ended 
 pub const OPENCODE_CONTENT_FILTER_MESSAGE: &str =
     "opencode provider's content filter ended the response";
 
+/// What stands behind the harness's name in the message of a [`content_doubt`].
+const CONTENT_DOUBT_DETAIL: &str =
+    " provider reported an error that can be about the request's content";
+
+/// Whether a `BackendError::message` is of a provider's error that can be about the request's content. Nobody knows that it is, so it is no stop by a content filter. But a review does not send the request again, and the history summarizer asks no further model in that firing. A part of a history that is shorter than the summarizer's halved budget goes out whole again.
+pub fn is_content_doubt(message: &str) -> bool {
+    message.contains(CONTENT_DOUBT_DETAIL)
+}
+
+/// The end of a run on such an error.
+pub(crate) fn content_doubt(harness: Harness) -> BackendTerminal {
+    BackendTerminal::Failed(BackendError {
+        class: ErrorClass::Permanent,
+        message: format!("{}{CONTENT_DOUBT_DETAIL}", harness.as_str()),
+        retry_after_secs: None,
+        provider_code: None,
+    })
+}
+
+/// Whether a run ended by a stop of the provider's or by such an error, which no other end of the same run replaces.
+pub(crate) fn ends_for_content(terminal: &BackendTerminal) -> bool {
+    matches!(terminal, BackendTerminal::Failed(error)
+        if is_provider_stop(&error.message) || is_content_doubt(&error.message))
+}
+
 /// Whether a `BackendError::message` says the provider itself ended the response without an answer. The same request meets the same stop again, so a caller with a bounded number of requests settles on the first one. Pi 0.80.2 writes one text for every stop of a completed response outside end, length, tool use, and an Anthropic refusal, so this is also true of the few such stops a second request can pass.
 pub fn is_provider_stop(message: &str) -> bool {
     message
@@ -186,6 +211,9 @@ fn ends_or_reports_cleanup(rest: &str) -> bool {
 
 /// Whether a `BackendError::message` says that the model provider answered the call with an error or a stop. `ErrorClass::Permanent` also covers what the host or the harness lost by itself, such as a killed child, output that does not parse, or a connection that never stood, where no provider spoke. A child's exit status alone does not tell the two apart, so it is no answer.
 pub fn is_provider_answer(message: &str) -> bool {
+    if is_content_doubt(message) {
+        return true;
+    }
     [
         OPENCODE_PROVIDER_ERROR_MESSAGE,
         PI_PROVIDER_ERROR_MESSAGE,
@@ -225,6 +253,7 @@ pub fn is_stream_error(message: &str) -> bool {
 pub fn is_provider_unreached(message: &str) -> bool {
     behind_harness_name(message).any(|rest| {
         rest.strip_prefix(UNREACHED_DETAIL)
+            .map(|rest| rest.strip_prefix(BEFORE_EXIT_1).unwrap_or(rest))
             .is_some_and(ends_or_reports_cleanup)
     })
 }

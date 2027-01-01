@@ -32,6 +32,7 @@ use portable_contract::{
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
 
 use crate::provider::{
     BIND_FIELDS, Caution, DELETES_NO_PROJECT, ERASES_NO_OWN, FIND_FIELDS, OWN_WITHOUT_AUTHOR,
@@ -125,7 +126,7 @@ pub(crate) fn holds_alike(one: &[Unsupported], other: &[Unsupported]) -> bool {
 }
 
 /// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
-/// both statements.
+/// both statements. A run by [`run_with_marks`](crate::run_with_marks) leaves this need out.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
@@ -212,7 +213,7 @@ pub struct Case {
     /// A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
+    /// [`CAUTIONED_SOURCE`] but in [`run_with_marks`](crate::run_with_marks), and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
     /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and names that begin `host_` alone, so
     /// a case that needs another source binds version 1 first.
@@ -330,8 +331,7 @@ pub struct EraseStatement {
 /// principal's `own` and one that a `write` put among them. A workspace stated with an existing project is refused, since
 /// every workspace that maps the project would lose its memory. Of a bound gateway the same holds as of an erase. Behind it
 /// no `again` sends a `write` of one of its memories: the contract refuses a `put` or a `correct` with `write_id_reused`
-/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work` or a reference of
-/// `host_references`, or end a lease.
+/// there, which the scripted provider does not. Nor does that provider take a part that waits for a `work`, or end a lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteStatement {
@@ -904,6 +904,20 @@ impl fmt::Display for CaseError {
 
 impl std::error::Error for CaseError {}
 
+/// The case files of a directory whose cases ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CaseSet {
+    /// How many files there are.
+    pub count: usize,
+    /// One SHA-256 over them, in 64 lower-case hexadecimal digits: of one line for each file, in the order of the names'
+    /// bytes, which holds the SHA-256 of the bytes that were loaded, two spaces, the name and a line feed. A line feed inside
+    /// a name stands as a NUL byte there, which no name holds, so no two sets have the same lines. For ordinary names it is
+    /// the first word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in the directory. For a file whose name
+    /// begins with a dot or a hyphen or holds a backslash or a line feed, that line of shell prints another digest, and in
+    /// some versions of `sha256sum` for one that holds a carriage return.
+    pub digest: String,
+}
+
 /// Reads and checks every case file of `dir`, in the order of their names, and refuses the whole set at the
 /// first file that fails or that holds a second case of one name. A directory that cannot be read, holds no case
 /// file or more than 1,024 entries, or holds a symbolic link or anything else but a regular `.json` file of at most
@@ -913,6 +927,11 @@ impl std::error::Error for CaseError {}
 /// hold what is read and not what a case costs to check, and `dir` itself is followed where it is a symbolic link. On
 /// Unix alone, the loader checks behind the open that the opened file is the entry.
 pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
+    load_set(dir).map(|(cases, _)| cases)
+}
+
+/// The cases that [`load_cases`] reads, and what the files were that held them.
+pub(crate) fn load_set(dir: &Path) -> Result<(Vec<Case>, CaseSet), CaseError> {
     let refuse = |file: &Path, reason: String| CaseError {
         file: file.to_path_buf(),
         reason,
@@ -930,20 +949,27 @@ pub fn load_cases(dir: &Path) -> Result<Vec<Case>, CaseError> {
     }
     let mut names = HashSet::new();
     let mut cases = Vec::new();
+    let mut sums = Sha256::new();
     for entry in entries {
         let file = entry.path();
-        let case = load_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        let text = read_case(&entry).map_err(|reason| refuse(&file, reason))?;
+        // The file's line, as the page of `CaseSet::digest` has it.
+        sums.update(format!("{:x}  ", Sha256::digest(&text)));
+        let name = entry.file_name().into_encoded_bytes();
+        let name: Vec<_> = name.split(|byte| *byte == b'\n').collect();
+        sums.update([&name.join(&0)[..], b"\n"].concat());
+        let case = load_case(text).map_err(|reason| refuse(&file, reason))?;
         if !names.insert(case.name.clone()) {
             let reason = format!("a second case is named {:?}", case.name);
             return Err(refuse(&file, reason));
         }
         cases.push(case);
     }
-    Ok(cases)
+    let (count, digest) = (cases.len(), format!("{:x}", sums.finalize()));
+    Ok((cases, CaseSet { count, digest }))
 }
 
-fn load_case(entry: &DirEntry) -> Result<Case, String> {
-    let text = read_case(entry)?;
+fn load_case(text: Vec<u8>) -> Result<Case, String> {
     let Unique(value) = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     let case: Case = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
     if serde_json::to_value(&case).ok() != Some(value) {
@@ -1125,9 +1151,11 @@ struct Declared {
     pieces: HashMap<String, Option<[String; 3]>>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
+    /// hide unless `states_marks`, `write` on its source or `capture` on `memory` for one that its binding allows and Read on `memory` for
     /// `user_stated`, then those of its Finds and Reads.
     needed: Vec<Needed>,
+    /// Whether the provider is said to state a caution and a hide itself, so that neither adds a need.
+    states_marks: bool,
 }
 
 /// What a later `write` that names this one is held to.
@@ -1186,6 +1214,9 @@ impl Declared {
         }
         self.seeded(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
+        if self.states_marks {
+            return Ok(());
+        }
         let cautioned = Needed {
             source: CAUTIONED_SOURCE.into(),
             operation: Operation::Find,
@@ -2236,6 +2267,22 @@ impl Case {
 
     /// Checks the case and returns every capability it needs, the one it names first.
     pub(crate) fn needs(&self) -> Result<Vec<Needed>, String> {
+        self.walk(false).map(|declared| declared.needed)
+    }
+
+    /// Checks the case and returns sets of versions of the contract, of each of which the build serves one at least. No set
+    /// is empty.
+    pub(crate) fn needed_versions(&self) -> Result<Vec<Vec<u32>>, String> {
+        self.walk(false).map(|declared| declared.needed_versions)
+    }
+
+    /// Checks the case as [`Case::needs`] does and returns what [`run_with_marks`](crate::run_with_marks) asks.
+    pub(crate) fn needs_without_marks(&self) -> Result<Vec<Needed>, String> {
+        self.check()?;
+        self.walk(true).map(|declared| declared.needed)
+    }
+
+    fn walk(&self, states_marks: bool) -> Result<Declared, String> {
         if self.name.is_empty() {
             return Err("the case has no name".into());
         }
@@ -2250,11 +2297,8 @@ impl Case {
         {
             return Err(format!("{:?} is no source name", needed.source));
         }
-        self.walk()
-    }
-
-    fn walk(&self) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
+            states_marks,
             needed: self.capability.iter().cloned().collect(),
             scan_bound: self.scan_bound.map(|bound| bound as usize),
             ..Declared::default()
@@ -2338,7 +2382,7 @@ impl Case {
                 other.source
             ));
         }
-        Ok(declared.needed)
+        Ok(declared)
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {

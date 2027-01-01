@@ -15,7 +15,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use host_runtime::model_execution::backend::Harness;
+use host_runtime::model_execution::backend::{self, Harness};
 use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
@@ -463,6 +463,18 @@ impl HistorySummarizerProducerError {
         self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
             || self.is_credential_refusal()
             || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
+    }
+
+    /// The host says that the run ended ahead of any word to a model: no connection to the provider came to stand, the harness could not run or knows no such model, or its credential source failed.
+    pub(crate) fn ran_no_model(&self) -> bool {
+        let host_says_so = |detail: &str| {
+            backend::is_provider_unreached(detail)
+                || detail.contains(backend::HARNESS_UNAVAILABLE_DETAIL)
+                || detail.starts_with(backend::PI_NO_MODEL_MESSAGE)
+        };
+        matches!(self, Self::RunFailed { detail, .. } if host_says_so(detail))
+            || (self.classification())
+                .is_some_and(|found| found.scope == ErrorScope::CredentialSource)
     }
 
     pub fn is_idempotency_conflict(&self) -> bool {
@@ -1852,7 +1864,7 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 pub(crate) mod host_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
     use std::sync::Mutex;
@@ -2325,6 +2337,30 @@ mod tests {
         assert_eq!(first.requests.len(), 1);
         assert_eq!(second.requests.len(), 1);
         assert_eq!(first.requests[0], second.requests[0]);
+    }
+
+    /// A producer whose first connection is lost behind its first request. It sends that again over a second one, where
+    /// the run is `run-2`, and `cancelled` is cancelled while the route for it opens. The second value tells the methods
+    /// asked over each connection, with the run that each names.
+    pub(crate) async fn a_producer_that_sends_its_start_again(
+        cancelled: CancellationToken,
+    ) -> (HistorySummarizerProducer, impl Fn() -> [Vec<String>; 2]) {
+        let first = connection(7, [Err(unknown())]);
+        let second = connection(7, [Ok(br#"{"run_id":"run-2"}"#.to_vec())]);
+        second.state.lock().unwrap().cancel_on_open_route = Some(cancelled);
+        let states = [Arc::clone(&first.state), Arc::clone(&second.state)];
+        let (producer, _connector) = producer(first, Some((second, None))).await;
+        let asked = move || {
+            states.each_ref().map(|state| {
+                let asked = |body: &Vec<u8>| {
+                    let body: Value = serde_json::from_slice(body).unwrap();
+                    let run = body["params"]["run_id"].as_str().unwrap_or("no run");
+                    format!("{} {run}", body["method"].as_str().unwrap())
+                };
+                state.lock().unwrap().requests.iter().map(asked).collect()
+            })
+        };
+        (producer, asked)
     }
 
     #[tokio::test]

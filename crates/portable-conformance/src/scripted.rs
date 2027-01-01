@@ -138,7 +138,7 @@ struct Binding {
 struct Reference {
     /// The `order` of the last `refer` that took effect.
     order: u64,
-    /// The key, the revision and the fields, until a `retire`.
+    /// The key, the revision and the fields, until a `retire` or a delete of the workspace.
     standing: Option<Candidate>,
 }
 
@@ -203,7 +203,7 @@ impl ScriptedProvider {
     }
 
     /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases, the
-    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it, and it
+    /// cases of the host's own records and the cases that state a caution or hide a memory are not served on it in a [`run`](crate::run), and it
     /// serves neither statement.
     #[must_use]
     pub fn memory_only() -> Self {
@@ -256,6 +256,21 @@ impl ScriptedProvider {
             candidates: false,
             retention: Some(Retention::Reference),
         });
+        listed
+    }
+
+    /// The same provider with version 2 and with `capture`, over a fresh store. It lists `capture` of `memory` for every
+    /// binding and serves it as
+    /// [`optional_operations`](Self::optional_operations) does. Behind [`memory_only`](Self::memory_only) it lists what a
+    /// build of this source lists of `memory` less `write`, which [`with_write`](Self::with_write) adds.
+    #[must_use]
+    pub fn with_capture(self) -> Self {
+        let mut listed = Self::listing(self.capabilities).with_version_2();
+        for memory in &mut listed.capabilities {
+            if memory.source == MEMORY_SOURCE {
+                memory.operations.push(Operation::Capture);
+            }
+        }
         listed
     }
 
@@ -918,13 +933,22 @@ impl Provider for ScriptedProvider {
                 Ok(None)
             }
             Statement::Delete { workspace } => {
-                let Store { owners, rows, .. } = &mut self.store;
+                let Store {
+                    owners,
+                    rows,
+                    references,
+                    ..
+                } = &mut self.store;
                 let owner = (owners.get(workspace))
                     .filter(|owner| matches!(owner, Owner::Workspace(_)))
                     .ok_or_else(|| ProviderError(DELETES_NO_PROJECT.into()))?;
                 (rows.iter_mut())
                     .filter(|row| row.owner == *owner)
                     .for_each(|row| row.live = false);
+                // The order of each stands, as behind a `retire`.
+                (references.iter_mut())
+                    .filter(|(of, _)| of.0 == *owner)
+                    .for_each(|(_, held)| held.standing = None);
                 Ok(None)
             }
             Statement::Caution {
@@ -1264,6 +1288,16 @@ impl Provider for ScriptedProvider {
                 }
             }
         }
+        // Behind the rule of a lost store, which would take this report for a loss and report each source `unavailable`.
+        // Under version 2 a Find with no `candidates` member offers none to search; an empty list says there is none.
+        let of_version_2 = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
+        if of_version_2 && request.candidates.is_none() {
+            for report in &mut sources {
+                if self.takes(&report.source) && report.coverage != Coverage::Denied {
+                    report.coverage = Coverage::Unavailable;
+                }
+            }
+        }
         // The expiry rule runs ahead of the ranking, so an expired memory never takes a place at the cut.
         scanned.retain(|(_, row)| {
             let content = &row.memory.content;
@@ -1401,6 +1435,22 @@ mod tests {
             BindBody::Bound { handle, .. } => handle,
             refused => panic!("{refused:?}"),
         }
+    }
+
+    /// A handle that was denied a `capture` ahead of the builder is denied it behind the builder too, and a new Bind is not.
+    #[test]
+    fn a_binding_made_ahead_of_capture_does_not_outlive_the_builder() {
+        let names = ["w", "p", "s"];
+        let kite = [["a-kite", "user", "delta"]];
+        let mut provider = ScriptedProvider::both_versions();
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let denied = CaptureBody::Answered(CaptureOutcome::Denied);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        let mut provider = provider.with_capture();
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), denied);
+        let handle = bound(&mut provider, "g", names, "capture infer");
+        let accepted = CaptureBody::Answered(CaptureOutcome::Accepted);
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), accepted);
     }
 
     /// The answer to an `offer` of parts, each an id, an author and a text, under a request id of its own.

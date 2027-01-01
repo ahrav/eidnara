@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{
-    NOW, behind, cite, evidence_of, kept_rows, live, materialize_within, others, put_back, traces,
+    NOW, behind, cite, erased_record, evidence_of, kept_rows, live, materialize_within, others,
+    put_back, traces,
 };
 use super::command::{SOON, Scripted, printed};
 use super::files::{commit, send, send_as, start};
@@ -35,7 +36,8 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, private_dir, read,
+    workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -852,6 +854,45 @@ async fn a_delete_abandons_the_messages_that_wait_with_their_text_and_plan() {
     assert_eq!(rows_holding(&memory, later), []);
 }
 
+/// An erase of one memory takes no message that waits, also not one that holds the memory's words: behind its `done` the
+/// message still counts and its text still stands in its row and in the store's files. The project's delete takes both.
+/// Rejects an erase that takes the queue, or the messages with the erased words or their text, and a delete that leaves
+/// them.
+#[tokio::test]
+async fn an_erase_leaves_a_waiting_message_that_the_delete_takes() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let stored = payload(root, "note");
+    let said = stored["summary"].as_str().unwrap();
+    let job = capture(&daemon, "m-1", said).await;
+    let status = json!({"method": "memory.capture.status", "session_id": SESSION});
+
+    erased_record(&daemon, "note").await;
+    assert_eq!(payload(root, "note"), marker());
+    let waiting = daemon.call(status.clone()).await;
+    assert_eq!(waiting["pending"], 1, "{waiting}");
+    let memory = Connection::open(root.join(MEMORY_STORE)).unwrap();
+    let text = "SELECT text FROM memory_capture_jobs WHERE job_id=?1";
+    let text: String = memory.query_row(text, [&job], |row| row.get(0)).unwrap();
+    assert_eq!(text, said);
+    assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    let waiting = daemon.call(status).await;
+    assert_eq!(waiting["pending"], 0, "{waiting}");
+    assert_eq!(holding(root, &[said]), [Vec::<String>::new()]);
+}
+
 /// An abandoning write that fails, or that ends well and changes no row, leaves the message, and the call says so though
 /// every row is taken; it clears no claim. A repeat takes the message.
 #[tokio::test]
@@ -1009,10 +1050,11 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
     write(&daemon, "write", operations).await;
     write(&daemon, "erase", vec![erase("other")]).await;
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
     // The key is spent in both families, since a request of several operations stands in the commits' one.
     for operation in [insert("theirs", "theirs"), delete()] {
-        let spent = commit_request(elsewhere.path(), "spent", "spent", vec![operation]);
+        let spent = commit_request(&elsewhere, "spent", "spent", vec![operation]);
         assert_eq!(state_kind(&daemon.call_on(route, spent).await), "available");
     }
     let tip = daemon.tip();
@@ -1032,7 +1074,7 @@ async fn a_delete_is_refused_ahead_of_the_receipt() {
             daemon.bind_another(10, "test").await,
             daemon.project(),
         ),
-        ("spent", route, elsewhere.path()),
+        ("spent", route, &elsewhere),
     ] {
         for operations in &shapes {
             let request = commit_request(root, key, key, operations.clone());
@@ -1636,7 +1678,7 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
 /// digest is worked by `sha256sum` over the JSON text of the operator, the operation and the source kind.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written() {
-    let state = tempfile::tempdir().expect("a state root");
+    let state = private_dir();
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let args = [
         "--workspace",
@@ -1656,11 +1698,7 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let refused = "eidnara-host workspace: no data directory; nothing was written\n";
     assert_eq!((status, stderr.as_str()), (1, refused));
 
-    let host = Scripted {
-        answer: Arc::new(Mutex::new(Ok(Value::Null))),
-        requests: Arc::default(),
-        routes: Arc::default(),
-    };
+    let host = Scripted::answering(Value::Null);
     let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
     let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
     let config = HostConfig {
@@ -1847,8 +1885,9 @@ async fn only_a_project_never_written_is_done_beside_an_earlier_projection() {
     projection::rebuild(&daemon).await;
     let texts = needles(daemon.data_home(), &["note"]);
     let elsewhere = tempfile::tempdir().unwrap();
-    let route = daemon.bind_root(9, elsewhere.path()).await;
-    let never = commit_request(elsewhere.path(), "delete", "delete", vec![delete()]);
+    let elsewhere = std::fs::canonicalize(elsewhere.path()).unwrap();
+    let route = daemon.bind_root(9, &elsewhere).await;
+    let never = commit_request(&elsewhere, "delete", "delete", vec![delete()]);
     for _ in 0..2 {
         assert_eq!(erased(&daemon.call_on(route, never.clone()).await), &done());
     }
