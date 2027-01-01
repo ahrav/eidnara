@@ -1,11 +1,11 @@
 {
  "build": {
   "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
-  "sha256": "41583807a21ea172f1ca1f4754b64e2cf81861fd2ab08b05e110d80ef91d76ef"
+  "sha256": "4440687071d438e89e361b31cb7c49ccd6f2f033c4a2dff08bc6dcc9904d52db"
  },
  "seed": 572,
- "at": "2027-01-01T17:27:59.170Z",
- "seconds": 207.87123867600002,
+ "at": "2027-01-01T18:00:34.850Z",
+ "seconds": 129.19669673,
  "totals": {
   "histories": 300,
   "probes": 1628,

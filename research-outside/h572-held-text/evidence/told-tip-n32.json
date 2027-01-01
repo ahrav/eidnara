@@ -5,15 +5,15 @@
  },
  "n": 32,
  "later": 40,
- "at": "2027-01-01T17:24:02.577Z",
+ "at": "2027-01-01T18:00:22.026Z",
  "moves": [
   {
-   "key": "mem_6c0a9f55bff6ddd7612805928cd8d3e7",
+   "key": "mem_9005dd099912571fd339a3014a15b556",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w74",
     "outcome": "written",
-    "key": "mem_6c0a9f55bff6ddd7612805928cd8d3e7",
+    "key": "mem_9005dd099912571fd339a3014a15b556",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -21,12 +21,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_b7a472c1b7739b868590f1873f2d025a",
+   "key": "mem_0207b579c94a4b091b7425e287a82ca2",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w75",
     "outcome": "written",
-    "key": "mem_b7a472c1b7739b868590f1873f2d025a",
+    "key": "mem_0207b579c94a4b091b7425e287a82ca2",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -34,12 +34,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_ebee54bb01410e3ab9b3fe7adc97f986",
+   "key": "mem_2736b555d24e87dea96ae05e2e0c4abe",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w76",
     "outcome": "written",
-    "key": "mem_ebee54bb01410e3ab9b3fe7adc97f986",
+    "key": "mem_2736b555d24e87dea96ae05e2e0c4abe",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -47,12 +47,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_249d8c5a50788ebe1117c265c4e18340",
+   "key": "mem_f5702aa366104a535769c98a6ed3edc0",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w77",
     "outcome": "written",
-    "key": "mem_249d8c5a50788ebe1117c265c4e18340",
+    "key": "mem_f5702aa366104a535769c98a6ed3edc0",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -60,12 +60,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_6d5495731f9afb27a3df45a6b92a921f",
+   "key": "mem_8338ee472fc401513d438b3ac7788f95",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w78",
     "outcome": "written",
-    "key": "mem_6d5495731f9afb27a3df45a6b92a921f",
+    "key": "mem_8338ee472fc401513d438b3ac7788f95",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -73,12 +73,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_6fdba22415105d19fc8c716dd5c34adc",
+   "key": "mem_92d45eeaa7338078dc31984857296c20",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w79",
     "outcome": "written",
-    "key": "mem_6fdba22415105d19fc8c716dd5c34adc",
+    "key": "mem_92d45eeaa7338078dc31984857296c20",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -86,12 +86,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_8cb742437473509579b40de0196862ca",
+   "key": "mem_d26a505db2cef0e5be94edec943d920c",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w80",
     "outcome": "written",
-    "key": "mem_8cb742437473509579b40de0196862ca",
+    "key": "mem_d26a505db2cef0e5be94edec943d920c",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -99,12 +99,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_5b6a94dbd9cd2cf8d1b00314ae9c4dd0",
+   "key": "mem_4e6a4e416313c9ef34ced86ac966be67",
    "kind": "correct",
    "answer": {
     "request_id": "g3-w81",
     "outcome": "written",
-    "key": "mem_5b6a94dbd9cd2cf8d1b00314ae9c4dd0",
+    "key": "mem_4e6a4e416313c9ef34ced86ac966be67",
     "revision": 2
    },
    "toldAtAnswer": null,
@@ -112,12 +112,12 @@
    "impliedByFindAtAnswer": 20
   },
   {
-   "key": "mem_9cdbdf895b31903f61993fedaa1075ba",
+   "key": "mem_20e55b6e6e86be2979085951d44ab016",
    "kind": "retire",
    "answer": {
     "request_id": "g3-w82",
     "outcome": "written",
-    "key": "mem_9cdbdf895b31903f61993fedaa1075ba",
+    "key": "mem_20e55b6e6e86be2979085951d44ab016",
     "revision": 1
    },
    "toldAtAnswer": null,
@@ -125,12 +125,12 @@
    "impliedByFindAtAnswer": null
   },
   {
-   "key": "mem_9fa4b5a2036254dafe7b72a6d91a74e0",
+   "key": "mem_bf116a687f4ccee8c34c939dcb32bb6b",
    "kind": "retire",
    "answer": {
     "request_id": "g3-w83",
     "outcome": "written",
-    "key": "mem_9fa4b5a2036254dafe7b72a6d91a74e0",
+    "key": "mem_bf116a687f4ccee8c34c939dcb32bb6b",
     "revision": 1
    },
    "toldAtAnswer": null,
@@ -138,12 +138,12 @@
    "impliedByFindAtAnswer": null
   },
   {
-   "key": "mem_009dbe88bcfab29fd8891c2d971d27da",
+   "key": "mem_abbf9172f0a167c392be9c5ad8944fc6",
    "kind": "retire",
    "answer": {
     "request_id": "g3-w84",
     "outcome": "written",
-    "key": "mem_009dbe88bcfab29fd8891c2d971d27da",
+    "key": "mem_abbf9172f0a167c392be9c5ad8944fc6",
     "revision": 1
    },
    "toldAtAnswer": null,
@@ -151,12 +151,12 @@
    "impliedByFindAtAnswer": null
   },
   {
-   "key": "mem_bde5116d562e2265d28c9e5c7f838dd8",
+   "key": "mem_d592c190a17d3621f8a60a37cf85e21a",
    "kind": "retire",
    "answer": {
     "request_id": "g3-w85",
     "outcome": "written",
-    "key": "mem_bde5116d562e2265d28c9e5c7f838dd8",
+    "key": "mem_d592c190a17d3621f8a60a37cf85e21a",
     "revision": 1
    },
    "toldAtAnswer": null,
@@ -164,12 +164,12 @@
    "impliedByFindAtAnswer": null
   },
   {
-   "key": "mem_9cad5a1bda8e4b0d5acc548a9f768e3c",
+   "key": "mem_d24139aef5ca6042bb93781f7e7e8035",
    "kind": "erase",
    "answer": {
     "status": 0,
     "out": "{\"joined\":[],\"state\":\"done\"}",
-    "err": "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h572.mkyqlc/told-210613"
+    "err": "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites and that its session or another memory still holds, or a page that an earlier build freed; data root: /data/tsw/tmp/h572.mkyqlc/told-857793"
    },
    "toldAtAnswer": null,
    "toldAfterMs": null,
@@ -182,6 +182,9 @@
   "toldOfAnUnmovedPair": 0,
   "impliedByAFind": 8,
   "neverToldIn": 40,
+  "namedUnwatched": 0,
+  "movedAndNamedUnwatchedAhead": 0,
+  "movedAndNeitherToldNorNamedUnwatched": 13,
   "readAgain": {
    "changed": 8,
    "missing": 5,
@@ -195,7 +198,7 @@
    "step": 1,
    "what": "find lighthouse1",
    "outcome": "complete",
-   "ms": 1.1191409999992175,
+   "ms": 1.2783309999995254,
    "bytes": 112,
    "moved": 0
   },
@@ -203,7 +206,7 @@
    "step": 2,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.8920610000004672,
+   "ms": 0.9243499999993219,
    "bytes": 281,
    "moved": 0
   },
@@ -211,7 +214,7 @@
    "step": 3,
    "what": "find lighthouse3",
    "outcome": "complete",
-   "ms": 0.4206709999998566,
+   "ms": 0.43632999999954336,
    "bytes": 112,
    "moved": 0
   },
@@ -219,7 +222,7 @@
    "step": 4,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.6189299999996365,
+   "ms": 0.5920100000003004,
    "bytes": 281,
    "moved": 0
   },
@@ -227,7 +230,7 @@
    "step": 5,
    "what": "find lighthouse5",
    "outcome": "complete",
-   "ms": 0.3108510000001843,
+   "ms": 0.2857500000000073,
    "bytes": 112,
    "moved": 0
   },
@@ -235,7 +238,7 @@
    "step": 6,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.5639099999998507,
+   "ms": 0.5482309999997597,
    "bytes": 281,
    "moved": 0
   },
@@ -243,7 +246,7 @@
    "step": 7,
    "what": "find lighthouse7",
    "outcome": "complete",
-   "ms": 0.3057909999997719,
+   "ms": 0.3200200000001132,
    "bytes": 112,
    "moved": 0
   },
@@ -251,7 +254,7 @@
    "step": 8,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.5133099999993647,
+   "ms": 0.5135409999993499,
    "bytes": 281,
    "moved": 0
   },
@@ -259,7 +262,7 @@
    "step": 9,
    "what": "find lighthouse9",
    "outcome": "complete",
-   "ms": 0.2551499999999578,
+   "ms": 0.2553700000007666,
    "bytes": 112,
    "moved": 0
   },
@@ -267,7 +270,7 @@
    "step": 10,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4347809999999299,
+   "ms": 0.4413199999999051,
    "bytes": 281,
    "moved": 0
   },
@@ -275,7 +278,7 @@
    "step": 11,
    "what": "find lighthouse11",
    "outcome": "complete",
-   "ms": 0.25922999999966123,
+   "ms": 0.24791999999979453,
    "bytes": 112,
    "moved": 0
   },
@@ -283,7 +286,7 @@
    "step": 12,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4182009999994989,
+   "ms": 0.43332099999952334,
    "bytes": 283,
    "moved": 0
   },
@@ -291,7 +294,7 @@
    "step": 13,
    "what": "find lighthouse13",
    "outcome": "complete",
-   "ms": 0.24589999999989232,
+   "ms": 0.253339999999298,
    "bytes": 112,
    "moved": 0
   },
@@ -299,7 +302,7 @@
    "step": 14,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.42329999999947177,
+   "ms": 0.42035000000032596,
    "bytes": 283,
    "moved": 0
   },
@@ -307,7 +310,7 @@
    "step": 15,
    "what": "find lighthouse15",
    "outcome": "complete",
-   "ms": 0.24184100000002218,
+   "ms": 0.24675999999999476,
    "bytes": 112,
    "moved": 0
   },
@@ -315,7 +318,7 @@
    "step": 16,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.43562000000019907,
+   "ms": 0.4566609999992579,
    "bytes": 283,
    "moved": 0
   },
@@ -323,7 +326,7 @@
    "step": 17,
    "what": "find lighthouse17",
    "outcome": "complete",
-   "ms": 0.23862000000008265,
+   "ms": 0.29042000000026746,
    "bytes": 112,
    "moved": 0
   },
@@ -331,7 +334,7 @@
    "step": 18,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.41852100000050996,
+   "ms": 0.4915500000006432,
    "bytes": 283,
    "moved": 0
   },
@@ -339,7 +342,7 @@
    "step": 19,
    "what": "find lighthouse19",
    "outcome": "complete",
-   "ms": 0.251589999999851,
+   "ms": 0.27395999999953347,
    "bytes": 112,
    "moved": 0
   },
@@ -347,7 +350,7 @@
    "step": 20,
    "what": "find quayside",
    "outcome": "complete",
-   "ms": 1.2745810000005804,
+   "ms": 1.3423609999999826,
    "bytes": 1303,
    "moved": 0
   },
@@ -355,7 +358,7 @@
    "step": 21,
    "what": "find lighthouse21",
    "outcome": "complete",
-   "ms": 0.2509009999994305,
+   "ms": 0.25990100000035454,
    "bytes": 112,
    "moved": 0
   },
@@ -363,7 +366,7 @@
    "step": 22,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4227899999996225,
+   "ms": 0.4867899999999281,
    "bytes": 283,
    "moved": 0
   },
@@ -371,7 +374,7 @@
    "step": 23,
    "what": "find lighthouse23",
    "outcome": "complete",
-   "ms": 0.2477500000004511,
+   "ms": 0.3505399999994552,
    "bytes": 112,
    "moved": 0
   },
@@ -379,7 +382,7 @@
    "step": 24,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4194809999999052,
+   "ms": 0.4398300000002564,
    "bytes": 283,
    "moved": 0
   },
@@ -387,7 +390,7 @@
    "step": 25,
    "what": "find lighthouse25",
    "outcome": "complete",
-   "ms": 0.24434999999994034,
+   "ms": 0.29793100000006234,
    "bytes": 112,
    "moved": 0
   },
@@ -395,7 +398,7 @@
    "step": 26,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4220900000000256,
+   "ms": 0.4621999999999389,
    "bytes": 283,
    "moved": 0
   },
@@ -403,7 +406,7 @@
    "step": 27,
    "what": "find lighthouse27",
    "outcome": "complete",
-   "ms": 0.23964100000011967,
+   "ms": 0.24311999999918044,
    "bytes": 112,
    "moved": 0
   },
@@ -411,7 +414,7 @@
    "step": 28,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.5464300000003277,
+   "ms": 0.41887099999985367,
    "bytes": 283,
    "moved": 0
   },
@@ -419,7 +422,7 @@
    "step": 29,
    "what": "find lighthouse29",
    "outcome": "complete",
-   "ms": 0.272780999999668,
+   "ms": 0.2398800000000847,
    "bytes": 112,
    "moved": 0
   },
@@ -427,7 +430,7 @@
    "step": 30,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4523699999999735,
+   "ms": 0.39720000000033906,
    "bytes": 283,
    "moved": 0
   },
@@ -435,7 +438,7 @@
    "step": 31,
    "what": "find lighthouse31",
    "outcome": "complete",
-   "ms": 0.2664599999998245,
+   "ms": 0.26266000000032363,
    "bytes": 112,
    "moved": 0
   },
@@ -443,7 +446,7 @@
    "step": 32,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4366709999994782,
+   "ms": 0.43040000000019063,
    "bytes": 283,
    "moved": 0
   },
@@ -451,7 +454,7 @@
    "step": 33,
    "what": "find lighthouse33",
    "outcome": "complete",
-   "ms": 0.2508800000005067,
+   "ms": 0.24664099999972677,
    "bytes": 112,
    "moved": 0
   },
@@ -459,7 +462,7 @@
    "step": 34,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4424009999993359,
+   "ms": 0.4305800000001909,
    "bytes": 283,
    "moved": 0
   },
@@ -467,7 +470,7 @@
    "step": 35,
    "what": "find lighthouse35",
    "outcome": "complete",
-   "ms": 0.24441999999999098,
+   "ms": 0.2403599999997823,
    "bytes": 112,
    "moved": 0
   },
@@ -475,7 +478,7 @@
    "step": 36,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4204600000002756,
+   "ms": 0.42155000000002474,
    "bytes": 283,
    "moved": 0
   },
@@ -483,7 +486,7 @@
    "step": 37,
    "what": "find lighthouse37",
    "outcome": "complete",
-   "ms": 0.2422309999992649,
+   "ms": 0.23504099999991013,
    "bytes": 112,
    "moved": 0
   },
@@ -491,7 +494,7 @@
    "step": 38,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.40956999999980326,
+   "ms": 0.4209000000000742,
    "bytes": 283,
    "moved": 0
   },
@@ -499,7 +502,7 @@
    "step": 39,
    "what": "find lighthouse39",
    "outcome": "complete",
-   "ms": 0.2418600000000879,
+   "ms": 0.24623000000065076,
    "bytes": 112,
    "moved": 0
   },
@@ -507,7 +510,7 @@
    "step": 40,
    "what": "read fresh",
    "outcome": "content",
-   "ms": 0.4183209999991959,
+   "ms": 0.9815309999994497,
    "bytes": 283,
    "moved": 0
   }

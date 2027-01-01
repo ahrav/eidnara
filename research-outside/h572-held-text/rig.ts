@@ -85,7 +85,8 @@ export interface Moved {
     source: string;
     key: string;
     revision: number;
-    outcome: "changed" | "missing";
+    outcome: "changed" | "missing" | "content" | "unwatched";
+    label?: string;
     current?: Pair;
 }
 

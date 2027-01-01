@@ -37,6 +37,8 @@ try {
         const read = await holder.read(pair.key, pair.revision);
         if (read.answer.outcome !== "content") throw new Error(`first read: ${read.line}`);
     }
+    // The pairs that the answers to those Reads named `unwatched`: the prototype's word for a pair pushed out at its bound.
+    const unwatched = new Set(holder.told.filter((entry) => entry.outcome === "unwatched").map((entry) => entry.key));
     // The changes: a quarter corrected, an eighth retired, one erased by the operator.
     const moves: { pair: Pair; kind: string; answer: any; doneAt: number }[] = [];
     const corrected = Math.max(1, Math.floor(n / 4));
@@ -75,6 +77,10 @@ try {
         }
         const now = performance.now();
         for (const entry of holder.told.slice(before)) {
+            if (entry.outcome === "unwatched") {
+                unwatched.add(entry.key);
+                continue;
+            }
             const move = movedKeys.get(entry.key);
             if (!toldAt.has(entry.key)) toldAt.set(entry.key, { answer: step, ms: move ? now - move.doneAt : NaN });
         }
@@ -104,6 +110,9 @@ try {
         toldOfAnUnmovedPair: [...toldAt.keys()].filter((key) => !movedKeys.has(key)).length,
         impliedByAFind: impliedAt.size,
         neverToldIn: later,
+        namedUnwatched: unwatched.size,
+        movedAndNamedUnwatchedAhead: moves.filter((move) => unwatched.has(move.pair.key)).length,
+        movedAndNeitherToldNorNamedUnwatched: moves.filter((move) => !unwatched.has(move.pair.key) && !toldAt.has(move.pair.key)).length,
         readAgain: again,
         readsThatDisagreeWithTheChange: disagreements.length,
     };

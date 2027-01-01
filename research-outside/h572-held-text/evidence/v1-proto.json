@@ -1,9 +1,9 @@
 {
  "build": {
   "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
-  "sha256": "41583807a21ea172f1ca1f4754b64e2cf81861fd2ab08b05e110d80ef91d76ef"
+  "sha256": "4440687071d438e89e361b31cb7c49ccd6f2f033c4a2dff08bc6dcc9904d52db"
  },
- "at": "2027-01-01T17:33:52.716Z",
+ "at": "2027-01-01T17:58:54.452Z",
  "bind": {
   "version": 1,
   "capabilities": [
@@ -30,5 +30,5 @@
   "content",
   "content"
  ],
- "findBehindTheChanges": "{\"request_id\":\"g3-f5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"moved\":[{\"source\":\"memory\",\"key\":\"mem_65d1b80d5085c49391bfb1de8745dcc7\",\"revision\":1,\"outcome\":\"changed\",\"current\":{\"key\":\"mem_65d1b80d5085c49391bfb1de8745dcc7\",\"revision\":2}},{\"source\":\"memory\",\"key\":\"mem_ce57c255ad9a5de3eb192cf6709fb42a\",\"revision\":1,\"outcome\":\"missing\"}]}"
+ "findBehindTheChanges": "{\"request_id\":\"g3-f5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"moved\":[{\"source\":\"memory\",\"key\":\"mem_33b712f2c31b9eb707d4055920a7a26a\",\"revision\":1,\"outcome\":\"changed\",\"current\":{\"key\":\"mem_33b712f2c31b9eb707d4055920a7a26a\",\"revision\":2}},{\"source\":\"memory\",\"key\":\"mem_b1c4f8d96f8788e7faade173a251a3db\",\"revision\":1,\"outcome\":\"missing\"}]}"
 }

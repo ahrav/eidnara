@@ -20,24 +20,28 @@ default branch's tip and prototypes the member in the gateway.
 `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release -p daemon --bin eidnara-host --locked`, the
 release profile with debug assertions on, which takes a development payload (the one
 `crates/daemon/tests/portable_build.rs` starts): the tip `e3c773141c` (SHA-256 of the binary `a5b8fdde30f3...`) and
-this branch's code at `cf3d81250c` (`41583807a21e...`). No production payload was built and none of the eight locked
+this branch's code at `ed9d64a539` (`4440687071d4...`). No production payload was built and none of the eight locked
 inputs was fetched. One daemon a data root; every gateway is the process `eidnara-host gateway`. No model and no
 harness take part.
 
-**The prototype** (`crates/portable-gateway`, 388 lines added and 7 removed in 5 source files, comments among them; its
-test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines that name the file).
+**The prototype** (`crates/portable-gateway`, 453 lines added and 11 removed in 5 source files, comments among them;
+its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines that name the file).
 
 - A Bind that lists the word `watch` in `operations` asks for it. The word is the seat's own choice. A binding that
   does not list it is served as on the tip: the gateway remembers nothing and asks the daemon nothing more.
-- The gateway remembers each pair that such a binding was answered `content` for, at most 256 of them, the oldest
-  forgotten first, in the place of an earlier pair of the same key.
-- Each later answer to a Find or a Read of the binding carries, behind its other members, the member `moved` where a
-  remembered pair would now be answered `changed` or `missing` by a Read: the pair, the word, and beside `changed` the
-  pair that Read would name (`current`). It carries no text. A named pair is forgotten; the host reads the pair under
-  `current` and is remembered for that one. An answer that names no pair keeps the tip's bytes.
-- Whether a pair moved is decided as a Read decides it: one chain lookup of the keys and one read of the heads for
-  each 64 pairs, then the Read's own comparison (`at_revision`, `compare`), and the Read's own calls (`judged`) for a
-  pair that the two shared calls do not settle.
+- The gateway remembers each pair that such a binding was answered `content` for, with the label of that answer, at
+  most 256 of them, in the place of an earlier pair of the same key.
+- Each later answer to a Find or a Read of the binding carries, behind its other members, the member `moved` where it
+  has an entry to give. An entry holds the pair, a word and no text:
+  - `changed`, with the pair that a Read would name (`current`), and `missing`: what a Read of the pair would answer
+    now. The pair is then forgotten; the host reads the pair under `current` and is remembered for that one.
+  - `content`, with `label` where one stands: a Read would answer the content under another label than the binding
+    was answered, as after a person's mark. The pair stays remembered under the new label.
+  - `unwatched`: the bound has pushed the pair out, so no later answer tells of it.
+  An answer with no entry keeps the tip's bytes.
+- What has become of a pair is decided as a Read decides it: one chain lookup of the keys and one read of the heads
+  for each 64 pairs, then the Read's own comparison (`at_revision`, `compare`), and the Read's own calls (`judged`)
+  for a pair that the two shared calls do not settle.
 - The daemon is asked only where the state that the request's own last page named differs from the state at which
   the pairs were last seen to stand: a commit has landed, or the route is served otherwise, as under an archive. The
   page of `kernel.read` names the store's newest commit (`tip`), which the tip's gateway does not read. A request
@@ -45,8 +49,6 @@ test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines
 - The gateway's own calls mark nothing: a daemon that they find lost is found again by the host's next request, so
   each answer and the gateway's end stand as without them.
 - The tool mode adds one sentence to a tool result whose answer holds the member.
-- One test holds the member: `crates/daemon/tests/portable_gateway/moved.rs`, on the fixture daemon through two
-  gateway processes, one whose Bind lists the word and one whose Bind does not.
 
 **What the runs show** (the seat's requests hold the tables; every figure below is in `evidence/`).
 
@@ -61,14 +63,17 @@ test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines
   witness read it (1, 5 and 5); on the tip none was named.
 - With a changer at work while the holder asks, every changed key was told once, none twice, none unmoved; no Read of
   the holder's answered `content` at an old pair after the changer had read `written`, on either build.
-- On the fixture daemon (the test): a record that a disposition hides (`explicit_reject`, `contradict`, `quarantine`)
-  is named `missing`, as a Read answers it; a record that is marked stale or disputed keeps its pair, reads `content`
-  with its label, and is not named.
+- On the fixture daemon (the tests): a record that a disposition hides (`explicit_reject`, `contradict`, `quarantine`)
+  is named `missing`, as a Read answers it; a record that is marked stale or disputed is named `content` with the
+  label `outdated` or `disputed`; the 257th pair that a binding is answered pushes the first out, which that answer
+  names `unwatched`.
+- Past the bound (300 held pairs, 113 moved): 69 were named as moved, the 44 oldest had been named `unwatched` when
+  they were pushed out, and none was left with nothing said.
 - Cost, small texts: reading n held pairs again takes 13 ms and 9,564 bytes at n = 32 and about 100 ms and 76,972
   bytes at n = 256. The prototype adds nothing to a request whose own work reads a page while nothing was committed,
-  0.15 ms to one that reads none, and about 2 ms (n = 32) to about 11 ms (n = 256) once where the store's commit sequence moved.
-  With texts of 100,000 bytes that last figure is 11 to 16 ms (n = 32) and 66 to 107 ms (n = 256), since the read of
-  the heads carries their text from the daemon.
+  0.15 ms to one that reads none, and about 2 ms (n = 32) to about 11 ms (n = 256) once where the store's commit
+  sequence moved. With texts of 100,000 bytes that last figure is about 11 ms (n = 32) and 75 to 94 ms (n = 256),
+  since the read of the heads carries their text from the daemon.
 
 **Files.**
 
@@ -78,7 +83,7 @@ test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines
 - `smoke.ts`: the first run of the rig.
 - `told.ts`: n held pairs, a quarter corrected, an eighth retired and one erased behind the holder's back, then 40
   other requests of the holder: the first answer that names each moved pair, the first Find whose results name its key
-  at another revision, and a Read of every pair at the end.
+  at another revision, the pairs named `unwatched`, and a Read of every pair at the end.
 - `differential.ts`: generated histories (a seed), with a witness gateway that reads every held pair behind each probe.
 - `operator.ts`: the operator's `erase-record`, `archive`, `restore` and `delete-memory` behind a holder.
 - `race.ts`: a changer at work while the holder asks without a pause.
@@ -89,7 +94,7 @@ test is 131 lines of `crates/daemon/tests/portable_gateway/moved.rs` and 2 lines
 - `evidence/`: `*-tip*` from the tip's build and `*-proto*` from the prototype's; `told-proto-unwatched-n32.json`
   and `cost-proto-unwatched-run1.json` are the prototype bound without the word; `told-proto-n300.json` is the run
   past the bound of 256; `cost-table.md` is `table.ts` over the six cost runs and the control; `checks.txt` holds the
-  repository's checks on the branch's code and on the prototype's first form.
+  repository's checks on the branch's code and on the prototype's first form, and the two planted defects.
 
 **To run it again.**
 
@@ -104,6 +109,7 @@ bun operator.ts evidence/operator-proto.json
 bun race.ts evidence/race-proto-m256.json 256 6 7
 bun cost.ts evidence/cost-proto-run1.json 15 small,large 1,8,32,128,256
 bun tools.ts evidence/tools-proto.json
+cargo test -p daemon --test portable_gateway --locked moved::
 ```
 
 A build of the tip takes the same lines and answers each Bind that lists `watch` as one that does not.
@@ -113,14 +119,17 @@ A build of the tip takes the same lines and answers each Bind that lists `watch`
 - Bind: a word of `operations` by which the host asks for the member (`watch` here, the seat's choice), and the same
   word among the `operations` of the capability of `memory`, so that a client sends it only to a build that lists it.
   The prototype leaves Bind's answer as it is.
-- Find's and Read's answers: the member `moved`, a list of entries `source`, `key`, `revision`, `outcome` (`changed`
-  or `missing`) and, beside `changed`, `current` with `key` and `revision` (the names are the seat's choice). An entry
-  says what a Read of the pair would answer, at the state the provider judged it at, and nothing else; it is no
-  confirmation of a pair that it does not name beyond that state.
+- Find's and Read's answers: the member `moved`, a list of entries `source`, `key`, `revision`, `outcome` and, beside
+  `changed`, `current` with `key` and `revision`, and beside `content`, `label` where one stands (the names are the
+  seat's choice). `changed` and `missing` say what a Read of the pair would answer, at the state the provider judged
+  it at; `content` says that a Read would answer under another label; `unwatched` says that the provider follows the
+  pair no more. An entry is no confirmation of a pair that it does not name beyond that state.
 - The caller's action: for `changed`, stop using the held text as current and read the pair under `current`; for
-  `missing`, drop the key. A pair named once is not named again until a Read has answered `content` for it anew.
+  `missing`, drop the key; for `content`, use the held text as the label asks; for `unwatched`, read the pair again
+  before using its text. A pair named `changed` or `missing` is not named again until a Read has answered `content`
+  for it anew.
 - Client rules: the sentence "Content it holds from a Read of the binding may stand" gains its counterpart, that a
-  held text named by `moved` no longer stands.
+  held text named by `moved` no longer stands as it was read.
 - What no answer reveals: an entry names only a pair that the binding was answered `content` for, and says of it what
   a Read of the binding would say, so a record that the binding may not see answers `missing` there as in a Read.
 - Timing: a request of a binding that listed the word can take longer where anything was committed in the store since
@@ -134,19 +143,17 @@ A build of the tip takes the same lines and answers each Bind that lists `watch`
 **Limits.**
 
 - One host, one run of each correctness program on the final build but the cost runs (three a build); the cost
-  figures are medians of 15 rounds, and the spread of one build's own runs reached 14 percent for small texts and 53
-  percent for large ones (the prototype's `moved` figure at n = 256).
+  figures are medians of 15 rounds, and the spread of one build's own runs reached 14 percent for small texts (the
+  tip) and 46 percent for large ones (the prototype's figure behind a move at n = 256).
 - The changes run on a real build are a correction, two corrections, a retirement, a new record, a neighbour's new
-  record, and the operator's erase, archive, restore and delete; on the fixture daemon, by the test, a mark (stale,
-  disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry, memory turned off under a
-  binding, a `reach` alias and a source that an `end` ended were not run. A mark changes no pair, so the member does
-  not name it, and a holder learns of a new label from a Read alone.
-- The bound of 256 pairs: a pair forgotten at the bound is named by no answer (`told-proto-n300.json`: of 113 moved
-  pairs, the 44 oldest were not named), and no answer says that it was forgotten.
+  record, and the operator's erase, archive, restore and delete; on the fixture daemon, by the tests, a mark (stale,
+  disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry, a record whose label is
+  taken away, memory turned off under a binding, a `reach` alias and a source that an `end` ended were not run.
 - The member is told with an answer, so a host that sends nothing is told nothing; it bounds the wait to the host's
   next Find or Read and does not close the time between that answer and the use.
 - The read of the heads carries their text from the daemon, so the cost where the store's sequence moved grows with
   the held texts' bytes; a read by id that answered no text would remove that part. Not built.
-- The test holds the member to one history of eight records; the differential run on a real build is the wider
-  check, and it is a program of the seat's, not a test of the repository.
+- The first test holds the member to one history of eight records and the second to the bound; the second takes
+  about half a minute, since it writes 257 records. The differential run on a real build is the wider check, and it
+  is a program of the seat's, not a test of the repository.
 - A model's use of the tool mode's sentence was not measured: no model was called.
