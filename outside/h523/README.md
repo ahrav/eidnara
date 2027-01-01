@@ -6,7 +6,8 @@ revision, the Eidnara build and the contract version. Nothing here is part of th
 directory. Host x86_64 Linux; default branch read at `c3d6bb2bfd`.
 
 The question: what does a joint result say of the scripted provider that answered and of the suite that judged, at one
-commit and at another? The answers, and the prototype `Report::suite` (`382ed5601f`), stand in `requests/`.
+commit and at another? The answers, and the prototype `Report::suite` (`382ed5601f`, made smaller in `bffe62a238`),
+stand in `requests/`.
 
 ## Files
 
@@ -37,9 +38,11 @@ commit and at another? The answers, and the prototype `Report::suite` (`382ed560
 - `second/`: a crate outside the workspace that takes both crates by path, as run, and what its report named.
 - `pairs/`: the six reports of the three pairs that name the same things and differ in a verdict.
 - `pairs-with-the-member/`: two of the pairs made again with `Report::suite` compiled into the crates of each commit.
-- `joint-tip/`: the records that the tests of `crates/daemon/tests/portable_build/outside_h523.rs` write at this
-  branch's head: each directory's report on the scripted provider and on a real build, one joint record a directory,
-  and `compared.tsv`, which says for each file whether the two providers answered alike.
+- `joint-tip/`: the records that the tests of `crates/daemon/tests/portable_build/outside_h523.rs` wrote at
+  `c21aabec7d`, which the requests cite: each directory's report on the scripted provider and on a real build, one
+  joint record a directory, and `compared.tsv`, which says for each file whether the two providers answered alike.
+- `joint-head/`: the same records written again at `bffe62a238`, where the prototype is the member alone; the figures
+  are the same and the digest of the suite is that commit's.
 
 ## To run it again
 
