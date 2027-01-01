@@ -2177,6 +2177,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const added = [...piCaptureMessages(paired, { typed })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
+            // Ahead of the checkpoint of a silent turn it would take what that one is to hand in, also to another project.
+            if (turnCheckpoints.get(sessionId)?.isOut) return;
             // While no daemon serves the session each offer waits out its time, and a switch and the close
             // wait for them all. The turn's checkpoint reads the entries still on the branch.
             if (previous && moduleClient.hasSessionRoute?.(sessionId) === false) return;
@@ -2567,9 +2569,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     /**
      * The checkpoint of each session's latest turn, which never rejects. One runs at a time, and a
-     * later turn takes the place of one that waits. A compaction can run its own checkpoint beside them.
+     * later turn of the same project takes the place of one that waits; `isKept` says that the turn behind it was of
+     * another one. `isOut` holds while the checkpoint goes on behind a turn whose pass got no answer. A compaction can run
+     * its own checkpoint beside them.
      */
-    const turnCheckpoints = new Map<string, Promise<void>>();
+    const turnCheckpoints = new Map<
+        string,
+        { root: string; isKept: boolean; isOut: boolean; settled: Promise<void> }
+    >();
     /** Each session switch increments `switches` to signal earlier turn checkpoints to stop. */
     let switches = 0;
     async function checkpointTurn(sessionId: string, ctx: ExtensionContext): Promise<void> {
@@ -2581,15 +2588,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
+        const before = turnCheckpoints.get(sessionId);
+        const root = resolveProjectRootDirectory(ctx.cwd);
+        if (before && before.root !== root) before.isKept = true;
+        const own = { root, isKept: false, isOut: isSilent, settled: Promise.resolve() };
         const run = async () => {
             // Pi's settle drops the typing events, and a turn's waits can outlast its handler.
             pairTypedSafely(sessionId, ctx.sessionManager);
-            const previous = turnCheckpoints.get(sessionId);
+            const previous = before?.settled;
             const isNext = async () => {
                 await previous;
                 await typedOffers.get(sessionId);
                 // A later turn's checkpoint reads the entries still on the branch.
-                return turnCheckpoints.get(sessionId) === settled;
+                return own.isKept || turnCheckpoints.get(sessionId) === own;
             };
             try {
                 // Both waits come ahead of the call, so that one which has yet to call can give way.
@@ -2599,16 +2610,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Also a turn with nothing to send settles behind the one before it, which the next turn
                 // waits for through this one.
                 await previous;
+                own.isOut = false;
                 // A refusal of the start that this checkpoint asked for is queued by now. If the session
                 // ends, the next session in the same module instance reports it.
                 if (!isEnding) showPendingStartNotices(ctx);
             }
         };
         const checkpoint = run();
-        const settled = checkpoint.catch((error) =>
+        own.settled = checkpoint.catch((error) =>
             warnFailed(sessionId, "memory checkpoint of a turn failed:", error),
         );
-        turnCheckpoints.set(sessionId, settled);
+        turnCheckpoints.set(sessionId, own);
         if (isAwaited) await checkpoint;
     }
     /** The wait at the end of the run that was stopped last. The end of the session counts it as its own. */

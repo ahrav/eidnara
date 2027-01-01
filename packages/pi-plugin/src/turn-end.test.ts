@@ -366,19 +366,26 @@ const coded = (code: string, more: object = {}) =>
     Object.assign(new Error("made up"), { code, ...more });
 const inPause = (behind: unknown) => coded(moduleTransport.CONNECTION_BACKOFF_CODE, { behind });
 
-/** Sends one request for each of `ends`: an error that its pass fails with, or what the daemon answers it. */
+/** Sends one request for each of `ends`, an error that its pass fails with or what the daemon answers it, and holds that it
+ * got that. */
 async function passes(pi: Awaited<ReturnType<typeof openPi>>, ends: unknown[]) {
     const call = spyOn(moduleTransport.HostModuleTransport.prototype, "call");
     const other = call.getMockImplementation();
     for (const end of ends) {
-        call.mockImplementation(async (given) => {
-            if (!given.method.startsWith("transform")) return other?.(given);
+        const given: unknown[] = [];
+        call.mockImplementation(async (asked) => {
+            if (!asked.method.startsWith("transform")) return other?.(asked);
+            if (!(end instanceof Error) && asked.method === "transform.boundary")
+                return { anchors: [] };
+            given.push(end);
             if (end instanceof Error) throw end;
-            return given.method === "transform.boundary" ? { anchors: [] } : end;
+            return end;
         });
-        await pi.emit("context", { type: "context", messages: [] });
+        await pi.emit("context", { type: "context", messages: messagesOf(pi) });
+        expect(given).toEqual([end]);
     }
 }
+const messagesOf = ({ branch }: { branch: Entry[] }) => branch.map(({ message }) => message);
 
 // Rejects a turn that waits for the checkpoint of a daemon that gives no answer, and one that drops the checkpoint.
 it.each([
@@ -442,6 +449,72 @@ it.each<[string, unknown[]]>([
     checkpoints[0]?.end.resolve({ state: "accepted" });
     await ended;
     expect(order).toEqual(["released", "returned"]);
+});
+
+// Rejects an early offer and a later turn that take what a silent turn left to the project of now, and a call for each prompt.
+it("what_silent_turns_leave_goes_to_the_project_that_each_was_typed_in_and_holds_a_switch_for_one_call", async () => {
+    for (const end of ["ahead of", "behind"]) {
+        const pi = await openPi();
+        const checkpoints = heldCheckpoints(true);
+        const outer = pi.ctx.cwd;
+        pi.ctx.cwd = join(outer, "nested");
+        mkdirSync(join(outer, ".git"));
+        mkdirSync(pi.ctx.cwd);
+        pi.branch.splice(0);
+        await type(pi, "one", false);
+        await passes(pi, [noAnswer()]);
+        await pi.emit("agent_end");
+        expect(checkpoints.map(({ root, ids }) => [root, ids])).toEqual([[outer, ["one"]]]);
+        // The folder becomes a repository of its own, and capture follows it.
+        mkdirSync(join(pi.ctx.cwd, ".git"));
+        await type(pi, "two", false);
+        await passes(pi, [noAnswer()]);
+        if (end === "ahead of") await pi.emit("agent_end");
+        checkpoints[0]?.end.reject(noAnswer());
+        await eventually(() => checkpoints.length === 2);
+        if (end === "behind") await pi.emit("agent_end");
+        checkpoints[1]?.end.resolve({ state: "accepted" });
+        await eventually(() => checkpoints.length === 3);
+        expect([end, checkpoints.slice(1).map(({ root, ids }) => [root, ids])]).toEqual([
+            end,
+            [
+                [outer, ["one"]],
+                [pi.ctx.cwd, ["two"]],
+            ],
+        ]);
+        for (const id of ["three", "four"]) {
+            await type(pi, id, false);
+            await passes(pi, [noAnswer()]);
+            await pi.emit("agent_end");
+        }
+        expect(checkpoints).toHaveLength(3);
+        const switched = pi.emit("session_before_switch", { reason: "new" });
+        checkpoints[2]?.end.resolve({ state: "accepted" });
+        await switched;
+        expect(checkpoints).toHaveLength(3);
+        await Promise.all(
+            closing
+                .splice(0)
+                .reverse()
+                .map((close) => close()),
+        );
+        for (const step of undo.splice(0).reverse()) step();
+    }
+});
+
+// Rejects a prompt that is offered at its turn's end alone for good, once one turn was silent.
+it("a_prompt_is_offered_ahead_of_its_answer_again_once_the_checkpoint_of_a_silent_turn_has_ended", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    await passes(pi, [noAnswer()]);
+    await pi.emit("agent_end");
+    await eventually(() => checkpoints.length === 1);
+    checkpoints[0]?.end.resolve({ state: "accepted" });
+    await eventually(() => checkpoints.drain.mock.calls.length > 0);
+    await Bun.sleep(0);
+    await type(pi, "second");
+    await eventually(() => checkpoints.length === 2);
+    expect(checkpoints[1]?.ids).toEqual(["second"]);
 });
 
 it("a_second_turn_starts_no_second_checkpoint", async () => {
