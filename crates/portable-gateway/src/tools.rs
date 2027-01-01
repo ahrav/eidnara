@@ -807,8 +807,9 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
-    after the user's `mark_stale`, or as work in progress that was ended, such as finished or cancelled: use it as \
-    history and look for the current fact) or `disputed` (rely on it only \
+    after the user's `mark_stale`, or as work in progress that was ended, such as finished or cancelled, or as a \
+    statement that a later one replaced or made moot: use it as history and look for the current fact) \
+    or `disputed` (rely on it only \
     where another source confirms it); a result \
     without one is served with no caution and holds over a labeled one, whatever their order. \
     Each requested source has a report with `source` and `outcome`, `gap` for \
@@ -829,7 +830,8 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     can stand beside `assistant`. `label` is \
     `inferred` (no verification or approval stands behind the record: a claim to \
     check), `outdated` (the store holds it as stale, as after the user's `mark_stale`, or as work in progress \
-    that was ended, such as finished or cancelled: use it as history and look for the current fact) or `disputed` (rely on \
+    that was ended, such as finished or cancelled, or as a statement that a later one replaced or made moot: use it as \
+    history and look for the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution and holds over a labeled \
     one, whatever their order. For `changed`, read \
     again with the same `source` and both returned values, `key` and `revision`, at most three follows per original \

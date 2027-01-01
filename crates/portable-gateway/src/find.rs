@@ -278,34 +278,46 @@ impl Payload {
         (self.summary, rationale)
     }
 
-    /// The label of a memory whose head holds the payload, in a row that is `labeled` as given, by the `caution` that the
-    /// lookup of its key read. It is the caution, but for `inferred` on a labeled row of ended work
-    /// ([`Payload::is_ended_work`]): that is `outdated`. `inferred` is the word of a labeled head of which the store says
-    /// nothing else, so the record says more; `disputed` and `outdated` are marks of the store's own and stay, and a head
-    /// with no caution gets none.
+    /// The label of a memory whose head holds the payload, in a row that is `labeled` as given, by the `caution` that
+    /// the lookup of its key read. It is the caution, but for `inferred` on a labeled row whose record says that it
+    /// holds no longer ([`Payload::is_past`]): that is `outdated`. `inferred` is the word of a labeled head of which
+    /// the store says no more than that it is not approved, so the record says more; `disputed` and `outdated` are
+    /// marks of the store's own and stay, and a head with no caution gets none.
     pub(crate) fn label(&self, labeled: bool, caution: Option<Label>) -> Option<Label> {
         match caution {
-            Some(Label::Inferred) if labeled && self.is_ended_work() => Some(Label::Outdated),
+            Some(Label::Inferred) if labeled && self.is_past() => Some(Label::Outdated),
             _ => caution,
         }
     }
 
-    /// Whether the rationale is a capture's record ([`captured`]) of work in progress that ended: its `lifetime` is
-    /// the string `current_work`, and its `ended_by` an object with a string `memory` and a string `session`.
+    /// Whether the rationale is a capture's record ([`captured`]) of what holds no longer. One form is work in
+    /// progress that ended: its `lifetime` is the string `current_work`, and its `ended_by` an object with a string
+    /// `memory` and a string `session`. The other is a statement that a later one changed: its `changed_by` is an
+    /// object with the `effect` `replaced` or `moot`, a string `session` and a string `message`, whether or not it
+    /// names a memory.
     ///
-    /// The daemon's capture writes the form (`Rewrite::Ended` in its `memory_capture.rs`), and the plugins' scan reads the
-    /// same members (`workInProgressOf` in `kernel-memory-search.ts`). The scan also asks for capture's lineage and source
-    /// kind and for a kind that is neither a finding nor a rejected approach. The gateway goes by the form alone, as the
-    /// contract's item states, so the form is no proof that capture wrote the row.
-    fn is_ended_work(&self) -> bool {
-        let is_ended = || {
-            let record = captured(&self.rationale)?;
-            let end: Members<'_> = member(&record, "ended_by")?;
-            member::<String>(&end, "memory")?;
-            member::<String>(&end, "session")?;
-            Some(member::<String>(&record, "lifetime")? == "current_work")
+    /// The daemon's capture writes both (`Rewrite::Ended` and `Rewrite::Changed` in its `memory_capture.rs`), and the
+    /// plugins' search reads the same members (`workInProgressOf` and `changeOf` in `kernel-memory-search.ts`), but
+    /// that `changeOf` asks for no `source`. It also asks for capture's lineage and source kind, and for a kind that
+    /// is neither a finding nor a rejected approach. The gateway goes by the form alone, as the contract's item
+    /// states, so the form is no proof that capture wrote the row.
+    fn is_past(&self) -> bool {
+        let Some(record) = captured(&self.rationale) else {
+            return false;
         };
-        is_ended().unwrap_or(false)
+        let text = |of: &Members<'_>, name: &str| member::<String>(of, name);
+        let has =
+            |of: &Members<'_>, names: [&str; 2]| names.iter().all(|it| text(of, it).is_some());
+        let is_ended = |end: Members<'_>| {
+            has(&end, ["memory", "session"])
+                && text(&record, "lifetime").is_some_and(|it| it == "current_work")
+        };
+        let is_changed = |change: Members<'_>| {
+            has(&change, ["session", "message"])
+                && text(&change, "effect").is_some_and(|it| it == "replaced" || it == "moot")
+        };
+        member(&record, "ended_by").is_some_and(is_ended)
+            || member(&record, "changed_by").is_some_and(is_changed)
     }
 }
 
@@ -1934,7 +1946,9 @@ async fn served<D: Daemon>(
                     && (keyed.caution.is_some() || !head.labeled),
             );
             let confirmed = (head.decision.as_ref()).filter(|_| keyed.served == Some(true));
-            keyed.label = confirmed.and_then(|it| it.payload.label(head.labeled, keyed.caution));
+            keyed.label = confirmed.map_or(keyed.caution, |it| {
+                it.payload.label(head.labeled, keyed.caution)
+            });
             progressed = true;
         }
         if !heads.truncated || !progressed {

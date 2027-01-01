@@ -1,5 +1,5 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, the label `outdated` where the record is of work that ended, and nothing else the record holds. The rows of the
+//! said, the label `outdated` where the record is of what holds no longer, and nothing else the record holds. The rows of the
 //! first test, of the one on a rule that a host saved and of the two on a finished plan are written by the daemon's
 //! capture, whose model the test plays over `memory.capture.next` and `memory.capture.submit`, as a harness does; the
 //! others are seeded.

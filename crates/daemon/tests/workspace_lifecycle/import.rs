@@ -29,7 +29,7 @@ use super::workspaces::{missing, parsed, rows};
 const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 

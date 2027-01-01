@@ -183,7 +183,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             (
                 "outdated",
                 "the store holds it as stale, as after the user's `mark_stale`, or as work in progress that \
-                 was ended, such as finished or cancelled: use it as history and look for the current fact",
+                 was ended, such as finished or cancelled, or as a statement that a later one replaced or made \
+                 moot: use it as history and look for the current fact",
                 "Use it as history, and look for the current fact",
             ),
             (
