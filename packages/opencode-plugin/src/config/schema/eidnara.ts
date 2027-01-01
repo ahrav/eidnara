@@ -19,6 +19,8 @@ export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
 /** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
 export const MAX_TRANSIENT_TOOLS = 64;
 export const MAX_TRANSIENT_TOOL_BYTES = 256;
+/** The daemon counts a transient tool's name in bytes. Zod's `max` counts code points and stays for the generated schema. */
+const fitsToolBytes = (name: string) => Buffer.byteLength(name) <= MAX_TRANSIENT_TOOL_BYTES;
 /** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
 export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
@@ -682,7 +684,7 @@ export const EidnaraConfigSchema = z
         retention: z
             .strictObject({
                 transient_tools: z
-                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES).refine(fitsToolBytes))
                     .max(MAX_TRANSIENT_TOOLS)
                     .optional()
                     .describe(

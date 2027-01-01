@@ -892,6 +892,15 @@ describe("EidnaraConfigSchema", () => {
                 ]);
         });
 
+        it("holds a transient tool's name to 256 bytes, where Zod's own length check counts code points", () => {
+            const takes = (name: string) =>
+                EidnaraConfigSchema.safeParse({ retention: { transient_tools: [name] } }).success;
+            // 64 and 129 emoji are 256 and 516 bytes; 86 euro signs are 258 bytes in 86 UTF-16 units.
+            expect(takes("\u{1f600}".repeat(64))).toBe(true);
+            expect(takes("\u{1f600}".repeat(129))).toBe(false);
+            expect(takes("\u20ac".repeat(86))).toBe(false);
+        });
+
         it("takes a cache TTL that the daemon reads as it is meant", () => {
             const takes = (cache_ttl: unknown) =>
                 EidnaraConfigSchema.safeParse({ cache_ttl }).success;
