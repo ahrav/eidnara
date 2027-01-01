@@ -153,7 +153,7 @@ Kernel source holds belong to one lease, so a daemon restart reports
 `Rebuild(CatchUpHoldLost)` in the first slice over the family, also where no
 commit has landed since, and rebuilds the projection under a fresh capture.
 
-A source hold keeps the bytes of what the projection was built from, and it keeps no captured message past its deadline.
+A source hold keeps the bytes of what the projection was built from, and it keeps no captured message past its deadline; the projection's own files keep the text of an ended message until the projection is built anew, at a start, at an asked rebuild or when the hold lapses, and no search serves it meanwhile.
 
 Retirement certifies the old consumer through the replacement's recorded
 target: it removes the old family, records the retirement receipt, and
