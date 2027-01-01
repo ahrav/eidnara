@@ -2149,11 +2149,11 @@ pub(crate) fn parse_failure(harness: Harness, detail: &str) -> BackendTerminal {
 pub(crate) enum ContentEnd {
     /// The provider named a stop by its content filter, in a field or by a fixed text. The same request meets it again.
     Stop,
-    /// The error's text has a word of content or safety, and nothing says what it is about. So the request is not sent again, and nobody is told that its content was refused.
+    /// The error's text has a word of content or safety, and nothing says what it is about. So a review does not send the request again, the history summarizer asks no further model in that firing, and nobody is told that the content was refused. A part of a history that is shorter than the summarizer's halved budget goes out whole again.
     Doubt,
 }
 
-/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. Behind 401, 402, 403, 404 and 429 a provider speaks of the key, the account or the route, which an organization's policy can block, so `policy`, `violation` and `blocked` are no signs there by themselves. A content policy is one behind each; a router answers with 403 for a text that it refused too, and the other words are signs behind each. The status that the harness states decides, and a number further on in the text only where there is none. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
+/// Tells the three kinds of a provider's error apart, for both parsers: a stop, where `is_stop` says that the parser knew one; a doubt, by a word in `text`; and an ordinary failure (`None`), which [`classify_failure_text`] has a class for. A parser gives the `text` of an error that the provider gave, and none of a fault of the harness's own. A doubt goes ahead of each class but an overflow, a refused credential's too. Behind 401, 402, 403, 404 and 429 a provider speaks of the key, the account or the route, which an organization's policy can block, so `policy`, `violation` and `blocked` are no signs there by themselves. A content policy is one behind each, in any spelling; a router answers with 403 for a text that it refused too, and the other words are signs behind each. The status that the harness states decides, and a number further on in the text only where there is none. A model that the account has no access to is no doubt either, though an access policy is named there: Bedrock refuses such a call before a model reads it, and another model can answer.
 pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Option<ContentEnd> {
     // Stems: of policy, violation, moderation, guardrail, sensitive, blocklist, recitation, jailbreak and inappropriate among them. The first three are no signs behind a status of `OF_THE_ACCOUNT`.
     const WORDS: [&str; 15] = [
@@ -2174,7 +2174,12 @@ pub(crate) fn content_end(is_stop: bool, status: Option<u64>, text: &str) -> Opt
             None => contains_status_code(&lower, &code.to_string()),
         });
     ((names(&WORDS[if of_the_account { 3 } else { 0 }..])
-        || names(&["content policy", "content_policy", "content-policy"]))
+        || names(&[
+            "content polic",
+            "content_polic",
+            "content-polic",
+            "contentpolic",
+        ]))
         && !names(&DENIED)
         && classify_failure_text(text) != ErrorClass::ContextOverflow)
         .then_some(ContentEnd::Doubt)
@@ -2593,7 +2598,7 @@ pub(crate) fn finalize(
     let abnormal = abnormal_end_terminal(harness, result.end, &result.stderr, limits);
     let terminal = match (abnormal, parsed) {
         (None | Some(BackendTerminal::Failed(_)), Ok(terminal)) => terminal,
-        // Its work can still run, so the run stays unresolved, and it keeps why its request is not sent again.
+        // Its work can still run, so the run stays unresolved, and it keeps its kind.
         (Some(BackendTerminal::FailedUnresolved(_)), Ok(BackendTerminal::Failed(error))) => {
             BackendTerminal::FailedUnresolved(error)
         }
@@ -7340,7 +7345,23 @@ mod tests {
             assert_eq!(content_end(false, Some(400), &text), doubt, "{word}");
             assert_eq!(content_end(true, None, &text), stop, "{word}");
         }
+        for spelling in [
+            "content policy",
+            "content_policy",
+            "content-policy",
+            "content policies",
+            "ContentPolicyViolation",
+        ] {
+            let text = format!("Made up: the request is against {spelling}");
+            assert_eq!(content_end(false, Some(403), &text), doubt, "{spelling}");
+        }
         for (status, text, end) in [
+            (Some(403), "made up: the key is blocked by a policy", None),
+            (
+                Some(404),
+                "made up: the content is under a data policy",
+                None,
+            ),
             (
                 Some(429),
                 r#"{"violations": [], "policy": "made up"}"#,

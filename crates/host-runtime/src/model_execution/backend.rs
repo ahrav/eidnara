@@ -164,7 +164,7 @@ pub const OPENCODE_CONTENT_FILTER_MESSAGE: &str =
 const CONTENT_DOUBT_DETAIL: &str =
     " provider reported an error that can be about the request's content";
 
-/// Whether a `BackendError::message` is of a provider's error that can be about the request's content. Nobody knows that it is, so it is no stop by a content filter; but the request is not sent again.
+/// Whether a `BackendError::message` is of a provider's error that can be about the request's content. Nobody knows that it is, so it is no stop by a content filter. But a review does not send the request again, and the history summarizer asks no further model in that firing. A part of a history that is shorter than the summarizer's halved budget goes out whole again.
 pub fn is_content_doubt(message: &str) -> bool {
     message.contains(CONTENT_DOUBT_DETAIL)
 }
@@ -179,7 +179,7 @@ pub(crate) fn content_doubt(harness: Harness) -> BackendTerminal {
     })
 }
 
-/// Whether a run ended by a stop of the provider's or by such an error, so that its request is not sent again.
+/// Whether a run ended by a stop of the provider's or by such an error, which no other end of the same run replaces.
 pub(crate) fn ends_for_content(terminal: &BackendTerminal) -> bool {
     matches!(terminal, BackendTerminal::Failed(error)
         if is_provider_stop(&error.message) || is_content_doubt(&error.message))
