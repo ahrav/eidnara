@@ -134,6 +134,12 @@ function needlesOf(value: string, texts: readonly string[]): Needle[] {
     return needles;
 }
 
+/** The forms that a scan searches for, as a place names them. A run prints them beside `UNSEEN`. */
+export const FORMS: readonly string[] = [
+    // A value that JSON spells otherwise, so that no form of it has the bytes of another.
+    ...new Set(needlesOf('""', []).map(({ form }) => form)),
+];
+
 const LARGE = 16 * 1024 * 1024;
 /**
  * What a large file lacks, by the digest of its bytes. Each session has the same two programs of a harness in its directory,

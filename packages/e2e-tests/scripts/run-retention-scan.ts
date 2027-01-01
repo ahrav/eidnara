@@ -118,7 +118,7 @@ async function main(): Promise<number> {
         isolate(own);
         // OpenCode's plugin reads messages for memory in a project of its own, which needs a project's configuration.
         delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
-        const fixtureBin = resolve(await buildDirectHostFixture());
+        const fixtureBin = await buildDirectHostFixture();
         return await runSessions({ fixtureBin, stop: stop.signal }, manifest);
     } finally {
         // It stays, by name, where a daemon in it did not stop.

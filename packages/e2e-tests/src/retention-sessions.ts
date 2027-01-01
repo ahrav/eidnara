@@ -30,7 +30,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { FLUSH_INTERVAL_MS } from "@eidnara/opencode/shared/logger";
 import { UNSEARCHED } from "@eidnara/opencode/tools/eidnara-search/session-summaries";
 import { requireTrustedAncestors } from "./atomic-publish";
@@ -567,7 +567,9 @@ export function requireSameFixture(fixtureBin: string): void {
 /** Runs a session in a directory of its own and searches it at each point. */
 export async function runSession(options: SessionOptions): Promise<Shown> {
     options.stop?.throwIfAborted();
-    return inOwnDirectory((env, root, opened) => walk(env, root, options, opened));
+    // The daemon works in the session's directory, so a fixture path given relative to the caller's is resolved here.
+    const session = { ...options, fixtureBin: resolve(options.fixtureBin) };
+    return inOwnDirectory((env, root, opened) => walk(env, root, session, opened));
 }
 
 async function walk(
@@ -586,11 +588,12 @@ async function walk(
         ...(isListed && { retention: { transient_tools: [LISTED_TOOL] } }),
     };
     requireSameFixture(fixtureBin);
-    // The daemon has the session's home, as each harness has, and works in it, so what it writes below its home or
-    // by a relative path is searched as well.
+    // The daemon has the session's home and data root, as each harness has, and works in that home, so what it writes
+    // below either or by a relative path is searched as well.
     const daemonEnv = {
         HOME: root,
         PWD: root,
+        XDG_DATA_HOME: env.dataDir,
         XDG_STATE_HOME: join(root, "state"),
         XDG_CACHE_HOME: env.cacheDir,
     };
