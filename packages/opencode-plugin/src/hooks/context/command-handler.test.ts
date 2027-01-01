@@ -2667,7 +2667,7 @@ describe("createEidnaraCommandHandler", () => {
         function researcher(
             promptAsync: (input: { body: { parts: unknown[] } }) => Promise<unknown>,
             found?: string,
-            resolveSessionDirectory: () => string | Promise<string> = () => "/repo/project",
+            namedProjectRoot: () => Promise<string | undefined> = async () => "/repo/project",
         ) {
             const answer = {
                 info: { role: "assistant", time: { created: Date.now() } },
@@ -2684,9 +2684,9 @@ describe("createEidnaraCommandHandler", () => {
                 context_researcher: {
                     config: { timeout_ms: 5_000 },
                     projectPath: "/repo/project",
-                    resolveSessionDirectory,
                     client: { session } as never,
                 },
+                namedProjectRoot,
             });
             return { ...set, session };
         }
@@ -2775,7 +2775,6 @@ describe("createEidnaraCommandHandler", () => {
                 context_researcher: {
                     config: { timeout_ms: 5_000 },
                     projectPath: "/repo/project",
-                    resolveSessionDirectory: () => "/repo/project",
                     client: client as never,
                 },
             });
