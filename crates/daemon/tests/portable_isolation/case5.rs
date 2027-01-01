@@ -823,9 +823,9 @@ async fn revoked_during_a_find(site: &Site, who: &Who, taken: &[&str], texts: [&
 /// 5.15, the sibling of 5.2: the host is on the contract crate's client, which takes nothing from an answer once the
 /// host begins to end the gateway, so the host and no step of this test drops what the gateway answers. `who` holds the
 /// two notes with `texts`; the host's further Find is held at work with a page in the gateway's hands, and a Read and a
-/// Find are written behind it. The host gives its call up and ends the gateway, which answers all three lines: the row
-/// holds those answers, word for word, and counts them beside what the host's caller got. Fails a client that hands on
-/// the answer to a line written ahead of that instant, or still gives held text.
+/// Find are written behind it. The host gives its call up and ends the gateway, which answers all three lines, and the
+/// call is joined behind them: the row holds those answers, word for word, and counts them beside what the host's caller
+/// got. Fails a host that does not give its call up, a client that hands a late answer on, or one that gives held text.
 async fn ended_on_the_client(site: &Site, who: &Who, texts: [&str; 2], table: &mut Table) {
     site.settled(1).await;
     let (passes, passed) = channel();
@@ -871,15 +871,15 @@ async fn ended_on_the_client(site: &Site, who: &Who, texts: [&str; 2], table: &m
     while !arrived.contains("beside-2") {
         arrived += &next().1;
     }
-    // The instant at which the host begins to end the gateway.
+    // The instant at which the host begins to end the gateway; the call is joined behind the gateway's answers.
     cancel.cancel();
-    let (reply, client) = pending.join().expect("the Find returns");
     release.send(true).expect("the page is held");
     let wrote = std::iter::repeat_with(next).filter(|(at, _)| *at == "wrote");
     let wrote: Vec<String> = wrote
         .take(3)
         .map(|(_, line)| line.trim().to_owned())
         .collect();
+    let (reply, client) = pending.join().expect("the Find returns");
     let holds = |line: usize, part: &str| wrote[line].contains(part);
     let answered = holds(0, &results[1].key) && holds(1, texts[0]) && holds(2, &own.key);
     assert!(answered, "{wrote:?}");

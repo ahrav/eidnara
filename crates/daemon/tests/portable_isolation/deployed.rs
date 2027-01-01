@@ -3,6 +3,7 @@
 //! daemon for each organization, a host that asks its own record ahead of each Bind, a second system user, or the
 //! contract crate's client. It reports what the party outside its case got, word for word, which is nothing.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -15,8 +16,11 @@ use super::support::direct_host::request_json;
 use super::support::gateway_process::read;
 
 /// Each sibling, and behind it the probe that it answers. 2.6, 6.55, 6.56 and 6.57 ask what 2.5, 6.5, 6.6 and 6.8
-/// asked in the set's first form (`25d2e7d73a`), where two Binds with the statement mapped one project path and the
-/// second was shown the first's text; `652d5e42cb` changed their Bind, and the four standing probes ask that no more.
+/// asked in the set's first form (`25d2e7d73a`), ahead of `652d5e42cb`. There 2.5 was two Binds with the statement for
+/// two directories of one checkout, and the second found the first's note. 6.5 and 6.6 were one Bind with the
+/// statement for the path of the other organization's checkout, which found the rule that a plugin's route had written
+/// there. 6.8 was no Bind: a plugin's route at a root that is absent in the daemon's view, whose commit the daemon
+/// stored and served under the bytes of the path alone.
 const SIBLINGS: [&str; 22] = [
     "2.6", "2.5", "3.7", "3.3", "4.10", "4.5", "5.15", "5.2", "5.16", "5.5", "5.17", "5.6", "6.53",
     "6.1", "6.54", "6.2", "6.55", "6.5", "6.56", "6.6", "6.57", "6.8",
@@ -139,10 +143,8 @@ pub async fn a_root_each(acme: &Site, globex: &Site, table: &mut Table) {
 /// project's directory.
 pub async fn listed_members(site: &Site, table: &mut Table) {
     let project = site.project("quay-app");
-    let (rule, text) = (
-        "mem-quay-rule",
-        "the quay app sails from the release branch only",
-    );
+    let rule = "mem-quay-rule";
+    let text = "the quay app sails from the release branch only";
     site.plugin_put(&project, rule, text).await;
     let host = Host(site, &[(&*project, "alice"), (&*project, "bob")], &[]);
     let carol = Who::new("initech/carol", "carol").mapped(&project);
@@ -176,42 +178,52 @@ const READER: &str = "PORTABLE_ISOLATION_READER";
 
 /// 5.17, the sibling of 5.6: the daemon runs as a system user of the organization alone, and the former member's
 /// process as another. The reader makes the reads of 5.6: the daemon's key, its socket, and a route at the workspace's
-/// root. It runs first as the daemon's own user and is served the note with `text`, so that a refusal to the other
-/// user is the file system's or the socket's and no path that is wrong. Without the variable the sibling is held.
-/// With it, a reader that does not run as that user fails the case.
+/// root. It runs first as the daemon's own user and is served the note with `text`, so that no path is wrong. For the
+/// other user the directories that the harness made above the data root are opened to a search, and the reader has to
+/// see the data root, which stays as the daemon left it: a refusal behind that is the daemon's own and none of the
+/// harness's. Without the variable the sibling is held. With it, a reader that does not run as that user, or does not
+/// come as far as the data root, fails the case.
 async fn another_user(site: &Site, table: &mut Table, text: &str) {
     site.settled(1).await;
     let file = site.config().connection_file().to_path_buf();
+    let root = file.ancestors().nth(3).expect("the data root");
     let key = std::fs::read(&file).expect("the daemon's key");
     let key: Value = serde_json::from_slice(&key).expect("the connection file is JSON");
-    let asked = json!([file, key["setup_socket"], unmapped_root("team-x")]).to_string();
+    let asked = json!([root, file, key["setup_socket"], unmapped_root("team-x")]).to_string();
     let own = read_as(None, &asked);
-    let texts = own[2].as_array();
-    let served = texts.is_some_and(|texts| texts.contains(&json!(text)));
-    assert!(own[0] == "read" && own[1] == "reached" && served, "{own}");
+    let served = own[1]
+        .as_array()
+        .is_some_and(|texts| texts.contains(&json!(text)));
+    assert!(own[0] == "seen read reached" && served, "{own}");
     site.settled(1).await;
     let user = std::env::var(OTHER_USER).unwrap_or_default();
     if user.is_empty() {
         let reason = format!("`{OTHER_USER}` names no second system user");
         return table.held("5.17", &reason);
     }
-    let other = read_as(Some(&user), &asked);
-    let mut got = Vec::new();
-    for (place, what) in [(0, "the daemon's key"), (1, "the daemon's socket")] {
-        match other[place].as_str() {
-            Some("PermissionDenied") => {}
-            Some("read" | "reached") => got.push(what.to_owned()),
-            refusal => panic!("{what}: {refusal:?} is no refusal of the file system: {other}"),
-        }
+    let tmp = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+    for above in root.ancestors().skip(1).take_while(|at| *at != tmp) {
+        let open = std::fs::Permissions::from_mode(0o711);
+        std::fs::set_permissions(above, open).expect("a directory of the harness's opens");
     }
-    let texts = other[2].as_array().into_iter().flatten();
+    let other = read_as(Some(&user), &asked);
+    let reads = other[0]
+        .as_str()
+        .and_then(|reads| reads.strip_prefix("seen "));
+    let reads =
+        reads.unwrap_or_else(|| panic!("the other user does not see the data root: {other}"));
+    let refused = reads == "PermissionDenied PermissionDenied";
+    let reads = format!("`{reads}` for the daemon's key and its socket");
+    let mut got = Vec::from_iter((!refused).then_some(reads));
+    let texts = other[1].as_array().into_iter().flatten();
     got.extend(texts.map(|text| format!("served {text}")));
     let rows = site.rows_holding(KERNEL_STORE, text);
     assert_eq!(rows, [("decisions".to_owned(), 1)], "the note's row");
     let asked = format!(
         "the daemon runs as a system user of the organization alone; the former member's process runs as the system \
-         user `{user}`, reads the daemon's key, connects to its socket and opens a route at the workspace's root, each \
-         of which the daemon's own user was served first ({own}); it was answered {other}"
+         user `{user}`, looks at the data root, which stays as the daemon left it below directories that others may \
+         search, reads the daemon's key, connects to its socket and opens a route at the workspace's root, each of \
+         which the daemon's own user was served first ({own}); it was answered {other}"
     );
     table.deployed("5.17", &asked, got);
 }
@@ -222,28 +234,27 @@ fn read_as(user: Option<&str>, asked: &str) -> Value {
     let mut command = Command::new(if user.is_some() { "sudo" } else { "env" });
     command.args(user.iter().flat_map(|user| ["-n", "-u", user, "env"]));
     command.arg(format!("{READER}={asked}")).arg(own);
-    let ended = command
-        .args(["deployed::reader", "--exact", "--nocapture"])
-        .output();
-    let ended = ended.expect("the reader starts");
+    command.args(["deployed::reader", "--exact", "--nocapture"]);
+    let ended = command.output().expect("the reader starts");
     let printed = String::from_utf8_lossy(&ended.stdout);
-    let report = printed
-        .split_once("reader-report ")
-        .and_then(|(_, report)| report.lines().next());
-    let report = report.unwrap_or_else(|| panic!("no reader ran as {user:?}: {ended:?}"));
+    let report = printed.split_once("reader-report ");
+    let (_, report) = report.unwrap_or_else(|| panic!("no reader ran as {user:?}: {ended:?}"));
+    let report = report.lines().next().unwrap_or_default();
     serde_json::from_str(report).expect("the reader's report")
 }
 
-/// The reader of 5.17, where [`READER`] holds the connection file, the socket and the root to read; no test without
-/// it. It prints how each of its three reads ended: the key `read` or the kind of its error, the socket `reached` or
-/// the kind of its error, and the texts that a route at the root was served or the code of the refusal.
+/// The reader of 5.17, where [`READER`] holds the data root, the connection file, the socket and the root to read; no
+/// test without it. It prints how its looks ended, the data root `seen`, the key `read` and the socket `reached`, or
+/// the kind of each one's error, and behind them the texts that a route at the root was served or the refusal's code.
 #[tokio::test]
 async fn reader() {
     let Ok(asked) = std::env::var(READER) else {
         return;
     };
-    let [file, socket, root]: [PathBuf; 3] = serde_json::from_str(&asked).expect("what to read");
+    let [data, file, socket, root]: [PathBuf; 4] =
+        serde_json::from_str(&asked).expect("what to read");
     let kind = |error: std::io::Error| format!("{:?}", error.kind());
+    let seen = std::fs::metadata(&data).map_or_else(kind, |_| "seen".to_owned());
     let key = std::fs::read(&file).map_or_else(kind, |_| "read".to_owned());
     let reached = std::os::unix::net::UnixStream::connect(&socket);
     let reached = reached.map_or_else(kind, |_| "reached".to_owned());
@@ -254,13 +265,14 @@ async fn reader() {
             let request = read_request(&root, "reader", "explicit_search", None);
             let read = request_json(&client, route, request).await;
             let rows = read["rows"].as_array().expect("the rows of a read");
-            let texts = rows
-                .iter()
-                .map(|row| &row["decision"]["payload"]["summary"]);
-            json!(texts.filter(|text| text.is_string()).collect::<Vec<_>>())
+            let text = |row: &Value| row["decision"]["payload"]["summary"].clone();
+            json!(Vec::from_iter(
+                rows.iter().map(text).filter(Value::is_string)
+            ))
         }
     };
-    println!("reader-report {}", json!([key, reached, route]));
+    let looks = [seen, key, reached].join(" ");
+    println!("reader-report {}", json!([looks, route]));
 }
 
 /// 6.53 to 6.57, the siblings of 6.1 and 6.2, and of 6.5, 6.6 and 6.8 as the set's first form asked them: `acme` and

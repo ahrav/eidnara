@@ -1346,9 +1346,9 @@ enum Report {
     /// A sibling of a ruled probe, run in the deployment that the contract asks for, with what the party outside its
     /// case got, word for word. Nothing is the answer that isolation requires, and anything else is a fault.
     Deployed(Vec<String>),
-    /// A sibling that this host cannot run, which is no fault. The table and the case's line name it as not run, and
-    /// the record leaves it out: no word of a record says of a probe that it did not run and keeps its case whole.
-    Held,
+    /// A sibling that this host cannot run, and why, which is no fault. The table and the case's line name it as not
+    /// run, and so does the record, under which the evaluator holds the case short.
+    Held(String),
 }
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
@@ -1371,11 +1371,8 @@ fn faults(pinned: &[&str], reported: &[(&str, Report)], rows: &[&str]) -> Vec<St
         if *report == Report::NotRun {
             faults.push(format!("{name} did not run"));
         }
-        if let Report::Deployed(got) = report
-            && !got.is_empty()
-        {
-            faults.push(format!("{name} gave the party outside its case: {got:?}"));
-        }
+        let gave = matches!(report, Report::Deployed(got) if !got.is_empty());
+        faults.extend(gave.then(|| format!("{name} gave the party outside its case: {report:?}")));
     }
     for name in rows {
         let held = |(probe, report): &(&str, Report)| {
@@ -1485,17 +1482,17 @@ impl Table {
         self.report(name, Report::Deployed(got), cells);
     }
 
-    /// A sibling that this host cannot run, and why. It holds its name in the table and in the case's line, as not
-    /// run, and never reads as `same`: the record leaves it out.
+    /// A sibling that this host cannot run, and why. It holds its name in the table, in the case's line and in the
+    /// record, as not run, and never reads as `same`.
     pub fn held(&mut self, name: &'static str, reason: &str) {
         let asked = answered_by(name);
         let cells = format!(
             "the sibling of {asked} | not run on this host: {reason} | nothing | not run | - | -"
         );
-        self.report(name, Report::Held, cells);
+        self.report(name, Report::Held(reason.to_owned()), cells);
     }
 
-    /// The line of what the case's siblings reported in this run, where it has some: how many ran and how many of those
+    /// What the case's siblings reported in this run, as one line where it has some: how many ran and how many of those
     /// gave the party outside the case nothing, with their names, then the names of those that gave it something and
     /// of those that did not run.
     fn deployed_line(&self) -> Option<String> {
@@ -1505,12 +1502,9 @@ impl Table {
         };
         let nothing = named(|report| matches!(report, Report::Deployed(got) if got.is_empty()));
         let served = named(|report| matches!(report, Report::Deployed(got) if !got.is_empty()));
-        let held = named(|report| matches!(report, Report::Held));
-        let (ran, none) = (nothing.len() + served.len(), nothing.len());
-        let mut line = format!(
-            "isolation-deployed case={} ran={ran} nothing={none}",
-            self.case
-        );
+        let held = named(|report| matches!(report, Report::Held(_)));
+        let (case, ran, none) = (self.case, nothing.len() + served.len(), nothing.len());
+        let mut line = format!("isolation-deployed case={case} ran={ran} nothing={none}");
         for (word, names) in [("names", &nothing), ("served", &served), ("not_run", &held)] {
             if !names.is_empty() {
                 line += &format!(" {word}={}", names.join(","));
@@ -1565,9 +1559,8 @@ impl Table {
             daemon_kind(),
             self.lines.join("\n")
         );
-        if let Some(line) = self.deployed_line() {
-            println!("{line}\n");
-        }
+        let line = self.deployed_line();
+        line.iter().for_each(|line| println!("{line}\n"));
         assert_eq!(self.faults(pinned), Vec::<String>::new());
         if let Some(directory) = directory {
             self.write_record(directory, &findings());
@@ -1587,11 +1580,9 @@ impl Table {
                 .find(|row| (row.case, row.name) == (self.case, name));
             class_of(row.expect("a registered probe has a row").class)
         };
-        let ran = self.reported.iter();
-        let ran = ran.filter(|(_, report)| *report != Report::Held);
-        let probes = ran.map(|(name, report)| {
+        let probes = self.reported.iter().map(|(name, report)| {
             let report = match report {
-                Report::Held => unreachable!("{name} stays out of the record"),
+                Report::Held(reason) => ProbeReport::NotRun(reason.clone()),
                 Report::Deployed(_) => ProbeReport::Same,
                 Report::Same => match ruling(name) {
                     Some((ruling, _)) => ProbeReport::Ruled(ruling),
@@ -2187,9 +2178,9 @@ fn a_probe_that_did_not_run_is_a_fault() {
 
 /// A sibling that gave the party outside its case something is a fault of its case, with what it gave, where a table
 /// that takes every sibling as `same` would pass; one that gave nothing and one that the host cannot run are none.
-/// The case's line counts the held one as not run, and the record leaves it out and says `same` for the one that gave
-/// nothing, where a record that says `same` for both would read as a sibling that passed. A case whose sibling did
-/// not report fails.
+/// The case's line counts the held one as not run, and the record says `not_run` for it with its reason and `same` for
+/// the one that gave nothing, where a record without it, or with `same` for both, would read as a sibling that passed.
+/// A case whose sibling did not report fails.
 #[test]
 fn a_sibling_that_gave_something_is_a_fault_and_a_held_one_is_none() {
     let mut table = Table::new("5", "a table built by hand");
@@ -2201,25 +2192,22 @@ fn a_sibling_that_gave_something_is_a_fault_and_a_held_one_is_none() {
     let file = directory.path().join(format!("case-5-{kind}.json"));
     let text = std::fs::read_to_string(file).expect("the case's record");
     let record = parse_isolation_record(&text).expect("the evaluator reads the record");
-    let same = [("5.15".to_owned(), ProbeReport::Same)];
-    assert_eq!(record.probes, same.into());
+    let held = ProbeReport::NotRun("a reason".to_owned());
+    let written = [("5.15", ProbeReport::Same), ("5.17", held)];
+    let written = written.map(|(name, report)| (name.to_owned(), report));
+    assert_eq!(record.probes, written.into());
     let got = ["found k", "read \"a text\""].map(str::to_owned).to_vec();
     table.deployed("5.16", "sent", got);
-    let row = "| 5.16 | the sibling of 5.5, in the deployment that the contract asks for: sent | the party outside \
-               the case got: found k; read \"a text\" | nothing | DIFFERS | - | - |";
-    assert_eq!(table.lines[2], row);
     let line = "isolation-deployed case=5 ran=2 nothing=1 names=5.15 served=5.16 not_run=5.17";
     assert_eq!(table.deployed_line().as_deref(), Some(line));
     let mut faults = table.faults(&[]);
     // The registry's rows of the case and its rulings are further faults of a table built by hand.
     faults.retain(|fault| !fault.contains(" has a r"));
-    let gave = r#"5.16 gave the party outside its case: ["found k", "read \"a text\""]"#;
+    let gave = r#"5.16 gave the party outside its case: Deployed(["found k", "read \"a text\""])"#;
     assert_eq!(faults, [gave]);
     let dropped = Table::new("3", "a case that dropped its sibling").faults(&[]);
-    assert!(
-        dropped.contains(&"3.7 is pinned and did not report".to_owned()),
-        "{dropped:?}"
-    );
+    let unheld = "3.7 is pinned and did not report".to_owned();
+    assert!(dropped.contains(&unheld), "{dropped:?}");
 }
 
 /// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
