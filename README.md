@@ -1448,7 +1448,7 @@ release names these cases yet: version 2 is a draft until one publishes it, and 
 commit. Where the page of a [release](https://github.com/ahrav/eidnara/releases) holds the package
 `eidnara-host-linux-x64-gnu-0.1.0.tgz`, that is such a build. Check it against the page's `SHA256SUMS`, unpack it, and
 start it as this section's first block starts the pinned build, with the unpacked directory `package` in the place of
-`build`. Take the case files from a checkout of the release's tag. The second line that
+`build`. Take the crates and the case files both at the release's tag. The second line that
 `package/payload/bin/eidnara-host --version` prints holds, behind `sha256: `, the digest that names this build in a joint
 result: a report's `program`, and in the crates of a tag whose report has no such member its `build`, where
 `BuildProvider::new` was given that program itself as the launcher. The suite's own test runs version 2's cases on its
@@ -1481,7 +1481,8 @@ Where the store is put back from an earlier copy or made anew, the references st
 answer says so: the host hands each record in again and retires again what it retired since.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
-members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
+members name the contract, the build and the host, to which the crates of the default branch add `case_set`, below:
+`contract_version` is the
 version of the contract that the release states, `build` is the name that the provider gave its build, for
 `from_release` the manifest's `build.sha256` and for a launcher of your own its SHA-256, which names your launcher and
 not the build behind it, and `host_revision` is the string that `run_dir` was given, which is yours to set: the commit
@@ -1493,8 +1494,9 @@ word that `(export LC_ALL=C; sha256sum *.json) | sha256sum` prints in their dire
 the same file in its directory are two case sets, and can have two results. `answered_in_place` counts the calls that
 the suite answered itself, behind a gateway that had ended with its daemon. In the crates of the default branch,
 `bound_versions` lists the versions of the contract that the run accepted in the answers to its Binds. No contract
-release has published version 2 yet, and its case files still change between commits: note the checkout's commit beside
-a result that lists 2. The report does not say whether a client's program stood between the suite and the build: note
+release has published version 2 yet, and its case files still change between commits. Note beside each result the
+commit that the crates and the case files were taken from: an older suite can fail newer case files, or a newer build,
+for a fault of its own. The report does not say whether a client's program stood between the suite and the build: note
 that beside it, since a program in a gateway's place may answer calls that the build no longer answers.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
