@@ -3256,6 +3256,66 @@ fn newest_fold_below_an_edit(
         .map(|fold| fold.sequence - 1))
 }
 
+/// The sequence to keep the folds of a session through, where the request declares an older
+/// segment than the rendered one and a message under the segments between the two has another
+/// text than the store holds for it (prototype of outside seat h539, its second part). The
+/// answers that rendered those segments are not confirmed: the request says that its consumer
+/// holds the older one. So a fold among them is not in use yet, and an edit under it takes it
+/// back with the ones behind it, as [`newest_fold_below_an_edit`] does for a fold that no
+/// answer has rendered. A request that declares nothing says nothing of what its consumer holds,
+/// and is not asked.
+fn newest_fold_below_an_undeclared_edit(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    coverage: &WindowCoverage,
+) -> Result<Option<i64>, TransformError> {
+    let Some(Some(declared)) = &req.boundary else {
+        return Ok(None);
+    };
+    let cut = match coverage.resolved.resolution {
+        crate::window_coverage::Resolution::StaleSlice { cut } if cut > 0 => cut,
+        _ => return Ok(None),
+    };
+    let Some(rendered) = coverage.resolved.anchor.as_ref() else {
+        return Ok(None);
+    };
+    if declared.sequence >= rendered.sequence || !holds_undeclared_advance(&req.session_id, true) {
+        return Ok(None);
+    }
+    // The messages behind the declared segment's end message, through the rendered one's, which
+    // heads the window behind the cut. Their numbers end at the rendered segment's end.
+    let mut between: Vec<Arc<IngressMessage>> =
+        coverage.cut_prefix.iter().skip(1).cloned().collect();
+    between.extend(req.messages.first().cloned());
+    if between.len() != cut {
+        return Ok(None);
+    }
+    let first_ordinal = rendered.end_message - (cut as i64 - 1);
+    let Ok(shown) = wire::MessageProjection::new(&between)
+        .with_covered_head()
+        .project(TransientTools::none())
+    else {
+        return Ok(None);
+    };
+    let mids: Vec<&str> = shown.identity_by_mid.keys().map(String::as_str).collect();
+    let stored = store.load_block_identities(&req.session_id, &mids)?;
+    let edited: Vec<i64> = between
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| {
+            match (
+                stored.get(&message.mid),
+                shown.identity_by_mid.get(&message.mid),
+            ) {
+                (Some(stored), Some(own)) => !show_no_change(stored.iter(), own.iter()),
+                _ => false,
+            }
+        })
+        .map(|(index, _)| first_ordinal + index as i64)
+        .collect();
+    newest_fold_below_an_edit(store, &req.session_id, declared.sequence, &edited)
+}
+
 /// The logged `history_segments` sequence range a reset deletes.
 pub(crate) fn removed_sequence_range(
     ends: Option<(
@@ -5160,6 +5220,25 @@ fn apply_once(
         let cause = "a head from before the session was known as a subagent's";
         require_ordered_history_for_removal(store, &req.session_id)?;
         reset_coverage(store, &req.session_id, coverage_row_version, cause)?;
+        return Err(TransformError::HistorySegmentSetMoved);
+    }
+    // Prototype (outside seat h539), second part: a summary whose answer no request has declared
+    // is not in use yet, so an edit under it takes it back, with the ones behind it.
+    if authority.eidnara_folds
+        && may_remove_folds
+        && let Some(keep_through_seq) = newest_fold_below_an_undeclared_edit(store, req, coverage)?
+    {
+        require_ordered_history_for_removal(store, &req.session_id)?;
+        let cut = store.truncate_history_segments_for_revert(
+            &req.session_id,
+            keep_through_seq,
+            loaded.row_version,
+        )?;
+        reportln!(
+            "daemon: a message of {} was edited under a summary whose answer no request has declared; removed the history_segments above sequence {keep_through_seq}; epoch {}",
+            req.session_id,
+            cut.revert_epoch
+        );
         return Err(TransformError::HistorySegmentSetMoved);
     }
     // Ahead of the plan, so that the pass composes, compares and commits as if they had never been frozen.
