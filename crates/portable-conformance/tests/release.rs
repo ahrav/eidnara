@@ -406,6 +406,13 @@ fn a_test_compiled_in_another_checkout_is_refused() {
     refused(&scratch.0.join("gone"));
 }
 
+/// Where the pinned build does not run, the run says so: this line reads `ignored` with its reason, and the result
+/// counts it, so a pass that held the manifest alone does not read as one that ran the build.
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu")))]
+#[test]
+#[ignore = "the pinned build runs on x86-64 Linux with glibc alone: this run held the manifest and ran no build"]
+fn the_pinned_build_is_not_run_on_this_platform() {}
+
 /// C3 on the pinned build itself: the real-build provider decodes and unpacks it, and the suite passes against it,
 /// with the cases the manifest lists, and no other, not served.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
