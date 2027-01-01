@@ -772,8 +772,8 @@ fn write_tool() -> Value {
                 "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
                 "write_id": {"type": "string", "description": format!(
                     "A random text that you choose for this write, {fewest_id} to {most_id} bytes, such as 32 hexadecimal \
-                     digits. It stays taken in every later session: keep it for a repeat of the same write and use it \
-                     for no other."
+                     digits. It stays taken in every later session on the same store, workspace and principal: keep \
+                     it for a repeat of the same write there and use it for no other."
                 )},
                 "put": object("A new record.", &["content"], json!({"content": content})),
                 "correct": object(

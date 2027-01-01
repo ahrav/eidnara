@@ -1519,7 +1519,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1,2],"workspace
         "type": "object",
         "properties": {
           "source": {"type": "string", "description": "The source to write to. This build takes one: pass \"memory\"."},
-          "write_id": {"type": "string", "description": "A random text that you choose for this write, 1 to 128 bytes, such as 32 hexadecimal digits. It stays taken in every later session: keep it for a repeat of the same write and use it for no other."},
+          "write_id": {"type": "string", "description": "A random text that you choose for this write, 1 to 128 bytes, such as 32 hexadecimal digits. It stays taken in every later session on the same store, workspace and principal: keep it for a repeat of the same write there and use it for no other."},
           "put": {
             "type": "object",
             "description": "A new record.",
