@@ -5,7 +5,7 @@
 //! and `portable_gateway_ended.rs` the servers that a signal ended.
 
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_contract::{
     KEY_BYTES, LIMIT, MAX_CHANGED_FOLLOWS, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
@@ -373,6 +373,45 @@ async fn a_line_handed_over_is_held_to_the_line_bound() {
     let output = String::from_utf8(output).expect("UTF-8 replies");
     let replies: Vec<Value> = notes(&output);
     assert_eq!(replies, [unread.clone(), pong(2), unread, pong(4)]);
+}
+
+/// An `unavailable` behind which the server stays up keeps its row's sentence, which asks for a resend: here a Find and a
+/// Read that waited past their deadline, which a mode that goes by the word alone for [`SERVER_ENDS`] tells that the
+/// server has ended. The `ping` behind it is answered. The rows that end the daemon hold the other sentence.
+#[tokio::test]
+async fn an_unavailable_that_leaves_the_server_up_asks_for_a_resend() {
+    let daemon = Daemon::start().await;
+    let launch = ToolLaunch::new(launch("ws-waited"), 1).expect("a deadline in its range");
+    let waited = |line: String| {
+        arrived(line).map(|arrival| Arrival {
+            at: arrival.at - Duration::from_secs(1),
+            ..arrival
+        })
+    };
+    let arrivals = [
+        waited(find_call(1, "lantern")),
+        waited(read_call(2, &json!("k"), 1)),
+        arrived(request(3, "ping", json!({})).to_string()),
+    ];
+    let (mut output, mut gateway) = (Vec::new(), daemon.gateway());
+    let served = serve_tools(
+        &mut gateway,
+        &launch,
+        arrivals,
+        &mut output,
+        std::io::sink(),
+    )
+    .await;
+    gateway.close().await;
+    assert_eq!(served.expect("a served session"), Some(Served::Ended));
+    let lines = [
+        r#"{"request_id":"call-1","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}"#,
+        r#"{"request_id":"call-2","outcome":"unavailable"}"#,
+    ];
+    let [found, read] = lines.map(|line| answered(line, &[sentence("unavailable")]));
+    let replies = notes(&String::from_utf8(output).expect("UTF-8 replies"));
+    let results: Vec<&Value> = replies.iter().map(|reply| &reply["result"]).collect();
+    assert_eq!(results, [&found, &read, &json!({})]);
 }
 
 /// The input a client sends at its start.
@@ -1211,6 +1250,12 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     matched the `summary` or `rationale` of an unexpired record that this server can read, or the query holds no word \
     that is searched. This server reads the one workspace that its launch named.";
 
+/// The sentence of the `unavailable` behind which the server ends: the mode's own, where the row asks for a resend.
+const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
+    the memory holds. The two tools answer again once a daemon runs and the harness has started the server anew, which \
+    some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \
+    say so.";
+
 /// The sentence of a `partial` Find that stopped at the scan bound, with a result or with none, and the gap's line behind
 /// it: written by hand here and held to the words that it keeps of the gap's row.
 fn partial_at_the_scan_bound(has_results: bool) -> String {
@@ -1376,7 +1421,7 @@ async fn each_answer_word_carries_the_plain_gateways_answer_and_its_sentence() {
         ("missing", sentence("missing"), read("r", &handle, "k", 1)),
         ("denied", sentence("denied"), other),
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, "k", 1)),
+        ("unavailable", SERVER_ENDS.to_owned(), read("r", &handle, "k", 1)),
     ];
     let mut killed = false;
     for (id, (word, next, mut asked)) in (1..).zip(asks) {
@@ -1573,7 +1618,7 @@ async fn an_answer_without_a_label_is_as_today() {
         ("complete", NOTHING_MATCHED.to_owned(), find("r", &handle, "harbor")),
         ("content", sentence("content"), read("r", &handle, &verified, 1)),
         ("complete", WITH_RESULTS.to_owned(), find("r", &handle, "rowan")),
-        ("unavailable", sentence("unavailable"), read("r", &handle, &verified, 1)),
+        ("unavailable", SERVER_ENDS.to_owned(), read("r", &handle, &verified, 1)),
     ];
     let mut lines = Vec::new();
     for (id, (word, next, asked)) in (1..).zip(asks) {
@@ -1591,7 +1636,7 @@ async fn an_answer_without_a_label_is_as_today() {
 
 /// O1.5: a Find's sentence goes by its `memory` report and by whether it has a result. Beside `complete` it sends to
 /// `memory_read` where there is one and says that nothing matched where there is none; beside every other report it is
-/// the word's. A `partial` one whose scan stopped behind an
+/// the word's, but for the `unavailable` behind which the server ends. A `partial` one whose scan stopped behind an
 /// expired record holds no result, and its sentence says that this is no word that nothing matched; beside `partial` a
 /// line for the gap stands behind the sentence. Another source's report beside it moves nothing. All else is the plain
 /// gateway's answer, as [`compared`] has it. A mode that goes by the word alone fails, and so does one that says that
@@ -1626,7 +1671,7 @@ async fn a_finds_sentence_goes_by_its_report_and_its_results() {
         ("partial", 0, find("r", &handle, "ferry"), partial_at_the_scan_bound(false)),
         ("denied", 0, elsewhere, sentence("denied")),
         ("complete", 0, beside, NOTHING_MATCHED.to_owned()),
-        ("unavailable", 0, find("r", &handle, "harbor"), sentence("unavailable")),
+        ("unavailable", 0, find("r", &handle, "harbor"), SERVER_ENDS.to_owned()),
     ];
     for (id, (outcome, results, asked, next)) in (1..).zip(asks) {
         if outcome == "unavailable" {

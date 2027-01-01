@@ -124,7 +124,8 @@ pub async fn serve_tools<D: Daemon>(
                                     .await?
                             };
                             let answered = worked.insert(answered);
-                            Ok(result(answered, call.tool, received.unix_ms)?)
+                            let ends = gateway.lost();
+                            Ok(result(answered, call.tool, received.unix_ms, ends)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -416,7 +417,8 @@ impl<'a> Call<'a> {
 /// result and drop the other: the contract's answer as it is, what its word, its results, its content's expiry or its
 /// fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block where the answer
 /// carries a label, a line for each of its labels, in the order of [`label_step`], with what the label asks.
-fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
+/// `ends` is whether the call found the daemon lost, so that the server ends behind this result.
+fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -436,7 +438,10 @@ fn result(answered: &Answered, tool: &Tool, unix_ms: u64) -> io::Result<Value> {
         OUTDATED_CONTENT.to_owned()
     } else {
         let word = of_memory.unwrap_or(&answered.outcome);
-        let step = next_step(word, !of_results.is_empty());
+        let step = match word {
+            "unavailable" if ends => SERVER_ENDS,
+            _ => next_step(word, !of_results.is_empty()),
+        };
         match memory.and_then(|it| it["gap"].as_str()) {
             Some(gap) => format!("{step}\n{gap}: {}", gap_step(gap)),
             None => step.to_owned(),
@@ -477,6 +482,14 @@ const EXPIRED_CONTENT: &str = "Use the content as history: this rejected approac
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// The sentence of the `unavailable` behind which the server ends, in the place of the word's row: no resend reaches this
+/// server, and the row's new gateway is the harness's to start. It asks for one later call, since a harness can start the
+/// server at the next call alone, as Pi does.
+const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
+    the memory holds. The two tools answer again once a daemon runs and the harness has started the server anew, which \
+    some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \
+    say so.";
 
 /// What a label asks of the caller, the third column of its row of "The caller's action for each word" in
 /// `docs/portable-contract.md`, behind the row's place among the labels. A label without a row reads as `disputed`, as
@@ -736,7 +749,7 @@ mod tests {
                     .to_string()
                     .into();
                 (answered.outcome, answered.fault) = ("partial".to_owned(), None);
-                let found = result(&answered, &FIND, 0).expect("a result");
+                let found = result(&answered, &FIND, 0, false).expect("a result");
                 assert_eq!(
                     found["content"][1]["text"],
                     format!("{sentence}\n{gap}: {act}")
@@ -757,7 +770,7 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND, 0).expect("a result");
+        let refused = result(&answered, &FIND, 0, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
     }
@@ -777,7 +790,7 @@ mod tests {
             (4_999, "Use the content; it is current"),
             (5_000, "Use the content as history: "),
         ] {
-            let read = result(&answered, &READ, unix_ms).expect("a result");
+            let read = result(&answered, &READ, unix_ms, false).expect("a result");
             let said = read["content"][1]["text"].as_str().expect("a sentence");
             assert!(said.starts_with(opening), "at {unix_ms}: {said}");
         }
