@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.32s
+     Running tests/portable_build.rs (target/debug/deps/portable_build-cd4305a6326b726b)
+running 1 test
+h485 real build, cases: a find of the host's own records behind a restart of the store finds a record that changed since by the fields its own request carries, and by none that an earlier request carried => Pass
+h485 real build, cases: behind a restart a pointer that was handed in again is found by the fields and at the revision of its latest hand-in, and by no field of an earlier one => Pass
+h485 real build, cases: behind a restart a pointer that was handed in under one workspace of an existing project is found under another workspace of that project => Pass
+h485 real build, cases: behind a restart a pointer is found under the principal it was handed in for, and under no other principal of its workspace => Pass
+h485 real build, cases: not served: []
+h485 real build, cases-lost-copy: what a host is answered behind a restart about a pointer it handed in: the hand-in sent again and the report of a find, with no word on what the find returns => Pass
+h485 real build, cases-lost-copy: not served: []
+h485 real build, cases-host-restart: a host that restarted and counts its orders from 1 again hands in a changed record: each hand-in below the last order it no longer knows is answered with the pair that stands and no order, a retire does not clear the order, and the copy is brought in line only by an order above the one the host lost => Pass
+h485 real build, cases-host-restart: not served: []
+test h485_the_seats_cases_of_a_restart_on_a_real_build ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 62 filtered out; finished in 48.73s
