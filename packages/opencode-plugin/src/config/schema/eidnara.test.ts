@@ -403,6 +403,8 @@ describe("EidnaraConfigSchema", () => {
             const invalid = assertKnownConfigKeys({ enabled: "yes" });
             expect(invalid.success).toBe(false);
             if (!invalid.success) {
+                expect(Object.keys(invalid.error)).toEqual(["issues"]);
+                expect("message" in invalid.error).toBe(false);
                 expect(invalid.error.issues.map((issue) => issue.path)).toEqual([["enabled"]]);
             }
         });
