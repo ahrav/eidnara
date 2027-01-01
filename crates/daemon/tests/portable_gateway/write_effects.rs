@@ -1060,7 +1060,15 @@ async fn the_log_of_a_write_holds_its_word_and_nothing_that_it_sent_or_was_told(
     assert_eq!(logged, words);
     for (at, line) in lines.iter().enumerate().skip(1) {
         let members: Vec<&String> = line.as_object().unwrap().keys().collect();
-        assert_eq!(members.len(), 5, "{line}");
+        // The denied write went under another handle, and its line names that cause in a sixth member.
+        let denied = line["outcome"] == "denied";
+        assert_eq!(members.len(), if denied { 6 } else { 5 }, "{line}");
+        let cause = if denied {
+            json!("unknown_handle")
+        } else {
+            Value::Null
+        };
+        assert_eq!(line["cause"], cause, "{line}");
         assert_eq!(line["request_id"], format!("w-{}", at - 1), "{line}");
     }
     let sent = [

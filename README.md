@@ -1185,7 +1185,7 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
     stop that daemon, start the daemon of the gateway's own build with its `--payload-dir`, and bind again;
   - any other word: read the daemon's log.
 
-  On the line of a Find or a Read answered `denied` or `unavailable`, a gateway built from this checkout's source
+  On the line of a Find, a Read or a `write` answered `denied` or `unavailable`, a gateway built from this checkout's source
   writes `cause` as well: one word read from the gateway's own state and clocks, with no call to the daemon, which
   holds nothing of the request. For a Find that names several sources it goes by the first. On the line of a Find
   whose word is `partial` it writes `gap`, the gap word of that report: `scan_bound`, `deadline` or
@@ -1199,6 +1199,10 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
     it;
   - `source_not_reached`: the source is an alias that no `reach` has mapped: send the `reach`, and the request again
     once it answers `reached`; on a binding that has answered `reached`, bind a new gateway;
+  - `memory_not_served`, of a `write` alone: the binding and the build allow the write, and the daemon serves the
+    binding no memory: memory was off when the binding was made, or the workspace is archived. The gateway does not
+    tell the two apart: read the daemon's log for the switch and run `eidnara-host workspace show` for the archive; a new
+    binding helps once the switch is on, and `eidnara-host workspace restore` ends an archive;
   - `source_not_served`: the build does not serve the source for this operation, as a Read of `host_records`: no
     Bind changes that.
 

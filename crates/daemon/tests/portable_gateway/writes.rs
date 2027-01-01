@@ -66,10 +66,12 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
         );
         assert_eq!(double.store().seam_calls, before, "{refused:?}");
     }
-    for (bound, sources) in [
+    for (bound, sources, cause) in [
         (
             &mut unlisted,
             &[("memory", "own"), ("memory", "unwritten")][..],
+            // Bind listed no `write`.
+            "operation_not_allowed",
         ),
         (
             &mut listed,
@@ -78,6 +80,9 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
                 ("a", "unwritten"),
                 ("host_references", "own"),
             ][..],
+            // Bind listed `write`, and the build serves one of neither an alias nor `host_references`, nor a `refer` of
+            // `memory`.
+            "source_not_served",
         ),
     ] {
         let handle = bound.handle.clone();
@@ -100,9 +105,16 @@ async fn a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_lo
         for line in &mut log[..count] {
             assert!(line["duration_us"].take().is_u64(), "{line}");
         }
-        let noted = json!({"event": "answered", "request_id": "w-1", "outcome": "denied", "duration_us": null, "wait_us": 0});
+        let noted = |cause: &str| json!({"event": "answered", "request_id": "w-1", "outcome": "denied", "cause": cause, "duration_us": null, "wait_us": 0});
+        // The last writes went under another handle than the binding's.
+        let unknown = writes("another-handle", "memory", "own").len();
         let ended = json!({"event": "input_ended"});
-        assert_eq!(log, [vec![noted; count], vec![ended]].concat());
+        let expected = [
+            vec![noted(cause); count - unknown],
+            vec![noted("unknown_handle"); unknown],
+            vec![ended],
+        ];
+        assert_eq!(log, expected.concat());
         let read = Request::Read(read_request(&handle, "own", 1, 1000));
         let (_, answers, _) = bound.serve(&[read]).await;
         assert_eq!(answers[0]["outcome"], "content");

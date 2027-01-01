@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureBody, Coverage, EndBody, Fault, FindBody,
     HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Malformed, Operation, ReachBody, ReadBody, ReadOutcome,
-    Refusal, Request, SourceReport, WriteBody, decode_request_or_fault, has_host_prefix,
+    Refusal, Request, SourceReport, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    decode_request_or_fault, has_host_prefix,
 };
 use serde::Serialize;
 
@@ -80,7 +81,7 @@ pub const ANOTHER_BUILD: &str =
 ///   `connection_retired` where the binding's connection had ended.
 /// - `gap` for a Find whose word is `partial`: the gap word of the least report, `scan_bound`, `deadline` or
 ///   `read_interrupted`.
-/// - `cause` for a Find or a Read answered `denied` or `unavailable`: the word of the [`Why`], read from the gateway's
+/// - `cause` for a Find, a Read or a `write` answered `denied` or `unavailable`: the word of the [`Why`], read from the gateway's
 ///   own state and clocks, by the first source that a Find names.
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
@@ -478,7 +479,7 @@ fn least(sources: &[SourceReport]) -> Coverage {
         .unwrap_or(Coverage::Denied)
 }
 
-/// Why a Find or a Read answered `denied` or `unavailable`, as the `cause` of its log line names it (prototype of the
+/// Why a Find, a Read or a `write` answered `denied` or `unavailable`, as the `cause` of its log line names it (prototype of the
 /// outside seat h506). Each word is read from the gateway's own state and clocks with no call to the daemon, and
 /// holds no value of the request: no handle, source name, query, key or text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -499,6 +500,9 @@ pub enum Why {
     SourceNotReached,
     /// `denied`: the binding lists the first requested source, and the build does not serve it for this operation.
     SourceNotServed,
+    /// `denied`, of a `write` that the gateway's own state allows: the daemon serves the binding no memory, since
+    /// memory was off when the binding was made or the workspace is archived, which the gateway does not tell apart.
+    MemoryNotServed,
     /// `unavailable`: the line waited past its deadline and the client's grace, and the gateway shed it.
     Shed,
     /// `unavailable`: a Find of version 2 named a source that takes candidates and carried no `candidates` member, and
@@ -512,7 +516,7 @@ pub enum Why {
     CallFailed,
 }
 
-/// The `cause` member of a log line: the step at which a Bind or a `reach` found no daemon, or why a Find or a Read
+/// The `cause` member of a log line: the step at which a Bind or a `reach` found no daemon, or why a Find, a Read or a `write`
 /// was `denied` or `unavailable`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
@@ -558,7 +562,32 @@ fn why_denied<D: Daemon>(
     }
 }
 
-/// Why a Find or a Read that passed the checks answered `unavailable`. `shed` and `no_candidates` are the caller's
+/// Why a `write` answered `denied`, in the order of [`Gateway::write_decoded`]'s own checks.
+fn why_write_denied<D: Daemon>(gateway: &Gateway<D>, request: &WriteRequest) -> Why {
+    let Some(binding) = gateway.binding.as_ref() else {
+        return if gateway.is_over {
+            Why::BindingEnded
+        } else {
+            Why::NoBinding
+        };
+    };
+    if !binding.is_named(&request.handle) {
+        return Why::UnknownHandle;
+    }
+    let is_refer = matches!(request.form, WriteForm::Refer(_));
+    if !is_refer && binding.write_source(&request.source).is_some() {
+        return Why::MemoryNotServed;
+    }
+    if binding.version != CONTRACT_VERSION_2 || !binding.lists_write {
+        Why::OperationNotAllowed
+    } else if !binding.lists(&request.source) {
+        Why::SourceNotListed
+    } else {
+        Why::SourceNotServed
+    }
+}
+
+/// Why a Find, a Read or a `write` that passed the checks answered `unavailable`. `shed` and `no_candidates` are the caller's
 /// to mend, and the other three say where the provider stood.
 fn why_unavailable<D: Daemon>(
     gateway: &Gateway<D>,
@@ -637,14 +666,30 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Write(request)) => {
-            let answer = gateway
-                .write_decoded(&request, start(request.deadline_ms).at)
-                .await;
+            let received = start(request.deadline_ms);
+            let shed = is_shed(request.deadline_ms);
+            let answer = gateway.write_decoded(&request, received.at).await;
             let outcome = match &answer.body {
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let cause = match &answer.body {
+                WriteBody::Answered(WriteOutcome::Denied) => {
+                    Some(why_write_denied(gateway, &request))
+                }
+                WriteBody::Answered(WriteOutcome::Unavailable) => Some(why_unavailable(
+                    gateway,
+                    (shed, false),
+                    received.at,
+                    request.deadline_ms,
+                )),
+                _ => None,
+            };
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered {
+                cause: cause.map(Logged::Why),
+                ..answered
+            })
         }
         Ok(Request::Capture(request)) => {
             let mut received = start(request.deadline_ms);

@@ -546,7 +546,7 @@ async fn write_session(daemon: &Daemon, off: &Daemon) -> Vec<Row> {
 
 /// The `cause` that the log line of each case holds: the word of the state the case was made in. A case that is not
 /// listed holds none.
-const CAUSES: [(&str, &str); 17] = [
+const CAUSES: [(&str, &str); 21] = [
     ("denied: a Find before Bind", "no_binding"),
     ("denied: a Read before Bind", "no_binding"),
     (
@@ -576,6 +576,19 @@ const CAUSES: [(&str, &str); 17] = [
     ("denied: a Find of the ended alias", "source_not_listed"),
     ("denied: a Read of host_records", "source_not_served"),
     ("denied: a Find on the ended binding", "binding_ended"),
+    ("denied: a put of host_records", "source_not_listed"),
+    (
+        "denied: a put to an archived workspace",
+        "memory_not_served",
+    ),
+    (
+        "denied: a put on a binding whose Bind did not list write",
+        "operation_not_allowed",
+    ),
+    (
+        "denied: a put on a binding made while memory is off",
+        "memory_not_served",
+    ),
     ("a Find with a deadline of 1 ms", "budget_spent"),
     (
         "first of 900 Finds written at once, deadline 1 ms",
