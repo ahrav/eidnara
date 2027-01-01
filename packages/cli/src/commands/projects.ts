@@ -29,7 +29,7 @@ const HARNESSES = new Map([
     ["opencode", "OpenCode"],
 ]);
 const GONE =
-    "An empty directory at that path, with no link on the way to it, reaches these memories again. Making it can need rights that you do not have, as under another person's home.";
+    "An empty directory at that path, with no link on the way to it, reaches these memories again; where a folder above that path holds a `.git`, it needs an empty `.git` of its own for Pi and for a host with tool access. Making it can need rights that you do not have, as under another person's home.";
 const GONE_WAITING =
     "While that directory is gone, no session that you open elsewhere on this machine sends what waits here.";
 /** Only the harnesses that have the command are named with it. */
