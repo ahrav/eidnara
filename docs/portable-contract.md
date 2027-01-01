@@ -1733,7 +1733,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   omits every whole term equal to `an`, `and`, `are`, `as`, `at`, `be`, `but`, `by`, `for`, `if`, `in`, `into`,
   `is`, `it`, `no`, `not`, `of`, `on`, `or`, `such`, `that`, `the`, `their`, `then`, `there`, `these`, `they`,
   `this`, `to`, `was`, `will` or `with` when at least one unlisted term is present and the distinct unlisted terms
-  joined by single spaces take at most 4,096 bytes. A query that is a record's key
+  joined by single spaces take at most 4,096 bytes. The reference function lowers the query and takes as a term, once,
+  each run of characters that are alphabetic, numeric or `_` and that holds two UTF-16 code units or more:
+  a word of one such unit, as `c`, `5`, `é` or `水`, is no term, and a query of such words alone holds no term, so
+  it finds nothing, also in a record whose whole text is that word. A query that is a record's key
   is split into terms as any other query is, and finds the record only where the record's text holds one of them;
   the way from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and counts, page by page, the records
