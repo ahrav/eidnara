@@ -261,7 +261,8 @@ sessions, and a long session keeps working inside its context window where the h
   another reason than its length. Three count for more than one: a try that the provider's content filter ended,
   one that ended on a provider's error that can be about the content of the request, and a part over the 512 KiB that
   Eidnara sends at once, which goes to no model. Each is taken for the fourth try at least,
-  so the next one takes in less at once, and the note can come behind five.
+  so the next one has half the room at once, and the note can come behind five. A part that is shorter than that goes
+  out whole again.
   Eidnara counts pictures by their size in bytes. A request that passes its limit goes out without memory and
   summaries, or, in OpenCode, it can go out in the form that Eidnara sent last. The part of the conversation that is
   not summarized yet counts, its text as well, and other requests that are under way share the limit. A later request
