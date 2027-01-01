@@ -531,6 +531,8 @@ describe("eval:compare", () => {
         };
         expect(await command(ofRecord(), { live, start })).toBe(1);
         expect(heard).toEqual([`outside-aged-none: 1 of 1 probes got no answer; ${reason}`]);
+        expect(existsSync(join(out, "report/gate.json"))).toBe(true);
+        expect(readdirSync(join(out, "isolation")).length).toBe(8);
     });
 
     it("hands the driver the route of a payload's manifest, and the sandbox for a run of record alone", async () => {
@@ -589,6 +591,27 @@ describe("eval:compare", () => {
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
         expect(readdirSync(join(out, "isolation-of-a-failed-target")).length).toBe(8);
         expect(existsSync(join(out, "isolation"))).toBe(false);
+    });
+
+    it.each([
+        ["passed", 0],
+        ["failed", 1],
+    ])("gives no report the records of a run of record that stops behind a target that %s", async (_, status) => {
+        // The older-store test comes behind the target and ahead of the look at the checkout and the binaries.
+        const start = (of: Start) => {
+            if (of.env?.EIDNARA_E2E_REQUIRE_RELEASE) throw new Error("an invented stop");
+            planting(of);
+            return of.env?.PORTABLE_ISOLATION_RECORD ? status : 0;
+        };
+        const plugin = releasePlugin();
+        const release = ["--release-fixture", given.fixture, "--release-pi-plugin", plugin];
+        await withoutNamespaces(root, async () => {
+            const ended = command([...ofRecord(), ...release], { start });
+            expect(await ended.catch(() => "stopped")).not.toBe(0);
+        });
+        expect(heard.join("\n")).toContain("an invented stop");
+        expect(existsSync(join(out, "isolation"))).toBe(false);
+        expect(readdirSync(join(out, "isolation-unchecked")).length).toBe(8);
     });
 
     it("moves the records once where the isolation target failed and the checkout changed", async () => {
