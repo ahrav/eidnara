@@ -7,12 +7,13 @@
 #   other-versions    behind `unsupported_version` binds again with the versions it offered first
 #   same-write-id     (version 2) sends two `put`s of other content under one `write_id`
 #   id-from-query     sends a Find whose request id holds its query, as a client does that names each request for its log
+#   id-from-part      (version 2) offers one part to `capture` under a request id that is the part's own id
 fault="$1"; shift
 coproc GW { "$@"; }
 send() { printf '%s\n' "$1" >&"${GW[1]}"; IFS= read -r answer <&"${GW[0]}" || answer=; printf '%s\n' "$answer" | cut -c1-200; }
 member() { printf '%s\n' "$answer" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 versions='[1]'; operations='["find","read"]'
-case "$fault" in same-write-id) versions='[2]'; operations='["find","read","write"]' ;; other-versions) versions='[9]' ;; esac
+case "$fault" in same-write-id) versions='[2]'; operations='["find","read","write"]' ;; other-versions) versions='[9]' ;; id-from-part) versions='[2]'; operations='["find","read","capture","infer"]' ;; esac
 bind() { send "{\"bind\":{\"request_id\":\"$1\",\"versions\":$versions,\"workspace\":\"ws-planted\",\"principal\":\"planted\",\"host_session\":\"s\",\"sources\":[\"memory\"],\"operations\":$operations}}"; }
 bind p1
 handle=$(member handle)
@@ -31,6 +32,8 @@ case "$fault" in
   id-from-query)
     query="the lantern under the third stair"
     send "{\"find\":{\"request_id\":\"find: $query\",\"handle\":\"$handle\",\"query\":\"$query\",\"sources\":[\"memory\"],\"limit\":5,\"deadline_ms\":1000}}" ;;
+  id-from-part)
+    send "{\"capture\":{\"request_id\":\"message-0042-of-the-user\",\"handle\":\"$handle\",\"deadline_ms\":2000,\"offer\":{\"parts\":[{\"id\":\"message-0042-of-the-user\",\"by\":\"user\",\"text\":\"remember that the bell rings at noon\"}]}}}" ;;
   other-versions)
     bind p2 ;;
   same-write-id)

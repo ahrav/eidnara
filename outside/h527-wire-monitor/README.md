@@ -112,3 +112,11 @@ was not offered, or refuses a version.
 - A2 and A3 compare requests by every member but the request id. Two equal requests of two callers of one host read
   as one request sent twice.
 - The checker reads version 1 and version 2 as the default branch stood at `8b7de089e4`.
+
+## Two further commits on this branch
+
+Behind the monitor's commit the branch holds a failing test and a prototype in the product's own gateway, for the
+one finding of the monitor where the provider can keep its own sentence: a request id that holds the query or the
+handle goes into the gateway's log as sent. `RESULTS.md`, sections 6 and 7, has the runs. They change
+`crates/portable-gateway/src/serve.rs` and nothing else, and are for the lead to rule on; the monitor itself needs
+neither.

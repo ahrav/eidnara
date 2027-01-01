@@ -128,15 +128,77 @@ Behind `id-from-handle` the gateway's log on standard error held the handle, in 
 
 The log of the same command without the fault holds its handle in no line (`results/logs/put.err`).
 
-## 6. A request id that holds the query, on the pinned build of release 1 and on the tip
+## 6. A request id that holds a value which the contract keeps out of the gateway's log
 
-`planted/host.sh id-from-query` binds version 1 and sends one Find whose request id is `find: ` and its query, as a
-client does that names each request for its own log. Release 1's contract holds no sentence against it. On each build
-the gateway's log held the query's words in one line (`results/logs/idq-pinned.err`, `results/logs/idq-tip.err`):
+The contract (`docs/portable-contract.md`, lines 58 to 62): "A provider writes no daemon key, handle, query, memory
+text or workspace id to its diagnostics. Under version 2 it writes no `write_id` and no key of a `write` there either.
+It may write a request's `request_id` there as the request sent it, so a client of version 2 builds no `request_id`
+from a value that these two sentences name. It writes no part's `id` or `text`, no `work_id` and nothing of a
+`system`, a `prompt` or an `output` there either." Release 1's contract holds the first sentence alone.
+
+| Run | build | what the gateway's log held (`results/logs/`) |
+| --- | --- | --- |
+| `planted/host.sh id-from-query`: version 1, one Find whose request id is `find: ` and its query | the pinned build of release 1 | the query, in 1 line of 3 (`idq-pinned.err`) |
+| the same | the tip | the query, in 1 line of 3 (`idq-tip.err`) |
+| `reference_writer put` through `inject id-from-handle`: version 2 (section 5) | the tip | the handle, in 1 line of 3 (`real-planted-id-from-handle.err`) |
+| `planted/host.sh id-from-part`: version 2, one `capture` that offers one part under a request id that is the part's `id`; answered `accepted` | the tip | the part's `id`, in 1 line of 3 (`idp-tip.err`) |
 
 ```
 {"event":"answered","request_id":"find: the lantern under the third stair","outcome":"complete","duration_us":570,"wait_us":13}
+{"event":"answered","request_id":"message-0042-of-the-user","outcome":"accepted","duration_us":5827,"wait_us":43}
 ```
+
+The first client kept every sentence of release 1, which has none on what a request id may hold. The fourth kept
+every sentence of the tip: the client's duty reaches the values of "these two sentences", and a part's `id` stands in
+the sentence behind them. The checker's R3 follows the contract and did not flag it (R3 0/2).
+
+## 7. A failing test and a prototype of the guard for section 6
+
+Two commits on this branch behind the monitor's, in `crates/portable-gateway/src/serve.rs`:
+
+- `26a013c3ae` adds the test `the_log_names_no_request_text_that_a_request_id_holds` beside the gateway's own
+  `each_line_gets_one_answer_and_the_log_names_no_request_text`: a Bind, a Find, a Read, a refused line and a `capture`
+  whose request ids hold the workspace id, the query, the handle, the key and a part's `id`, and a `write` whose id is
+  its `write_id`. At that commit `cargo test --locked -p portable-gateway --lib
+  the_log_names_no_request_text_that_a_request_id_holds` prints `test result: FAILED. 0 passed; 1 failed`; the log's
+  first line is `{"event": "answered", "outcome": "unsupported_version", "request_id": "bind w-secret", "wait_us": 0}`.
+- `6236becc43` is a prototype of the guard: `answer` leaves the request id out of the line of the log where the id
+  holds, whole, a value of the request that the log never names (the handle, a query, a workspace id, a Read's key, a
+  memory's summary or rationale, a candidate's key or field, a reference's field, a part's `id` or `text`, a
+  `work_id`, an `output`), of two bytes or more; for a line that the contract's decoding refused, any other string of
+  the line. The answer carries the id as sent. A `write_id` and the key of a `write` stay outside the guard, as the
+  contract's third sentence has it. With the guard `cargo test --locked -p portable-gateway --lib` prints
+  `test result: ok. 47 passed; 0 failed`: the new test and the 46 that stood; `cargo test --locked -p daemon --test
+  portable_gateway` prints `test result: ok. 481 passed; 0 failed`, and `cargo clippy --locked -p portable-gateway
+  --all-targets --all-features -- -D warnings` is clean.
+
+Two things the tests of the tree said on the way:
+
+- Without the bound of two bytes one of the 46 fails, since its `reach` names the handle `h` under the id `h-1`.
+- A first form of the guard also held the `write_id` and the key of a `write`. Under it `cargo test --locked -p daemon
+  --test portable_gateway` printed `test result: FAILED. 480 passed; 1 failed`: the test
+  `a_write_that_no_binding_allows_makes_no_call_and_its_text_reaches_no_log` sends a `put` whose request id is its
+  `write_id` and holds the log to naming that id (`crates/daemon/tests/portable_gateway/writes.rs`, its last four
+  lines). So the tree holds, by a test, that the log writes such an id as sent, and the guard was cut back to the
+  values for which the contract gives a client no duty.
+
+The runs of sections 5 and 6 again on a build of `6236becc43` (the daemon stopped, the program built, the daemon
+started on the same data root):
+
+| Run | lines of the gateway's log that hold the value, without the guard | with it | the answer's id |
+| --- | --- | --- | --- |
+| `id-from-query` (version 1) | 1 of 3 | 0 of 3 | as sent, `find: the lantern under the third stair` |
+| `reference_writer put` through `inject id-from-handle` (version 2) | 1 of 3 | 0 of 3 | as sent to the gateway; the example read `c2` |
+| `id-from-part` (version 2) | 1 of 3 | 0 of 3 | as sent, `message-0042-of-the-user`, `accepted` |
+| `reference_writer put` with no fault | 0 of 3 | 0 of 3 | `c1` and `c2`, both named in the log as before |
+
+The log line of the Find with the guard (`results/logs/guard-idq-tip.err`):
+`{"event":"answered","outcome":"complete","duration_us":2061,"wait_us":60}`.
+
+What the prototype leaves open: an id built from a part of a value or from its digest; memory text that the request
+does not hold (a Read's content); the cost of the comparison on a Find with 1,024 candidates, which was not measured;
+the tool mode's log, which was not looked at; and the README's sentence on the log's line, which would say that the
+id is left out in this case.
 
 ## What these runs leave open
 

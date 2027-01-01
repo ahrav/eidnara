@@ -1,0 +1,2 @@
+{"request_id":"p1","version":1,"handle":"63d99ab9344c9dabb91732002111d1a9ea4c721b7c3d841feb6f2e6cc8464002","capabilities":[{"source":"memory","operations":["find","read","capture","write"]},{"source":
+{"request_id":"find: the lantern under the third stair","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}

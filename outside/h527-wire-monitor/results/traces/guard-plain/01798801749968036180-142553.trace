@@ -1,0 +1,8 @@
+1798801749968036180	H	A	2	u["/data/tsw/checkout/target/debug/eidnara-host","gateway"]
+453332	C	L	178	u{"bind":{"request_id":"c1","versions":[2],"workspace":"ws-a","principal":"reference-writer","host_session":"reference-writer","sources":["memory"],"operations":["read","write"]}}
+15466600	G	L	446	u{"request_id":"c1","version":2,"handle":"6ea0d3fc53632b6c6bb9592991b4846902e3a5a0e0b7ac053b995117ba7ffabf","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-a","principal":"reference-writer"}}
+15649310	C	L	265	u{"write":{"request_id":"c2","handle":"6ea0d3fc53632b6c6bb9592991b4846902e3a5a0e0b7ac053b995117ba7ffabf","source":"memory","write_id":"wid-h527-guard-4","deadline_ms":5000,"put":{"content":{"category":"FACT","summary":"the bell rings at four","rationale":"heard"}}}}
+21873834	G	L	97	u{"request_id":"c2","outcome":"written","key":"mem_3d4d776b58e28dcb56846a101764ce9d","revision":1}
+21975924	C	E	0	u
+23787261	G	E	0	u
+23824061	X	S	0	u0
