@@ -938,10 +938,21 @@ impl HandlerCore {
             .capture_consent
             .for_session(&binding.config.session_keys);
         let last_restore = self.last_restore(binding);
+        let session = binding.session.clone();
         let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
+        let (store, hers) = (self.store(), binding.reader());
+        let alone_ms = (self.bindings.lock().expect("bindings mutex")).alone_since_ms(binding);
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
+                // Behind another person's mark on the session, only what was said while this reader alone held it is this reader's.
+                _ if made_at_ms
+                    .zip(alone_ms)
+                    .is_none_or(|(made, alone)| made <= alone)
+                    && !store.is_some_and(|store| is_hers_alone(&store, &hers, &session)) =>
+                {
+                    0
+                }
                 CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
                     last_restore.floor(read_from).is_some_and(|floor| {
                         floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
@@ -950,6 +961,19 @@ impl HandlerCore {
                 _ => 0,
             });
     }
+}
+
+/// Whether the session holds no mark of a person but the one that `reader` names. A store that does not say is a no.
+fn is_hers_alone(
+    store: &memory_store::MemoryStore,
+    reader: &ProjectBinding,
+    session: &str,
+) -> bool {
+    let named = reader.named.as_deref().unwrap_or(reader).root();
+    let lineage = store.session_lineage(session, [reader.root(), named]);
+    lineage.is_ok_and(|(_, persons)| {
+        (persons.iter()).all(|person| Some(person.as_str()) == reader.principal_term())
+    })
 }
 
 /// When the message of the Pi user row `row`, which Pi stamped `made_at_ms`, was

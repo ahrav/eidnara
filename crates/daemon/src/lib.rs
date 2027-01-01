@@ -338,6 +338,8 @@ pub(crate) struct RouteBindings {
 
 struct BoundRoute {
     seq: u64,
+    /// Since when no other open route of the session names another principal, or none, than this one.
+    alone_since_ms: i64,
     binding: SessionBinding,
     /// The session has other keys than the daemon, or an address that is not stated or not the kept one, so no review runs under its claims.
     other_keys: bool,
@@ -496,6 +498,7 @@ impl RouteBindings {
             channel,
             BoundRoute {
                 seq,
+                alone_since_ms: now_ms(),
                 binding,
                 other_keys,
                 first_pass_settled: false,
@@ -506,10 +509,29 @@ impl RouteBindings {
         replaced
     }
 
+    /// Since when the routes of the session of `binding` that name its principal, or none as it does, have held the session
+    /// alone: what was said behind that was said on one of them. `None` while a route of another principal, or of none, is open.
+    fn alone_since_ms(&self, binding: &SessionBinding) -> Option<i64> {
+        let of_session = |route: &&BoundRoute| route.binding.session == binding.session;
+        let routes = self.by_route.values().filter(of_session);
+        // The least of them, and none is less than any time.
+        let since = routes.map(|route| {
+            (route.binding.principal == binding.principal).then_some(route.alone_since_ms)
+        });
+        since.min().flatten()
+    }
+
     /// A task that queues what the route held finds nothing of it left.
     fn remove(&mut self, channel: &RouteHandle) -> Option<SessionBinding> {
         let route = self.by_route.remove(channel)?;
         *memory_capture::lock_hold(&route.held) = memory_capture::Hold::default();
+        for other in self.by_route.values_mut() {
+            if other.binding.session == route.binding.session
+                && other.binding.principal != route.binding.principal
+            {
+                other.alone_since_ms = now_ms();
+            }
+        }
         Some(route.binding)
     }
 

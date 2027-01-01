@@ -939,7 +939,11 @@ pub(super) fn observed_use(
 fn observed_on(handler: &Handler, binding: &SessionBinding) -> named_files::Observed {
     let session = &binding.session;
     let said = format!("Read {NOTES} first.");
-    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
+    let mut messages = vec![ck(
+        &format!("{session}-{:?}-u1", binding.principal),
+        1,
+        &said,
+    )];
     messages.extend(read("a1", 2, NOTES));
     handler
         .observe_named_files(binding, &window(session, &messages))
@@ -2828,6 +2832,40 @@ async fn two_people_under_one_session_id_each_have_a_record_of_a_file() {
         named_files::record(&store, &route.reader(), "s1", NOTES, 2_000, deadline).unwrap();
     }
     assert_eq!(store.tip().unwrap(), tip);
+}
+
+/// A session is open with no name while a named person goes on with it in another process, and nothing shows a change of
+/// the user's file. Her turn, sent again with no name, records nothing, also once her route is closed and behind a new
+/// bind. A message that is said behind that has the project's record. Rejects a recorder that takes each message of the
+/// window for the reader's own, and one that takes what was said behind its own route's bind.
+#[tokio::test]
+async fn a_turn_of_a_named_person_is_not_recorded_again_for_the_project() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let bind = |channel, person| {
+        let binding = persons_binding(&project, "pi", person, "s1");
+        handler.bind_route(test_route(channel), binding);
+    };
+    let sends = async |channel, made_at: i64| {
+        let mut turn = pi_turn(true);
+        turn[0]["message"]["timestamp"] = json!(made_at);
+        let served = serve_pi(&handler, channel, "s1", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        decision_rows(&handler).len()
+    };
+    bind(READER, None);
+    bind(WRITER, Some("alice"));
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let made_at = now_ms();
+    assert_eq!(sends(WRITER, made_at).await, 1);
+    assert_eq!(sends(READER, made_at).await, 1);
+    handler.unbind_route(test_route(WRITER));
+    assert_eq!(sends(READER, made_at).await, 1);
+    bind(READER, None);
+    assert_eq!(sends(READER, made_at).await, 1);
+    assert!(delivered_lines(&handler, &project, "s2").is_empty());
+    assert_eq!(sends(READER, now_ms() + 60_000).await, 2);
+    assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
 }
 
 /// A named person who took the 64 places of a session leaves the places of a session of that id with no name: her pass
