@@ -66,7 +66,7 @@ async fn behind_done_neither_stores_log_holds_a_typed_and_served_rule() {
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = FixtureProcess::start_folding_at(root.clone());
     let project = unmapped_root("workspace-a");
-    capture_one_and_leave_one(&daemon, &project, PERSON).await;
+    capture_one_and_leave_one(&daemon, &project, PERSON, CAPTURED, None).await;
     serve(&daemon, &project).await;
     let logs = [KERNEL_LOG, MEMORY_LOG];
     let ahead = times(&root, logs);

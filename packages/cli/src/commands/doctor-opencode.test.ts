@@ -733,7 +733,7 @@ describe("doctor OpenCode conflict repair", () => {
             warnings.length = 0;
             summaries.length = 0;
             const code = await runDoctor({ cwd: dir });
-            const named = warnings.filter((warning) => warning.includes("beside it"));
+            const named = warnings.filter((w) => /beside it|more config warning/.test(w));
             return { code, named, warned: Number(summaries.join().match(/WARN (\d+)/)?.[1]) };
         };
         try {
@@ -742,15 +742,80 @@ describe("doctor OpenCode conflict repair", () => {
             expect(alone.warned).toBeGreaterThanOrEqual(0);
             writeJsonc(user.slice(0, -1), { memory: { auto_capture: false } });
             expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
-            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named ahead of the user's.
+            // The doctor looks at each run: the line goes with the file.
+            rmSync(user.slice(0, -1));
+            expect(await run()).toEqual(alone);
+            writeJsonc(user.slice(0, -1), {});
+            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named behind the warning on
+            // its file and ahead of the user's, whether or not the root holds a file.
             const own = join(cwd, "sub", ".eidnara", "eidnara.jsonc");
+            const roots = join(cwd, ".eidnara", "eidnara.jsonc");
             for (const made of [join(cwd, ".git"), join(own, "..")])
                 mkdirSync(made, { recursive: true });
             for (const path of [own, own.slice(0, -1)]) writeJsonc(path, {});
             const below = `WARN [config] ${own}: the eidnara.json beside it is not read. Move what it sets into this file.`;
             expect(await run(join(cwd, "sub"))).toMatchObject({ code: 0, named: [below, line] });
+            // The root's file has none beside it, and is not the one that is looked at. The line stays where the session's file
+            // is refused for a setting, behind which the doctor ends with 1.
+            mkdirSync(join(roots, ".."));
+            writeJsonc(roots, {});
+            for (const [text, code] of [
+                ["{}", 0],
+                ['{"compaction":{"edits":1,"__proto__":{}}}', 1],
+            ] as const) {
+                writeFileSync(own, text);
+                expect(await run(join(cwd, "sub"))).toMatchObject({ code, named: [below, line] });
+                const first = warnings.findIndex((w) => w.includes("is not the project's file"));
+                expect(warnings.slice(first, first + 2)).toEqual([expect.any(String), below]);
+            }
+            // A link in its place is refused whole, as a project's, and gets none.
+            rmSync(own);
+            symlinkSync(roots, own);
+            expect(await run(join(cwd, "sub"))).toMatchObject({ named: [line] });
+            // The doctor cuts a configuration's warnings off behind four, and the pair's is the first of them.
+            writeFileSync(
+                user,
+                '{ "memory": { "enabled": 1, "enabled": 1, "auto_capture": 1, "auto_capture": 1 } }',
+            );
+            const more = expect.stringContaining("more config warning(s)");
+            expect(await run()).toMatchObject({ named: [line, more] });
         } finally {
             for (const spy of spies) spy.mockRestore();
+            restore();
+        }
+    });
+
+    it("a_name_not_in_force_is_a_warning_of_the_doctor", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(user, {});
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        mkdirSync(join(cwd, ".eidnara"));
+        writeJsonc(project, { principal: "tovik" });
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const spy = spyOn(log, "warn").mockImplementation((message) => void warnings.push(message));
+        const run = async () => {
+            warnings.length = 0;
+            const code = await runDoctor({ cwd });
+            return { code, told: warnings.filter((line) => /principal|tovik|No eid/.test(line)) };
+        };
+        const unread = (tier: string, file: string, place: string) =>
+            `WARN [${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
+        try {
+            expect(await run()).toEqual({ code: 0, told: [unread("project", project, user)] });
+            rmSync(project);
+            writeJsonc(user, { principal: "tovik" });
+            process.env.OPENCODE_CONFIG_DIR = configDir;
+            const xdg = (process.env.XDG_CONFIG_HOME = makeTempDir("eidnara-doctor-xdg-"));
+            const told = unread("user", user, join(xdg, "eidnara", "eidnara.jsonc"));
+            const none = "WARN No eidnara.jsonc found — using defaults";
+            expect(await run()).toEqual({ code: 0, told: [none, told] });
+        } finally {
+            spy.mockRestore();
             restore();
         }
     });
@@ -902,8 +967,8 @@ describe("doctor OpenCode conflict repair", () => {
             expect(project).toBe(line(tree.first));
             expect(next).not.toMatch(/of its own|A session's memory/);
             expect(await named(tree.below)).toEqual([
-                line(tree.below),
-                `A session's memory search, memory tool and count go by ${tree.first}.`,
+                line(tree.first),
+                `Where Eidnara already holds a memory or a message under ${tree.below}, OpenCode's block, capture and list go by that there.`,
             ]);
             expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
             // A session in the home directory has no project until the user's file allows one.
@@ -2606,7 +2671,7 @@ describe("doctor OpenCode below a checkout's root", () => {
         try {
             expect(await switches(sub)).toEqual([line]);
             expect(warnings[0]).toStartWith(
-                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there,`,
+                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there.`,
             );
             // At the root the file is no session's own, and with no user file beside it the line stands as well.
             expect(await switches(repo)).toEqual([]);

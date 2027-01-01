@@ -107,6 +107,16 @@ export function pinnedOpencodeOnPath():
     return { ok: true, root: dirname(opencodeBinary), binary: opencodeBinary };
 }
 
+/** Throws where `opencode` on PATH starts another file than the one beside it that the check hashed. */
+export function requireStartedOpencode(
+    started = onPath("opencode"),
+    pinned = pinnedOpencodeOnPath(),
+): void {
+    if (!pinned.ok) throw new Error(pinned.reason);
+    if (started !== realpathSync(pinned.binary))
+        throw new Error(`${started} is not the pinned OpenCode beside it`);
+}
+
 /** The `node` on PATH is the runtime the Pi closure pins; `root` holds its binary. */
 export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; reason: string } {
     const pi = readManifest(PI_MANIFEST);

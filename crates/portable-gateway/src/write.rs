@@ -7,9 +7,8 @@
 //! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
 //! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
 //!
-//! A `write` of `host_references` is one operation of the daemon's, judged by the row in the transaction that writes: a
-//! `refer` by the host's order, and a `retire`, which carries none, by the revision alone, so one that is sent again takes
-//! out a later hand-in of that revision. It goes under an operation key that no other send has, so no receipt answers for it.
+//! A `write` of `host_references` is one operation of the daemon's, judged by the host's order and the row's in the
+//! transaction that writes. It goes under an operation key that no other send has, so no receipt answers for it.
 
 use std::time::Instant;
 
@@ -249,7 +248,7 @@ impl<D: Daemon> Sending<'_, D> {
             (_, outcome) if told["order"].is_null() != (outcome == "missing") => None,
             (_, outcome) if order.is_none() && outcome != "missing" => None,
             (WriteForm::Refer(it), _) if order < Some(it.order) => None,
-            (WriteForm::Retire(_), "stands") if stands == Some(revision) => None,
+            (WriteForm::Retire(it), "stands") if order <= it.order => None,
             (WriteForm::Refer(it), "done")
                 if stands == Some(revision) && order == Some(it.order) =>
             {
@@ -453,7 +452,11 @@ mod tests {
                 "5d72c7b578e443ff42f21f9e217a481c925553932600b0f234c38139c604174c",
             ),
             (
-                WriteForm::Retire(RetireForm { key, revision: 41 }),
+                WriteForm::Retire(RetireForm {
+                    key,
+                    revision: 41,
+                    order: None,
+                }),
                 "817cc8b6a2f5593f47d005f45ed3a2ef411a1586859b0ee542585b5606b212fb",
             ),
         ] {
