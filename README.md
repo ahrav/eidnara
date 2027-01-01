@@ -1531,6 +1531,20 @@ let mut provider = through.into_inner().unwrap();
 provider.stop().unwrap(); // a daemon that did not stop keeps its data root
 ```
 
+A pass of that run says that the program hands on each answer of this build as the contract's decoding keeps it: a
+program that hands every line on unchanged passes it too. So run the cases a second time with
+`.varied(portable_conformance::Variation::ALL)` behind `ThroughProgram::new(…)`: the far end then writes each answer as
+a later build may, and ahead of it lines that the contract has a client discard, and a program that hands one on fails
+its step, most with a reason that opens `the program failed: ` and names the member. Neither run holds a program to the
+version it takes, to the request ids it sends, or to its own `unavailable` at a deadline and the grace, and the end of a
+gateway's output reaches a program only in a gateway's place, below. A reason that does not open
+`the program failed: ` can be the program's all the same: run the same cases with no program between and compare the
+two reports, as `portable_conformance::comparison` does. From a checkout of the default branch, the example `run_cases`
+makes each of these runs with no Rust of your own:
+`cargo run --locked -p portable-conformance --example run_cases -- --varied <the unpacked build> <the case directory> <your program> [<its arguments>...]`
+prints the report as JSON and exits with 0 where it passed; leave `--varied` out for the first run, and the program
+for the run with none between.
+
 `ThroughProgram` starts the program once for each gateway of a case, with the gateway's command behind the program's own
 arguments. The program starts that command as its gateway within 10 seconds of its first line, reads request lines on
 its standard input and writes one answer line for each on its standard output, as a gateway does, with no member that
