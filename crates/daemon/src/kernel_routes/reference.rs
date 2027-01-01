@@ -146,7 +146,10 @@ impl Level {
 
     /// The digest in lower-case hexadecimal, which is what a host states.
     pub(super) fn hex(&self) -> String {
-        self.digest.iter().map(|byte| format!("{byte:02x}")).collect()
+        self.digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 
     pub(super) fn count(&self) -> u64 {

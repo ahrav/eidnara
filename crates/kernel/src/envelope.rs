@@ -853,9 +853,7 @@ impl Envelope<'_> {
                  WHERE d.scope_id=?1 AND o.domain_id=?2 AND o.invalidated_commit_seq IS NULL",
             )
             .map_err(map_sqlite)?;
-        let mut rows = statement
-            .query([scope_id, domain_id])
-            .map_err(map_sqlite)?;
+        let mut rows = statement.query([scope_id, domain_id]).map_err(map_sqlite)?;
         while let Some(row) = rows.next().map_err(map_sqlite)? {
             let payload = row.get_ref(0).map_err(map_sqlite)?;
             visit(

@@ -43,6 +43,8 @@ mod import;
 mod isolation;
 #[path = "workspace_lifecycle/memory_log.rs"]
 mod memory_log;
+#[path = "workspace_lifecycle/outside_h529.rs"]
+mod outside_h529;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/references.rs"]

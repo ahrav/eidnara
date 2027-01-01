@@ -1453,14 +1453,12 @@ fn apply(
             Operation::ArchiveProject { .. } => {}
             Operation::ReferReference(refer) => {
                 let (project, classes) = (&plan.project, plan.classes);
-                let answer = reference::refer(
-                    envelope, project, classes, refer, refused, overwrote, moved,
-                )?;
+                let answer =
+                    reference::refer(envelope, project, classes, refer, refused, overwrote, moved)?;
                 result.reference = Some(answer);
             }
             Operation::RetireReference(retire) => {
-                let answer =
-                    reference::retire(envelope, &plan.project, retire, overwrote, moved)?;
+                let answer = reference::retire(envelope, &plan.project, retire, overwrote, moved)?;
                 result.reference = Some(answer);
             }
             Operation::Disposition { .. } => {

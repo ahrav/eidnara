@@ -496,7 +496,10 @@ fn stated_level(line: &[u8]) -> (std::borrow::Cow<'_, [u8]>, Option<String>) {
         return as_it_is;
     };
     let level = level.to_owned();
-    if let Some(find) = whole.get_mut("find").and_then(serde_json::Value::as_object_mut) {
+    if let Some(find) = whole
+        .get_mut("find")
+        .and_then(serde_json::Value::as_object_mut)
+    {
         find.remove("level");
     }
     match serde_json::to_vec(&whole) {
