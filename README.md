@@ -796,8 +796,8 @@ project's memory until it ends, also where the file never turned memory off, as 
 The daemon crate's test target [`portable_isolation`](crates/daemon/tests/portable_isolation.rs), whose head
 says how to set it up, runs six isolation cases (two users, two overlapping teams, two organizations, a shared
 project, a revoked membership and identical names) against the gateway and a fixture daemon of the test's own; with
-`PORTABLE_ISOLATION_DAEMON=build` in the environment, against the checkout's own debug build, where some probes of case
-1 do not run. A [registry](crates/daemon/tests/portable_isolation/findings.tsv) holds each answer that is not the one
+`PORTABLE_ISOLATION_DAEMON=build` in the environment, against the checkout's own debug build, which runs every probe of
+case 1. A [registry](crates/daemon/tests/portable_isolation/findings.tsv) holds each answer that is not the one
 isolation requires, less those that the run's tables mark `ruled`: a sentence of the contract settles the answer of
 each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
 text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
