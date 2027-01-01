@@ -1,0 +1,220 @@
+h539wire road=applies-every-answer arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | applies          | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=applies-every-answer arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | applies          | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=applies-every-answer arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | applies          | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=applies-none-sends-null arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | never            | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      2 | never            | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m1..m203 (203 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      3 | never            | null      | SOFT   | true      | m64/2     | 1->2     | YES                 | insert(2) keep(input,64,141) | m1..m205 (205 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      4 | never            | null      | SOFT   | true      | m96/3     | 2->3     | YES                 | insert(2) keep(input,96,111) | m1..m207 (207 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | never            | null      | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,128,81) | m1..m209 (209 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | never            | null      | SOFT   | true      | m160/5    | 4->5     | YES                 | insert(2) keep(input,160,51) | m1..m211 (211 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      7 | never            | null      | SOFT   | true      | m192/6    | 5->6     | YES                 | insert(2) keep(input,192,21) | m1..m213 (213 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire road=applies-none-sends-null arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | never            | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      2 | never            | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m1..m203 (203 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      3 | never            | null      | SOFT   | true      | m64/2     | 1->2     | YES                 | insert(2) keep(input,64,141) | m1..m205 (205 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      4 | never            | null      | SOFT   | true      | m96/3     | 2->3     | YES                 | insert(2) keep(input,96,111) | m1..m207 (207 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | never            | null      | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,128,81) | m1..m209 (209 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | never            | null      | SOFT   | true      | m160/5    | 4->5     | YES                 | insert(2) keep(input,160,51) | m1..m211 (211 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      7 | never            | null      | SOFT   | true      | m192/6    | 5->6     | YES                 | insert(2) keep(input,192,21) | m1..m213 (213 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire road=applies-none-sends-null arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | never            | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      2 | never            | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m1..m203 (203 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      3 | never            | null      | SOFT+  | true      | m32/1     | 1->1     | -                   | insert(2) keep(input,32,173) | m1..m205 (205 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      4 | never            | null      | SOFT+  | true      | m32/1     | 1->1     | -                   | insert(2) keep(input,32,175) | m1..m207 (207 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | never            | null      | SOFT+  | true      | m32/1     | 1->1     | -                   | insert(2) keep(input,32,177) | m1..m209 (209 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | never            | null      | SOFT+  | true      | m32/1     | 1->1     | -                   | insert(2) keep(input,32,179) | m1..m211 (211 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      7 | never            | null      | SOFT+  | true      | m32/1     | 1->1     | -                   | insert(2) keep(input,32,181) | m1..m213 (213 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire road=one-answer-lost arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,65,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=one-answer-lost arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,113) | m97..m209 (113 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m96/3     | SOFT   | true      | m160/5    | 3->5     | -                   | insert(2) keep(input,65,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=one-answer-lost arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,113) | m97..m209 (113 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m96/3     | SOFT   | true      | m160/5    | 3->5     | -                   | insert(2) keep(input,65,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=starts-anew-once arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | anew             | null      | SOFT   | true      | m96/3     | 2->3     | YES                 | insert(2) keep(input,96,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=starts-anew-once arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | anew             | null      | SOFT   | true      | m96/3     | 2->3     | YES                 | insert(2) keep(input,96,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=starts-anew-once arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | anew             | null      | SOFT+  | true      | m64/2     | 2->2     | -                   | insert(2) keep(input,64,143) | m65..m207 (143 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      5 | applies          | m64/2     | SOFT   | true      | m128/4    | 2->4     | -                   | insert(2) keep(input,65,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=one-body-sent-twice arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | again            | m64/2     | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,65,79) | m129..m207 (79 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,49) | m161..m209 (49 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,19) | m193..m211 (19 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      8 | applies          | m192/6    | SOFT   | true      | m202/7    | 6->7     | -                   | insert(2) keep(input,11,11) | m203..m213 (11 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=one-body-sent-twice arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | again            | m64/2     | SOFT+  | false     | m96/3     | 3->3     | -                   | insert(2) keep(input,33,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m96/3     | SOFT   | true      | m160/5    | 3->5     | -                   | insert(2) keep(input,65,49) | m161..m209 (49 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,19) | m193..m211 (19 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      8 | applies          | m192/6    | SOFT   | true      | m202/7    | 6->7     | -                   | insert(2) keep(input,11,11) | m203..m213 (11 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=one-body-sent-twice arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | again            | m64/2     | SOFT+  | false     | m96/3     | 3->3     | -                   | insert(2) keep(input,33,111) | m97..m207 (111 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m96/3     | SOFT   | true      | m160/5    | 3->5     | -                   | insert(2) keep(input,65,49) | m161..m209 (49 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,19) | m193..m211 (19 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      8 | applies          | m192/6    | SOFT   | true      | m202/7    | 6->7     | -                   | insert(2) keep(input,11,11) | m203..m213 (11 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=two-answers-lost-in-a-row arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | loses            | m64/2     | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,65,81) | m64..m209 (146 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | applies          | m64/2     | SOFT   | true      | m160/5    | 4->5     | YES                 | insert(2) keep(input,97,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=two-answers-lost-in-a-row arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | loses            | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,113) | m64..m209 (146 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | applies          | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,115) | m97..m211 (115 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m96/3     | SOFT   | true      | m192/6    | 3->6     | -                   | insert(2) keep(input,97,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=two-answers-lost-in-a-row arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses            | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | loses            | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,113) | m64..m209 (146 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      6 | applies          | m64/2     | SOFT+  | true      | m96/3     | 3->3     | -                   | insert(2) keep(input,33,115) | m97..m211 (115 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m96/3     | SOFT   | true      | m192/6    | 3->6     | -                   | insert(2) keep(input,97,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=edited-behind-a-lost-answer arm=advances
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses-then-edits | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | SOFT   | true      | m128/4    | 3->4     | YES                 | insert(2) keep(input,65,81) | m129..m209 (81 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      6 | applies          | m128/4    | SOFT   | true      | m160/5    | 4->5     | -                   | insert(2) keep(input,33,51) | m161..m211 (51 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m160/5    | SOFT   | true      | m192/6    | 5->6     | -                   | insert(2) keep(input,33,21) | m193..m213 (21 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=edited-behind-a-lost-answer arm=declared
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses-then-edits | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | HARD   | true      | m64/2     | 3->2     | -                   | insert(2) keep(input,1,145) | m65..m209 (145 of the host's, 2 of the daemon's) | 0 | 0 | yes
+h539wire      6 | applies          | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,115) | m97..m211 (115 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,85) | m129..m213 (85 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire road=edited-behind-a-lost-answer arm=held
+h539wire   pass | step             | declared  | action | committed | answered  | rendered | unconfirmed advance | recipe | to the model | missing | twice | edited row in the request
+h539wire      1 | applies          | null      | HARD   | true      | null      | 0->0     | -                   | insert(2) keep(input,0,201) | m1..m201 (201 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      2 | applies          | null      | HARD   | true      | m32/1     | 0->1     | -                   | insert(2) keep(input,32,171) | m33..m203 (171 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      3 | applies          | m32/1     | SOFT   | true      | m64/2     | 1->2     | -                   | insert(2) keep(input,33,141) | m65..m205 (141 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      4 | loses-then-edits | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,111) | m64..m207 (144 of the host's, 0 of the daemon's) | -1 | -1 | no
+h539wire      5 | applies          | m64/2     | HARD   | true      | m64/2     | 3->2     | -                   | insert(2) keep(input,1,145) | m65..m209 (145 of the host's, 2 of the daemon's) | 0 | 0 | yes
+h539wire      6 | applies          | m64/2     | SOFT   | true      | m96/3     | 2->3     | -                   | insert(2) keep(input,33,115) | m97..m211 (115 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire      7 | applies          | m96/3     | SOFT   | true      | m128/4    | 3->4     | -                   | insert(2) keep(input,33,85) | m129..m213 (85 of the host's, 2 of the daemon's) | 0 | 0 | no
+h539wire SUMMARY road=applies-every-answer arm=advances passes=7 applied=7 advances=6 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=applies-every-answer arm=declared passes=7 applied=7 advances=6 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=applies-every-answer arm=held passes=7 applied=7 advances=6 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=applies-every-answer actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=true held=true
+h539wire SUMMARY road=applies-none-sends-null arm=advances passes=7 applied=0 advances=6 advances_past_unconfirmed=5 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=applies-none-sends-null arm=declared passes=7 applied=0 advances=6 advances_past_unconfirmed=5 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=applies-none-sends-null arm=held passes=7 applied=0 advances=1 advances_past_unconfirmed=0 rendered_at_end=1 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=applies-none-sends-null actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=true held=false
+h539wire SUMMARY road=one-answer-lost arm=advances passes=7 applied=6 advances=6 advances_past_unconfirmed=1 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=one-answer-lost arm=declared passes=7 applied=6 advances=5 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=one-answer-lost arm=held passes=7 applied=6 advances=5 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=one-answer-lost actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=false held=false
+h539wire SUMMARY road=starts-anew-once arm=advances passes=7 applied=7 advances=6 advances_past_unconfirmed=1 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=starts-anew-once arm=declared passes=7 applied=7 advances=6 advances_past_unconfirmed=1 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=starts-anew-once arm=held passes=7 applied=7 advances=5 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=starts-anew-once actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=true held=false
+h539wire SUMMARY road=one-body-sent-twice arm=advances passes=8 applied=7 advances=7 advances_past_unconfirmed=1 rendered_at_end=7 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=one-body-sent-twice arm=declared passes=8 applied=7 advances=6 advances_past_unconfirmed=0 rendered_at_end=7 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=one-body-sent-twice arm=held passes=8 applied=7 advances=6 advances_past_unconfirmed=0 rendered_at_end=7 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=one-body-sent-twice actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=false held=false
+h539wire SUMMARY road=two-answers-lost-in-a-row arm=advances passes=7 applied=5 advances=6 advances_past_unconfirmed=2 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=two-answers-lost-in-a-row arm=declared passes=7 applied=5 advances=4 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=two-answers-lost-in-a-row arm=held passes=7 applied=5 advances=4 advances_past_unconfirmed=0 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire EQUAL road=two-answers-lost-in-a-row actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=false held=false
+h539wire SUMMARY road=edited-behind-a-lost-answer arm=advances passes=7 applied=6 advances=6 advances_past_unconfirmed=1 rendered_at_end=6 missing_in_applied_outputs=0 edited_row_in_an_applied_request=false
+h539wire SUMMARY road=edited-behind-a-lost-answer arm=declared passes=7 applied=6 advances=5 advances_past_unconfirmed=0 rendered_at_end=4 missing_in_applied_outputs=0 edited_row_in_an_applied_request=true
+h539wire SUMMARY road=edited-behind-a-lost-answer arm=held passes=7 applied=6 advances=5 advances_past_unconfirmed=0 rendered_at_end=4 missing_in_applied_outputs=0 edited_row_in_an_applied_request=true
+h539wire EQUAL road=edited-behind-a-lost-answer actions_boundaries_recipes_and_applied_outputs_equal_to_advances: declared=false held=false

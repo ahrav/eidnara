@@ -29,3 +29,12 @@ Added behind the first push:
   a lost answer to a request with `null`, an answer whose recipe the client refused), against a fake daemon.
   `cd packages/opencode-plugin && bun test src/hooks/context/outside-h539.test.ts`; its lines stand in
   `outside/h539/records/h539-plugin-lines.txt`.
+
+Added with the prototype's second part (an edit under a summary whose answer no request has declared takes the
+summary back, commit `3e9ba9c6e1`):
+
+- `outside/h539/records/both-parts/`: the lines of three runs of the library test with both parts (485 lines each,
+  the same byte for byte) and of three runs through the daemon process with the road of an edit behind a lost answer
+  (220 lines each, the same byte for byte); `wire-cases/` holds the exchanges of the first of those runs; `suite/` the
+  daemon's library tests under each arm with both parts, and two tests run alone under each arm.
+- `outside/h539/records/h539-lib-table-run*.txt` and `h539-wire-table-run*.txt` are of the first part alone.

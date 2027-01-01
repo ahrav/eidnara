@@ -1,0 +1,12 @@
+fold_authority_handler_tests::an_emergency_rerun_after_publication_keeps_the_change_pending alone, arm=advances: passed 5 of 5
+fold_authority_handler_tests::an_emergency_rerun_after_publication_keeps_the_change_pending alone, arm=declared: passed 5 of 5
+fold_authority_handler_tests::an_emergency_rerun_after_publication_keeps_the_change_pending alone, arm=held: passed 5 of 5
+window_cap_tests::an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding alone, arm=advances: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 3.65s
+window_cap_tests::an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding alone, arm=declared: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 1.81s
+assertion `left == right` failed: {"mid":"m2","sequence":1}, false
+  left: [Array [Bool(false), String("m2")], Array [Bool(false), String("m2")], Array [Bool(false), String("m2")]]
+ right: [Array [Bool(false), String("m4")], Array [Bool(false), String("m4")], Array [Bool(false), String("m4")]]
+window_cap_tests::an_edit_that_drops_the_last_block_under_a_summary_stops_no_folding alone, arm=held: test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5312 filtered out; finished in 1.82s
+assertion `left == right` failed: {"mid":"m2","sequence":1}, false
+  left: [Array [Bool(false), String("m2")], Array [Bool(false), String("m2")], Array [Bool(false), String("m2")]]
+ right: [Array [Bool(false), String("m4")], Array [Bool(false), String("m4")], Array [Bool(false), String("m4")]]
