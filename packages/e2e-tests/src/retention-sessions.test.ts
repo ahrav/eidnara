@@ -26,6 +26,16 @@ import {
 
 let root = "";
 const before = process.env.TMPDIR;
+/** Why a test's root, or a directory in it, is none for a session on this machine, or `undefined` where both are. */
+const UNFIT = (() => {
+    const probe = realpathSync(mkdtempSync(join(tmpdir(), "retention-sessions-test-")));
+    try {
+        mkdirSync(join(probe, "room"));
+        return roomFault(probe) ?? roomFault(join(probe, "room"));
+    } finally {
+        rmSync(probe, { recursive: true, force: true });
+    }
+})();
 beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), "retention-sessions-test-")));
     process.env.TMPDIR = root;
@@ -65,20 +75,36 @@ describe("the directory of a session", () => {
         expect(await inOwnDirectory(async () => "a later one")).toBe("a later one");
     });
 
-    it("is none where a data root would be too long or a harness would meet a file above it, and says which", () => {
+    it("is none where a data root would be too long or the directory is not there, and says which", () => {
         const long = join(root, "d".repeat(70));
         mkdirSync(long);
         expect(roomFault(long)).toContain("bytes, over the 82");
         expect(roomFault(join(root, "gone"))).toContain("no such file");
-        // What stands above `root` is the machine's, so the rest is asked where that is a directory for a session.
-        if (roomFault(root) !== undefined) return;
-        mkdirSync(join(root, "room"));
-        expect(roomFault(join(root, "room"))).toBeUndefined();
-        writeFileSync(join(root, "AGENTS.md"), "");
-        const fault = `TMPDIR lies below ${join(root, "AGENTS.md")}, which the harnesses would meet`;
-        expect(roomFault(join(root, "room"))).toBe(fault);
-        expect(roomFault()).toBe(fault);
     });
+
+    // What stands above a test's root is the machine's, and the root has this one's length.
+    it.skipIf(UNFIT !== undefined)(
+        "is one until a file that a harness reads stands above it",
+        () => {
+            mkdirSync(join(root, "room"));
+            expect([roomFault(root), roomFault(join(root, "room"))]).toEqual([
+                undefined,
+                undefined,
+            ]);
+            writeFileSync(join(root, "AGENTS.md"), "");
+            const fault = `TMPDIR lies below ${join(root, "AGENTS.md")}, which the harnesses would meet`;
+            expect(roomFault(join(root, "room"))).toBe(fault);
+            expect(roomFault()).toBe(fault);
+        },
+    );
+
+    it.skipIf(UNFIT === undefined)(
+        "prints why the case above skips, and fails where the run is a gate's own",
+        () => {
+            console.log(`[retention-sessions] SKIPPED: no directory for the case: ${UNFIT}`);
+            expect(process.env.CI ? UNFIT : undefined).toBeUndefined();
+        },
+    );
 
     it("has the links of the fixture alone", () => {
         const [link, target] = [join(root, "link"), join(root, "target")];
