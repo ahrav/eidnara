@@ -42,6 +42,14 @@ async fn a_statement_handed_in_through_the_prompt_stands_in_the_next_sessions_bl
     assert!(said.starts_with(STATEMENT), "{said}");
     let key = said.split('`').nth(3).expect("the key").to_owned();
 
+    // A client that splits at spaces hands in one word of an unquoted statement: nothing is stored of it.
+    let tip = daemon.tip().await;
+    let one_word = json!({"name": "remember", "arguments": {"text": "Always"}});
+    server.send(line(3, "prompts/get", one_word).as_bytes());
+    let refused_word = server.answer();
+    assert_eq!(refused_word["error"]["code"], -32602, "{refused_word}");
+    assert_eq!(daemon.tip().await, tip);
+
     let call = json!({"name": "remember", "arguments": arguments});
     server.send(line(2, "tools/call", call).as_bytes());
     assert_eq!(server.answer()["error"]["message"], "Unknown tool");

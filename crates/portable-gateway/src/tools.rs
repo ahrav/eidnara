@@ -267,6 +267,12 @@ const STATEMENT_ERASED: ProtocolError = (
     -32003,
     "Not recorded: a statement of these words was erased from the workspace, and the same words are not taken again",
 );
+/// A client that splits a command's arguments at spaces hands in the first word of an unquoted statement alone.
+const STATEMENT_ONE_WORD: ProtocolError = (
+    -32602,
+    "Not recorded: the statement is one word. Where the client splits what you type at spaces, put the statement \
+     in quotes",
+);
 
 /// A reply; one to a message whose id could not be read has none. The id goes out as the client wrote it.
 #[derive(Serialize)]
@@ -417,6 +423,9 @@ impl Statement {
         let text = text.trim();
         if text.is_empty() {
             return Err(INVALID_PARAMS);
+        }
+        if !text.contains(char::is_whitespace) {
+            return Err(STATEMENT_ONE_WORD);
         }
         Ok(Self {
             text: text.to_owned(),
