@@ -870,7 +870,13 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         const start = HermeticHostStack.start.bind(HermeticHostStack);
         const host = spyOn(HermeticHostStack, "start").mockImplementation(async (options) => {
             const stack = await start({ ...options, productionSearchManifest: undefined });
-            await awaitStore(stack, join(options.dataDir, "../work"));
+            try {
+                await awaitStore(stack, join(options.dataDir, "../work"));
+            } catch (error) {
+                // The arm has no hand on a daemon whose start it was not given, so nothing else would end it.
+                await stack.stop();
+                throw error;
+            }
             return stack;
         });
         let prompts = 0;
