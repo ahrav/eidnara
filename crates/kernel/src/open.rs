@@ -243,6 +243,8 @@ pub struct KernelStore {
     #[cfg(feature = "test-support")]
     pub(super) plain_reader_acquisitions: AtomicUsize,
     pub(super) db_path: PathBuf,
+    /// Outside seat h497's prototype: what the store owes of purges, where [`Self::defer_purges`] turned the rule on.
+    pub(super) purge_debt: std::sync::Arc<crate::purge_debt::PurgeDebt>,
     // Fields drop in declaration order, so `_lease` must stay last: it releases
     // the file lock only after every connection field above it has closed.
     _lease: HeldFileLease,
@@ -598,6 +600,7 @@ impl KernelStore {
             #[cfg(feature = "test-support")]
             plain_reader_acquisitions: AtomicUsize::new(0),
             db_path,
+            purge_debt: std::sync::Arc::default(),
             _lease: lease,
         };
         store.seed_artifact_usage(census);
@@ -893,13 +896,41 @@ impl KernelStore {
     /// Returns [`KernelError::Deadline`] when `deadline` passed ahead of the checkpoint and [`KernelError::Io`] when
     /// it could not run.
     pub fn checkpoint_truncate(&self, deadline: Instant) -> Result<bool, KernelError> {
+        self.truncate_log(deadline, None)
+    }
+
+    /// [`Self::checkpoint_truncate`] that waits for a reader or a lock no longer than `wait`: where one holds the log
+    /// beyond it, the checkpoint moves what it may and answers `false`. Outside seat h497's prototype runs it from the
+    /// thread that pays a store's purge debt, so that a held log costs the store's writer `wait` at most.
+    pub(crate) fn checkpoint_truncate_waiting(
+        &self,
+        deadline: Instant,
+        wait: std::time::Duration,
+    ) -> Result<bool, KernelError> {
+        self.truncate_log(deadline, Some(wait))
+    }
+
+    fn truncate_log(
+        &self,
+        deadline: Instant,
+        wait: Option<std::time::Duration>,
+    ) -> Result<bool, KernelError> {
         #[cfg(feature = "test-support")]
         self.storage_step(crate::ArtifactStorageStep::LogTruncate)
             .map_err(|_| KernelError::Io)?;
         let writer = self.lock_writer_within(&AcquireLimit::until(deadline))?;
-        let held_back: bool = writer
+        if let Some(wait) = wait {
+            writer.busy_timeout(wait).map_err(|_| KernelError::Io)?;
+        }
+        let held_back = writer
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
-            .map_err(super::map_sqlite)?;
+            .map_err(super::map_sqlite);
+        if wait.is_some() {
+            writer
+                .pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
+                .map_err(|_| KernelError::Io)?;
+        }
+        let held_back: bool = held_back?;
         if held_back {
             return Ok(false);
         }

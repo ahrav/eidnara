@@ -41,6 +41,8 @@ mod files;
 mod import;
 #[path = "workspace_lifecycle/isolation.rs"]
 mod isolation;
+#[path = "workspace_lifecycle/outside_h497.rs"]
+mod outside_h497;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/references.rs"]

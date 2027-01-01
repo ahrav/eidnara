@@ -1544,7 +1544,7 @@ fn run(
             applied
         },
     );
-    if overwrote {
+    if overwrote && !store.owe_purge() {
         // The request's deadline bounds the commit's admission, which is over. The answer does not say how this ends.
         let until = budget
             .deadline()
