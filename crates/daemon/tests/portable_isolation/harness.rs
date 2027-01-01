@@ -709,14 +709,18 @@ impl Site {
 
     /// Has a route at `root` erase the memory `object_id` under the operation key `key`, until the daemon says `done`. An
     /// erase that answers `pending` is applied, and the same request under the same key asks again for what is left of it.
-    /// This asks for a minute, and fails unless the last answer is `done` with no joined record.
-    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) {
+    /// This asks for a minute, and fails unless the last answer is `done` with no joined record. It gives the receipt of its
+    /// first answer. Each later answer has to replay that answer's commit: a build that commits a repeat under its key
+    /// anew erases twice, and fails here.
+    pub async fn plugin_erase(&self, root: &Path, key: &str, object_id: &str) -> Value {
         let erase =
             json!({"op": "erase_decision", "object_id": object_id, "operator_id": "operator"});
         let limit = Instant::now() + Duration::from_secs(60);
+        let mut receipts = Vec::new();
         let erased = loop {
             let sent = self.plugin_commit(root, key, vec![erase.clone()], Some(10_000));
             let erased = sent.await;
+            receipts.push(erased["receipt"].clone());
             if erased["erase"]["state"] != "pending" || Instant::now() >= limit {
                 break erased;
             }
@@ -724,6 +728,12 @@ impl Site {
         };
         let done = json!({"state": "done", "joined": []});
         assert_eq!(erased["erase"], done, "{key}: {erased}");
+        let first = receipts.remove(0);
+        let replay = json!({"commit_seq": first["commit_seq"], "replayed": true});
+        assert!(first["commit_seq"].is_u64(), "{key}: {first}");
+        let replays = receipts.iter().all(|receipt| *receipt == replay);
+        assert!(replays, "{key}: {first} and then {receipts:?}");
+        first
     }
 
     /// The daemon's answer to a plugin's commit of `operations` at `root` under the operation key `key`, with the
