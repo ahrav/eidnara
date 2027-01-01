@@ -779,7 +779,7 @@ describe("the connection of one process", () => {
     // the session is under way and ends well over the old route. What that pass gave is alice's: bob's next pass, which the
     // daemon refuses, leaves the harness's own array as it is. Rejects a client that asks whose the output is behind the
     // answer. In the second case the route is opened anew ahead of the send, and nothing goes out under a name that the pass
-    // did not begin with.
+    // did not begin with, and a pass of one page takes what the transport says of the route for no answer of the daemon.
     test.each([
         "while the pass is under way",
         "ahead of its send",
@@ -857,6 +857,9 @@ describe("the connection of one process", () => {
                     };
                     expect((await run({ prepare })).kind).toBe("declined");
                     expect([passes, published]).toEqual([[], []]);
+                    // No answer came: what the transport says of the route is none, and the session knows of no fold by it.
+                    const { hasFolded, isUnfoldedByFile } = session.state("ses");
+                    expect([hasFolded, isUnfoldedByFile]).toEqual([undefined, undefined]);
                     return;
                 }
                 expect((await run()).kind).toBe("applied");
