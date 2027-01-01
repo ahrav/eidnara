@@ -1,0 +1,3 @@
+source | read as the user's words | open status lines of the request behind the fold | the line of the key as the request tells it
+a sentence the user typed (control) | Some(true) | ["Constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement."] | Constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement.
+the result of a tool the agent called (a file read) | Some(false) | [] | Unconfirmed constraint (policy.baseline-fixes): No product bug fixes during the baseline measurement.

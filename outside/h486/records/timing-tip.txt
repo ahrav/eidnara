@@ -1,0 +1,12 @@
+test tests::history_open_items_tests::outside_h486::h486_timing ... H486-TIMING constraint_lines=0 answer_bytes=11400 microseconds_per_validation min=1143.3 median=1143.7 max=1145.5
+H486-TIMING constraint_lines=1 answer_bytes=11904 microseconds_per_validation min=1212.5 median=1213.3 max=1214.8
+H486-TIMING constraint_lines=8 answer_bytes=15453 microseconds_per_validation min=1660.5 median=1661.1 max=1663.2
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5227 filtered out; finished in 56.29s
+test tests::history_open_items_tests::outside_h486::h486_timing ... H486-TIMING constraint_lines=0 answer_bytes=11400 microseconds_per_validation min=1144.4 median=1144.8 max=1146.9
+H486-TIMING constraint_lines=1 answer_bytes=11904 microseconds_per_validation min=1212.5 median=1212.7 max=1212.9
+H486-TIMING constraint_lines=8 answer_bytes=15453 microseconds_per_validation min=1657.5 median=1658.1 max=1658.7
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5227 filtered out; finished in 56.24s
+test tests::history_open_items_tests::outside_h486::h486_timing ... H486-TIMING constraint_lines=0 answer_bytes=11400 microseconds_per_validation min=1140.9 median=1141.1 max=1143.4
+H486-TIMING constraint_lines=1 answer_bytes=11904 microseconds_per_validation min=1213.1 median=1213.8 max=1214.4
+H486-TIMING constraint_lines=8 answer_bytes=15453 microseconds_per_validation min=1658.3 median=1659.2 max=1660.3
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5227 filtered out; finished in 56.22s

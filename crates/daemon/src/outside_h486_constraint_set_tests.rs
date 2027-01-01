@@ -689,3 +689,134 @@ fn a_set_needs_its_claim() -> bool {
         .unwrap_or_default()
         .starts_with("Constraint (")
 }
+
+#[test]
+/// The door, closed over a small grammar: one line of each form that speaks for the user, with
+/// each indentation, bullet and line ending, in `<p1>` alone, in every tier, or in the sparser
+/// tiers alone, beside each kind of claim. The oracle is this case's own reading of the answer it
+/// wrote: the line is stored in its form exactly where the answer holds a claim under the line's
+/// key whose value is the typed sentence and whose anchor is the whole line as `<p1>` has it, and
+/// otherwise as an unconfirmed one with every other byte of the line as written.
+fn every_line_that_speaks_for_the_user_is_stored_in_its_form_exactly_on_its_evidence() {
+    const TYPED: &str = "Do not fix product bugs during the baseline measurement";
+    const PRINTED: &str = "Never run the test suite before a push";
+    let rest = vec![
+        ck(5, "user", vec![said(format!("{TYPED}."))]),
+        ck(
+            6,
+            "assistant",
+            vec![said("I am reading the notes file."), read_call()],
+        ),
+        ck(7, "user", vec![read_result(&format!("{PRINTED}."))]),
+        assistant(8, "Done."),
+    ];
+    let messages = session(ASK, &work(), rest);
+    let built = built_from(&messages, 1);
+    let (typed, printed) = (cite(&built.chunk, 5, TYPED), cite(&built.chunk, 7, PRINTED));
+    let forms = [
+        ("Constraint (", "Unconfirmed constraint ("),
+        ("Decided (", "Unconfirmed decision ("),
+        ("Lifted (", "Unconfirmed lift ("),
+    ];
+    let (mut cases, mut kept, mut failed) = (0, 0, Vec::new());
+    for (form, lowered) in forms {
+        let shapes = ["", "  ", "\t"].into_iter().flat_map(|indent| {
+            let bullets = ["", "- ", "* "].into_iter();
+            bullets.flat_map(move |bullet| ["\n", "\r\n"].map(|ending| (indent, bullet, ending)))
+        });
+        for (indent, bullet, ending) in shapes {
+            let words = format!(
+                "{form}policy.rule): No product bug fixes during the baseline measurement."
+            );
+            let line = format!("{indent}{bullet}{words}");
+            let (whole, bare) = (format!("{bullet}{words}"), words.clone());
+            // Each claim: its key, citation, value and anchor, and whether it is the line's evidence.
+            let claims = [
+                (None, false),
+                (Some(("policy.rule", &typed, TYPED, whole.clone())), true),
+                (Some(("policy.rule", &typed, TYPED, bare.clone())), true),
+                (
+                    Some(("policy.rule", &printed, PRINTED, whole.clone())),
+                    false,
+                ),
+                (Some(("policy.other", &typed, TYPED, whole.clone())), false),
+                (
+                    Some((
+                        "policy.rule",
+                        &typed,
+                        TYPED,
+                        format!("{form}policy.rule): No product bug fixes"),
+                    )),
+                    false,
+                ),
+                (Some(("policy.rule", &typed, "", whole.clone())), false),
+            ];
+            let placed = [[true, false], [true, true], [false, true]];
+            let offers = claims
+                .iter()
+                .flat_map(|claim| placed.map(|tiers| (claim, tiers)));
+            for ((offered, proves), tiers) in offers {
+                let proves = *proves;
+                let narrative = |holds: bool| {
+                    let status = if holds {
+                        format!("{line}{ending}")
+                    } else {
+                        String::new()
+                    };
+                    format!(
+                        "I measured the baseline.{ending}{status}I left two parser bugs unfixed."
+                    )
+                };
+                let (p1, sparser) = (narrative(tiers[0]), narrative(tiers[1]));
+                let offered: Vec<String> = (offered.iter())
+                    .map(|(key, cite, value, anchor)| claim(key, cite, value, anchor))
+                    .collect();
+                let text = output(
+                    &[segment_xml(1, 8, [&p1, &sparser, &sparser, ""])],
+                    &offered,
+                    9,
+                );
+                let mut stored = Vec::new();
+                fold(&mut stored, &text, &built.chunk);
+                // A line outside `<p1>` has no anchor there, so no claim proves it.
+                let proved = proves && tiers[0];
+                let expected = if proved {
+                    line.clone()
+                } else {
+                    line.replacen(form, lowered, 1)
+                };
+                let row = &stored[0];
+                for (tier, holds) in [
+                    (&row.p1, tiers[0]),
+                    (&row.p2, tiers[1]),
+                    (&row.p3, tiers[1]),
+                ] {
+                    let tier = tier.as_deref().unwrap_or_default();
+                    let found: Vec<&str> = tier
+                        .lines()
+                        .filter(|line| line.contains("policy.rule"))
+                        .collect();
+                    let right = if holds {
+                        found == [expected.as_str()]
+                    } else {
+                        found.is_empty()
+                    };
+                    if !right || tier.lines().count() != 2 + usize::from(holds) {
+                        failed.push(format!(
+                            "{line:?} {ending:?} tiers {tiers:?} claim {offered:?}: {tier:?}"
+                        ));
+                    }
+                }
+                cases += 1;
+                kept += usize::from(proved);
+            }
+        }
+    }
+    println!(
+        "H486-DOOR cases={cases} kept_in_form={kept} lowered={} failed={}",
+        cases - kept,
+        failed.len()
+    );
+    failed.truncate(12);
+    assert_eq!(failed, Vec::<String>::new());
+}
