@@ -1192,10 +1192,11 @@ fn a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision()
     }
 }
 
-/// Fails a client that still gives a record's content behind the `written` of its `retire` or a `missing` to a `write` of
-/// its key, at any revision that it holds; one that drops another key's with it, or that key's of another source; and one
-/// that drops it behind the `written` of its `correct` or `refer`, or a `denied`, which can be of the `write` alone. No
-/// conforming provider answers a Read of `host_references`, and the client keeps its rule behind one that does.
+/// Fails a client that still gives a record's content behind the `written` or the `unavailable` of its `retire`, which may
+/// have taken effect, or a `missing` to a `write` of its key, at any revision that it holds; one that drops another key's
+/// with it, or that key's of another source; and one that drops it behind the `written` of its `correct` or `refer`, or a
+/// `denied`, which can be of the `write` alone. No conforming provider answers a Read of `host_references`, and the client
+/// keeps its rule behind one that does.
 #[test]
 fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
     let retire = WriteForm::Retire(RetireForm {
@@ -1226,7 +1227,10 @@ fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
         ("memory", &correct, pair("written", 5), false),
         ("memory", &correct, pair("changed", 8), false),
         ("memory", &retire, word("denied"), false),
-        ("memory", &retire, word("unavailable"), false),
+        ("memory", &retire, word("unavailable"), true),
+        // Of another revision than the `retire`'s: the client discards it and answers `unavailable` itself.
+        ("memory", &retire, pair("written", 9), true),
+        ("memory", &correct, word("unavailable"), false),
         (
             "memory",
             &retire,
@@ -1255,15 +1259,16 @@ fn a_write_that_says_a_record_is_gone_withdraws_what_is_held_of_its_key() {
         }
         find_in(&mut client, &sources);
         assert_eq!(client.held(&at_four), held("port 4321", None));
+        let is_unfit = answer["revision"] == 9;
         let reply = client.write(WriteRequest {
             request_id: String::new(),
             handle: "h-1".to_owned(),
             source: source.to_owned(),
             write_id: "a-lamp".to_owned(),
-            deadline_ms: 5000,
+            deadline_ms: if is_unfit { 1 } else { 5000 },
             form: form.clone(),
         });
-        assert!(matches!(reply, Reply::Answer(_)), "{answer}: {reply:?}");
+        assert_eq!(reply == Reply::Unavailable, is_unfit, "{answer}: {reply:?}");
         let stands = |summary| held(summary, None).filter(|_| !is_gone);
         assert_eq!(client.held(&at_four), stands("port 4321"), "{answer}");
         for (stays, summary) in [(&other, "another key"), (&elsewhere, "another source")] {
