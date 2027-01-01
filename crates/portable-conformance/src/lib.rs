@@ -33,7 +33,7 @@
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
 //! left it. A `write` step can send an earlier one of `memory` that was `written` again ([`AgainCall`]), which is held to the
-//! first answer where its binding allows it and the store stands. A `write` of `host_references` states the host's own key and revision,
+//! first answer where its binding allows it and the store stands, or one that met a paused store, which that send settles. A `write` of `host_references` states the host's own key and revision,
 //! and so may a Read; a Find then states the pairs it finds, under [`FindExpect`]'s `references`. The run holds each result
 //! of that source to a pair that stands for its binding's workspace and principal, with no label and no provenance.
 //! A `capture` that asks for work may name the piece it is answered, and a later one hands back what the host's model

@@ -330,12 +330,14 @@ impl ScriptedProvider {
         self.store.unavailable || self.store.paused || binding.lost
     }
 
-    /// Holds a request that met the paused store to its own deadline, and says whether it did. No other state holds one.
-    fn waits_out(&self, deadline_ms: u32) -> bool {
-        if self.store.paused {
+    /// Holds a request to its own deadline where it met the paused store, and says whether it did: the store stands and
+    /// is paused, and the request's binding is not lost. No other request is held, and a lost binding stays lost.
+    fn waits_out(&self, binding: Option<&Binding>, deadline_ms: u32) -> bool {
+        let meets = !self.store.unavailable && binding.is_some_and(|it| !it.lost);
+        if self.store.paused && meets {
             std::thread::sleep(Duration::from_millis(deadline_ms.into()));
         }
-        self.store.paused
+        self.store.paused && meets
     }
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
@@ -1176,7 +1178,7 @@ impl Provider for ScriptedProvider {
             let mut answer = kept?;
             let denied = WriteBody::Answered(WriteOutcome::Denied);
             if answer.body != denied && self.unserved(&sent.line(), &request.request_id).is_none() {
-                self.waits_out(request.deadline_ms);
+                self.waits_out(self.binding(gateway, &request.handle), request.deadline_ms);
                 answer.body = WriteBody::Answered(WriteOutcome::Unavailable);
             }
             return Ok(answer);
@@ -1355,7 +1357,7 @@ impl Provider for ScriptedProvider {
         // A Find that saw the store lost answers nothing of any source it searched, the candidates among them. One that
         // met a paused store waits out its deadline, and a source that read no page stands as it was decided.
         let lost = (sources.iter()).any(|report| report.coverage == Coverage::Unavailable);
-        if lost && !self.waits_out(request.deadline_ms) {
+        if lost && !self.waits_out(binding, request.deadline_ms) {
             candidates.clear();
             for report in &mut sources {
                 if report.coverage != Coverage::Denied {
@@ -1464,7 +1466,7 @@ impl Provider for ScriptedProvider {
             },
         };
         if outcome == ReadOutcome::Unavailable {
-            self.waits_out(request.deadline_ms);
+            self.waits_out(binding, request.deadline_ms);
         }
         Ok(ReadAnswer {
             request_id: Some(request.request_id.clone()),

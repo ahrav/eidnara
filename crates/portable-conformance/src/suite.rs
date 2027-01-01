@@ -1107,7 +1107,7 @@ impl Run<'_> {
 
     /// Holds a `write` to its case, and to `denied` exactly where its binding does not allow it, and moves the memory of one
     /// that is `written`. A build that answers one `denied` serves version 2, which defines it. One that is sent again is held
-    /// to the first answer where it is `written`, and moves nothing.
+    /// to the first answer where it is `written`, and moves nothing, but behind a pause that the `write` met, which it settles.
     fn write(&mut self, state: &mut CaseState, write: &WriteStep) -> Result<(), String> {
         let request_id = self.request_id();
         let (gateway, handle_of, expect, request) = match write {

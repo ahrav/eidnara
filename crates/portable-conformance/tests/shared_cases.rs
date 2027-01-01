@@ -71,6 +71,8 @@ impl Provider for Planted {
         self.behind = false;
         self.hidden.clear();
         self.copied.clear();
+        (self.paused, self.held, self.late) = (false, None, None);
+        self.dropped.clear();
         self.inner.open(scan_bound)
     }
 
@@ -262,26 +264,29 @@ fn the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_a
 #[test]
 fn the_files_of_cases_1_and_4_fail_each_wrong_provider_at_the_step_that_holds_it() {
     let dir = fixtures_version_2_dir();
-    let cases = load_cases(&dir).expect("the cases load");
+    let case_of = |file: &str| {
+        let text = std::fs::read(dir.join(file).with_extension("json")).expect("the file reads");
+        [serde_json::from_slice::<Case>(&text).expect("the file decodes")]
+    };
     let unreached = "does not reach by the result's source";
     let [timeout, twice, deleted, ranked] = [
-        "shared case 4, a timeout and a late reply:",
-        "shared case 4, no duplicate effect:",
-        "shared case 4, a deletion that stays:",
-        "shared case 1, a ranking over the host's own records:",
+        "shared-case-4-timeout-and-late-reply",
+        "shared-case-4-write-of-unknown-outcome",
+        "shared-case-4-deletion-stays-absent",
+        "shared-case-1-ranking-over-host-records",
     ];
     let faults = [
         (timeout, Fault::CompleteAtItsDeadline, 7, "the reports are"),
         (timeout, Fault::AnswersLate, 10, "the answer's request id"),
-        (twice, Fault::WritesTwice, 7, "a key no put of the case"),
+        (twice, Fault::WritesTwice, 8, "a key no put of the case"),
         (deleted, Fault::ReceiptAheadOfTheEffect, 10, unreached),
         (ranked, Fault::ServesAnothersOwn, 9, unreached),
     ];
     let serving = || ScriptedProvider::both_versions().with_write();
-    for (name, fault, step, said) in faults {
-        let passed = planted(&cases, name, serving(), None);
-        assert_eq!(passed, CaseResult::Pass, "{name}");
-        let failed = planted(&cases, name, serving(), Some(fault));
+    for (file, fault, step, said) in faults {
+        let passed = planted(&case_of(file), "", serving(), None);
+        assert_eq!(passed, CaseResult::Pass, "{file}");
+        let failed = planted(&case_of(file), "", serving(), Some(fault));
         assert!(
             matches!(&failed, CaseResult::Fail { step: Some(at), reason }
                 if *at == step && reason.contains(said)),
@@ -290,33 +295,50 @@ fn the_files_of_cases_1_and_4_fail_each_wrong_provider_at_the_step_that_holds_it
     }
     let files = std::fs::read_dir(&dir).expect("the directory lists");
     let files = files.map(|entry| entry.expect("an entry").path());
-    let held = files.filter(|file| own_cases::holder(file) == Some("shared_cases"));
-    let named: HashSet<&str> = faults.iter().map(|row| row.0).collect();
-    assert_eq!(held.count(), named.len());
+    let mine = Some(own_cases::Holder::SharedCases);
+    let held: HashSet<_> = files
+        .filter(|file| own_cases::holder(file) == mine)
+        .collect();
+    let rows = faults.map(|row| dir.join(row.0).with_extension("json"));
+    assert_eq!(held, rows.into(), "a file with no row");
 }
 
 /// The steps of the loader's test, each behind the word that it is written with there: on the gateway `g`, but for the
-/// second Bind and the resend on `h`.
+/// two Binds and the resend on `h`.
 const STEPS: &str = r#"
-bind {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}
+bind {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_references"], "operations": ["find", "read", "write", "capture", "infer"], "expect": {"bound": {}}}}
 other {"bind": {"gateway": "h", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}
+same {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}}
 lost {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}}
 found {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 1}}}
+records {"find": {"gateway": "g", "query": "delta", "sources": ["host_records"], "limit": 5, "deadline_ms": 50, "expect": {"count": 0}}}
+candidates {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "candidates": [], "expect": {"count": 0}}}
+wordless {"find": {"gateway": "g", "query": "", "sources": ["memory"], "limit": 5, "deadline_ms": 50, "expect": {"count": 0}}}
 read {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 50, "expect": {"outcome": "unavailable"}}}
 held {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": "unavailable"}}
+own {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "handle_of": "g", "name": "held", "expect": "unavailable"}}
+second {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "more", "expect": "unavailable"}}
+unnamed {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "expect": "unavailable"}}
+refer {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["delta"]}}, "name": "held", "expect": "unavailable"}}
 put {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 50, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "r"}}}, "name": "held", "expect": {"written": {"memory": "new"}}}}
 again {"write": {"gateway": "g", "again": "held", "expect": {"written": {"memory": "new"}}}}
 elsewhere {"write": {"gateway": "h", "again": "held", "expect": {"written": {"memory": "new"}}}}
 denied {"write": {"gateway": "g", "again": "held", "expect": "denied"}}
 statement {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "r", "writer": "assistant", "lineage": "m"}}
+offer {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is a kite"}]}}, "expect": "accepted"}}
+piece {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"work": {"piece": "kite"}}, "expect": "work"}}
+work {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"work": {}}, "expect": "work"}}
+taken {"capture": {"gateway": "g", "deadline_ms": 50, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "delta is a kite", "speaker": "user"}]}}, "expect": "taken"}}
 "#;
 
 /// The loader takes a pause that a later step lets go, with a Find, a Read and a named `write` between and the `write`
-/// sent again behind the release, and refuses each case that differs from it in the one way named: a case that ends
-/// paused, a release with nothing paused, a second pause, a pause of a lost store, each other step at a paused store, a
-/// call there on a gateway that was bound ahead of a restart, a
-/// Find there that expects a result, and a `write` that met the pause and is not sent again first, or is sent again as
-/// `denied` or for another principal.
+/// sent again behind the release, also on another binding of its principal where the first send named its own handle, and
+/// a pause behind a lease that a `result` ended. It refuses each case that differs in the one way named: a case that ends
+/// paused, a release with nothing paused, a second pause, a pause of a lost store or under a lease, named or not, each
+/// other step at a paused store, a call there on a gateway that was bound ahead of a restart, a Find there of the host's
+/// records, with candidates, with no term or that expects a result, a second `write` there, one with no name and one
+/// of `host_references`, and a `write` that met the pause and is not sent again first, or is sent again as `denied` or
+/// for another principal. Each row of the pause's own rule is held to that rule's words.
 #[test]
 fn the_loader_takes_a_pause_that_is_let_go_and_refuses_each_that_no_answer_can_meet() {
     let steps = || STEPS.lines().filter_map(|line| line.split_once(' '));
@@ -332,20 +354,33 @@ fn the_loader_takes_a_pause_that_is_let_go_and_refuses_each_that_no_answer_can_m
             .expect("a case")
             .check()
     };
-    assert_eq!(check("bind paused lost read held resumed again"), Ok(()));
+    for taken in [
+        "bind paused lost read held resumed again",
+        "bind same paused own resumed elsewhere",
+        "bind offer piece taken paused lost resumed",
+    ] {
+        assert_eq!(check(taken), Ok(()), "{taken}");
+    }
+    let (sent, leased) = ("a paused store is sent", "a lease's time runs on");
     let refused = [
         ("bind paused lost", "ends at a paused store"),
         ("bind resumed", "a paused one resumed"),
-        ("bind paused paused resumed", "a paused store is sent"),
+        ("bind paused paused resumed", sent),
         ("bind unavailable paused", "a store that answers is paused"),
-        ("bind paused restarted", "a paused store is sent"),
-        (
-            "bind restarted paused lost resumed",
-            "a paused store is sent",
-        ),
-        ("bind paused statement resumed", "a paused store is sent"),
-        ("bind paused other resumed", "a paused store is sent"),
-        ("bind paused put resumed", "a paused store is sent"),
+        ("bind offer piece paused lost resumed", leased),
+        ("bind offer work paused lost resumed", leased),
+        ("bind paused restarted", sent),
+        ("bind restarted paused lost resumed", sent),
+        ("bind restarted paused read resumed", sent),
+        ("bind paused statement resumed", sent),
+        ("bind paused other resumed", sent),
+        ("bind paused put resumed", sent),
+        ("bind paused records resumed", sent),
+        ("bind paused candidates resumed", sent),
+        ("bind paused wordless resumed", sent),
+        ("bind paused unnamed resumed", sent),
+        ("bind paused refer resumed", sent),
+        ("bind paused held second resumed", sent),
         ("bind paused found resumed", "finds no memory"),
         ("bind paused held resumed", "leaves open"),
         ("bind paused held resumed lost again", "behind the release"),

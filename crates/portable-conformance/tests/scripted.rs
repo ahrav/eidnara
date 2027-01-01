@@ -2921,3 +2921,56 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
     let body = find_carrying(&mut provider, &handle, &[hosted], "kilo", 5, &carried);
     assert_eq!(body, nothing(&[(hosted, Coverage::Denied)]));
 }
+
+/// A paused store holds the request of a binding that stands to its deadline, and a candidate's result stands as it was
+/// decided, since its source read no page. A binding that a restart lost is answered as at a lost store, at once and
+/// with the candidate gone. Rejects a provider whose pause stands in for the loss: it holds the lost binding's Find to
+/// its deadline and answers its candidate.
+#[test]
+fn a_pause_holds_a_binding_that_stands_to_its_deadline_and_leaves_a_lost_one_lost() {
+    let mut provider = opened();
+    put(&mut provider, "a", "kilo");
+    let sources = ["memory", HOST_RECORDS_SOURCE];
+    let old = handle_on(&mut provider, &sources);
+    let restarted = provider.set_store(&StoreState::Restarted);
+    restarted.expect("the store restarts");
+    let BindBody::Bound { handle: new, .. } =
+        bind_on(&mut provider, "h", "bind", &sources, &["find"], vec![1]).body
+    else {
+        panic!("a Bind behind the restart is bound");
+    };
+    provider
+        .set_store(&StoreState::Paused)
+        .expect("the store pauses");
+    let deadline = std::time::Duration::from_millis(300);
+    let mut found = |gateway: &str, handle: &str| {
+        let candidate = Candidate {
+            source: HOST_RECORDS_SOURCE.into(),
+            key: "c".into(),
+            revision: 1,
+            fields: vec!["kilo".into()],
+        };
+        let request = FindRequest {
+            request_id: "find".into(),
+            handle: handle.into(),
+            query: "kilo".into(),
+            sources: sources.map(String::from).to_vec(),
+            limit: 5,
+            deadline_ms: 300,
+            candidates: Some(vec![candidate]),
+        };
+        let began = std::time::Instant::now();
+        let answer = provider.find(gateway, &sent(request));
+        match answer.expect("the call completes").body {
+            FindBody::Found { results, sources } => (results.len(), sources, began.elapsed()),
+            refused => panic!("{refused:?}"),
+        }
+    };
+    let lost = Coverage::Unavailable;
+    let (results, reported, took) = found("g", &old);
+    let none = reports(&[("memory", lost), (HOST_RECORDS_SOURCE, lost)]);
+    assert_eq!((results, reported, took < deadline), (0, none, true));
+    let (results, reported, took) = found("h", &new);
+    let held = reports(&[("memory", lost), (HOST_RECORDS_SOURCE, COMPLETE)]);
+    assert_eq!((results, reported, took >= deadline), (1, held, true));
+}

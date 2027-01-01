@@ -332,8 +332,19 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
     end(&daemon, made_on).await;
 }
 
+/// A project's checkout, its own tier, which may turn its memory off, and the Bind of a writing binding that maps it.
+fn switched(daemon: &Daemon) -> (PathBuf, PathBuf, BindRequest) {
+    let directory = checkout(daemon, "checkout");
+    let tier = project_tier(daemon, &directory);
+    let mut request = writing("ws-switch", "p-1", "s-1");
+    let of_project = mapped("b-1", "ws-switch", &directory);
+    (request.directory, request.existing_project) = (of_project.directory, true);
+    (directory, tier, request)
+}
+
 /// Shared acceptance case 4, the switch: a record that is deleted while memory is off stays absent once it is on again.
-/// The binding made while memory was on keeps its switch, so its `retire` takes effect behind the change to `false`,
+/// The binding made while memory was on keeps its switch, so its `retire` takes effect behind the change to `false`: it
+/// read the pair as content ahead of it, and reads it as `missing` and finds the record beside it alone behind it,
 /// where a binding made since is answered as for a project that holds no memory. Behind the change back to `true` a new
 /// binding finds the record beside it alone and reads the retired pair as `missing`. The record beside it is the control
 /// that the new binding is served the project's memory. A daemon that serves, behind the switch, what stood when memory
@@ -341,11 +352,7 @@ async fn a_binding_keeps_the_switch_it_was_made_under_until_it_ends() {
 #[tokio::test]
 async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again() {
     let daemon = Daemon::start().await;
-    let directory = checkout(&daemon, "checkout");
-    let tier = project_tier(&daemon, &directory);
-    let mut request = writing("ws-switch", "p-1", "s-1");
-    let of_project = mapped("b-1", "ws-switch", &directory);
-    (request.directory, request.existing_project) = (of_project.directory, true);
+    let (directory, tier, request) = switched(&daemon);
     let made_on = Writer::of(daemon.unhurried(), &request).await;
     let gone = pair_of(&made_on.write("gone", put("a velvet harbor")).await);
     let kept = pair_of(&made_on.write("kept", put("a velvet quay")).await);
@@ -354,8 +361,11 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
     let made_off = Writer::of(daemon.unhurried(), &request).await;
     let none = Vec::<String>::new();
     assert_eq!(made_off.found("velvet").await, none);
+    assert_eq!(made_on.read(&gone).await["outcome"], "content");
     let retired = made_on.write("retire", retire(&gone)).await;
     assert_eq!(retired, named("written", &gone));
+    assert_eq!(made_on.read(&gone).await, said("missing"));
+    assert_eq!(made_on.found("velvet").await, [&*kept.0]);
     assert_eq!(made_off.found("velvet").await, none);
     assert_eq!(made_off.read(&gone).await, said("missing"));
 
@@ -365,6 +375,29 @@ async fn a_record_retired_while_memory_is_off_stays_absent_once_it_is_on_again()
     assert_eq!(behind.read(&gone).await, said("missing"));
     assert_eq!(behind.read(&kept).await["outcome"], "content");
     assert_eq!(made_off.found("velvet").await, none);
+    for writer in [made_on, made_off, behind] {
+        end(&daemon, writer.gateway).await;
+    }
+}
+
+/// Shared acceptance case 4, a deletion that was owed: a `retire` that a binding made while memory was off was answered
+/// `denied` changed nothing. Sent again on a binding made once memory is on, ahead of that binding's first Find, it is
+/// `written`, and the Find names nothing of the record. The tests beside this one search first and retire then. A daemon
+/// that held the denial against the `write_id`, or whose Find still named the record behind the `written`, fails here.
+#[tokio::test]
+async fn a_retire_denied_while_memory_was_off_is_written_ahead_of_the_first_find_behind_it() {
+    let daemon = Daemon::start().await;
+    let (directory, tier, request) = switched(&daemon);
+    let made_on = Writer::of(daemon.unhurried(), &request).await;
+    let gone = pair_of(&made_on.write("gone", put("a velvet harbor")).await);
+    switch_memory(&daemon, &directory, &tier, OFF).await;
+    let made_off = Writer::of(daemon.unhurried(), &request).await;
+    assert_eq!(made_off.write("owed", retire(&gone)).await, said("denied"));
+    switch_memory(&daemon, &directory, &tier, ON).await;
+    let behind = Writer::of(daemon.unhurried(), &request).await;
+    let owed = behind.write("owed", retire(&gone)).await;
+    assert_eq!(owed, named("written", &gone));
+    assert_eq!(behind.found("velvet").await, Vec::<String>::new());
     for writer in [made_on, made_off, behind] {
         end(&daemon, writer.gateway).await;
     }
