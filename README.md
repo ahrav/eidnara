@@ -1772,7 +1772,8 @@ Eidnara's files are removed. While the plugin is on, the next session begins to 
 A session from before the delete that goes on offers what you typed in it in the last 48 hours for memory again, and in
 Pi each answer of the agent that is still in its context window, however old, so a rule that you deleted with the store
 can come back. To keep them out, change a value in your user file behind the delete and before you open the harness, or
-begin new sessions; where you turned `source_capture.enabled` or `memory_reviewer.enabled` on, only new sessions do.
+begin new sessions; where you turned `source_capture.enabled` or `memory_reviewer.enabled` on, turn both off there too
+before you open the harness, or begin new sessions.
 OpenCode's database keeps what was deleted in its free pages. To clear them, close OpenCode, keep a copy of
 `opencode/opencode.db`, with its `-wal` where one stands, and run OpenCode's own
 `opencode db "VACUUM"` and
