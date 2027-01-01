@@ -218,8 +218,10 @@ const EXPIRED_SOURCES_SQL: &str = "SELECT job.project,job.job_id,job.harness,job
 const UNPREPARED_IN_QUEUE_SQL: &str = "SELECT COUNT(*),MIN(created_at_ms),COALESCE(SUM(session_id<>?3 AND rowid<=?4),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 /// Whether the queue holds anything, and where ?3 names a session a frozen plan, a source of it, or one above rowid ?4.
 const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND (?3 IS NULL OR prepared_json IS NOT NULL OR session_id=?3 OR rowid>?4))";
-/// The pending sources of one harness, `?1`, with a frozen plan and without, over every project, each with its project.
-const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+/// The pending sources of one harness, `?1`, with a frozen plan and without, over every project, each with its project. As
+/// [`PENDING_OF_PROJECT_SQL`] does, it reads the rows, the finished ones too, and no index: a damaged one can hide a row
+/// that waits, or list one that waits no more. A person asks for it by hand.
+const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The last row behind row `?2` of each message of the project that the JSON array `?3` names, as pairs of a session
 /// and a message id, with the clock of its enqueue and whether the queue holds a further row of the message: SQLite
@@ -2272,6 +2274,10 @@ impl MemoryStore {
     /// With `through`, the bound of [`UnpreparedCaptures`], it takes no source that was queued behind the
     /// question. One of the counted that got a plan since goes too. One that completed or left the queue since is passed
     /// over, and none goes in its place.
+    ///
+    /// # Errors
+    ///
+    /// Fails where the write does, also for one source that it could not clear, with nothing written.
     pub fn drop_unprepared_captures(
         &self,
         project: &str,
@@ -2290,7 +2296,11 @@ impl MemoryStore {
                 } else if through.is_some_and(|through| rowid > through) {
                     dropped.since += 1;
                 } else {
-                    tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![owner, job, now_ms, CAPTURE_DROPPED])?;
+                    // A row that a trigger keeps still waits with its text and its plan.
+                    if changed != 1 {
+                        return Err(rusqlite::Error::StatementChangedRows(changed));
+                    }
                     retire_capture_scans(tx, &self.memory_capture_said_at, &owner, &job)?;
                     self.mark_text_cleared();
                     dropped.count += 1;
@@ -6862,6 +6872,101 @@ mod tests {
         }
     }
 
+    /// Each row of the queue as it stands, in the order of arrival, by no index.
+    fn queue_as_it_stands(store: &MemoryStore) -> Vec<String> {
+        let rows = "SELECT json_array(message_id,project,text,prepared_json,commit_seq,abandoned_at_ms,last_error)
+                    FROM memory_capture_jobs NOT INDEXED ORDER BY rowid";
+        let read = store.with_conn_for_test(|conn| {
+            let mut rows = conn.prepare(rows)?;
+            rows.query_map([], |row| row.get(0))?.collect()
+        });
+        read.unwrap()
+    }
+
+    /// The rows say what waits, and no index. The pending index still lists a message that was given up, one that gave its
+    /// memory and one under the project that it had: the count and the drop pass over them and take the one that waits.
+    /// Where the index does not list one that waits, the count names it, and the drop fails and changes nothing, since its
+    /// entry does not fit the row. Rejects a count or a drop that trusts the index.
+    #[test]
+    fn a_drop_goes_by_the_rows_where_a_damaged_index_says_otherwise() {
+        for is_hidden in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            for index in 0..4 {
+                let source = numbered_source(index, "An unread project fact.");
+                accepted(store.enqueue_memory_capture(source, 1).unwrap());
+            }
+            let behind_the_index = if is_hidden {
+                let ends = "UPDATE memory_capture_jobs SET abandoned_at_ms=1,text='',last_error='model_failed'
+                            WHERE message_id='native-0'";
+                store.execute_tag_sql_for_test(ends).unwrap();
+                "UPDATE memory_capture_jobs SET abandoned_at_ms=NULL,text='A fact.',prepared_json='[]',last_error=NULL
+                 WHERE message_id='native-0'"
+            } else {
+                "UPDATE memory_capture_jobs SET abandoned_at_ms=1,text='',last_error='model_failed'
+                 WHERE message_id='native-1';
+                 UPDATE memory_capture_jobs SET commit_seq=7,text='' WHERE message_id='native-2';
+                 UPDATE memory_capture_jobs SET project='/other' WHERE message_id='native-3'"
+            };
+            drop(store);
+            change_behind_the_pending_index(dir.path(), behind_the_index);
+            let store = MemoryStore::open_for_test(dir.path(), "capture");
+            let before = queue_as_it_stands(&store);
+            let counted = store.unprepared_by_project("/project", "pi", false);
+            let counted = counted.unwrap();
+            let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+            let behind = queue_as_it_stands(&store);
+            if is_hidden {
+                assert_eq!((counted.count, counted.elsewhere), (4, 0));
+                assert!(dropped.is_err(), "{dropped:?}");
+                assert_eq!(behind, before);
+            } else {
+                let (count, elsewhere) = (1, 1);
+                assert_eq!((counted.count, counted.elsewhere), (count, elsewhere));
+                let waits = "SELECT rowid FROM memory_capture_jobs WHERE message_id='native-0'";
+                let waits =
+                    store.with_conn_for_test(|conn| conn.query_row(waits, [], |row| row.get(0)));
+                assert_eq!(counted.through, waits.unwrap());
+                let taken = DroppedCaptures {
+                    count,
+                    since: 0,
+                    elsewhere,
+                };
+                assert_eq!(dropped.unwrap(), taken);
+                assert_eq!(behind[1..], before[1..]);
+                assert_ne!(behind[0], before[0]);
+            }
+        }
+    }
+
+    /// A message that the store keeps as it was, with no error, is not told as dropped: the drop fails and takes back what
+    /// it wrote of the message ahead of it. Rejects a drop that counts each row that it names in a write.
+    #[test]
+    fn a_drop_that_changes_one_message_less_than_it_names_changes_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        for index in 0..2 {
+            let source = numbered_source(index, "An unread project fact.");
+            let id = accepted(store.enqueue_memory_capture(source, 1).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            store.prepare_memory_capture(row, "[]").unwrap();
+        }
+        let audits = || -> i64 {
+            let count = "SELECT COUNT(*) FROM scan_owner_copies";
+            let read = store.with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)));
+            read.unwrap()
+        };
+        let keeps = "CREATE TRIGGER keeps BEFORE UPDATE ON memory_capture_jobs WHEN OLD.message_id='native-1'
+                     BEGIN SELECT RAISE(IGNORE); END";
+        store.execute_tag_sql_for_test(keeps).unwrap();
+        let before = (queue_as_it_stands(&store), audits());
+        assert!(before.1 > 0);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert!(dropped.is_err(), "{dropped:?}");
+        assert_eq!((queue_as_it_stands(&store), audits()), before);
+    }
+
     /// A restore takes what was first queued at the archive's time or later, of each principal and with a frozen plan too,
     /// and what a harness offered again meanwhile counts from its first time. Rejects a restore that leaves a message of
     /// the archive's own millisecond, one that takes the project's own queue alone or a source that has its outcome, and a
@@ -9422,10 +9527,16 @@ mod tests {
                 })
                 .unwrap()
         };
-        offer("gone", "dropped");
+        let dropped = offer("gone", "dropped");
+        let of_the_text = audits();
+        let row = store.capture_row_for_test("/project", &dropped);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert!(audits() > of_the_text);
         store
             .drop_unprepared_captures("/project", "pi", false, None, 2)
             .unwrap();
+        assert_eq!(audits(), 0, "the drop takes the audit of the plan too");
         offer("kept", "waits");
         let kept = audits();
         assert!(kept > 0);

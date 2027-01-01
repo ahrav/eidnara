@@ -2545,7 +2545,8 @@ const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
 /// waits for the store's connection, and then for another process's writer as each statement of the store does. The look at
 /// the user's file ahead of them can take two seconds more, and the plugins give the whole call 15.
 const DROP_WAITS: Duration = Duration::from_secs(10);
-/// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
+/// How long the daemon's pass waits at most for such a truncation. Every other call of the store waits behind it, so it is
+/// half a second.
 pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
 
 /// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
