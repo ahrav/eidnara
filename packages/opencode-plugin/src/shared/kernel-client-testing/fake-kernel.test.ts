@@ -322,12 +322,16 @@ describe("FakeKernel admission classes", () => {
     });
 
     it("answers invalid_input to an operation it does not serve, an erase among them", () => {
-        for (const op of ["erase_decision", "no_such_operation"]) {
+        for (const operation of [
+            { op: "erase_decision", object_id: "mem_old", operator_id: "operator" },
+            { op: "refer_reference", key: "key", revision: 1, order: 1, fields: ["field"] },
+            { op: "retire_reference", key: "key", revision: 1 },
+            { op: "no_such_operation" },
+        ]) {
             const kernel = new FakeKernel();
-            const reply = kernel.reply(
-                commitCall([{ op, object_id: "mem_old", operator_id: "operator" }]),
-            );
+            const reply = kernel.reply(commitCall([operation]));
             expect(reply).toEqual({ state: { kind: "invalid", reason: "invalid_input" } });
+            expect(kernel.tip).toBe(0);
         }
     });
 

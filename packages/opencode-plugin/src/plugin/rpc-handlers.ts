@@ -43,6 +43,7 @@ import { formatSearchAdmission } from "../shared/admission-status";
 import { cancelAugmentation } from "../shared/augmentation-wait";
 import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { CaptureQueue } from "../shared/capture-queue";
+import { newNameLine } from "../shared/changed-name";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
@@ -1155,11 +1156,14 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff && foldAuthority?.edits_alone === undefined)
             detail.foldAuthorityLines?.push(`- ${compactionOff}`);
-        // What is said in a subagent's session is never taken, whatever a file says.
-        const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
+        // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
+        // that its own instance has seen deleted, while that instance still remembers the deletion.
+        const offersNothing =
+            detail.isSubagent || owner?.liveSessionState.deletedSessions.has(sessionId);
+        const projectOff = offersNothing ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const noFold = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
-        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
+        const offers = offersNothing ? undefined : owner?.offersCapture(dir);
         const memory = [
             unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
@@ -1174,7 +1178,9 @@ export function registerRpcHandlers(
             ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
-        const capture = captureStatusText(inputs.moduleStatus, offers === true);
+        const changed = newNameLine(inputs.person);
+        const isUnnamed = !inputs.person && !changed;
+        const capture = captureStatusText(inputs.moduleStatus, offers === true, isUnnamed);
         if (capture !== undefined) detail.captureStatus = capture;
         // The memory commands refuse a session whose directory is a fallback in the owner's own instance, which can have looked
         // for none yet. Without an owner nobody here knows whether they refuse it.
@@ -1182,7 +1188,7 @@ export function registerRpcHandlers(
         const isPinned = live?.sessionDirectoryBySession.has(sessionId);
         const isFallback = isPinned && live?.namedDirectoryBySession.get(sessionId) !== dir;
         const memoryClient = owner && !isFallback ? inputs.memoryClient : undefined;
-        detail.personLine = sessionNameLines(inputs.person, memoryClient);
+        detail.personLine = sessionNameLines(inputs.person, memoryClient) + changed;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
     });

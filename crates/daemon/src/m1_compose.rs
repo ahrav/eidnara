@@ -13,10 +13,7 @@ use crate::decay_render::{
     live_claims, render_rows,
 };
 use crate::injection::ArrayView;
-use crate::m0_compose::trim_user_profile_to_budget;
-use crate::memory_render::{
-    M1_PLACEHOLDER, assemble_m1, render_new_history_segments, render_user_profile_block,
-};
+use crate::memory_render::{M1_PLACEHOLDER, assemble_m1, render_new_history_segments};
 use crate::served_text::served;
 use crate::wire::split_block_id;
 
@@ -71,10 +68,10 @@ pub struct M1RevisionReadTimings {
     pub notes_ms: f64,
 }
 
-/// The user-profile version an m1 revision signal hashes: the stored version
-/// while the profile block is composed or memory is disabled, and 0 while an
-/// enabled memory has automatic injection switched off, so a profile the
-/// request does not carry moves no revision.
+/// The user-profile version an m1 revision signal hashes: 0 while an enabled
+/// memory has automatic injection switched off, and else the stored version.
+/// No m1 is composed with a profile. The value stays as earlier builds hashed
+/// it, so that each stored digest holds and no stored m1 is rendered anew for it.
 pub(crate) fn signalled_user_profile_version(
     memory_auto_inject: bool,
     memory_enabled: bool,
@@ -130,7 +127,6 @@ pub struct M1Composition {
     pub body: Option<String>,
     pub new_coverage: Option<(String, u64)>,
     pub note_deliveries: Vec<NoteDelivery>,
-    pub profile_rendered: bool,
     pub notes_block: String,
 }
 
@@ -295,23 +291,18 @@ fn render_memory_updates(segments: &[StoredHistorySegment]) -> String {
     )
 }
 
-/// Composes new history_segments, a changed user profile, and newly claimed notes.
+/// Composes new history_segments and newly claimed notes.
 ///
 /// Renders up to `row_cap` of the newest history_segments above the folded sequence, oldest
 /// first; [`M1Composition::body`] is `None` when more exist. Store failures return as-is.
-/// User profile budget units are tokens. Profile trimming receives 25 percent of that budget, clamped to at least one token.
-#[allow(clippy::too_many_arguments)]
 pub fn compose_m1(
     store: &MemoryStore,
     note_project_path: &str,
     session_id: &str,
     meta: &ModuleMeta,
     now_ms: i64,
-    memory_enabled: bool,
-    user_profile_budget_tokens: f64,
     temporal_awareness: bool,
     row_cap: usize,
-    estimate_tokens: impl Fn(&str) -> usize + Copy,
 ) -> Result<M1Composition, MemoryStoreError> {
     let above =
         store.load_history_segments_above(session_id, meta.folded_history_segment_seq, row_cap)?;
@@ -324,22 +315,6 @@ pub fn compose_m1(
         .map(|newest| (newest.end_message_id, newest.end_message as u64))
         .filter(|(_, end)| Some(*end) > meta.coverage_ordinal);
 
-    let (new_user_profile_block, profile_rendered) =
-        if memory_enabled && meta.user_profile_version != meta.m1_user_profile_version {
-            let profile = trim_user_profile_to_budget(
-                store.load_active_user_memories()?,
-                (user_profile_budget_tokens.max(1.0) * 0.25)
-                    .floor()
-                    .max(1.0),
-                estimate_tokens,
-            );
-            let block = render_user_profile_block(&profile, "new-user-profile");
-            let rendered = !block.is_empty();
-            (block, rendered)
-        } else {
-            (String::new(), false)
-        };
-
     let (notes_block, note_deliveries) = claim_and_render_notes(
         store,
         note_project_path,
@@ -348,24 +323,18 @@ pub fn compose_m1(
         &format!("m1:{}:{now_ms}", meta.m1_revision),
         now_ms,
     )?;
-    let profile_and_notes = [new_user_profile_block.as_str(), notes_block.as_str()]
-        .into_iter()
-        .filter(|block| !block.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
     Ok(M1Composition {
         body: (!above.overflow).then(|| {
             assemble_m1(
                 &memory_updates,
                 &new_history_segments_block,
                 "",
-                &profile_and_notes,
+                &notes_block,
                 M1_PLACEHOLDER,
             )
         }),
         new_coverage,
         note_deliveries,
-        profile_rendered,
         notes_block,
     })
 }

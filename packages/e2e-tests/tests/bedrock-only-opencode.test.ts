@@ -42,6 +42,7 @@ import {
     type SpawnedOpencode,
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import {
     buildDirectHostFixture,
     HermeticHostStack,
@@ -233,6 +234,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             credentialSource: AWS_ENV,
             daemonConfig: DAEMON_CONFIG,
         });
+        await awaitStore(host, env.workdir);
         opencode = await spawnOpencode({
             mockProviderURL: peers.sentinel.http1Url,
             existingEnv: env,
