@@ -2,6 +2,7 @@
 //! person on the same root or a second one, and what a served delete drops of this process.
 
 use super::super::named_files_tests::{NOTES, observed_use, write as write_named_files};
+use super::super::question_and_act_tests::{ASKED, a_runtime, leave_at};
 use super::super::source_capture_tests::{live, pi_request, settle};
 use super::*;
 use kernel::source_identity::OccurrenceClass::Messages;
@@ -22,13 +23,6 @@ enum Place {
 }
 
 const PLACES: [Place; 2] = [Place::AtTheGate, Place::BehindTheKernelStep];
-
-fn a_runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-}
 
 /// The delete of `ses` on `route` with `beside` run at `place` of it, which is handed what a held gate guards: the
 /// delete's answer, or its error's text. A delete that is refused at the gate has not come as far as the other place. One
@@ -291,12 +285,12 @@ fn a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records() 
     assert_eq!((answer, is_marked()), (json!(ANOTHER_ROOTS_SESSION), true));
 }
 
-/// A delete is let in by its live route alone: of a session whose rows have gone from the store, and of one whose last
-/// pass a delete overtook, which put the root back behind that delete. The route closes, and another project's first pass
-/// commits: the delete is refused, and that session stands with its waiting message. A first pass of its own project
-/// refuses it nothing, and the delete then takes the messages of its own route and leaves the other project's. Fails for
-/// a proof that settles the root with no row behind it, at either read, and for one that lets the write ahead of the
-/// Kernel's step, or the sweep, take every queue.
+/// A delete that asks while its route is live, of a session whose rows have gone from the store, and of one whose last pass a
+/// delete overtook. The first is let in by that route alone; of the second the process holds no proof, and nothing refuses
+/// it. The route closes, and another project's first pass commits: the delete is refused, and that session stands with its
+/// waiting message. A first pass of its own project refuses it nothing, and the delete then takes the messages of its own
+/// route and leaves the other project's. Fails for a proof that settles the root with no row behind it, at either read, and
+/// for one that lets the write ahead of the Kernel's step, or the sweep, take every queue.
 #[test]
 fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_session() {
     for place in PLACES {
@@ -332,7 +326,8 @@ fn a_proof_with_nothing_stored_behind_it_takes_nothing_of_another_projects_sessi
             runtime.block_on(passes_settled(&handler));
             assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()), "{case}");
             let own = canonical_root(&project);
-            assert!(handler.process_proves_session("ses", &own, false), "{case}");
+            let is_proven = handler.process_proves_session("ses", &own, false);
+            assert_eq!(is_proven, !is_overtaken, "{case}");
             let queue = capture_key(&other);
             a_message_waits(&store, &queue);
 
@@ -1048,5 +1043,167 @@ async fn a_served_delete_drops_the_capture_state_of_its_own_projects_and_of_no_o
         let new = [&own, &theirs].map(|binding| usage.prepare_summary(binding).is_some());
         assert_eq!(new, [false, stays], "new runs");
         assert!(usage.status(&own).is_none());
+    }
+}
+
+type Beside = Box<dyn FnOnce(&tokio::runtime::Runtime, &Handler) + Send>;
+
+/// `beside` as a hook, which runs it on a thread and a runtime of its own.
+fn on_its_own_thread(handler: &Arc<Handler>, beside: Beside) -> Box<dyn FnOnce() + Send> {
+    let core = Arc::clone(handler);
+    Box::new(move || {
+        let beside = std::thread::spawn(move || beside(&a_runtime(), &core));
+        beside.join().unwrap();
+    })
+}
+
+fn answered_ok(runtime: &tokio::runtime::Runtime, handler: &Handler, route: u16, request: Value) {
+    let answer = runtime.block_on(answer_on(handler, route, request));
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+}
+
+fn holds_a_root(handler: &Handler) -> bool {
+    let roots = handler.transform_session_roots.lock().unwrap();
+    roots.get("ses").is_some_and(|roots| !roots.is_empty())
+}
+
+/// A pass is held while a delete takes the session, its route closes and a call of another project, which takes no turn in
+/// the session's lane as a pass would, begins a session of the id. It ends behind them, and the process holds no root of its
+/// project then: that project's next status and delete are refused, and the rows and the message that waits stand. It is so
+/// too where the process held the root ahead of the pass, by an earlier one: the delete was of that session. A pass that
+/// commits nothing is held behind its last lineage question. There it is refused, also on a route that names a person,
+/// whose mark such a pass writes by itself; and where no other session has begun, it is accepted and leaves no root. It
+/// rejects a root that is written with no look at the count of deletes, by which that delete takes both, a count of deletes
+/// that is read behind the question, and a proof held ahead of the pass that is written back behind it.
+#[test]
+fn a_pass_that_a_delete_overtook_leaves_no_proof() {
+    for (is_held, commits, begins, person) in [
+        (false, true, true, None),
+        (true, true, true, None),
+        (false, false, true, None),
+        (false, false, true, Some("alice")),
+        (false, false, false, None),
+    ] {
+        let runtime = a_runtime();
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let handler = Arc::new(handler);
+        let other = beside_the_project(&project);
+        let queue = capture_key(&other);
+        let mut binding = binding_with_harness(project.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        binding.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(DELETING), binding.clone());
+        let mut window = request(vec![ck("m1", 1, "a")]);
+        if is_held {
+            runtime.block_on(accepted_pass(&handler, DELETING, window));
+            assert!(holds_a_root(&handler));
+            window = request(vec![ck("m1", 1, "a"), ck("m2", 2, "b")]);
+        }
+        let (stored, root, waits_in) = (Arc::clone(&store), other.clone(), queue.clone());
+        let beside: Beside = Box::new(move |runtime, handler| {
+            answered_ok(runtime, handler, DELETING, delete_ses());
+            if !begins {
+                return;
+            }
+            handler.unbind_route(test_route(DELETING));
+            bind_ses(handler, OTHER, &root);
+            answered_ok(runtime, handler, OTHER, todo_of_ses());
+            a_message_waits(&stored, &waits_in);
+        });
+        let beside = on_its_own_thread(&handler, beside);
+        if commits {
+            *handler.after_transform_commit.lock().unwrap() = Some(beside);
+        } else {
+            window["lineage_switched"] = json!(true);
+            window["is_subagent"] = json!(true);
+            // A pass asks ahead of its turn in the lane, and again once it has it.
+            let core = Arc::clone(&handler.core);
+            leave_at(&handler, ASKED, move || leave_at(&core, ASKED, beside));
+        }
+        let passed = runtime.block_on(answer_on(&handler, DELETING, window));
+        runtime.block_on(passes_settled(&handler));
+        if begins && !commits {
+            assert_eq!(passed, ANOTHER_ROOTS_SESSION, "{person:?}");
+        } else {
+            let committed = format!("\"committed\":{commits}");
+            assert!(passed.contains(&committed), "{passed}");
+        }
+        assert!(
+            !holds_a_root(&handler),
+            "held: {is_held}, commits: {commits}, begins: {begins}, {person:?}"
+        );
+        if !begins {
+            continue;
+        }
+        assert_eq!(
+            rows_of(&store, "ses").2,
+            root_values(&other, &[]),
+            "{person:?}"
+        );
+        let stands = held(&handler, &store);
+        handler.bind_route(test_route(DELETING), binding);
+        for act in [status_with_segments(), delete_ses()] {
+            let answer = runtime.block_on(answer_on(&handler, DELETING, act));
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION, "commits: {commits}");
+        }
+        assert!(held(&handler, &store) == stands, "commits: {commits}");
+        assert_eq!(waiting(&store, &queue), [TUESDAY]);
+    }
+}
+
+/// A delete of another session runs beside an accepted pass. A session that the process held proven ahead of the pass stays
+/// proven, also with its lineage gone from the store, and one whose first pass has stored its lineage is served by that at
+/// the next question. With neither, the session is unproven until its next accepted pass, as behind a restart, and a facade
+/// tool has no session to act on. It rejects a look that drops a proof held before, and a root that is written with no
+/// look.
+#[test]
+fn a_delete_of_another_session_leaves_unproven_only_what_nothing_else_proves() {
+    let without_memory = DaemonConfig {
+        memory_auto_inject: false,
+        ..default_test_config()
+    };
+    let read_notes = json!({"name": "eidnara_note", "arguments": {"action": "read"}});
+    // Whether the pass is the session's first, whether the process holds the root behind it, and whether a tool is served.
+    for (is_first, holds, is_served) in [
+        (false, true, true),
+        (true, false, true),
+        (false, false, false),
+    ] {
+        let runtime = a_runtime();
+        let (handler, store, _dir, root) = if is_first {
+            let producer = Arc::new(ProducerState::default());
+            let opened = handler_with_store(producer, without_memory.clone());
+            bind_persons(&opened.0, &opened.3, &without_memory);
+            opened
+        } else {
+            runtime.block_on(session_made_by(NOBODYS, without_memory.clone()))
+        };
+        let handler = Arc::new(handler);
+        let another = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "another");
+        handler.bind_route(test_route(20), another);
+        if !is_first {
+            drop_lineage_rows(&store, None);
+            if !holds {
+                handler.transform_session_roots.lock().unwrap().clear();
+            }
+        }
+        let beside: Beside = Box::new(|runtime, handler| {
+            let delete = json!({"method": "session.delete", "session_id": "another"});
+            answered_ok(runtime, handler, 20, delete);
+        });
+        let beside = on_its_own_thread(&handler, beside);
+        *handler.after_transform_commit.lock().unwrap() = Some(beside);
+        for (at, (holds, is_served)) in [(holds, is_served), (true, true)].into_iter().enumerate() {
+            let passed = runtime.block_on(accepted_pass(&handler, NOBODYS, stored_window()));
+            assert_eq!(passed["committed"], json!(is_first && at == 0), "{passed}");
+            assert_eq!(holds_a_root(&handler), holds, "first: {is_first}");
+            let notes = runtime.block_on(answer_on(&handler, NOBODYS, read_notes.clone()));
+            if is_served {
+                assert!(notes.contains("\"isError\":false"), "{notes}");
+            } else {
+                let unresolved = format!("session_unresolved: {SESSION_UNRESOLVED_MESSAGE}");
+                assert_eq!(notes, unresolved);
+            }
+        }
     }
 }
