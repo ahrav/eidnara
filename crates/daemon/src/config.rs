@@ -263,8 +263,9 @@ pub struct DaemonConfig {
     pub execute_threshold_percentage: f64,
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
-    /// Whether a session that Eidnara does not summarize keeps `eidnara_reduce` and is served with its drops.
-    pub compaction_edits: bool,
+    /// `compaction.edits` of the user's file. `Some(true)`: a session that Eidnara does not summarize keeps
+    /// `eidnara_reduce` and is served with its drops. `Some(false)`: [`Self::cuts_at_the_limit_alone`].
+    pub compaction_edits: Option<bool>,
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory or the review off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on, or gave up a project's no to the review and found no file. A look that knows too little of the root sets it as well ([`ConfigCache::look`]). An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
@@ -359,7 +360,7 @@ impl Default for DaemonConfig {
             model_chain: Vec::new(),
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
-            compaction_edits: false,
+            compaction_edits: None,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -592,14 +593,21 @@ impl DaemonConfig {
 
     /// Whether the fold engine is to serve a session, be it for `compaction.edits` alone.
     pub fn serves_edits(&self) -> bool {
-        self.admission == ConfigAdmission::Admitted && (self.summarizes() || self.compaction_edits)
+        self.admission == ConfigAdmission::Admitted
+            && (self.summarizes() || self.compaction_edits == Some(true))
     }
 
     /// Whether a session that the fold engine serves gets the agent's drops alone. The harness's own compaction
     /// summarizes it, so Eidnara takes nothing by itself and makes no summary, whatever the user's file says by now.
     /// The admission is left out: a session keeps its authority behind a refused file, whose key holds the cuts back.
     pub fn edits_alone(&self) -> bool {
-        self.compaction_edits && !self.summarizes()
+        self.compaction_edits == Some(true) && !self.summarizes()
+    }
+
+    /// Whether the user wrote `false`: a pass then takes out what the agent named, and of its own cuts makes the
+    /// eviction from a nearly full window alone, without which a request fails. The summaries go on.
+    pub fn cuts_at_the_limit_alone(&self) -> bool {
+        self.compaction_edits == Some(false)
     }
 
     /// The resolver preserves whether the model walk matched an entry while resolving the effective cache TTL.
@@ -1713,8 +1721,11 @@ impl ConfigCache {
                     _ => (None, tier.value.as_ref()),
                 };
                 let (own, _) = merge_tiers_with_warnings(user, project);
-                // Not the key alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
-                effective.compaction_edits |= own.edits_alone();
+                // Not `true` alone: a refused file that names a summarizer keeps the cuts of a session that it folds.
+                // Its `false` holds them back.
+                if own.edits_alone() || own.cuts_at_the_limit_alone() {
+                    effective.compaction_edits = own.compaction_edits;
+                }
                 for (key, is_on, switch, follows) in [
                     (
                         ConfigKey::MemoryEnabled,
@@ -3189,7 +3200,7 @@ fn apply_key(
         }
         ConfigKey::CompactionEdits => {
             if let Some(edits) = tier.pointer(pointer).and_then(Value::as_bool) {
-                cfg.compaction_edits = edits;
+                cfg.compaction_edits = Some(edits);
             }
         }
         ConfigKey::MemoryEnabled => {
@@ -4460,13 +4471,19 @@ mod tests {
     }
 
     #[test]
-    fn compaction_edits_defaults_false_and_is_user_tier_only() {
-        assert!(!merge_tiers(None, None).compaction_edits);
+    fn compaction_edits_has_three_states_and_is_user_tier_only() {
+        // A load that reads an absent key as `false` would take the cuts from every user.
+        let unset = merge_tiers(None, None);
+        assert_eq!(unset.compaction_edits, None);
+        assert!(!unset.cuts_at_the_limit_alone() && !unset.edits_alone());
         let tier = |edits: bool| serde_json::json!({ "compaction": { "edits": edits } });
         for (user, project) in [(true, false), (false, true)] {
             let (config, warnings) =
                 merge_tiers_with_warnings(Some(&tier(user)), Some(&tier(project)));
-            assert_eq!(config.compaction_edits, user);
+            assert_eq!(config.compaction_edits, Some(user));
+            // No summarizer is named here: `true` leaves the agent's drops alone, and `false` serves no session.
+            let states = (config.edits_alone(), config.cuts_at_the_limit_alone());
+            assert_eq!(states, (user, !user));
             assert_eq!(
                 warnings,
                 ["ignoring /compaction/edits from project tier; setting is user-tier only"]
@@ -4480,10 +4497,11 @@ mod tests {
         let project = tempfile::tempdir().unwrap();
         let file = home.path().join("eidnara/eidnara.jsonc");
         std::fs::create_dir(file.parent().unwrap()).unwrap();
-        for (edits, model, holds) in [
-            (true, None, true),
-            (false, None, false),
-            (true, Some("test/model"), false),
+        for (edits, model, holds, at_the_limit) in [
+            (true, None, true, false),
+            (false, None, false, true),
+            (true, Some("test/model"), false, false),
+            (false, Some("test/model"), false, true),
         ] {
             let mut tier = serde_json::json!({ "compaction": { "edits": edits, "mistyped": 1 } });
             if let Some(model) = model {
@@ -4500,6 +4518,8 @@ mod tests {
                 (config.serves_edits(), config.edits_alone()),
                 (false, holds)
             );
+            // A refused file's `false` still holds the cuts back in a session that keeps its authority.
+            assert_eq!(config.cuts_at_the_limit_alone(), at_the_limit);
         }
 
         // An admitted document stands in for the refused one, with its key.

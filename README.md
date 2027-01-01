@@ -21,7 +21,7 @@ sessions, and a long session keeps working inside its context window where the h
   background, a later session of the same project may start with those statements, word for word, and a list of those
   files, in a `<project-memory>` block of at most 4,000 tokens by default, and at most 8 short lines more where rules
   that the session itself stated have changed. Where the harness manages the context
-  window itself and `compaction.edits` is not set, an open session keeps its block while every line in it still
+  window itself and `compaction.edits` is not `true`, an open session keeps its block while every line in it still
   stands: what another session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
   is written once more then. When the block is over its budget it tries the file and document lines first (the lines
@@ -150,7 +150,7 @@ sessions, and a long session keeps working inside its context window where the h
   behind a restart of OpenCode or of the daemon.
   A rule that you add does not change the
   block. It comes in only where the block is built again. The project's documents come with it only where Eidnara does
-  not manage the context window and `compaction.edits` is not set. A rule that you state in the same message that
+  not manage the context window and `compaction.edits` is not `true`. A rule that you state in the same message that
   sets the agent to work can still be missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
@@ -238,19 +238,31 @@ sessions, and a long session keeps working inside its context window where the h
   Eidnara changes. With `compaction.edits` set to `true` in your own file, the agent keeps `eidnara_reduce` where
   Eidnara makes no summary, and the harness's own compaction stays the one that summarizes. A marked output leaves the
   request when Eidnara next rewrites it, and the output of a step that was reasoning and tool calls alone stays.
+  Set to `false`, the key is about a session that Eidnara does summarize: it turns Eidnara's own cuts off there, as
+  the end of this paragraph says.
   In OpenCode, setup turned that compaction off while Eidnara folded: run
   `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
   turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
   by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
   To have the summaries without the agent's own drops in Pi, take `eidnara_reduce` out by Pi's own switch: start it
   with `--exclude-tools eidnara_reduce`. Eidnara then summarizes as before and writes none of its tags, such as
-  `§12§`, into the request. It still makes its own cuts of old tool output. In Pi with a model of provider `anthropic` it
+  `§12§`, into the request. It still makes its own cuts of old tool output, which `compaction.edits` at `false` turns
+  off, as said below. In Pi with a model of provider `anthropic` it
   then also takes a large image of yours out of the request once the model has answered it, at the next rewrite of
   the request's front, where with the tool such an image stays far longer. In OpenCode turn the tool off in its own
   configuration (`"tools": { "eidnara_reduce": false }`): Eidnara then summarizes as before, and neither the tool nor
   its tags stand in a request. A `permission` of yours that allows or asks for every tool undoes that entry; write
   `"eidnara_reduce": "deny"` behind its `"*"` in its place. Where an agent of yours allows or asks for the tool again
   in its own entry, the tags stay in every session of your own.
+  To have the summaries without Eidnara's own cuts, set `compaction.edits` to `false` in your own file; it holds from
+  the next start of the harness on. In a session that Eidnara summarizes, old tool output, a large image, old
+  reasoning, a `<system-reminder>` of an older message and a spent call of `eidnara_reduce` then stay in the request
+  until a summary covers them, and `terse_text_compression` shortens nothing, except where a request nears the model's
+  limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old
+  tool output out, since the request would be refused otherwise. What the agent marks with `eidnara_reduce` still
+  leaves; take the tool out as above to have the summaries alone. Where a drop takes the output from between two steps,
+  the later step loses its reasoning. A cut that was made before stays as it is. Not written, the key leaves Eidnara's
+  own cuts on, and so does `true`.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
   some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
@@ -439,8 +451,8 @@ same line in a file again and reports it in the same words; a report in other wo
 
 | Harness | Package | Tool access (Eidnara's tools in the harness) | Memory writes (the agent stores or corrects a memory) | Automatic capture | History editing |
 |---|---|---|---|---|---|
-| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
-| OpenCode 1.19.6 | `@eidnara/opencode` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
+| Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
+| OpenCode 1.19.6 | `@eidnara/opencode` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`; on by default (`compaction.enabled`) |
 | Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
 
 Each cell says what this build serves.
@@ -883,7 +895,7 @@ What a fresh install does:
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, or
-  `compaction.edits` is set, its passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process,
+  `compaction.edits` is `true`, its passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process,
   and none where the user configuration sets `"allow_home_project": false`.
 - An OpenCode session has no project under the same rule when its directory is the home directory or lies in a Git
   repository that starts there. Eidnara is then off for that directory: it keeps no memory, manages no context, and
@@ -985,7 +997,7 @@ What a fresh install does:
   key for each project, it learns from the messages of the sessions with one of them alone. Use one key for all, or give
   each key a store of its own, as two accounts have it above.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
-  `eidnara setup` asks for); `compaction.edits` gives you the agent's drops without one. Until then the harness keeps its own compaction.
+  `eidnara setup` asks for); `compaction.edits` at `true` gives you the agent's drops without one. Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
   After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. A
   daemon that `host.connection_file` names is restarted where it was started. Until then the daemon refuses the calls
@@ -2389,8 +2401,8 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` a session has none from the next pass that builds the session's opening anew, and the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too. With automatic injection off, a rule whose message the fold covers does not return in the memory block, but the request can still hold it in the summary or in the message served beside the summary, and `eidnara_search` can still find the stored rule. |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
-| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
-| `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
+| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` at `true`, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
+| `compaction.edits` | unset | three states, read from your own file alone, and a project's file cannot set it. `true` offers `eidnara_reduce` in a session that Eidnara does not summarize. `false` turns Eidnara's own cuts off in a session that it summarizes, from the next start of the harness on: old tool output, images and reasoning then leave a request with a summary, or where the agent marks them with `eidnara_reduce`, except where a request nears the model's limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old tool output out, since the request would be refused otherwise; where a drop takes the output from between two steps, the later step loses its reasoning. Not written, Eidnara makes its own cuts and offers the tool where it summarizes |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |

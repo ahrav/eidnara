@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::json;
 
-use super::tests::{assistant_tool_call, item, pctx, req, store, tool_result, with_usage};
+use super::tests::{assistant_tool_call, comp, item, pctx, req, store, tool_result, with_usage};
 use super::*;
 
 const MINUTE_MS: i64 = 60_000;
@@ -160,6 +160,20 @@ fn served(
     messages: &[IngressMessage],
     agent_drops_alone: bool,
 ) -> [TransformResponse; 3] {
+    let full = [(0, 10_000), (7, 96_000), (14, 97_000)];
+    let alone = |ctx: &mut ProducerContext<'_>| ctx.agent_drops_alone = agent_drops_alone;
+    let passes = served_at(store, messages, &full, alone);
+    passes.try_into().ok().unwrap()
+}
+
+/// Serves `messages` once for each minute of `passes`, at its count of tokens in a window of 100,000, with each switch on
+/// that lets a pass cut more.
+fn served_at(
+    store: &MemoryStore,
+    messages: &[IngressMessage],
+    passes: &[(i64, u64)],
+    set: impl Fn(&mut ProducerContext<'_>),
+) -> Vec<TransformResponse> {
     let mut request = req("ses", "cfg0", messages.to_vec());
     request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
     request.provider_id = Some("anthropic".to_string());
@@ -171,18 +185,14 @@ fn served(
     let mut ctx = pctx("git:proj", "/nonexistent-docs", 0);
     ctx.temporal_awareness = false;
     ctx.smart_drops = true;
-    ctx.agent_drops_alone = agent_drops_alone;
-    [
-        (0, 10_000),
-        (7 * MINUTE_MS, 96_000),
-        (14 * MINUTE_MS, 97_000),
-    ]
-    .map(|(now_ms, tokens)| {
-        ctx.now_ms = now_ms;
+    set(&mut ctx);
+    let served = passes.iter().map(|&(minute, tokens)| {
+        ctx.now_ms = minute * MINUTE_MS;
         ctx.observed_last_response_at_ms = Some(1);
         let request = with_usage(request.clone(), tokens, 100_000);
         transform(store, &request, &ctx).unwrap()
-    })
+    });
+    served.collect()
 }
 
 fn named(mids: &[&str]) -> BTreeSet<String> {
@@ -337,5 +347,43 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
         transform(&store, &request, &ctx).unwrap();
         let rows = store.load_tags_for_session("ses").unwrap();
         assert_eq!(!rows.is_empty(), stores, "{tool_present}");
+    }
+}
+
+/// The user's `compaction.edits` at `false` in a session that Eidnara summarizes. Under pressure, where a pass without
+/// the key cuts every message of the window but its short end, each is served as it came until a summary covers it. From
+/// 85 percent of the window on the pass still evicts tool output, and cuts nothing else. Rejects a build that makes a cut
+/// by any rule of its own there, one that evicts from 95 percent alone or not at all, and one that takes the reasoning
+/// of a step which no drop has joined to another.
+#[test]
+fn with_the_users_false_a_pass_evicts_from_a_nearly_full_window_and_makes_no_other_cut() {
+    let cut = |store: &MemoryStore, passes: &[(i64, u64)], limit_alone: bool| {
+        let set = |ctx: &mut ProducerContext<'_>| ctx.cuts_at_the_limit_alone = limit_alone;
+        let served = served_at(store, &window(), passes, set);
+        let cut = served.iter().map(|pass| changed(pass, &window()));
+        cut.collect::<Vec<_>>()
+    };
+    let under_pressure = [(0, 10_000), (7, 70_000), (14, 70_000)];
+    let (cutting, kept) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let every_kind: BTreeSet<String> = window().into_iter().map(|came| came.mid).collect();
+    let short_end = named(&["prompt", "answer", "last"]);
+    let own_cuts = cut(&store(cutting.path()), &under_pressure, false);
+    assert_eq!(own_cuts[2], &every_kind - &short_end);
+    let kept = store(kept.path());
+    assert_eq!(cut(&kept, &under_pressure, true), vec![named(&[]); 3]);
+
+    // A summary takes the six messages that it covers, and the rest is still as it came.
+    let summary = comp(1, 1, 6, "out", "A summary.");
+    kept.replace_history_segments("ses", &[summary]).unwrap();
+    let covered = named(&["long", "reminded", "thought", "pictured", "call", "out"]);
+    assert_eq!(cut(&kept, &[(21, 70_000)], true), vec![covered]);
+
+    // The eviction goes by tier and age, as without the key: the look at the notes, then the log of the build, which is
+    // enough. No text, image or reasoning goes with them.
+    let evicted = named(&["listed", "notes", "built", "log"]);
+    for nearly_full in [86_000, 96_000] {
+        let dir = tempfile::tempdir().unwrap();
+        let cuts = cut(&store(dir.path()), &[(0, 10_000), (7, nearly_full)], true);
+        assert_eq!(cuts, vec![named(&[]), evicted.clone()], "{nearly_full}");
     }
 }

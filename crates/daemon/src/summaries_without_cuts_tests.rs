@@ -1,0 +1,248 @@
+//! The user's `compaction.edits` through the daemon, in sessions that Eidnara summarizes: not written and `true` leave a
+//! pass its own cuts, and `false` leaves it the eviction from a nearly full window alone.
+
+use std::collections::BTreeSet;
+
+use super::*;
+
+/// Two steps that read a file, ahead of them a picture with a reminder of the host and behind them a short end. Pi holds
+/// the output of a step as a message of its own, and OpenCode in the step's message.
+fn window(profile: &str) -> Vec<IngressMessage> {
+    let text = |text: &str| BlockKind::Text { text: text.into() };
+    let picture = BlockKind::Media(crate::wire::MediaBlock {
+        kind: crate::wire::MediaKind::Image,
+        media_type: "image/png".to_string(),
+        filename: None,
+        source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+    });
+    let shown = text("Look.\n\n<system-reminder>of the host</system-reminder>");
+    let mut messages = vec![("shown".to_string(), "user", vec![shown, picture])];
+    for step in ["first", "second"] {
+        let id = format!("call-{step}");
+        let call = BlockKind::ToolCall {
+            id: id.clone(),
+            name: "read".to_string(),
+            input: json!({ "path": step }),
+            provider_executed: false,
+        };
+        let output = BlockKind::ToolResult {
+            id,
+            tool_name: "read".to_string(),
+            output: ToolOutput::bare(OutputKind::Text {
+                text: format!("a line of {step}\n").repeat(400),
+            }),
+            provider_executed: false,
+        };
+        let why = BlockKind::Reasoning {
+            text: format!("why {step}"),
+            signature: None,
+        };
+        let mut blocks = vec![why, text(&format!("I read {step}.")), call];
+        if profile == "pi" {
+            messages.push((step.to_string(), "assistant", blocks));
+            messages.push((format!("{step}-output"), "tool", vec![output]));
+        } else {
+            blocks.push(output);
+            messages.push((step.to_string(), "assistant", blocks));
+        }
+    }
+    messages.push(("asked".to_string(), "user", vec![text("Go on.")]));
+    messages.push(("answered".to_string(), "assistant", vec![text("Done.")]));
+    messages.push(("last".to_string(), "user", vec![text("Thanks.")]));
+    let numbered = messages.into_iter().zip(1..);
+    numbered
+        .map(|((mid, role, blocks), ordinal)| IngressMessage {
+            ck: WireMessage::from_parts(
+                role,
+                blocks.into_iter().map(WireBlock::bare).collect(),
+                None,
+                ProviderExtras::new(),
+                HarnessMeta {
+                    harness_id: Some(mid.clone()),
+                    ..Default::default()
+                },
+            ),
+            mid,
+            ordinal,
+        })
+        .collect()
+}
+
+/// A daemon whose routes 7 and 8 serve the sessions `ses` and `fork` of one harness under `edits`, with a summarizer
+/// that is named and gives no answer while the test runs.
+struct Served {
+    handler: Handler,
+    store: Arc<MemoryStore>,
+    profile: &'static str,
+    _dir: tempfile::TempDir,
+}
+
+fn served(profile: &'static str, edits: Option<bool>) -> Served {
+    let producer = Arc::new(ProducerState::default());
+    producer.block_output.store(true, Ordering::SeqCst);
+    let config = DaemonConfig {
+        compaction_edits: edits,
+        temporal_awareness: false,
+        ..default_test_config()
+    };
+    let (handler, store, _dir, project) = handler_with_store(producer, config.clone());
+    let harness = if profile == "pi" {
+        PI_HARNESS
+    } else {
+        OPENCODE_HARNESS
+    };
+    for (channel, session) in [(7, "ses"), (8, "fork")] {
+        let mut bound = binding_with_harness(project.to_str().unwrap(), harness, session);
+        bound.config = config.clone();
+        handler.bind_route(test_route(channel), bound);
+    }
+    Served {
+        handler,
+        store,
+        profile,
+        _dir,
+    }
+}
+
+impl Served {
+    /// One request of `session` with the window, at `tokens` of 100,000 and under a render configuration of its own, so
+    /// that the pass rewrites. Returns the array that the harness is to send.
+    async fn pass(&self, session: &str, pass: u64, tokens: u64, is_subagent: bool) -> Vec<Value> {
+        let mut request = request_with_usage(window(self.profile), tokens, 100_000);
+        for (member, value) in [
+            ("session_id", json!(session)),
+            ("serializer_profile", json!(self.profile)),
+            ("render_config", json!(format!("cfg{pass}"))),
+            ("provider_id", json!("anthropic")),
+            ("protected_tags", json!(0)),
+            ("clear_reasoning_age", json!(1)),
+            ("is_subagent", json!(is_subagent)),
+        ] {
+            request[member] = value;
+        }
+        let channel = if session == "fork" { 8 } else { 7 };
+        let response = call_transform_request_on_channel(&self.handler, channel, request).await;
+        assert_eq!(response["status"], "ok", "{response}");
+        response["native_messages"].as_array().unwrap().clone()
+    }
+
+    /// The messages of the window that `sent` holds otherwise than they came, and those that it does not hold.
+    fn cut_and_gone(&self, sent: &[Value]) -> [BTreeSet<String>; 2] {
+        let messages = window(self.profile);
+        let came = if self.profile == "pi" {
+            pi_native_window(&messages)
+        } else {
+            opencode_native_window(&messages)
+        };
+        fn id(message: &Value) -> Option<&str> {
+            message["id"].as_str().or(message["info"]["id"].as_str())
+        }
+        let is_sent = |mid: &str| sent.iter().any(|sent| id(sent) == Some(mid));
+        let differs = |(message, came): &(&IngressMessage, &Value)| {
+            is_sent(&message.mid) && !sent.contains(came)
+        };
+        let both = messages.iter().zip(&came);
+        let cut = both
+            .clone()
+            .filter(differs)
+            .map(|(message, _)| message.mid.clone());
+        let gone = messages.iter().filter(|message| !is_sent(&message.mid));
+        [
+            cut.collect(),
+            gone.map(|message| message.mid.clone()).collect(),
+        ]
+    }
+}
+
+fn named(mids: &[&str]) -> BTreeSet<String> {
+    mids.iter().map(ToString::to_string).collect()
+}
+
+/// In Pi and in OpenCode, through the daemon: without the key a pass under pressure takes the answered picture with its
+/// reminder and the output of the first step, and `true` sends the same bytes. With `false` every message is sent as it
+/// came, pass for pass, until a summary covers it. Rejects a build that reads an absent key as `false`, one that reads
+/// `true` as `false`, and one that does not hand the key to the pass.
+#[tokio::test(flavor = "current_thread")]
+async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_before() {
+    for profile in ["pi", "opencode-aisdk"] {
+        let output_of_first = if profile == "pi" {
+            "first-output"
+        } else {
+            "first"
+        };
+        let mut sent_under = Vec::new();
+        for edits in [None, Some(true)] {
+            let daemon = served(profile, edits);
+            let mut sent = Vec::new();
+            for pass in 0..3 {
+                sent.push(daemon.pass("ses", pass, 70_000, false).await);
+            }
+            let [cut, gone] = daemon.cut_and_gone(&sent[2]);
+            let by_the_rules = named(&["shown", output_of_first]);
+            assert!(
+                cut.is_superset(&by_the_rules),
+                "{profile} {edits:?}: {cut:?}"
+            );
+            assert_eq!(gone, named(&[]), "{profile} {edits:?}");
+            sent_under.push(sent);
+        }
+        assert_eq!(sent_under[0], sent_under[1], "{profile}");
+
+        let daemon = served(profile, Some(false));
+        for pass in 0..3 {
+            let sent = daemon.pass("ses", pass, 70_000, false).await;
+            let as_it_came = [named(&[]), named(&[])];
+            assert_eq!(daemon.cut_and_gone(&sent), as_it_came, "{profile} {pass}");
+        }
+        // A summary of the picture and the first step takes them, and what stands behind it is still as it came.
+        let covered = ["shown", "first", output_of_first];
+        let end = if profile == "pi" { 3 } else { 2 };
+        let summary = stored_comp(1, 1, end, output_of_first, "A summary.");
+        (daemon.store.append_history_segments("ses", &[summary])).unwrap();
+        let sent = daemon.pass("ses", 3, 70_000, false).await;
+        let taken = [named(&[]), named(&covered)];
+        assert_eq!(daemon.cut_and_gone(&sent), taken, "{profile}");
+    }
+}
+
+/// From 85 percent of the window on a pass with `false` still takes the output of a step, and the picture, the reminder
+/// and the reasoning of both steps stay. A subagent's session, and one that was forked from the first and holds the same
+/// messages under its own id, go by the key as the user's own does. Rejects a build that evicts nothing with `false`,
+/// and one that takes the key for the user's first session alone.
+#[tokio::test(flavor = "current_thread")]
+async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subagent_and_a_fork() {
+    for profile in ["pi", "opencode-aisdk"] {
+        let daemon = served(profile, Some(false));
+        daemon.pass("ses", 0, 10_000, false).await;
+        let sent = daemon.pass("ses", 1, 90_000, false).await;
+        let [evicted, gone] = daemon.cut_and_gone(&sent);
+        let steps = named(&["first", "first-output", "second", "second-output"]);
+        assert!(
+            !evicted.is_empty() && evicted.is_subset(&steps),
+            "{profile}: {evicted:?}"
+        );
+        assert_eq!(gone, named(&[]), "{profile}");
+        let sent = json!(sent).to_string();
+        for kept in ["why first", "why second", "of the host", "xxxxxxxx"] {
+            assert!(sent.contains(kept), "{profile}: {kept}");
+        }
+
+        for (session, is_subagent) in [("fork", false), ("ses", true)] {
+            for (edits, cuts) in [(None, true), (Some(false), false)] {
+                let daemon = served(profile, edits);
+                if session == "fork" {
+                    for pass in 0..3 {
+                        daemon.pass("ses", pass, 70_000, false).await;
+                    }
+                }
+                let mut sent = Vec::new();
+                for pass in 0..3 {
+                    sent = daemon.pass(session, pass, 70_000, is_subagent).await;
+                }
+                let [cut, _] = daemon.cut_and_gone(&sent);
+                let told = format!("{profile} {session} {is_subagent} {edits:?}: {cut:?}");
+                assert_eq!(!cut.is_empty(), cuts, "{told}");
+            }
+        }
+    }
+}

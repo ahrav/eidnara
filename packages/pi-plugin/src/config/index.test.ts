@@ -472,10 +472,12 @@ describe("loadPiConfig", () => {
         expect(result.loadedFromPaths).toEqual([projectPath, userPath]);
     });
 
-    it("takes compaction.edits from the user's file alone and names a project's", () => {
+    // The key has three states, and a loader that fills in `false` would tell the daemon's third one of every user.
+    it("takes compaction.edits from the user's file alone, unset where it is not written, and names a project's", () => {
         for (const [user, project] of [
             [true, false],
             [false, true],
+            [undefined, true],
         ]) {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             const home = makeTempRoot("eidnara-pi-home-");
@@ -507,7 +509,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false, edits: false },
+            compaction: { enabled: false },
             memoryOffSources: unread,
             captureOffSources: unread,
         });
@@ -1640,7 +1642,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false, edits: false },
+            compaction: { enabled: false },
             memoryOffSources: unread,
             captureOffSources: unread,
             isOffByUser: true,

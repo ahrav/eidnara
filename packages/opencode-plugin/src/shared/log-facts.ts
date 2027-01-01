@@ -135,8 +135,16 @@ const ERROR = {
 } as const satisfies Record<string, Field>;
 
 export const LOG_FACTS = {
-    /** A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file. */
-    configuration: { state: ["admitted", "unresolved"], warnings: COUNT, enabled: "switch" },
+    /**
+     * A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file.
+     * `edits` is the state of `compaction.edits`: `false` keeps Eidnara's own cuts out of a session that it summarizes.
+     */
+    configuration: {
+        state: ["admitted", "unresolved"],
+        warnings: COUNT,
+        enabled: "switch",
+        edits: ["unset", "true", "false"],
+    },
     fold_authority: { kind: ["eidnara", "native", "unresolved"] },
     /** A start of the daemon that was refused, or that failed often enough for a notice. */
     start_refused: { reason: [...FAILING_REASONS, ...NON_FAILING_REASONS] },

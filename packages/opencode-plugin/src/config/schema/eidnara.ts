@@ -313,8 +313,12 @@ export interface EidnaraConfig {
      */
     compaction: {
         enabled: boolean;
-        /** Whether the agent keeps `eidnara_reduce` where Eidnara makes no summary. Only user configuration can set it. */
-        edits: boolean;
+        /**
+         * Three states, from the user's file alone. Not written: Eidnara makes its own cuts in a session that it summarizes.
+         * `true`: the agent also keeps `eidnara_reduce` where Eidnara makes no summary. `false`: Eidnara makes none of its
+         * own cuts there but the eviction of old tool output from a nearly full window.
+         */
+        edits?: boolean;
     };
     /** Eidnara exposes its OpenCode-parity `todowrite` surface only on Pi. */
     todowrite: {
@@ -790,12 +794,12 @@ export const EidnaraConfigSchema = z
                     ),
                 edits: z
                     .boolean()
-                    .default(false)
+                    .optional()
                     .describe(
-                        "When true, the agent keeps eidnara_reduce in a session that Eidnara does not summarize (default: false). Read from the user's file alone.",
+                        "Three states, read from the user's file alone. Not written (the default): in a session that Eidnara summarizes it makes its own cuts of old tool output, large images and old reasoning. true: the same, and the agent also keeps eidnara_reduce in a session that Eidnara does not summarize. false: in a session that Eidnara summarizes it makes none of those cuts, except where a request nears the model's limit: from 85 percent of the window on (or two points over a higher threshold of yours) Eidnara still takes old tool output out, since the request would be refused otherwise. What the agent marks with eidnara_reduce still leaves, and where a drop takes the output from between two steps, the later step loses its reasoning.",
                     ),
             })
-            .default({ enabled: true, edits: false })
+            .default({ enabled: true })
             .describe(
                 "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),

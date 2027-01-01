@@ -11939,6 +11939,7 @@ impl HandlerCore {
             memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
             agent_drops_alone: binding.config.edits_alone(),
+            cuts_at_the_limit_alone: binding.config.cuts_at_the_limit_alone(),
             folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
             cache_ttl: resolved_cache_ttl.value,
@@ -22181,6 +22182,8 @@ mod tests {
     mod source_corpus_tests;
     #[path = "source_recovery_tests.rs"]
     mod source_recovery_tests;
+    #[path = "summaries_without_cuts_tests.rs"]
+    mod summaries_without_cuts_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
     #[path = "transient_answer_tests.rs"]
@@ -33830,7 +33833,7 @@ mod tests {
             model_chain: vec!["test/model".to_string()],
             execute_threshold_percentage: 65.0,
             compaction_enabled: true,
-            compaction_edits: false,
+            compaction_edits: None,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -61682,6 +61685,7 @@ mod tests {
                 memory_reader: None,
                 smart_drops: false,
                 agent_drops_alone: false,
+                cuts_at_the_limit_alone: false,
                 folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
                 cache_ttl: "5m".to_string(),
                 cache_ttl_provenance: config::CacheTtlProvenance::Default,

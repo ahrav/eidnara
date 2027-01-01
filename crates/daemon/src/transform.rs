@@ -651,6 +651,9 @@ pub struct ProducerContext<'a> {
     /// `DaemonConfig::edits_alone`: a pass takes out what the agent named and makes no cut of its own. The
     /// handler leaves the synthetic list of tasks out by the request.
     pub agent_drops_alone: bool,
+    /// `DaemonConfig::cuts_at_the_limit_alone`: the user's `compaction.edits` at `false`. Of its own cuts a pass makes
+    /// the eviction from a nearly full window alone.
+    pub cuts_at_the_limit_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
     pub folding_epoch_hold: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -5505,9 +5508,10 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
-    // Without them the selection below holds what the agent named alone: `EmergencyForce` evicts from a full window,
+    // Without them the selection below holds what the agent named, and with the user's `compaction.edits` at `false` the
+    // eviction beside it: `EmergencyForce` evicts from a full window,
     // pressure drops old outputs in a batch, and `smart_drops` takes calls that a later one supersedes.
-    let makes_own_cuts = !ctx.agent_drops_alone;
+    let makes_own_cuts = !(ctx.agent_drops_alone || ctx.cuts_at_the_limit_alone);
     let frozen = frozen_red_targets(&loaded.core);
     let droppable_block_ids =
         crate::selection::droppable_block_ids(&tail_for_selection, &frozen, &protected_block_ids);
@@ -5544,7 +5548,9 @@ fn apply_once(
             &frozen,
             &SelectionContext {
                 pass_class: match selection_class {
-                    PassClass::EmergencyForce if !makes_own_cuts => PassClass::Execute,
+                    // The eviction stays with the user's `false`: a summary can come too late for a window that is
+                    // nearly full, and a request over the limit fails.
+                    PassClass::EmergencyForce if ctx.agent_drops_alone => PassClass::Execute,
                     class => class,
                 },
                 current_total_input_tokens: usage_input_tokens,
@@ -16872,6 +16878,7 @@ pub(crate) mod tests {
             memory_reader: None,
             smart_drops: false,
             agent_drops_alone: false,
+            cuts_at_the_limit_alone: false,
             folding_epoch_hold: FOLDING_EPOCH_HOLD,
             cache_ttl: "5m".to_string(),
             cache_ttl_provenance: CacheTtlProvenance::Default,

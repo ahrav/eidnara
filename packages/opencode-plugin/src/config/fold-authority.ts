@@ -368,7 +368,7 @@ export function withdrawUnresolvedFoldAuthority(
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
-    config.compaction = { ...config.compaction, enabled: false, edits: false };
+    config.compaction = { ...config.compaction, enabled: false, edits: undefined };
     return [unresolvedConfigurationWarning(admission.reason)];
 }
 

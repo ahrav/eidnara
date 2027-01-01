@@ -1699,10 +1699,12 @@ describe("loadPluginConfig — user-only settings", () => {
 });
 
 describe("loadPluginConfig — project compaction trust boundary", () => {
-    it("takes compaction.edits from the user's file alone and names a project's", () => {
+    // The key has three states, and a loader that fills in `false` would tell the daemon's third one of every user.
+    it("takes compaction.edits from the user's file alone, unset where it is not written, and names a project's", () => {
         for (const [user, project] of [
             [true, false],
             [false, true],
+            [undefined, true],
         ]) {
             const result = loadWithUserAndProjectConfig(
                 JSON.stringify({ compaction: { edits: user } }),
@@ -1792,7 +1794,7 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
             `{"compaction": ${projectBlock}}`,
         );
 
-        expect(result.config.compaction).toEqual({ enabled: false, edits: false });
+        expect(result.config.compaction).toEqual({ enabled: false });
         expect(result.recoveredTopLevelKeys).toEqual([]);
         expect(result.config.configWarnings?.join("\n")).toContain(
             "Ignoring compaction from project config",
