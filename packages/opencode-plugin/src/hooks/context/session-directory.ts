@@ -24,7 +24,8 @@ const FOLDER_ASK_AGAIN_MS = 250;
 const FOLDER_STALE_MS = 3_000;
 export const FOLDER_ASK_BRIEFLY_MS = 1_000;
 const STORE_OPENS = ["store_starting", "store_busy"];
-/** What the daemon answers for a session that keeps its history under another root alone, which so has no note here. */
+/** What the daemon answers for a session that it refuses on the folder's route: one that keeps its history under another
+ * root alone, which so has no note here, and one that another person made, on this root too, which can have notes here. */
 const ELSEWHERE = "session_unresolved";
 /** The note tool's read of every note, a dismissed one or one whose condition waits too, and its answer where none stands. */
 const NOTE_READ = { name: "eidnara_note", arguments: { action: "read", filter: "all" } };
@@ -161,8 +162,10 @@ async function firstRootOf(
 
 /**
  * Asks whether the daemon keeps a live memory under the key of a folder, for whomever and shown or not, has a message of
- * its queue, or keeps a conditional note or a note of the session there. A session that the folder refuses, as one whose
- * history is elsewhere, has no note there. A daemon that is not up, or whose store does not open in time, decides
+ * its queue, or keeps a conditional note or a note of the session there. The daemon refuses that read of a session whose
+ * history is elsewhere, which has no note there, and of one that another person made, whose notes can stand there: neither
+ * refusal counts as use, since the first session keeps nothing there and the second is refused at every root. A daemon
+ * that is not up, or whose store does not open in time, decides
  * nothing, and the promise rejects with what its call would: what was typed under a guess would keep the folder apart for
  * good. A refusal of another kind, as of an older daemon, counts as use, so a session loses nothing that it had. So does
  * the folder's own settings file where it turns memory or capture off, or cannot be read, since the daemon reads that file
