@@ -69,7 +69,7 @@
 //! lifted line.
 //!
 //! For each claim that lifts its key, one `Lifted` line of the key keeps its form in each tier
-//! of the segment the fold stores: the line that is the anchor, one with its bullet first, or,
+//! of the segment the fold stores: the first that its anchor names ([`lifted_line_of`]), or,
 //! in a tier that words the lift otherwise, its one `Lifted` line of the key where `p1` holds
 //! one alone. Validation stores every other `Lifted` line, the line of a refused lift, as
 //! `Unconfirmed lift (key): …` ([`unconfirm_lifts`]). Equal lines cannot be told apart, so of a
@@ -182,13 +182,12 @@ pub(crate) fn is_lifted_line(text: &str) -> bool {
 }
 
 /// The place among the lines of `text` of the `Lifted` line that `anchor` names: the first line
-/// that is the anchor as it stands, its bullet with it, and else the first that holds the anchor
-/// behind a bullet of the line's own.
+/// that is the anchor, or that holds it behind a bullet of the line's own. An anchor that has a
+/// bullet so names the first line with that bullet, and one without the first line of either.
 pub(crate) fn lifted_line_of(text: &str, anchor: &str) -> Option<usize> {
-    let place = |words: fn(&str) -> &str| {
-        (text.lines()).position(|line| is_lifted_line(line) && words(line).trim_end() == anchor)
-    };
-    place(str::trim_start).or_else(|| place(unbulleted))
+    text.lines().position(|line| {
+        is_lifted_line(line) && (line.trim() == anchor || unbulleted(line).trim_end() == anchor)
+    })
 }
 
 /// Whether `claim` is the evidence of a lift: its anchor is one line that reads as the `Lifted`

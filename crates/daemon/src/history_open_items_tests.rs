@@ -631,19 +631,24 @@ fn folded(
     (row, rendered_tiers(&stored))
 }
 
-/// Two equal `Lifted` lines of a key stand around the constraint set again, the second with a
-/// bullet, behind the one claim of the lift. The first keeps its form. The repeat is stored as an
-/// unconfirmed lift and does not end the constraint set again.
+/// Two equal `Lifted` lines of a key stand around the constraint set again, one of them with a
+/// bullet, behind the one claim of the lift, whose anchor has none. The first keeps its form,
+/// bare or bulleted. The repeat is stored as an unconfirmed lift and does not end the constraint
+/// set again.
 #[test]
 fn a_repeat_of_the_lifted_line_is_not_confirmed_by_its_claim() {
     let messages = session_with_a_tools_lift();
     let lift = lift_claim(&chunk_of(&messages, 5, 10), 5, LIFTED_LINE);
-    let p1 = |repeat: &str| format!("{LIFTED_LINE}\n{CONSTRAINT_LINE}\n- {repeat}  \nI went on.");
-    let (row, history) = folded(&messages, &p1(LIFTED_LINE), &[lift]);
-    assert!(kept_lift(&row.claims));
-    assert_eq!(row.p1, Some(p1(UNCONFIRMED_LINE)));
-    assert_eq!(open_lines(&history[0][0]), Vec::<&str>::new());
-    assert_eq!(open_lines(&history[2][0]), [CONSTRAINT_LINE]);
+    for (first, repeat) in [("", "- "), ("- ", "")] {
+        let p1 = |second: &str| {
+            format!("{first}{LIFTED_LINE}\n{CONSTRAINT_LINE}\n{repeat}{second}  \nI went on.")
+        };
+        let (row, history) = folded(&messages, &p1(LIFTED_LINE), std::slice::from_ref(&lift));
+        assert!(kept_lift(&row.claims));
+        assert_eq!(row.p1, Some(p1(UNCONFIRMED_LINE)));
+        assert_eq!(open_lines(&history[0][0]), Vec::<&str>::new());
+        assert_eq!(open_lines(&history[2][0]), [CONSTRAINT_LINE], "{first:?}");
+    }
 }
 
 /// A claim that cites the words of the user's lift and anchors on a later `Lifted` line of the
