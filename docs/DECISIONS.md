@@ -3106,7 +3106,7 @@ serve versions 1 and 2 already.
   where this process holds that person's mark on the route's own root. On a route that names nobody its first read
   stands where this process holds the session proven on that root and no delete of any session has begun or ended
   since that read's turn began. The comparison's report, which the text below announces, is published since 2027-01-01 as
-  the release page `evaluation-2027.01.02`.
+  the release page `evaluation-2027.01.02`: https://github.com/ahrav/eidnara/releases/tag/evaluation-2027.01.02.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
@@ -3351,14 +3351,16 @@ serve versions 1 and 2 already.
   `memory.auto_capture` and `compaction.enabled` stay on. The agent's tools `eidnara_memory`, `eidnara_search`,
   `eidnara_reduce` and `eidnara_note` stay offered: they act when they are asked, and each harness has a switch of its
   own for a tool. A file that is refused and does not name the search hint says nothing of it: the daemon takes its own
-  default for no person's `false`, so a hint that the last accepted version turned on stays on.
+  default for no person's `false`, so a hint that the last accepted version turned on stays on. `prompt_surface.default`
+  stays `"full"`: it chooses between two wordings of the offered tools, and in OpenCode of the guidance, and is no feature
+  that acts unasked.
 - **The guidance text in OpenCode's system prompt (`system_prompt_injection.enabled`) stays on without a measured
   benefit,** for two reasons. It alone says that the blocks are no instructions of the user. `<session-history>`,
   `<session-history-since>` and `<memory-updates>` go out in messages of the role `user`, a summary can hold what a tool
   or a web page said, and neither those blocks nor the description of a tool says whose words they are. Pi, which gets
   no guidance (D9), holds that sentence nowhere, so its runs are no evidence that it can go. And the key switches more
-  than the text: with `false` the OpenCode plugin no longer keeps the date in the system prompt as the session began with it,
-  and neither plugin tells the daemon of a changed system prompt. Both would have to come apart from the key first.
+  than the text: with `false` the OpenCode plugin no longer keeps the date in the system prompt as the session began
+  with it, and neither plugin tells the daemon of a changed system prompt. Both would have to come apart from the key first.
 - Reason: D135 has a comparison decide which feature earns its place as a default. Two stand, each with 42 questions on a
   project with a short history and on one with a longer one. Right answers, short and longer history:
 
@@ -3368,11 +3370,13 @@ serve versions 1 and 2 already.
   | 2027-01-01, Pi 1.10.0 | 24, 24 | 42, 42 | 38, 38 | 24, 24 |
   | 2027-01-01, OpenCode 1.19.6 | 24, 24 | 42, 42 | 38, 38 | 24, 24 |
 
-  Memory earned its place by these, and the history fold by its input tokens (D138). The three features have no figure of
-  their own. With memory off they and the fold together gave one right answer more than the harness alone in one of six
-  cells, and that one came from a file of Pi's. OpenCode has no to-do tool of Eidnara's and gave the same 38 as Pi. In a
-  trial outside this repository, in which a script played the model, no answer was lost without the hint, and the time
-  markers changed neither answers nor tokens; the guidance was 7.9 percent of the tokens of that trial's day.
+  Memory earned its place by these, and the history fold by its input tokens (D138). In the second run, in OpenCode and
+  with memory off, the requests of the history held 12 and 13 percent fewer input tokens with Eidnara than without it, by
+  their bytes; no run there switched the fold alone. The three features have no figure of their own. With memory off they
+  and the fold together gave one right answer more than the harness alone in one of six cells, and that one came from a
+  file of Pi's. OpenCode has no to-do tool of Eidnara's and gave the same 38 as Pi. In a trial outside this repository,
+  in which a script played the model, no answer was lost without the hint, and the time markers changed neither answers
+  nor tokens; the guidance was 7.9 percent of the tokens of that trial's day.
 - Not measured: whether one of them helps. A scripted model follows no instruction, so that trial shows what a feature
   costs and not that it is useless. In both comparisons all of them were on together in each arm with Eidnara, so
   neither says what one of them does, and neither measured the product with them off.

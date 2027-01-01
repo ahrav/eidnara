@@ -19,7 +19,7 @@
         },
         "automatic_capture": {
             "state": "yes",
-            "reason": "what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue, and is read into memory once a summarizer model is named at `eidnara setup`",
+            "reason": "what you and the agent say waits in Eidnara's store from the first message, up to the bound of its queue and for seven days, or 30 where nobody works in the project, and is read into memory once a summarizer model is named at `eidnara setup`",
             "default": "memory.auto_capture"
         },
         "history_editing": {
