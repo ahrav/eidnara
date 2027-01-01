@@ -1,0 +1,4 @@
+zarnbrook	.local/share/eidnara/context/store.db	2
+zarnbrook	.local/share/eidnara/context/kernel/artifacts/objects/e6/92d71f9bcebeab0313bcac31eaed2efa6c59317a7f568dde9f979fe0be3bee	1
+zarndale	.local/share/eidnara/context/store.db	1
+zarndale	.local/share/eidnara/context/kernel/artifacts/objects/76/c85fe97e48b2c1a53be882f5ff3941c5b2739a81fd4519376c1d518f7eb860	1

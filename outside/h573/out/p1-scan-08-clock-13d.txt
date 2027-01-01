@@ -1,0 +1,4 @@
+zarnwick	.local/share/eidnara/context/kernel/artifacts/objects/d9/86582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410	1
+zarnholt	.local/share/eidnara/context/kernel/artifacts/objects/39/12f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc	1
+zarnmere	.local/share/eidnara/context/kernel/artifacts/objects/cd/bd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f	1
+zarnfell	.local/share/eidnara/context/kernel/artifacts/objects/b3/74ad29cf0b051b3561cb8eea30d74e28b06f8bffdf2eaba6a5ac94729f828a	1

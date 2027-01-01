@@ -1,0 +1,4 @@
+zarnwick	none
+zarnholt	none
+zarnmere	none
+zarnfell	.local/share/eidnara/context/kernel/artifacts/objects/b3/74ad29cf0b051b3561cb8eea30d74e28b06f8bffdf2eaba6a5ac94729f828a	1

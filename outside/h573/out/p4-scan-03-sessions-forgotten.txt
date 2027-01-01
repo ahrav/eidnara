@@ -1,0 +1,16 @@
+zarntwin	.local/share/eidnara/context/store.db	5
+zarntwin	.local/share/eidnara/context/kernel/artifacts/objects/1c/0be54f4fdccc9ae18f31505304d34f19d2072a4a5b8a75e0c2f42a97e576aa	1
+zarntwin	.local/share/eidnara/context/kernel/artifacts/objects/49/0eb7cc6e24d7d4f389fd9c8b35bac070f4a909e1918be449e1b8f04cc39310	1
+zarntwin	.local/share/eidnara/context/kernel/artifacts/objects/d8/3a5a7aeedab7564b4faf68889a33002103e646d11a11340c85a878d048261a	1
+zarntwin	.local/share/eidnara/context/kernel/artifacts/objects/1f/aa5a93d8fc6d87c3445a883f596133ef9fb9de5c6e146f9fd8869744708f44	2
+zarntwin	.local/share/eidnara/context/kernel/kernel.sqlite	3
+zarntwin	.local/share/eidnara/context/kernel/kernel.sqlite-wal	6
+zarntwin	.pi/agent/sessions/--data-tsw-tmp-h573.Gg9KuU-p4-work-shop--/2027-01-01T17-41-31-617Z_01a2d257-af60-71ef-85b0-4b59702fc619.jsonl	2
+zarnpair	.local/share/eidnara/context/store.db	6
+zarnpair	.local/share/eidnara/context/kernel/artifacts/objects/56/f773cbb336e83c613d5281e73a3dabefedb6ec3cea871368a14cbfea2aa876	1
+zarnpair	.local/share/eidnara/context/kernel/artifacts/objects/00/32d9daf6bbde82bb8d6e3d574cfe94dee0d11ec8268e75b8e45d6d4d4de126	1
+zarnpair	.local/share/eidnara/context/kernel/artifacts/objects/ae/7cbf814edc71253a5193a6c4e2314632fe7115c1d09015e3fa1283dfb59c9a	1
+zarnpair	.local/share/eidnara/context/kernel/artifacts/objects/1f/aa5a93d8fc6d87c3445a883f596133ef9fb9de5c6e146f9fd8869744708f44	2
+zarnpair	.local/share/eidnara/context/kernel/kernel.sqlite	3
+zarnpair	.local/share/eidnara/context/kernel/kernel.sqlite-wal	3
+zarnpair	.pi/agent/sessions/--data-tsw-tmp-h573.Gg9KuU-p4-work-shop--/2027-01-01T17-41-31-617Z_01a2d257-af60-71ef-85b0-4b59702fc619.jsonl	2

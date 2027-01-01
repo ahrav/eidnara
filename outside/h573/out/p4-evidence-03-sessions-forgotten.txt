@@ -1,0 +1,6 @@
+1c0be54f: 2 evidence rows
+  srcev:68b50f23 class=canonical ended=29 at=2027-01-01T17:41 retain_until=- pins=0 held=0 last_release=-
+  srcev:cd1c70fd class=harness_capture ended=live at=- retain_until=2027-01-31T17:40 pins=0 held=0 last_release=-
+56f773cb: 2 evidence rows
+  srcev:0fca6a45 class=canonical ended=live at=- retain_until=- pins=0 held=0 last_release=-
+  srcev:97b4936c class=harness_capture ended=live at=- retain_until=2027-01-31T17:40 pins=0 held=0 last_release=-

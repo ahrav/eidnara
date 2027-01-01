@@ -1,0 +1,9 @@
+[17:25:43 host clock] eidnara daemon stop: Daemon stop: stopped (stopped)
+[17:25:43 host clock] eidnara daemon status: Daemon status: stopped (not_running)
+the daemon's clock, 30 days on: 2027-01-31 17:25:43
+eidnara daemon start: Daemon start: running (started)
+the daemon: pid 470855; shim mapped: 5; H573_CLOCK_OFFSET_SECONDS=2592000
+[17:27:04 host clock] waited 80 s; last log lines:
+2027-01-31T17:25:44Z daemon: memory_reviewer activation gate closed: no activation record
+2027-01-31T17:25:44Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+[17:27:04 host clock] eidnara daemon stop: Daemon stop: stopped (stopped)

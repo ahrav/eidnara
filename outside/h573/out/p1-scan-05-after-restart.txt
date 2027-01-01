@@ -1,0 +1,20 @@
+zarnwick	.local/share/eidnara/context/store.db	4
+zarnwick	.local/share/eidnara/context/kernel/artifacts/objects/d9/86582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410	1
+zarnwick	.local/share/eidnara/context/kernel/artifacts/objects/09/78d5f4087c07f00dec50c48cd8b79b2c3f814dbb4e67c4cd4b006a95a0cef5	1
+zarnwick	.local/share/eidnara/context/kernel/artifacts/objects/00/e8e90bb374fa02226a093302bad869b8018960da785929e85d38b3324c3fb3	1
+zarnwick	.pi/agent/sessions/--data-tsw-tmp-h573.Gg9KuU-p1-work-shop--/2027-01-01T16-51-53-347Z_01a2d22a-3d82-7183-b9f6-fe5c7beb8ecd.jsonl	3
+d986582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410	.local/share/eidnara/context/kernel/kernel.sqlite	4
+d986582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410	.local/share/eidnara/context/kernel/artifacts/objects/d9/86582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410	name (artifact)
+d97705f52d7000291b65a71073a225a5c89eb509da35b264f1501c07af8dbeaa	none
+zarnholt	.local/share/eidnara/context/store.db	2
+zarnholt	.local/share/eidnara/context/kernel/artifacts/objects/39/12f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc	1
+3912f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc	.local/share/eidnara/context/kernel/kernel.sqlite	4
+3912f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc	.local/share/eidnara/context/kernel/artifacts/objects/39/12f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc	name (artifact)
+0d4d175a02a3d42e2e7f5ea77ce9761af7e6143ef7dc7324aae1820e224b119f	none
+zarnmere	.local/share/eidnara/context/store.db	2
+zarnmere	.local/share/eidnara/context/kernel/artifacts/objects/cd/bd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f	1
+cdbd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f	.local/share/eidnara/context/kernel/kernel.sqlite	4
+cdbd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f	.local/share/eidnara/context/kernel/artifacts/objects/cd/bd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f	name (artifact)
+16cd3bdb939efae9376f07e1ecbfe91451782308d60b5cddf6853a0f1af39f25	none
+zarnfell	.local/share/eidnara/context/store.db	1
+zarnfell	.local/share/eidnara/context/kernel/artifacts/objects/b3/74ad29cf0b051b3561cb8eea30d74e28b06f8bffdf2eaba6a5ac94729f828a	1

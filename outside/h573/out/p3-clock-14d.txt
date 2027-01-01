@@ -1,0 +1,9 @@
+[17:36:32 host clock] eidnara daemon stop: Daemon stop: stopped (stopped)
+[17:36:33 host clock] eidnara daemon status: Daemon status: stopped (not_running)
+the daemon's clock, 14 days on: 2027-01-15 17:36:33
+eidnara daemon start: Daemon start: running (started)
+the daemon: pid 525785; shim mapped: 5; H573_CLOCK_OFFSET_SECONDS=1209600
+[17:38:04 host clock] waited 90 s; last log lines:
+2027-01-15T17:36:39Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2027-01-15T17:36:39Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=4
+[17:38:04 host clock] eidnara daemon stop: Daemon stop: stopped (stopped)

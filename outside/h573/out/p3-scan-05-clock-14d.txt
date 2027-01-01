@@ -1,0 +1,3 @@
+The zarnpike gateway	.local/share/eidnara/context/store.db	3
+zarngone	.local/share/eidnara/context/store.db	1
+zarngone	.local/share/eidnara/context/kernel/artifacts/objects/3d/a689eabce142f7fb402db1aeee8a9f6f62f6fcfe8bacaee54bd7e346ec7f7c	1

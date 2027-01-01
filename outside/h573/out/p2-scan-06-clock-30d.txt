@@ -1,0 +1,2 @@
+zarnbrook	.local/share/eidnara/context/store.db	2
+zarndale	.local/share/eidnara/context/store.db	1

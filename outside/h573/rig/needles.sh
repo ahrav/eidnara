@@ -1,0 +1,4 @@
+# The needles of person p1's three listed files: each file's made-up word, and the hex SHA-256 of its bytes as they stand in the project and of its text without the closing line end.
+N_ARCH="zarnwick d986582914423a6feee18f47577fb66cd5c6c887d7cc67d63f77f133a047d410 d97705f52d7000291b65a71073a225a5c89eb509da35b264f1501c07af8dbeaa"
+N_STRU="zarnholt 3912f948248105782f9c96d379ef78ab39d52e20dda2774169a5619acd137ecc 0d4d175a02a3d42e2e7f5ea77ce9761af7e6143ef7dc7324aae1820e224b119f"
+N_NOTE="zarnmere cdbd6c61c0d23c31b0b2c2285bae8240930fff0be7612490c6ad8cd88b609b2f 16cd3bdb939efae9376f07e1ecbfe91451782308d60b5cddf6853a0f1af39f25"

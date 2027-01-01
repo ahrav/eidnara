@@ -1,0 +1,4 @@
+The zarnpike gateway	search/search.sqlite	payloads.bytes	1 rows
+62e24d11675dffa1b4570af7	search/search.sqlite	occurrences.payload_id	1 rows
+62e24d11675dffa1b4570af7	search/search.sqlite	occurrences.source_artifact_digest	1 rows
+62e24d11675dffa1b4570af7	search/search.sqlite	payloads.payload_id	1 rows

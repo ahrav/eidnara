@@ -1,0 +1,3 @@
+zarnmoor	.local/share/eidnara/context/store.db	2
+zarnmoor	.local/share/eidnara/context/store.db-wal	4
+zarnmoor	.local/share/eidnara/context/kernel/artifacts/objects/af/d2db89f79a7d493a775749ad5bef568135202025622ace13a4ca5f9f1a723e	1

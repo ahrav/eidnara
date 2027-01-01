@@ -1,0 +1,2 @@
+afd2db89: 1 evidence rows
+  srcev:51896346 class=canonical ended=16 at=2027-01-01T17:57 retain_until=- pins=0 held=0 last_release=-

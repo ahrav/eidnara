@@ -1,0 +1,5 @@
+The zarnpike gateway	.local/share/eidnara/context/store.db	3
+The zarnpike gateway	.local/share/eidnara/context/kernel/artifacts/objects/62/e24d11675dffa1b4570af7d63f7094c2ea1af31ae93c6f9dd460f2cd7c63f9	1
+62e24d11675dffa1b4570af7d63f7094c2ea1af31ae93c6f9dd460f2cd7c63f9	.local/share/eidnara/context/kernel/kernel.sqlite	4
+62e24d11675dffa1b4570af7d63f7094c2ea1af31ae93c6f9dd460f2cd7c63f9	.local/share/search-families/1692e9817cee9994343ced34fe80ec9d2b035ca9d2eaedb5445ff2d4b1536059/search/search.sq
+62e24d11675dffa1b4570af7d63f7094c2ea1af31ae93c6f9dd460f2cd7c63f9	.local/share/eidnara/context/kernel/artifacts/objects/62/e24d11675dffa1b4570af7d63f7094c2ea1af31ae93c6f9dd460f

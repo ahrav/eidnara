@@ -1,0 +1,4 @@
+zarntwin	.local/share/eidnara/context/store.db	5
+zarntwin	.local/share/eidnara/context/kernel/artifacts/objects/1f/aa5a93d8fc6d87c3445a883f596133ef9fb9de5c6e146f9fd8869744708f44	2
+zarntwin	.pi/agent/sessions/--data-tsw-tmp-h573.Gg9KuU-p4-work-shop--/2027-01-01T17-41-31-617Z_01a2d257-af60-71ef-85b0-4b59702fc619.jsonl	2
+1c0be54f4fdccc9ae18f31505304d34f19d2072a4a5b8a75e0c2f42a97e576aa	.local/share/eidnara/context/kernel/kernel.sqlite	8

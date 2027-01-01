@@ -1,0 +1,4 @@
+{"opened":"/data/tsw/tmp/h573.Gg9KuU/o1/work/shop","session":"ses_d2d9b2e98ffeg65IPUtNLf0UeU"}
+{"typed":"Hello.","answered":"Noted."}
+{"requests":[{"bytes":52208,"marks":{"qvx":0,"summary":0,"native":0,"block":5,"doc":0,"docs":0,"eidnara":45,"toolUse":0,"toolResult":0}}]}
+{"told":["[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."]}

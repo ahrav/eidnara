@@ -1,0 +1,6 @@
+The zarnpike gateway	search.sqlite	no cell
+62e24d11675dffa1b4570af7	search/search.sqlite	retirement_dispositions.artifact_digest	1 rows
+zarngone	search/search.sqlite	lexical.original	1 rows
+zarngone	search/search.sqlite	lexical_content.c0	1 rows
+zarngone	search/search.sqlite	lexical_data.block	1 rows
+zarngone	search/search.sqlite	payloads.bytes	1 rows
