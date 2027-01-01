@@ -1395,9 +1395,12 @@ const safeParseToIssues = z.core._safeParse(
     EidnaraConfigIssues as unknown as z.core.$ZodErrorClass,
 );
 
+/** English texts for stock issues, whatever locale the process's shared Zod configuration holds: a loader tells a stock text by its English beginning. */
+const ENGLISH_ISSUE_TEXTS = { error: z.locales.en().localeError };
+
 /** Parses `raw` with `EidnaraConfigSchema`; the work grows with the issues, since no message joins them. */
 export function parseEidnaraConfig(raw: unknown): EidnaraConfigParse {
-    return safeParseToIssues(EidnaraConfigSchema, raw);
+    return safeParseToIssues(EidnaraConfigSchema, raw, ENGLISH_ISSUE_TEXTS);
 }
 
 /**
