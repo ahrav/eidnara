@@ -29,6 +29,7 @@ import {
     managedSubtreePath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { probeCapabilities } from "@eidnara/shm-native";
+import { within } from "../ab-eval/deadline";
 import { publishJsonAtomically, requireOwnedPath } from "../atomic-publish";
 import { waitForChildExit } from "../process-exit";
 import { writeUserFile } from "../user-file";
@@ -1292,6 +1293,7 @@ export class HermeticHostStack {
     private stderr = "";
     /** Settles once the child's streams are closed, which can be behind its exit. */
     private output: Promise<void> = Promise.resolve();
+    private isLogBroken = false;
     private pidFileCreatedAtMs = 0;
     private readonly holder = { pid: process.pid, startTicks: processStartTicks(process.pid) };
     /** Whether the root that this fixture noted is still its to remove. */
@@ -1535,13 +1537,17 @@ export class HermeticHostStack {
         await this.startHost();
     }
 
-    /** Stops the host by its signal for a clean stop. Behind it the log holds all that reached the host's stderr. */
-    async terminateHost(): Promise<void> {
+    /**
+     * Stops the host by its signal for a clean stop and returns its exit status, or `null` where none ran or a signal ended
+     * it. Behind it the log holds all that reached the host's stderr, unless `hasLostOutput`.
+     */
+    async terminateHost(): Promise<number | null> {
         await this.closeClients();
         const child = this.child;
         if (!child || child.pid === undefined) {
             this.child = null;
-            return this.outputEnded();
+            await this.outputEnded();
+            return null;
         }
         this.resumeBeforeTeardown(child);
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
@@ -1551,11 +1557,16 @@ export class HermeticHostStack {
         await this.outputEnded();
         if (this.child === child) this.child = null;
         this.persistPidFile();
+        return child.exitCode;
+    }
+
+    /** Whether a part of this host's output could not be written into its log. */
+    hasLostOutput(): boolean {
+        return this.isLogBroken;
     }
 
     private async outputEnded(): Promise<void> {
-        const late = Bun.sleep(5_000).then(() => "late");
-        if ((await Promise.race([this.output, late])) === "late")
+        if (!(await within(this.output, 5_000)).done)
             throw new Error("the output of the direct host fixture did not end behind its exit");
     }
 
@@ -1628,6 +1639,7 @@ export class HermeticHostStack {
         chmodSync(fixtureConfigRoot, 0o700);
         writeUserFile(fixtureConfigPath, JSON.stringify(this.daemonConfig));
         rmSync(this.logPath, { force: true });
+        this.isLogBroken = false;
         this.stdout = "";
         this.stderr = "";
         this.pidFileCreatedAtMs = Date.now();
@@ -1693,6 +1705,7 @@ export class HermeticHostStack {
                 appendFileSync(this.logPath, chunk);
             } catch {
                 // Diagnostics never own fixture lifecycle.
+                this.isLogBroken = true;
             }
         });
         child.once("error", () => readyReject?.(new Error("direct host fixture failed to start")));

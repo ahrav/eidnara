@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { HostClient } from "@eidnara/opencode/shared/host-client";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "../compression-fidelity/corpus";
 import { dialDaemon } from "./dial";
 import { noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
@@ -616,21 +617,31 @@ describe("direct host fixture contract", () => {
     );
 
     it.skipIf(!fixturePrereqs.ok)(
-        "has in its log behind a clean stop what reached the host's stderr behind its exit",
+        "has in its log behind a clean stop what came behind the exit, and says what it lost and how the host ended",
         async () => {
             const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-late-"));
             temporaryRoots.push(root);
             const fixtureBin = join(root, "fixture");
             const late =
                 "(while kill -0 $$; do sleep 0.1; done 2>/dev/null; echo a late line >&2) &";
-            const script = `#!/bin/sh\n${late}\nexec '${await buildDirectHostFixture()}' "$@"\n`;
+            const fixture = shellQuote(await buildDirectHostFixture());
+            const script = `#!/bin/sh\n${late}\nexec ${fixture} "$@"\n`;
             writeFileSync(fixtureBin, script, { mode: 0o700 });
             const dataDir = join(root, "data");
             const stack = await HermeticHostStack.start({ dataDir, fixtureBin });
             try {
-                await stack.terminateHost();
-                const log = readFileSync(join(dataDir, "eidnara", "direct-host.log"), "utf8");
-                expect(log).toEndWith("a late line\n");
+                expect(await stack.terminateHost()).toBe(0);
+                const log = join(dataDir, "eidnara", "direct-host.log");
+                expect(readFileSync(log, "utf8")).toEndWith("a late line\n");
+                expect(stack.hasLostOutput()).toBe(false);
+                expect(await stack.terminateHost()).toBeNull();
+                await stack.restartHost();
+                rmSync(log, { force: true });
+                mkdirSync(log);
+                process.kill(stack.hostPid() as number, "SIGKILL");
+                expect(await stack.terminateHost()).toBeNull();
+                expect(stack.hasLostOutput()).toBe(true);
+                rmSync(log, { recursive: true });
             } finally {
                 await stack.stop();
             }
