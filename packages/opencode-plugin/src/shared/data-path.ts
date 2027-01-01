@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, type Stats } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -61,14 +62,31 @@ function getEidnaraTempDir(harness: HarnessId = getHarness()): string {
 }
 
 /**
- * The default path includes `harness`, preventing default-path collisions.
+ * Where this launch's log stands. A launch that names a data home of its own has a daemon and a store there, and its
+ * lines stand in a directory for that data home, so two data homes of one login hold no line of each other. The
+ * directory is named by the first 16 hexadecimal digits of the SHA-256 of the path as written, with a last slash and
+ * each `.` and `..` folded out; a link is not followed. A launch that names none, or names the one that it would have
+ * without, writes into the harness's directory, where the log stood before a data home had one of its own.
+ */
+function getEidnaraLogDir(harness: HarnessId): string {
+    const shared = getEidnaraTempDir(harness);
+    const dataHome = configuredDataHome();
+    const unnamed = homeDataDir();
+    if (dataHome === null || (unnamed !== null && path.resolve(dataHome) === path.resolve(unnamed)))
+        return shared;
+    const digest = createHash("sha256").update(path.resolve(dataHome)).digest("hex");
+    return path.join(shared, `data-home-${digest.slice(0, 16)}`);
+}
+
+/**
+ * The default path includes `harness`, preventing default-path collisions, and the data home that the launch names.
  *
  */
 export function getEidnaraLogPath(harness: HarnessId = getHarness()): string {
     // The path is used verbatim; only an all-whitespace value counts as unset.
     const envPath = process.env.EIDNARA_LOG_PATH;
     if (envPath?.trim()) return envPath;
-    return path.join(getEidnaraTempDir(harness), "eidnara.log");
+    return path.join(getEidnaraLogDir(harness), "eidnara.log");
 }
 
 /** Where the lines go that a log held when it reached its bound. */

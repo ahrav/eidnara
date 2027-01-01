@@ -296,7 +296,32 @@ describe("data-path", () => {
         }
     });
 
+    test("getEidnaraLogPath gives each data home that a launch names a directory of its own, and the one it has without a name the harness's", () => {
+        const owner = process.getuid?.() ?? os.userInfo().username;
+        const shared = path.join(os.tmpdir(), `eidnara-${owner}`, "pi");
+        // The digits are the first sixteen of `printf %s <path> | sha256sum`.
+        const [acme, globex] = ["data-home-474431a66a6f255e", "data-home-c562920cc83d9bf2"];
+        const unnamed = path.join(process.env.HOME ?? "", ".local", "share");
+        for (const [dataHome, directory] of [
+            [undefined, ""],
+            // A relative value names no data home to the daemon, and none here.
+            ["srv/acme/data", ""],
+            [unnamed, ""],
+            [`${unnamed}/`, ""],
+            ["/srv/acme/data", acme],
+            ["/srv/acme/data/", acme],
+            ["/srv/acme/./logs/../data", acme],
+            ["/srv/globex/data", globex],
+        ] as const) {
+            if (dataHome === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = dataHome;
+            const log = path.join(shared, directory, "eidnara.log");
+            expect(getEidnaraLogPath("pi"), `XDG_DATA_HOME=${dataHome}`).toBe(log);
+        }
+    });
+
     test("getEidnaraLogPath honors a non-blank EIDNARA_LOG_PATH verbatim, including inner whitespace", () => {
+        process.env.XDG_DATA_HOME = "/srv/acme/data";
         for (const override of ["/tmp/custom/eidnara.log", "/var/log/eidnara.log "]) {
             process.env.EIDNARA_LOG_PATH = override;
             expect(getEidnaraLogPath("pi")).toBe(override);

@@ -556,7 +556,12 @@ open, continue and delete the other's there, whatever `principal` is set.
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
 names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
 `PI_CODING_AGENT_DIR` as well, and no session directory that both name. Under one login this keeps the memories and
-sessions of the two from mixing, and each can still read the other's files.
+sessions of the two from mixing, and each can still read the other's files. The plugins then keep a log for each data
+home, whose path `eidnara doctor` prints, and the doctor and its `--issue` report under a data home read that log
+alone. The log that they kept for the whole login before this release stays where it was, with the lines of both up
+to then: a launch that names a data home other than `~/.local/share` neither writes nor reads it any more, and one
+that names none, or that one, goes on in it. Delete it, and an `eidnara.log.1` beside it, where those lines are to
+go: the plugins begin a new one.
 
 ## Install
 
@@ -1934,8 +1939,9 @@ notes.
   that memory.
 - `~/.local/share/.eidnara-coordination`: the daemon's log, `eidnara.log`, and the full one before it, `eidnara.log.1`.
 - In `/tmp` each file and directory of yours whose name begins with `eidnara-`: the logs of the plugins, for each harness
-  an `eidnara.log` and at most one full `eidnara.log.1`, one for all your data roots, the reports of
-  `eidnara doctor --issue`, and what a run that was cut off left there.
+  an `eidnara.log` and at most one full `eidnara.log.1` of the launches whose data home is `~/.local/share`, and beside
+  them a directory `data-home-` and 16 hexadecimal digits with the same two files for each other data home that a
+  launch named, the reports of `eidnara doctor --issue`, and what a run that was cut off left there.
 
 Where the harness had `XDG_DATA_HOME` set to an absolute path, the first three are in that directory and not in
 `~/.local/share`; where `TMPDIR` is set, the fourth are there and not in `/tmp`. The settings are apart, in the

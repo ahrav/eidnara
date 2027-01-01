@@ -6,6 +6,7 @@ import {
     readdirSync,
     readFileSync,
     rmSync,
+    statSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
@@ -396,6 +397,74 @@ describe("import-safe CLI dispatch", () => {
             "Invalid --harness value: omp (expected opencode or pi)\n",
         ]);
     });
+
+    /** The standard output of `cmd` in a process of its own: a launch of one login, whose files lie below `home`, under `dataHome` where it names one. */
+    async function launched(home: string, dataHome: string | undefined, cmd: string[]) {
+        const { XDG_DATA_HOME: _named, EIDNARA_LOG_PATH: _chosen, ...login } = process.env;
+        const child = Bun.spawn({
+            cmd: [process.execPath, ...cmd],
+            cwd: join(import.meta.dir, ".."),
+            env: {
+                ...login,
+                // The logger writes nothing under `test`.
+                NODE_ENV: "production",
+                HOME: home,
+                TMPDIR: join(home, "tmp"),
+                PATH: `${join(home, "bin")}:${process.env.PATH}`,
+                XDG_CONFIG_HOME: join(home, ".config"),
+                PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
+                OPENCODE_CONFIG_DIR: join(home, ".config", "opencode"),
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                ...(dataHome !== undefined && { XDG_DATA_HOME: dataHome }),
+            },
+            stdout: "pipe",
+            stderr: "ignore",
+        });
+        const [stdout] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+        return stdout;
+    }
+
+    // Two launches that name a data home each and one that names none write a line of one session id through the plugins'
+    // logger. The doctor of each then names a log of its own, which holds the line of its launch and no other.
+    test.each([
+        "pi",
+        "opencode",
+    ] as const)("two data homes of one login keep a %s log each, and the doctor of each reads its own", async (harness) => {
+        const home = mkdtempSync(join(entrypointHome, "logs-"));
+        for (const made of ["tmp", "bin"]) mkdirSync(join(home, made));
+        // The doctor of OpenCode goes on only where it finds the harness.
+        writeFileSync(join(home, "bin", "opencode"), "#!/bin/sh\necho 1.19.6\n", { mode: 0o755 });
+        const launches = ["acme", "globex", undefined].map(
+            (who) => [who ?? "nobody", who && join(home, who)] as const,
+        );
+        for (const [who, dataHome] of launches) {
+            const line = `setHarness("${harness}"); sessionLog("s1", "pass of ${who}"); flushLogger();`;
+            const script = `import { setHarness } from "@eidnara/opencode/shared/harness";\nimport { flushLogger, sessionLog } from "@eidnara/opencode/shared/logger";\n${line}`;
+            await launched(home, dataHome, ["--eval", script]);
+        }
+        const logs = new Set<string>();
+        for (const [who, dataHome] of launches) {
+            const doctor = await launched(home, dataHome, [
+                "src/index.ts",
+                "doctor",
+                "--harness",
+                harness,
+            ]);
+            const log = /Log file: (\S+) \(0 KB\)/.exec(doctor)?.[1] ?? "";
+            const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
+            expect(lines.map((line) => line.replace(/^\[[^\]]+\] /, ""))).toEqual([
+                `[eidnara][s1] pass of ${who}`,
+            ]);
+            if (harness === "pi")
+                expect(doctor.match(/Last plugin log line: .*/g)).toEqual([
+                    expect.stringMatching(new RegExp(`\\[s1\\] pass of ${who}$`)),
+                ]);
+            // The directory of a data home is private, as the harness's own is.
+            expect(statSync(dirname(log)).mode & 0o777).toBe(0o700);
+            logs.add(log);
+        }
+        expect(logs.size).toBe(launches.length);
+    }, 60_000);
 
     test("subprocess entrypoint dispatches a daemon action as one JSON result", async () => {
         const cliRoot = join(import.meta.dir, "..");
