@@ -12,7 +12,7 @@
 //! its row. Encoding is a pure function of its inputs, so identical frozen messages re-encode to
 //! identical rows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
@@ -171,6 +171,27 @@ pub(crate) fn is_reserved_id(id: &str) -> bool {
 /// Returns a row's id, the recipe key of a Pi native value.
 pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
+}
+
+/// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
+/// where it names none, as behind a timeout or an abort, each that a notice in its text names.
+pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
+    let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
+    if let Some(path) = members.find_map(|member| message.pointer(member)?.as_str()) {
+        return vec![path];
+    }
+    let parts = message.get("content").and_then(Value::as_array);
+    let texts = (parts.into_iter().flatten()).filter_map(|part| part.get("text")?.as_str());
+    let copies = texts.flat_map(str::lines).filter_map(noticed_copy);
+    copies.collect()
+}
+
+/// The file that `line` names where it is Pi's notice: `[Showing ... Full output: <path>]` of its shell tool, or
+/// `[Full output: <path> (read ...)]` of a server's tool or a script.
+fn noticed_copy(line: &str) -> Option<&str> {
+    let notice = line.strip_prefix('[')?.strip_suffix(']')?;
+    let (_, path) = notice.split_once("Full output: ")?;
+    Some(path.rsplit_once(" (read").map_or(path, |(path, _)| path))
 }
 
 /// Decodes a window of Pi rows, or declines it.
@@ -1150,6 +1171,23 @@ fn decode_assistant_message(
     }
 }
 
+/// The name that `message`, a tool result, has of its own.
+pub(crate) fn result_name(message: &Value) -> &str {
+    message["toolName"].as_str().unwrap_or(UNNAMED_TOOL)
+}
+
+/// The tools that the tool of `message`, a tool result, called, each once, by Pi's record `nestedCalls`, as [`WireBlock::called_tools`] holds them: none without the record, and one empty name where it is not complete or cannot be read.
+pub(crate) fn called_tools(message: &Value) -> BTreeSet<&str> {
+    let Some(record) = message.get("nestedCalls") else {
+        return BTreeSet::new();
+    };
+    let calls = record["calls"].as_array();
+    let calls = calls.filter(|_| record["complete"] == true);
+    calls
+        .and_then(|calls| calls.iter().map(|call| call["name"].as_str()).collect())
+        .unwrap_or_else(|| BTreeSet::from([""]))
+}
+
 fn decode_tool_result_message(
     message: &Value,
     content: &mut Vec<WireBlock>,
@@ -1157,7 +1195,7 @@ fn decode_tool_result_message(
 ) {
     let native_id = string_field(message, "toolCallId").unwrap_or_else(|| "tool".to_string());
     let (canonical_id, item_id) = canonical_tool_id(&native_id);
-    let tool_name = string_field(message, "toolName").unwrap_or_else(|| UNNAMED_TOOL.to_string());
+    let tool_name = result_name(message).to_owned();
     let is_error = message
         .get("isError")
         .and_then(Value::as_bool)
@@ -1172,7 +1210,7 @@ fn decode_tool_result_message(
             Value::String(native_id.clone()),
         );
     }
-    let block = WireBlock::with_provider_extras(
+    let mut block = WireBlock::with_provider_extras(
         BlockKind::ToolResult {
             id: canonical_id,
             tool_name,
@@ -1181,6 +1219,7 @@ fn decode_tool_result_message(
         },
         extras,
     );
+    block.called_tools = called_tools(message).into_iter().map(Into::into).collect();
     push_block(content, block_metas, block, 0, &Value::Null, "tool_result");
     if let Some(last) = block_metas.last_mut() {
         last.native_id = Some(native_id);

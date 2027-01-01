@@ -211,8 +211,7 @@ impl Drop for Running {
 ///   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
 ///   provider's rule of owner and mode, for the running user, whom the form reads from `/proc/self`.
 /// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
-///   run at the interface holds a provider to them. A `result` of a `capture` that names an `outcome` is such a line in
-///   this revision of the contract crate. Nothing checks the request id the program uses inside, and
+///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
@@ -244,7 +243,8 @@ impl Drop for Running {
 ///   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
 /// - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), whose calls
 ///   [`Launch`](crate::Launch) lists, the report's build identity is the digest of the launcher that
-///   [`BuildProvider::new`](crate::BuildProvider::new) took, and the program ends as a gateway ends: with 0 at the end
+///   [`BuildProvider::new`](crate::BuildProvider::new) took, its `program` is the build's own where
+///   [`BuildProvider::name_program`](crate::BuildProvider::name_program) named it, and the client's program ends as a gateway ends: with 0 at the end
 ///   of its input and 1 behind a lost daemon. There the program is the provider's gateway, so its failures open
 ///   "the provider failed: ".
 pub struct ThroughProgram<P> {
@@ -575,6 +575,14 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).build_identity()
     }
 
+    fn program(&self) -> Option<String> {
+        held(&self.inner).program()
+    }
+
+    fn answered_in_place(&self) -> usize {
+        held(&self.inner).answered_in_place()
+    }
+
     fn passed_over(&self) -> Vec<String> {
         held(&self.inner).passed_over()
     }
@@ -590,6 +598,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         held(&self.inner).set_store(state)
+    }
+
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        held(&self.inner).lapse(work_id)
     }
 
     fn bind(
@@ -682,6 +694,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn bind_wait(&self) -> Duration {
         held(&self.inner).bind_wait()
+    }
+
+    fn work_wait(&self) -> Duration {
+        held(&self.inner).work_wait()
     }
 }
 

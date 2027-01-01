@@ -288,12 +288,12 @@ fn each_requests_table_lists_its_own_members() {
 /// The sentences in which the document states the properties that version 2's words carry, and the rows of Find's and
 /// Read's outcomes that do. The first ten stand each with the property of the parent specification (#1622) that it
 /// states, written out here from the ruled words on the issues #1815 and #1870, not read from the document. The last
-/// fifteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
+/// fourteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
 /// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055, but for
 /// the last of R1, which stands in the ruled words of #2473; the sentences that only define a word are not among them. The
 /// row of "Nor does a digest of one." begins at the standing
 /// sentence that the ruling places it behind, which holds its subject.
-const PROPERTY_SENTENCES: [(&str, &str); 25] = [
+const PROPERTY_SENTENCES: [(&str, &str); 24] = [
     (
         "AU1",
         "In version 2 the host alone sends `reach` and `end` as well.",
@@ -406,7 +406,6 @@ const PROPERTY_SENTENCES: [(&str, &str); 25] = [
         "I1",
         "On a version 1 binding this build omits `retention`, as does the pinned build.",
     ),
-    ("R2", "This build serves no `reference` source."),
     (
         "R2",
         "For a candidate returned from `host_records`, Find returns the key and revision as sent, and the host \
@@ -536,8 +535,10 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
         "`work`",
         "`taken`",
         "`expired`",
+        "`unsupported_use`",
         "an unknown refusal",
     ];
+    let refusals = [&refusals[..], &["`unsupported_use`"]].concat();
     let capturing = rows_naming::<CaptureAnswer>("`capture`", &actions, &refusals);
     assert_eq!(capturing, with_capture);
 }

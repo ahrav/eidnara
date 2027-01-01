@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite, and so is the `pi-rust` `retention-scan-admission`, which fails on a missing OpenCode or Pi too. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. `compare-command` runs no daemon and needs none of these: its harness is a program of its own. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -266,9 +266,33 @@
             ]
         },
         {
+            "path": "tests/permission-rule-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made; the plugin's log holds no text of the written memories",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/off-is-not-read-later-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what a person types while their own configuration file says no, in an OpenCode session that a new server goes on with once the file says yes, against the direct-host fixture that reads the same file: behind enabled false at the top and behind memory.auto_capture false the capture queue holds the second line and its answer alone, and with yes from the start both lines and both answers",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/off-is-not-read-later-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the same walk as off-is-not-read-later-opencode in the Pi process with the built extension, where a new process goes on with the session by its file",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -325,6 +349,22 @@
             "path": "tests/pi-todowrite-name.test.ts",
             "tier": "pi-rust",
             "rationale": "Pi's own process, started as the user starts it, beside another extension that brings a tool named todowrite: Pi starts in either order, each session of the process, also a new one, has that tool alone, Eidnara says once that it adds none and which key ends the notice, and with the key or without the other extension it says nothing",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/retention-scan.test.ts",
+            "tier": "pi-rust",
+            "rationale": "nothing kept of a transient tool (#2083): a value that a tool returned and the model's first answer repeated, and no later text, stands in no file, name or SQLite cell that the daemon or a plugin wrote, plain, inflated or as a SHA-256, where the user's file lists the tool, behind one turn, a fold, a stop and a start of the daemon, and at the session's end, with source capture on, in Pi and in OpenCode; with the tool unlisted the same search finds it in the tag rows, the capture queue, the captured sources, the fold and the write-ahead log",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/retention-scan-admission.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the sessions of retention-scan with search admission installed over the built payload (#2083): such a value of a listed tool stands in no byte of the search index either, and that of an unlisted one is found there",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -616,6 +656,14 @@
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-saved-copy-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed, or with another tool alone, one does",
             "contract_refs": [
                 "U5-PORT"
             ]
