@@ -268,3 +268,55 @@ $ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts n1-second-opening p4
 {"at":"2027-01-01T04:38:52.372Z","caller":"memory_capture","bytes":12098,"anywhere":"qvx51zed,qvx52zed,qvx63zed,qvx64zed,qvx81zed","inBlock":"","blocks":0,"offered":["assistant:Noted."],"existing":"qvx51zed,qvx52zed,qvx63zed,qvx64zed,qvx81zed","replyMarks":""}
 --- stderr
 --- status 0
+
+## pi:s1-wait  [04:54:17 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts s1-wait /data/tsw/tmp/h498.fuS1du/p4/work/shop --nowait -- Hello. The\ ops\ calendar\ is\ qvx90zed.
+--- stdout
+{"label":"s1-wait","at":"2027-01-01T04:54:17.195Z","opened":"/data/tsw/tmp/h498.fuS1du/p4/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p4/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p4-work-shop--/2027-01-01T04-54-15-452Z_01a2cf99-3a9b-7731-8a28-e502de23de8c.jsonl","id":"01a2cf99-3a9b-7731-8a28-e502de23de8c","toldAtOpen":[],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:54:17.406Z","typed":"Hello.","answered":"Noted."}
+{"at":"2027-01-01T04:54:17.513Z","typed":"The ops calendar is qvx90zed.","answered":"Noted."}
+{"toldInAll":["[notify] Eidnara could not read your last messages for memory: the provider refused the key. What still waits is tried again. `/eidnara-status` says how many."],"lastStatus":["[setStatus] Memory capture: pending","[setStatus] Memory capture: unconfirmed"]}
+--- stderr
+--- status 0
+
+## turn-off-print  [04:54:17 UTC]
+$ sed -i s\|\^\{\$\|\{\\n\ \ \"enabled\":\ false\,\| /data/tsw/tmp/h498.fuS1du/p4/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## pi-delete-S-while-off  [04:54:39 UTC]
+$ bash /data/tsw/tmp/h498.fuS1du/rig/pidel.sh p4 0 S-off
+--- stdout
+gone in Pi: 2027-01-01T04-54-15-452Z_01a2cf99-3a9b-7731-8a28-e502de23de8c.jsonl 
+--- stderr
+--- status 0
+
+## turn-on-print  [04:54:39 UTC]
+$ sed -i /\"enabled\":\ false\,/d /data/tsw/tmp/h498.fuS1du/p4/.config/eidnara/eidnara.jsonc
+--- stdout
+--- stderr
+--- status 0
+
+## pi-print-behind-the-return  [04:54:40 UTC]
+$ timeout 120 pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 -p Hello.
+--- stdout
+Noted.
+--- stderr
+--- status 0
+
+## model-saw:print-run  [04:54:43 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/saw.ts print-run p4
+--- stdout
+{"at":"2027-01-01T04:54:40.501Z","caller":"conversation","bytes":19629,"anywhere":"qvx51zed,qvx52zed,qvx63zed,qvx64zed,qvx81zed","inBlock":"qvx51zed,qvx52zed,qvx63zed,qvx64zed,qvx81zed","blocks":1}
+--- stderr
+--- status 0
+
+## pi:s2-after  [04:54:53 UTC]
+$ /usr/bin/bun /data/tsw/tmp/h498.fuS1du/rig/w.ts s2-after /data/tsw/tmp/h498.fuS1du/p4/work/shop --nowait --hold 3000 --cmds /eidnara-memory-mark\ list\ qvx90\ --all
+--- stdout
+{"label":"s2-after","at":"2027-01-01T04:54:45.606Z","opened":"/data/tsw/tmp/h498.fuS1du/p4/work/shop","file":"/data/tsw/tmp/h498.fuS1du/p4/.pi/agent/sessions/--data-tsw-tmp-h498.fuS1du-p4-work-shop--/2027-01-01T04-54-43-863Z_01a2cf99-a996-7728-bcf3-d0b5848c87c2.jsonl","id":"01a2cf99-a996-7728-bcf3-d0b5848c87c2","toldAtOpen":["[notify] Pi has no file any more of a session of this project. Messages of it can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of it, with what waits, run /eidnara-forget."],"statusAtOpen":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"2027-01-01T04:54:53.849Z","command":"/eidnara-memory-mark list qvx90 --all","said":"[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p4/work/shop has \"qvx90\". A rejected memory is not listed, and one that a correction replaced can be missing as well."}
+{"toldInAll":["[notify] Pi has no file any more of a session of this project. Messages of it can still wait to be read for memory. This opening reads none that wait, and your next message reads them. To delete first what Eidnara stored of it, with what waits, run /eidnara-forget.","[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h498.fuS1du/p4/work/shop has \"qvx90\". A rejected memory is not listed, and one that a correction replaced can be missing as well."],"lastStatus":["[setStatus] eidnara: 0 (0%)"]}
+--- stderr
+--- status 0
