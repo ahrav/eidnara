@@ -5470,7 +5470,7 @@ fn apply_once(
             todo_meta.synthetic_todo.as_ref(),
             todo_synthesis_verdict(req),
         );
-    let tag_window_protected_block_ids = if tagging_surface_requested {
+    let tag_window_protected_block_ids = if tagging_surface_requested || opencode_mints {
         let protection_tags = if suppress_bootstrap_reduction_tag_overlay {
             baseline_tag_rows.as_ref()
         } else {
@@ -16414,6 +16414,39 @@ pub(crate) mod tests {
         let replay = run(&store, &request, &spine());
         assert_eq!(replay.action, "SOFT+");
         assert_eq!(tail_bytes(&replay, "image-user"), "");
+    }
+
+    /// A person who turned the tool off in OpenCode's configuration kept the newest `protected_tags` texts and outputs from
+    /// Eidnara's own cuts, since the plugin reported the tool present. They stay kept. Rejects a build that keeps nothing
+    /// in OpenCode without the tool, and one that keeps them in Pi without it, where the cut goes on as before.
+    #[test]
+    fn the_newest_outputs_stay_from_own_cuts_in_opencode_without_the_tool() {
+        let cuts = |profile: SerializerProfile, tool_present: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let output = "x".repeat(900);
+            let mut messages = vec![item("head", 1, "raw")];
+            for n in 0..12 {
+                let (call, out) = (format!("call_{n}"), format!("result_{n}"));
+                messages.push(assistant_tool_call(&format!("arc_{n}"), 2 * n + 2, &call));
+                messages.push(tool_result(&out, 2 * n + 3, &call, &output));
+            }
+            let mut request = with_usage(req("kept", "cfg0", messages), 96_000, 100_000);
+            request.emergency_recovery_armed = true;
+            request.serializer_profile = profile.wire_id().to_string();
+            request.tool_present = tool_present;
+            request.protected_tags = 100;
+            let context = pctx("git:proj", "/nonexistent-docs", 0);
+            transform(&s, &request, &context).unwrap();
+            let units = s.load("kept").unwrap().core.frozen_units;
+            let cut = |unit: &&FrozenUnit| unit.key.starts_with("red:");
+            units.iter().filter(cut).count()
+        };
+        let opencode = SerializerProfile::OpencodeAiSdk;
+        // The 100 newest hold every output of the session, so nothing of it may be cut where they are kept.
+        assert_eq!(cuts(opencode, true), 0);
+        assert_eq!(cuts(opencode, false), 0);
+        assert!(cuts(SerializerProfile::Pi, false) > 0);
     }
 
     /// OpenCode's rows are minted without the tool as well, so an answered image has its tag number there and stays as
