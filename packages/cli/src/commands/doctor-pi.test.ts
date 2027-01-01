@@ -1115,14 +1115,17 @@ describe("Pi doctor", () => {
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);
         const user = join(root, ".config", "eidnara", "eidnara.jsonc");
-        const line = `warn:WARN [user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        const said = (tier: string, path: string) =>
+            `warn:WARN [${tier} config] ${path}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const line = said("user", user);
         const run = async () => {
             const prompts = new MockPrompts();
             const { code, summary } = await runCapturing({
                 ...baseOptions(root, cwd, prompts),
                 prompts,
             });
-            const named = prompts.messages.filter((message) => message === line);
+            const named = prompts.messages.filter((m) => /beside it|more config warning/.test(m));
             return { code, named, warned: Number(summary?.match(/WARN (\d+)/)?.[1]) };
         };
         const alone = await run();
@@ -1130,6 +1133,20 @@ describe("Pi doctor", () => {
         expect(alone.warned).toBeGreaterThanOrEqual(0);
         writeFileSync(user.slice(0, -1), '{ "memory": { "auto_capture": false } }');
         expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+        // A project's pair is printed behind the user's, and the doctor looks at each run: a line goes with its file.
+        writeFileSync(project.slice(0, -1), "{}");
+        const both = [line, said("project", project)];
+        expect(await run()).toEqual({ code: 0, named: both, warned: alone.warned + 2 });
+        for (const path of [user, project]) rmSync(path.slice(0, -1));
+        expect(await run()).toEqual(alone);
+        // The doctor cuts a configuration's warnings off behind four, and the pair's is the first of them.
+        writeFileSync(user.slice(0, -1), "{}");
+        writeFileSync(
+            user,
+            '{ "memory": { "auto_capture": 1, "auto_capture": 1, "auto_promote": 1, "auto_promote": 1 } }',
+        );
+        const more = expect.stringContaining("more config warning(s)");
+        expect(await run()).toMatchObject({ code: 0, named: [line, more] });
     });
 
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {
