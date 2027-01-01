@@ -808,7 +808,7 @@ fn behind_a_summary(
     profile: SerializerProfile,
     has_reduce: bool,
     is_subagent: bool,
-) -> (Vec<String>, [TransformResponse; 2]) {
+) -> (Vec<String>, usize, [TransformResponse; 2]) {
     let session = Session {
         has_reduce,
         ..Session::new(profile)
@@ -823,7 +823,8 @@ fn behind_a_summary(
     pass();
     session.summarize(&messages[4]);
     let answers = [pass(), pass()];
-    (session.stored_texts("u3"), answers)
+    let stored = session.store.load_tags_for_session(SESSION).unwrap().len();
+    (session.stored_texts("u3"), stored, answers)
 }
 
 /// OpenCode's own configuration can take the tool from the user's session, and its plugin then reports it absent. The
@@ -833,9 +834,9 @@ fn behind_a_summary(
 #[test]
 fn opencode_carries_the_words_where_its_configuration_took_the_tool() {
     let opencode = SerializerProfile::OpencodeAiSdk;
-    let (with_the_tool, tagged) = behind_a_summary(opencode, true, false);
+    let (with_the_tool, _, tagged) = behind_a_summary(opencode, true, false);
     assert!(json_of(tagged[0].messages()).contains('\u{a7}'));
-    let (rows, answers) = behind_a_summary(opencode, false, false);
+    let (rows, _, answers) = behind_a_summary(opencode, false, false);
     assert_eq!(rows, [WORDS]);
     assert_eq!(
         rows, with_the_tool,
@@ -849,10 +850,12 @@ fn opencode_carries_the_words_where_its_configuration_took_the_tool() {
     // Pi and a subagent stay as they were, with no rows: Pi's words go under the summary, and a subagent's window is
     // served as it came, with the message that the harness sent.
     for (profile, is_subagent) in [(SerializerProfile::Pi, false), (opencode, true)] {
-        let (rows, answers) = behind_a_summary(profile, false, is_subagent);
-        assert_eq!(rows, [""; 0], "{profile:?} {is_subagent}");
+        let (_, stored, answers) = behind_a_summary(profile, false, is_subagent);
+        assert_eq!(stored, 0, "{profile:?} {is_subagent}");
         for answer in &answers {
-            let own = place_of(answer, WORDS).map(|place| &answer.messages()[place].meta);
+            let place = place_of(answer, WORDS);
+            assert_eq!(place.is_some(), is_subagent, "{profile:?}");
+            let own = place.map(|place| &answer.messages()[place].meta);
             let sent = own.and_then(|meta| meta.harness_id.as_deref());
             assert_eq!(sent, is_subagent.then_some("u3"), "{profile:?}");
         }
