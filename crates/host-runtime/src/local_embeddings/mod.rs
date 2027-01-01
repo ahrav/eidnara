@@ -724,6 +724,10 @@ impl LocalEmbeddingsComponent {
         }
         charge.shrink_to(input_bytes);
         let dims = lane.lane.dims;
+        // The worker stands ahead of the job. A runtime that has ended drops it at its spawn and starts no native work: the table is left as it is, so no submission meets a job that no worker will run, and the caller charges nothing.
+        let Some(handoff) = self.spawn_batch_worker(lane) else {
+            return Ok(SubmitOutcome::Closing);
+        };
         Ok(
             match self
                 .inner
@@ -734,7 +738,7 @@ impl LocalEmbeddingsComponent {
                     job_id: descriptor.job_id,
                 },
                 AdmitOutcome::Admitted { job_id, seq } => {
-                    self.spawn_batch_worker(lane, seq);
+                    self.hand_over(handoff, seq);
                     SubmitOutcome::Queued { job_id }
                 }
                 // The submitted key is its own canonical key, so only a retained key with a different payload can mismatch.
@@ -922,7 +926,7 @@ pub enum SubmitOutcome {
     Full,
     /// The table refuses the item for good: `idempotency_conflict` when its key is retained with a different payload, `unsupported_shape` when its identity exceeds [`jobs::MAX_ITEM_ID_BYTES`] or its single result exceeds the retained-result byte limit.
     Refused(&'static str),
-    /// The component is shutting down and admits nothing.
+    /// The component is shutting down and admits nothing, or its runtime has ended and dropped the job's worker at its spawn. Either way no native work starts for this submission.
     Closing,
 }
 
@@ -1131,7 +1135,7 @@ enum QueryFault {
     Engine(InferenceError),
 }
 
-/// The drop guard fails a started batch job unless publication disarms it, preventing an unwinding worker from leaving the job running with its charge held.
+/// The drop guard fails a batch job unless its worker disarms it, preventing a worker that unwinds, or that ends with its runtime before its first poll, from leaving the job queued or running with its charge held and its waiters asleep.
 struct AbandonGuard {
     inner: Arc<LocalEmbeddingsInner>,
     seq: u64,
@@ -1430,6 +1434,10 @@ impl LocalEmbeddingsComponent {
         mut charge: crate::wire::ByteCharge,
     ) -> RequestOutcome {
         let retry_after_ms = self.inner.limits.retry_after_ms;
+        // The worker stands ahead of the job, as in `submit_admitted`. A runtime that has ended dropped it at its spawn, so the reply says that nothing starts, as it does behind a closed admission; the handler's own poll can still end behind that refusal and serve this reply.
+        let Some(handoff) = self.spawn_batch_worker(Arc::clone(&lane)) else {
+            return app_error("cancelled", "the host is shutting down");
+        };
         match self.inner.jobs.admit_charged(
             request_key.clone(),
             &canonical_key,
@@ -1438,6 +1446,8 @@ impl LocalEmbeddingsComponent {
             &mut charge,
         ) {
             AdmitOutcome::Existing(descriptor) => {
+                // The waiting worker ends here and not behind the reply's write.
+                drop(handoff);
                 respond(
                     ctx,
                     &protocol::job_descriptor_body(
@@ -1468,7 +1478,7 @@ impl LocalEmbeddingsComponent {
             ),
             AdmitOutcome::Closed => app_error("cancelled", "the host is shutting down"),
             AdmitOutcome::Admitted { job_id, seq } => {
-                self.spawn_batch_worker(Arc::clone(&lane), seq);
+                self.hand_over(handoff, seq);
                 respond(
                     ctx,
                     &protocol::job_descriptor_body(&job_id, &request_key, "queued", retry_after_ms),
@@ -1478,11 +1488,23 @@ impl LocalEmbeddingsComponent {
         }
     }
 
-    fn spawn_batch_worker(&self, lane: Arc<ReadyLane>, seq: u64) {
+    /// Starts a worker that waits for its job. The caller admits the job behind the spawn and hands over the job's armed guard, or drops the handoff, which ends the worker. Returns `None` when a runtime that has ended dropped the worker inside the spawn; the caller then leaves the table as it is.
+    fn spawn_batch_worker(
+        &self,
+        lane: Arc<ReadyLane>,
+    ) -> Option<tokio::sync::oneshot::Sender<AbandonGuard>> {
         let inner = Arc::clone(&self.inner);
-        self.inner.tracker.spawn(async move {
+        let (handoff, job) = tokio::sync::oneshot::channel::<AbandonGuard>();
+        let worker = self.inner.tracker.spawn(async move {
+            // The guard is armed from the job's admission and is owned by the caller, by the channel or by this worker at every moment: a worker that a runtime drops, polled or not, fails a job that is still queued or running, and a job left queued would settle for nobody.
+            let Ok(mut settle_guard) = job.await else {
+                return;
+            };
+            let seq = settle_guard.seq;
             // The job stays queued until its first text holds the slot.
             let Some(first) = background_grant(&inner).await else {
+                // Shutdown removes the queued job itself. Every later return leaves a job that is settled or gone, which the guard does not touch.
+                settle_guard.armed = false;
                 return;
             };
             if let Some(reason) = lane_failure_reason(&inner) {
@@ -1493,11 +1515,6 @@ impl LocalEmbeddingsComponent {
             }
             let Some(items) = inner.jobs.start(seq) else {
                 return;
-            };
-            let mut settle_guard = AbandonGuard {
-                inner: Arc::clone(&inner),
-                seq,
-                armed: true,
             };
             match embed_texts_in_turn(&inner, &lane, items, first).await {
                 Ok(vectors) => inner.jobs.publish_ready(seq, vectors),
@@ -1519,6 +1536,17 @@ impl LocalEmbeddingsComponent {
                 }
             }
             settle_guard.armed = false;
+        });
+        // The worker waits for its job, so it has ended here only where its runtime dropped it.
+        (!worker.is_finished()).then_some(handoff)
+    }
+
+    /// Hands a job's armed guard to its waiting worker. Where the runtime has dropped that worker meanwhile, the guard drops here and fails the job.
+    fn hand_over(&self, handoff: tokio::sync::oneshot::Sender<AbandonGuard>, seq: u64) {
+        let _ = handoff.send(AbandonGuard {
+            inner: Arc::clone(&self.inner),
+            seq,
+            armed: true,
         });
     }
 
@@ -1782,8 +1810,9 @@ impl CompositeComponent for LocalEmbeddingsComponent {
     /// The lane ends `Disabled` so a late `bind`, `health`, or `embed_blocking` observes the shutdown instead of a ready lane whose admission is closed.
     /// `embed_blocking` calls are not tracked, so shutdown joins them through the CPU permit: an in-flight blocking call holds that permit until it returns, and the terminal state is written while shutdown holds it, so a call that read `Ready` earlier observes `Disabled` when it rechecks after acquiring the permit, and a joined call that failed cannot overwrite the shutdown state.
     async fn shutdown(&self) -> Result<(), crate::composite::ShutdownError> {
-        self.inner.closing.cancel();
+        // Queued jobs leave the table ahead of the signal, so a worker that is dropped behind the signal without a poll finds no queued job to fail.
         self.inner.jobs.close_admission();
+        self.inner.closing.cancel();
         // Closing `query_admission` before the tracker makes late queries observe cancellation instead of spawning workers into a draining tracker.
         self.inner.query_admission.close();
         // Closing the scheduler removes every queued waiter and refuses new ones, so only a held grant remains.
@@ -2479,6 +2508,380 @@ mod tests {
         component.inner.closing.cancel();
         component.inner.tracker.close();
         component.inner.tracker.wait().await;
+    }
+
+    /// A job whose worker ends with its runtime while the job is queued fails with the retryable code, so a thread that waits for it wakes and a poll answers. A submission behind the runtime's end answers `Closing`, and its item is free for a runtime that lives. It rejects a worker that settles only a job it has started, whose job would stay queued for nobody; a submission behind the runtime's end that leaves a queued job, which would hold its item; and one that answers `Queued` for a worker that the runtime dropped at its spawn, for which a dispatcher would charge an attempt.
+    #[test]
+    fn a_queued_job_settles_as_failed_when_its_worker_ends_with_the_runtime() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_jobs: 1,
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        // The lane's one slot is held, so the worker waits behind it with its job queued.
+        let slot = runtime
+            .block_on(component.inner.scheduler.acquire(scheduler::Class::Query))
+            .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let handle = runtime.handle().clone();
+        let submit = |item: &str| {
+            let _context = handle.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, item).unwrap()
+            else {
+                panic!("the submit must queue")
+            };
+            job_id
+        };
+        let assert_failed = |job_id: &str, item: &str| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            component.wait_for_job(job_id, until);
+            assert_eq!(component.job_status(job_id), Some("failed"), "{item}");
+            let PollOutcome::Failed { code, .. } =
+                component.poll_admitted(&lane(), job_id, item, "alpha beta")
+            else {
+                panic!("a failed job answers a poll with its failure")
+            };
+            assert_eq!(code, "internal_error", "{item}");
+        };
+        let waiting = submit("waiting");
+        runtime.block_on(yield_until(|| {
+            component.inner.scheduler.waiting() == (0, 1)
+        }));
+        assert_eq!(component.job_status(&waiting), Some("queued"));
+
+        // A thread waits for the queued job from ahead of the runtime's end. Its own deadline stands far behind the bound on its return, so a deadline that passes cannot stand for a wake. On a run where the thread reaches its wait only behind the failure, the return shows the settled job alone.
+        let (woke, woken) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let (entering, entered) = std::sync::mpsc::channel();
+            let (component, waiting) = (&component, waiting.as_str());
+            scope.spawn(move || {
+                entering.send(()).unwrap();
+                let far = std::time::Instant::now() + std::time::Duration::from_secs(120);
+                component.wait_for_job(waiting, far);
+                woke.send(()).unwrap();
+            });
+            entered.recv().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            runtime.shutdown_timeout(std::time::Duration::from_secs(5));
+            woken
+                .recv_timeout(std::time::Duration::from_secs(30))
+                .expect("the waiter wakes when its job fails");
+        });
+        assert_failed(&waiting, "waiting");
+
+        // A blocking thread outlives its runtime and can still submit; that worker is dropped at its spawn, and the submission answers that nothing starts.
+        {
+            let _context = handle.enter();
+            assert_eq!(
+                component.submit_admitted(&admitted, "unpolled").unwrap(),
+                SubmitOutcome::Closing
+            );
+        }
+        drop(slot);
+
+        // The refused submission left no job in the table, so nothing holds its item: the same submission runs on a runtime that lives.
+        let second = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let resubmitted = {
+            let _context = second.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, "unpolled").unwrap()
+            else {
+                panic!("the submission must queue on a runtime that lives")
+            };
+            job_id
+        };
+        second.block_on(yield_until(|| {
+            component.job_status(&resubmitted) == Some("ready")
+        }));
+    }
+
+    /// A worker that sees the lane's closing signal fails no job for the shutdown. Since the shutdown takes the queued jobs out of the table ahead of its signal, such a worker finds its job gone there and the disarm decides nothing; it keeps the worker's return right by itself, should a signal ever come ahead of the removal. The test gives that state: it signals with the job still in the table. It rejects a worker whose guard fails the job at that return.
+    #[tokio::test]
+    async fn a_worker_that_sees_the_shutdown_leaves_its_queued_job_to_it() {
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        // The job is admitted while the component is open, and the held slot keeps its worker from starting it.
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("the open component must queue the job")
+        };
+        component.inner.closing.cancel();
+        component.inner.tracker.close();
+        component.inner.tracker.wait().await;
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        // The shutdown waits for the slot to go idle.
+        drop(slot);
+        component.shutdown().await.unwrap();
+        assert_eq!(component.job_status(&job_id), None);
+    }
+
+    /// The shutdown takes the queued jobs out of the table ahead of its signal to the workers. It rejects the other order, under which a worker that a runtime drops behind the signal, without a poll, fails a job that the shutdown owns, and a dispatcher records a retry for it. The waker stands where such a worker's drop would: it runs inside the signal.
+    #[tokio::test]
+    async fn the_shutdown_removes_a_queued_job_ahead_of_its_signal() {
+        struct AtTheSignal {
+            component: Arc<LocalEmbeddingsComponent>,
+            job_id: String,
+            seen: Mutex<Option<Option<&'static str>>>,
+        }
+        impl std::task::Wake for AtTheSignal {
+            fn wake(self: Arc<Self>) {
+                let status = self.component.job_status(&self.job_id);
+                self.seen.lock().unwrap().get_or_insert(status);
+            }
+        }
+        let component = Arc::new(
+            LocalEmbeddingsComponent::ready_with_engine(
+                lane(),
+                Arc::new(NoopEngine(1.0)),
+                LocalEmbeddingsLimits {
+                    max_queued_request_bytes: 8 * 1024 * 1024,
+                    ..LocalEmbeddingsLimits::default()
+                },
+            )
+            .unwrap(),
+        );
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("the open component must queue the job")
+        };
+        yield_until(|| component.inner.scheduler.waiting() == (0, 1)).await;
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        let at_the_signal = Arc::new(AtTheSignal {
+            component: Arc::clone(&component),
+            job_id,
+            seen: Mutex::new(None),
+        });
+        let waker = std::task::Waker::from(Arc::clone(&at_the_signal));
+        let mut signal = std::pin::pin!(component.inner.closing.cancelled());
+        let mut context = std::task::Context::from_waker(&waker);
+        assert!(signal.as_mut().poll(&mut context).is_pending());
+
+        drop(slot);
+        component.shutdown().await.unwrap();
+        assert_eq!(*at_the_signal.seen.lock().unwrap(), Some(None));
+    }
+
+    /// The wire handler answers `cancelled` for a batch whose worker the runtime dropped at its spawn, as it does behind a closed admission. The handler is polled once behind the end of its runtime, under that runtime's handle. It rejects a handler that answers `queued` for a job that the guard has failed already.
+    #[test]
+    fn a_batch_behind_the_end_of_its_runtime_is_answered_as_cancelled() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits::default(),
+        )
+        .unwrap();
+        let ready = component.ready_or_unavailable().unwrap();
+        let items = vec![local_item("item", "text", protocol::sha256_hex(b"text"))];
+        let key = protocol::canonical_request_key(&lane(), &items);
+        let ctx = crate::handler::tests::request_context();
+        let charge = ctx
+            .try_reserve_resident(jobs::job_input_bytes(&key, &items))
+            .unwrap();
+        let handle = runtime.handle().clone();
+        drop(runtime);
+
+        let _context = handle.enter();
+        let mut reply =
+            std::pin::pin!(component.handle_batch(&ctx, ready, key.clone(), key, items, charge));
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(outcome) = reply.as_mut().poll(&mut context) else {
+            panic!("the refusal needs no second poll")
+        };
+        let RequestOutcome::Error { code, .. } = outcome else {
+            panic!("a batch that no worker will run is answered with an error")
+        };
+        assert_eq!(code, "cancelled");
+    }
+
+    /// A worker that a live runtime accepted and dropped before its first poll fails its job under the id that the submission returned: the job's guard waits in the handoff, which drops with the worker. It rejects a worker that takes its guard up only once it runs, whose job would stay queued for nobody.
+    #[test]
+    fn a_worker_dropped_before_its_first_poll_fails_its_job() {
+        // The runtime is entered and never driven, so the worker is accepted and not polled.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits::default(),
+        )
+        .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let job_id = {
+            let _context = runtime.enter();
+            let SubmitOutcome::Queued { job_id } =
+                component.submit_admitted(&admitted, "item").unwrap()
+            else {
+                panic!("a runtime that lives accepts the worker")
+            };
+            job_id
+        };
+        assert_eq!(component.job_status(&job_id), Some("queued"));
+
+        drop(runtime);
+        assert_eq!(component.job_status(&job_id), Some("failed"));
+        let PollOutcome::Failed { code, .. } =
+            component.poll_admitted(&lane(), &job_id, "item", "alpha beta")
+        else {
+            panic!("a failed job answers a poll with its failure")
+        };
+        assert_eq!(code, "internal_error");
+    }
+
+    /// A submission that is refused at its worker's spawn leaves the table as it is: the earlier failed job of its own item still answers under its old id, a ready result at the retention limit is still served, and no job of the refused submission is retained. It rejects a submission that admits its job ahead of the spawn, which replaces the failed job, evicts the ready result and leaves a failed job that another submission of the item could meet as queued.
+    #[test]
+    fn a_submission_refused_at_its_spawn_leaves_the_table_as_it_is() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_retained_jobs: 2,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let handle = runtime.handle().clone();
+        let submit = |item: &str| {
+            let _context = handle.enter();
+            component.submit_admitted(&admitted, item).unwrap()
+        };
+        let queued = |outcome: SubmitOutcome| {
+            let SubmitOutcome::Queued { job_id } = outcome else {
+                panic!("a runtime that lives accepts the worker")
+            };
+            job_id
+        };
+        // One ready result and one failed job fill the retention limit of two.
+        let kept = queued(submit("kept"));
+        runtime.block_on(yield_until(|| component.job_status(&kept) == Some("ready")));
+        let slot = runtime
+            .block_on(component.inner.scheduler.acquire(scheduler::Class::Query))
+            .unwrap();
+        let lost = queued(submit("lost"));
+        runtime.block_on(yield_until(|| {
+            component.inner.scheduler.waiting() == (0, 1)
+        }));
+        drop(runtime);
+        drop(slot);
+        assert_eq!(component.job_status(&lost), Some("failed"));
+
+        assert_eq!(submit("lost"), SubmitOutcome::Closing);
+        assert_eq!(submit("fresh"), SubmitOutcome::Closing);
+
+        let PollOutcome::Failed { code, .. } =
+            component.poll_admitted(&lane(), &lost, "lost", "alpha beta")
+        else {
+            panic!("the earlier failed job answers under its old id")
+        };
+        assert_eq!(code, "internal_error");
+        assert!(matches!(
+            component.poll_admitted(&lane(), &kept, "kept", "alpha beta"),
+            PollOutcome::Page(_)
+        ));
+        let fresh = local_key(&lane(), "fresh", &protocol::sha256_hex(b"alpha beta"));
+        assert!(!component.inner.jobs.key_is_retained(&fresh));
+    }
+
+    /// A worker that finds its lane failed fails the job with the lane's code and returns with its guard armed; the guard's late failure leaves that code. It rejects a guard that writes the retryable code over a settled job, for which a dispatcher would retry an input that the lane refused for good.
+    #[tokio::test]
+    async fn a_worker_that_finds_the_lane_failed_keeps_the_lanes_code() {
+        let component = LocalEmbeddingsComponent::ready_with_engine(
+            lane(),
+            Arc::new(NoopEngine(1.0)),
+            LocalEmbeddingsLimits {
+                max_queued_request_bytes: 8 * 1024 * 1024,
+                ..LocalEmbeddingsLimits::default()
+            },
+        )
+        .unwrap();
+        let slot = component
+            .inner
+            .scheduler
+            .acquire(scheduler::Class::Query)
+            .await
+            .unwrap();
+        let admitted = component
+            .preflight_embedding_for_lane(&lane(), "alpha beta")
+            .unwrap();
+        let SubmitOutcome::Queued { job_id } =
+            component.submit_admitted(&admitted, "item").unwrap()
+        else {
+            panic!("the submit must queue")
+        };
+        // The lane fails while the worker waits for the slot, so the worker takes the lane's return and never starts the job.
+        yield_until(|| component.inner.scheduler.waiting() == (0, 1)).await;
+        mark_failing(&component.inner, "test failure".to_owned());
+        drop(slot);
+        component.inner.tracker.close();
+        component.inner.tracker.wait().await;
+        let PollOutcome::Failed { code, message } =
+            component.poll_admitted(&lane(), &job_id, "item", "alpha beta")
+        else {
+            panic!("a job behind a failed lane answers a poll with its failure")
+        };
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            ("artifact_invalid", "test failure")
+        );
     }
 
     #[test]

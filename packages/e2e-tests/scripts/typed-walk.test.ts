@@ -13,12 +13,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { shellQuote } from "@eidnara/opencode/shared/shell-quote";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
+import { roomFault } from "../src/retention-sessions";
+import { requireNothingAbove } from "../src/rust-runner/data-root";
 import { RULE as DECISION, shownAs } from "../src/standing-rules";
 import {
     asksOfDecision,
     CELLS,
     type Cell,
+    enterOwn,
     extraction,
     hostTask,
     type Memory,
@@ -37,8 +41,10 @@ interface Fault {
     losesStore?: true;
     /** The held answer comes ahead of the session's end, as it does behind a delay. */
     releasesFirst?: true;
-    /** A statement that is read behind its correction leaves it as it is, as #1678 asks. */
-    keepsCorrection?: true;
+    /** A statement that is read behind its correction is read, and nothing is stored of it. */
+    dropsLate?: true;
+    /** In a folder of the checkout OpenCode keeps a project of its own, as it did before #2384. */
+    keepsFolderApart?: true;
     /** The correction is read, and nothing is stored of it. */
     dropsCorrection?: true;
     /** The world does not open, or does not close, with an error of this text. */
@@ -75,13 +81,14 @@ const NOTHING_FOUND = "echo 'resumed_task: the Find named no result' >&2; exit 1
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
  * a named rule gives way. A message is read once somebody waits for it, in OpenCode behind a turn of the open session, and
- * a session that ends ahead of that leaves it. Below a root OpenCode has a list of its own, and the tool mode reads the
- * checkout's. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
+ * a session that ends ahead of that leaves it. A decision that is read behind its correction leaves it, and the tool mode
+ * finds both. The answer of a turn joins the queue behind what was typed, at the latest where its session ends. One session
  * is open at a time, and no restart falls into one.
  */
 function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
     const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
+    const late: string[] = [];
     const answers: string[] = [];
     const completed = { Pi: 0, OpenCode: 0 };
     const record: string[] = [];
@@ -95,8 +102,10 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     let hasTurn = false;
     let isHeld = false;
     let used: string | undefined;
-    const list = () =>
-        place === "below" && harness === "OpenCode" ? lists.folder : lists.checkout;
+    /** Whether the fault keeps OpenCode's memory of this place apart. */
+    const isApart = place === "below" && fault.keepsFolderApart === true;
+    const isOfFolder = () => isApart && harness === "OpenCode";
+    const list = () => (isOfFolder() ? lists.folder : lists.checkout);
     /** Reads the oldest message that waits in the open session's harness. */
     const readNext = () => {
         const text = waiting[harness].shift();
@@ -113,14 +122,17 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
             const at = prompt.existing_memories.findIndex(({ id }) => id === replaces);
             if (replaces !== undefined && at < 0)
                 throw new Error(`no rule was offered as ${replaces}`);
-            if (at >= 0 && quote === DECISION.quote && fault.keepsCorrection) continue;
+            if (at >= 0 && quote === DECISION.quote) {
+                if (!fault.dropsLate) late.push(`User stated: ${quote}`);
+                continue;
+            }
             if (at >= 0) rules.splice(at, 1);
             if (quote !== DECISION.quote && fault.dropsCorrection) continue;
             rules.push(`User stated: ${quote}`);
         }
     };
     const countOf = (of: (name: keyof typeof waiting) => number) =>
-        place === "below" ? of(harness) : of("Pi") + of("OpenCode");
+        isApart ? of(harness) : of("Pi") + of("OpenCode");
     const queue = () => ({
         pending: countOf((name) => waiting[name].length),
         completed: countOf((name) => completed[name]),
@@ -191,7 +203,7 @@ function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
         },
         async read(query) {
             acts.push("read");
-            const found = lists.checkout.filter((rule) =>
+            const found = [...late, ...lists.checkout].filter((rule) =>
                 query.split(" ").some((word) => rule.includes(word)),
             );
             const memories = found.map((summary) => ({ summary, rationale: "" }));
@@ -245,7 +257,7 @@ const [PI_FIRST, OPENCODE_FIRST] = CELLS as [Cell, Cell];
 const LATE = {
     ticket: 1,
     clause: "a fault",
-    shows: ["nothing", "the decision", "the decision"],
+    shows: ["nothing", "the correction", "the decision and the correction"],
 } as const;
 const EARLY = CELLS.filter(({ endsEarly }) => endsEarly).map((cell) => ({ ...cell, limit: LATE }));
 const decision = shownAs(DECISION);
@@ -257,8 +269,8 @@ describe("the typed walk", () => {
     it("has ten cells, prints a line for each and one with the counts, and ends with 0 in a sound world", async () => {
         expect(new Set(CELLS.map(nameOf)).size).toBe(10);
         const { status, lines, closed } = await run(CELLS);
-        const own = "known limit: below a checkout's root OpenCode keeps another project";
-        const late = "known limit, ticket #1678: a statement read late replaced the correction";
+        const late =
+            "known limit: the tool mode's Read finds a statement read late beside the correction";
         expect(lines).toEqual([
             `Pi first, at a checkout's root: ${PASSED}`,
             `OpenCode first, at a checkout's root: ${PASSED}`,
@@ -266,11 +278,11 @@ describe("the typed walk", () => {
             `OpenCode first, in a directory with no repository: ${PASSED}`,
             `Pi first, in a directory with no repository, through a link: ${PASSED}`,
             `OpenCode first, in a directory with no repository, through a link: ${PASSED}`,
-            `Pi first, two levels below a checkout's root: ${own}`,
-            `OpenCode first, two levels below a checkout's root: ${own}`,
+            `Pi first, two levels below a checkout's root: ${PASSED}`,
+            `OpenCode first, two levels below a checkout's root: ${PASSED}`,
             `Pi first, at a checkout's root, the first session ends early: ${late}`,
             `OpenCode first, at a checkout's root, the first session ends early: ${late}`,
-            "10 cells as expected, 4 of them known limits",
+            "10 cells as expected, 2 of them known limits",
         ]);
         expect(status).toBe(0);
         expect(closed).toHaveLength(10);
@@ -286,7 +298,7 @@ describe("the typed walk", () => {
         const tasks = closed.map(
             ({ acts }) => acts.filter((act) => act.includes("the task")).length,
         );
-        expect(tasks).toEqual([2, 2, 2, 2, 2, 2, 0, 0, 0, 0]);
+        expect(tasks).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 0, 0]);
     });
 
     it.each<[string, Fault, string]>([
@@ -488,9 +500,23 @@ describe("the typed walk", () => {
         expect(early.status).toBe(1);
     });
 
-    it("takes a correction that nobody stored for no known limit", async () => {
+    it("fails in a folder of a checkout where OpenCode keeps a project of its own", async () => {
         const below = CELLS.filter(({ place }) => place === "below");
-        for (const cell of below)
+        const read = [];
+        for (const cell of below) {
+            const { status, lines } = await run([cell], { keepsFolderApart: true });
+            expect(status).toBe(1);
+            read.push(lines[0]?.split("; read ")[1]);
+        }
+        // The host's task reads the checkout's too, where OpenCode stored nothing as the first harness.
+        expect(read).toEqual([
+            "nothing, then the decision, and the decision by the tool mode's Read, and the decision by the host's task, told `content`",
+            "the host's task ended with no half-way line",
+        ]);
+    });
+
+    it("takes a correction that nobody stored for no known limit", async () => {
+        for (const cell of EARLY)
             expect((await run([cell], { dropsCorrection: true })).status).toBe(1);
     });
 
@@ -502,22 +528,26 @@ describe("the typed walk", () => {
         }
     });
 
-    it("fails under the limit marker once the correction stays, and without it while it does not", async () => {
+    it("fails under the limit marker once the Read finds the correction alone, and without it while it does not", async () => {
         for (const marked of EARLY) {
             const { limit: _, ...unmarked } = marked;
-            const stays = { keepsCorrection: true } as const;
+            const stays = { dropsLate: true } as const;
             expect((await run([marked])).status).toBe(0);
             expect(await run([marked], stays)).toMatchObject({
                 status: 1,
                 lines: [
-                    expect.stringContaining("; read nothing, then the correction, and"),
+                    expect.stringContaining(
+                        "; read nothing, then the correction, and the correction by",
+                    ),
                     "0 cells as expected, 0 of them known limits",
                 ],
             });
             expect(await run([unmarked])).toMatchObject({
                 status: 1,
                 lines: [
-                    expect.stringContaining("; read nothing, then the decision, and"),
+                    expect.stringContaining(
+                        "; read nothing, then the correction, and the decision and",
+                    ),
                     "0 cells as expected, 0 of them known limits",
                 ],
             });
@@ -625,15 +655,61 @@ describe("the typed walk", () => {
 });
 
 describe("the typed walk's refusals", () => {
+    /** The cases below want a path of 41 bytes at most. */
+    const short = realpathSync(tmpdir()).length > 30 ? "/tmp" : realpathSync(tmpdir());
+    /** Why a directory that a case makes there is none for the walk's own, or `undefined` where it is one. */
+    const unfit = (() => {
+        const probe = realpathSync(mkdtempSync(join(short, "a-")));
+        try {
+            return roomFault(probe);
+        } finally {
+            rmSync(probe, { recursive: true, force: true });
+        }
+    })();
+
+    it.skipIf(unfit === undefined)(
+        "print why the case below skips, and fail where the run is a gate's own",
+        () => {
+            console.log(`[typed-walk] SKIPPED: no directory for the case: ${unfit}`);
+            expect(process.env.CI ? unfit : undefined).toBeUndefined();
+        },
+    );
+
+    it.skipIf(unfit !== undefined)(
+        "take the caller's repository out of the environment, and look above a relative path",
+        () => {
+            const before = { ...process.env };
+            const base = realpathSync(mkdtempSync(join(short, "a-")));
+            try {
+                process.env.GIT_DIR = base;
+                enterOwn(base);
+                expect([process.env.GIT_DIR, process.env.TMPDIR]).toEqual([undefined, base]);
+                const room = join(base, "room");
+                mkdirSync(room);
+                const named = relative(process.cwd(), room);
+                requireNothingAbove(named);
+                writeFileSync(join(base, "AGENTS.md"), "");
+                expect(() => requireNothingAbove(named)).toThrow(
+                    `below ${join(base, "AGENTS.md")}`,
+                );
+            } finally {
+                for (const name of ["GIT_DIR", "TMPDIR"]) delete process.env[name];
+                Object.assign(process.env, before);
+                rmSync(base, { recursive: true, force: true });
+            }
+        },
+    );
+
     /** Runs the script with programs on its path that only leave a mark, in a temporary directory of `length` bytes. */
     function start(length?: number, above?: string, mode = 0o700) {
-        // The cases below want a path of 41 bytes.
-        const base = realpathSync(tmpdir());
-        const dir = mkdtempSync(join(base.length > 30 ? "/tmp" : base, "w-"));
+        const dir = mkdtempSync(join(short, "w-"));
         try {
             const mark = join(dir, "started");
             for (const name of ["cargo", "git", "node", "npm", "opencode"]) {
-                writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${mark}'\nexit 1\n`);
+                writeFileSync(
+                    join(dir, name),
+                    `#!/bin/sh\necho ${name} >> ${shellQuote(mark)}\nexit 1\n`,
+                );
                 chmodSync(join(dir, name), 0o700);
             }
             if (above) mkdirSync(join(dir, above));
@@ -660,13 +736,13 @@ describe("the typed walk's refusals", () => {
     // A data root adds 41 bytes to `TMPDIR`: `/tw-` and 6, `/opencode-e2e-` and 12, `/data`.
     it.each<[string, Parameters<typeof start>, string]>([
         ["without TMPDIR", [], "TMPDIR must name a directory"],
-        ["with a data root of 83 bytes", [42], "has 83 bytes, and the fixture takes 82"],
+        ["with a data root of 83 bytes", [42], "has 83 bytes, over the 82"],
         ["where its group can swap it", [41, undefined, 0o770], "is writable by others"],
         ...[".git", ".opencode", "opencode.json", "opencode.jsonc", "AGENTS.md", "CONTEXT.md"].map(
             (name): [string, [number, string], string] => [
                 `below ${name}`,
                 [41, name],
-                `/${name}, which the cells would meet`,
+                `/${name}, which the harnesses would meet`,
             ],
         ),
     ])("end it %s before it starts a program", (_name, args, reason) => {

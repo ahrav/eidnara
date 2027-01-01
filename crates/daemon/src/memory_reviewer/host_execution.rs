@@ -126,8 +126,9 @@ pub(crate) struct Waits {
     pub(crate) begun: tokio::sync::Notify,
     /// Whether a wait does not end by itself.
     pub(crate) endless: bool,
-    /// How far each wait moves the wall clock.
+    /// How far each wait moves the clock that this task's reviews read.
     pub(crate) steps_ms: i64,
+    pub(crate) moved_ms: std::sync::atomic::AtomicI64,
 }
 
 #[cfg(test)]
@@ -141,7 +142,7 @@ pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
     let endless = WAITS.try_with(|waits| {
         waits.asked.lock().unwrap().push(wait);
         waits.begun.notify_one();
-        kernel::test_clock::step(waits.steps_ms);
+        waits.moved_ms.fetch_add(waits.steps_ms, Ordering::SeqCst);
         waits.endless
     });
     #[cfg(test)]
@@ -150,6 +151,15 @@ pub(super) fn pause(wait: Duration) -> tokio::time::Sleep {
         _ => wait / 100,
     };
     tokio::time::sleep(wait)
+}
+
+/// The wall clock as a review reads it. A test's waits move it for their own task, so that the tests beside it keep theirs.
+pub(super) fn now_ms() -> i64 {
+    #[cfg(test)]
+    if let Ok(moved) = WAITS.try_with(|waits| waits.moved_ms.load(Ordering::SeqCst)) {
+        return crate::now_ms() + moved;
+    }
+    crate::now_ms()
 }
 
 /// A failed host request. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
