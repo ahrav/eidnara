@@ -201,7 +201,7 @@ sessions, and a long session keeps working inside its context window where the h
   of named files is not searchable. On Pi and on OpenCode the tool searches the project of the Git worktree
   root that holds the session's directory, or of that directory outside a repository. The block and capture use the same
   one, but in OpenCode in a folder that keeps a memory of its own: there they use the folder; what is typed in the last
-  seconds of an instance that never had the daemon's answer for its folder goes to the checkout's memory. The checkout
+  seconds of an instance that had no answer for its folder within two seconds goes to the checkout's memory. The checkout
   root's `memory.enabled` opt-out applies to both. In
   OpenCode, while the deletion of a session is not confirmed, its search and its read answer from the project that the
   deletion's note names. In the

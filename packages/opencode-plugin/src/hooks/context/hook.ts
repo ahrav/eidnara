@@ -178,6 +178,8 @@ const QUIT_MS = 5_000;
 /** How long the closes of a quit wait for the daemon to take what the user has typed; the steps behind it need the rest.
  * OpenCode 1.19.6 ends its instances one behind the other, so all of them share the wait of the first, which `began`. */
 const closeWait = { forMs: 3_000, began: Number.NEGATIVE_INFINITY };
+/** The last part of that wait, in which a session with no answer to the question of its folder is handed in unasked. */
+const HAND_IN_MS = 1_000;
 /** Tests set the wait. */
 export const __closeWaitForTest = closeWait;
 
@@ -381,10 +383,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.unreadCommandLines ??
         new BoundedSessionMap<Map<string, string>>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root and OpenCode is asked by one directory.
-    /** The question of a session's folder, which ends with no answer as the instance ends: see `captureClosing`. */
+    /** The question of a session's folder, which ends with no answer in the last second of a quit: see `captureClosing`. */
     const askFolder = folderUse(deps.rustModeModuleClient);
     const isFolderUsed: typeof askFolder = (...asked) =>
-        isCaptureClosing
+        areQuestionsOver
             ? captureClosing.promise
             : Promise.race([askFolder(...asked), captureClosing.promise]);
     const sessionDirectoryDeps = {
@@ -809,10 +811,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
-    /** Rejects as that is set. The question of a folder is then asked no more, and one that is out is waited for no
-     * longer: a daemon that an update brings can come up behind the quit. */
+    /** Rejects, with `areQuestionsOver` set, where the wait of a quit has its last second left. The question of a folder
+     * stays out until then and its answer decides; from then on it is asked no more and one that is out is waited for no
+     * longer, so that what was typed is handed in while a daemon that an update brings can still take it. */
     const captureClosing = Promise.withResolvers<never>();
     captureClosing.promise.catch(() => undefined);
+    let areQuestionsOver = false;
     /** Set by `closeMemoryCapture` behind its wait; checkpoints that resume afterwards write nothing. */
     let captureClosed = false;
     /** Aborted by `closeMemoryCapture` behind its wait: a checkpoint's call that waits in the transport is never sent,
@@ -895,10 +899,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * as one that ends can, the session is taken for one of the folder in which OpenCode was started. */
     const isUnsureAtClose = (sessionId: string, directory: string): boolean =>
         isCaptureClosing && namedDirectoryBySession.get(sessionId) !== directory;
-    /** The root that an offer is handed in under: the session's own, and at the end of its instance, with no answer, the
-     * root of its checkout, so that the call stands in the transport as one at a checkout's root does. None where the
-     * folder's own settings file says no or cannot be read: under the folder's key a guess would keep the folder apart. */
-    const rootForOffer = (sessionId: string, directory: string): string | undefined => {
+    /** The root that an offer is handed in under: the session's own. At the end of its instance the question of its folder
+     * is tried again until the last second of the quit's wait; with no answer by then it is the root of its checkout, so
+     * that the call stands in the transport as one at a checkout's root does. None where the folder's own settings file
+     * says no or cannot be read: under the folder's key a guess would keep the folder apart. */
+    const rootForOffer = async (sessionId: string, directory: string) => {
+        while (isCaptureClosing && !areQuestionsOver && !hasRoot(sessionId)) {
+            askRootAgain(sessionDirectoryDeps, sessionId);
+            await sessionDirectoryFor(sessionId);
+            // A daemon that is away answers at once, and is asked again as one that starts is.
+            const pause = Promise.race([delay(250), captureClosing.promise]);
+            if (!hasRoot(sessionId)) await pause.catch(() => undefined);
+        }
         if (!isCaptureClosing || hasRoot(sessionId))
             return answeredSessionRoot(sessionDirectoryDeps, sessionId, directory);
         if (folderFileSaysNo(directory)) return undefined;
@@ -939,7 +951,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (isUnsureAtClose(sessionId, directory)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
-                const projectRoot = rootForOffer(sessionId, directory);
+                const projectRoot = await rootForOffer(sessionId, directory);
                 if (projectRoot === undefined) return "held";
                 const isGuess = isCaptureClosing && !hasRoot(sessionId);
                 // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
@@ -1181,7 +1193,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (guard.stop()) return;
             // A question that a daemon on its way up did not answer fails as its call would, so the session waits.
             isOffering = true;
-            const projectRoot = rootForOffer(sessionId, directory);
+            const projectRoot = await rootForOffer(sessionId, directory);
             isOffering = false;
             if (projectRoot === undefined) return;
             // A command's line, or a prompt offered while the session had its name, may have queued a
@@ -1483,7 +1495,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * stopped: it is sent in its turn. */
     const closeMemoryCapture = async (): Promise<void> => {
         isCaptureClosing = true;
-        captureClosing.reject(new Error("the instance is ending"));
         // Ahead of the waits below, so that a claim which is answered during one of them starts no model call.
         const drained = memoryCaptureDrain.close();
         clearTimeout(furtherTimer);
@@ -1491,6 +1502,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         // A close that begins later than a quit can last belongs to another one.
         if (now - closeWait.began > QUIT_MS) closeWait.began = now;
         const leftMs = closeWait.began + closeWait.forMs - now;
+        const endQuestions = (): void => {
+            areQuestionsOver = true;
+            captureClosing.reject(new Error("the instance is ending"));
+        };
+        if (leftMs > HAND_IN_MS) setTimeout(endQuestions, leftMs - HAND_IN_MS).unref();
+        else endQuestions();
         if (leftMs > 0) nameLinesOnTheirWay();
         const attempted = attemptAtClose(Math.min(leftMs, CLOSE_ATTEMPT_MS));
         // Nobody else hands in what the user typed last, unless the session is opened again.

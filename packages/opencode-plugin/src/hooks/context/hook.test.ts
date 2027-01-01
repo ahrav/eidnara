@@ -11848,40 +11848,57 @@ describe("eidnara hook", () => {
         }
     });
 
-    // Rejects an offer that stays behind the folder's question through a quit, one that is handed in under the checkout's root
-    // against the folder's own settings file, one that leaves the root that a question has answered, one that gives a message
-    // up where the checkout's root refuses a session of the folder, and one that meets the transport's pause. The daemon of
-    // an update comes up behind the start of the quit: a call that stands in the transport by then is taken. What was called
-    // tells the order: the instance ends its starts once its wait for what was typed is over.
-    type Folder = { fileSaysNo?: boolean; inUse?: boolean; holdsSession?: boolean };
+    // At the end of an instance the folder's question stays out for two of the quit's three seconds, and its answer decides;
+    // with none by then the message is handed in under the checkout's root, in the last second, where its call stands in the
+    // transport. Rejects an offer that is handed in unasked at the start of the quit, one that asks for the whole wait, one
+    // that is handed in against the folder's own settings file, one that leaves the root that a question has answered, one
+    // that gives a message up where the checkout's root refuses a session of the folder, and one that meets the transport's
+    // pause. What was called tells the order: the instance ends its starts once its wait for what was typed is over.
+    type Quit = { upMs?: number; inUse?: boolean; fileSaysNo?: boolean; holdsSession?: boolean };
     /** The transport's pause is ended for each message that is handed in unasked: the session's first one, and the last. */
     const PAUSES = ["pause", "pause"];
-    it.each<[string, Folder, string[]]>([
-        ["under the checkout's root where the folder's question is out", {}, [...PAUSES, "first"]],
-        ["nowhere where the folder's own settings file says no", { fileSaysNo: true }, []],
+    it.each<[string, Quit, string[]]>([
+        [
+            "under the folder where the daemon comes up a second behind the start of the quit and says that it is in use",
+            { upMs: 1_000, inUse: true },
+            ["below"],
+        ],
+        [
+            "under the checkout's root where the daemon comes up behind two seconds and a half, and the call is taken then",
+            { upMs: 2_500, inUse: true },
+            [...PAUSES, "first"],
+        ],
+        [
+            "nowhere where the folder's own settings file says no and the quit has less than its last second left",
+            { fileSaysNo: true },
+            [],
+        ],
         ["under the folder where its question was answered so", { inUse: true }, ["below"]],
         [
             "under the folder once more where the checkout's root refuses a session of the folder",
-            { holdsSession: true },
+            { upMs: 2_500, holdsSession: true },
             [...PAUSES, "first", "below"],
         ],
     ])(
         "hands a message typed in a folder in at the end of its instance, %s",
-        async (_, folder, handed) => {
+        async (_, quit, handed) => {
             useTempDataHome("hook-quit-unanswered-");
             const tree = checkoutTree();
-            __closeWaitForTest.forMs = CLOSE_WAIT.forMs;
+            __closeWaitForTest.forMs = quit.fileSaysNo ? 500 : CLOSE_WAIT.forMs;
             try {
+                // The daemon is on its way up until `upMs` behind the start of the quit; with none it is up all along.
                 const up = Promise.withResolvers<void>();
+                let isUp = quit.upMs === undefined;
+                if (isUp) up.resolve();
                 const called: string[] = [];
                 const fake = createFakeModuleClient(async ({ method, projectRoot, body }) => {
                     if (method !== "memory.capture") return { ok: true };
                     const [typed] = (body as { messages: CaptureMessage[] }).messages;
-                    if (typed?.id !== "m-quit") return { ok: true, state: "accepted" };
                     await up.promise;
+                    if (typed?.id !== "m-quit") return { ok: true, state: "accepted" };
                     called.push(projectRoot === tree.first ? "first" : "below");
                     // The store's answer where it keeps the session's earlier messages for another project.
-                    const isRefused = folder.holdsSession && projectRoot === tree.first;
+                    const isRefused = quit.holdsSession && projectRoot === tree.first;
                     return isRefused
                         ? { state: "project_mismatch", accepted: [] }
                         : { ok: true, state: "accepted" };
@@ -11893,10 +11910,10 @@ describe("eidnara hook", () => {
                 const deps = createDeps({ client, rustModeModuleClient: fake.client });
                 const hook = requireHook(createEidnaraHook(deps));
                 fake.folders.holds = () => {
-                    if (folder.inUse) return { memories: 1 };
+                    if (isUp) return quit.inUse ? { memories: 1 } : {};
                     throw Object.assign(new Error("starting"), { code: "storage_starting" });
                 };
-                if (folder.fileSaysNo) {
+                if (quit.fileSaysNo) {
                     mkdirSync(join(tree.below, ".eidnara"));
                     const no = JSON.stringify({ memory: { auto_capture: false } });
                     writeFileSync(join(tree.below, ".eidnara", "eidnara.jsonc"), no);
@@ -11908,13 +11925,16 @@ describe("eidnara hook", () => {
                 };
                 // The question is answered, or out, behind the session's first message. The look at the folder's own file
                 // would answer it there, so with that file the instance ends ahead of the question.
-                if (!folder.fileSaysNo) await types("m-first");
+                if (!quit.fileSaysNo) await types("m-first");
                 for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
                 void types("m-quit");
                 await Promise.resolve();
                 called.length = 0;
                 const closing = hook.closeMemoryCapture();
-                setTimeout(up.resolve, 200);
+                setTimeout(() => {
+                    isUp = true;
+                    up.resolve();
+                }, quit.upMs ?? 0);
                 await closing;
                 expect(called).toEqual([...handed, "ended"]);
             } finally {

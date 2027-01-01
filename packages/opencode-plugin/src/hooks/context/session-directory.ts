@@ -91,7 +91,7 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
  * so the first root of a pinned directory stays the session's, also where a `.git` comes to stand in the directory or a
  * worktree is removed under it. A session that is not pinned has the root that its directory gives now, unasked, and so has
  * one whose question had no answer: that is for words on the screen, for the tools of the checkout's memory, and for what
- * was typed in such a session as its instance ends, which is handed in under that root.
+ * was typed in such a session as its instance ends, which is handed in under that root in the last second of the quit's wait.
  */
 export function knownSessionRoot(
     deps: SessionDirectoryDeps,
@@ -129,7 +129,8 @@ export function rootOf({ withHome }: SessionDirectoryDeps, directory: string): s
  * The root that a session is held to from its first resolution on. A folder below a checkout's root goes on by its own key
  * where it is in use, since no session at the root is given what is kept there. A subagent in its parent's directory has the
  * parent's root. Where the question has no answer the session has no root, and nothing of it goes to the daemon but what
- * was typed in it as its instance ends: the hook hands that in under the checkout's root.
+ * was typed in it as its instance ends: with no answer by the last second of the quit's wait, the hook hands that in under
+ * the checkout's root.
  */
 async function firstRootOf(
     deps: SessionDirectoryDeps,
