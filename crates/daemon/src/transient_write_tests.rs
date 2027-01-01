@@ -150,8 +150,9 @@ enum Host {
     NamesNothing,
     /// The end that it was served last, and each result behind it in the array of the request.
     NamesEachResult,
-    /// What the plugins' session client keeps from pass to pass ([`Kept`]). In these histories, where no message changes
-    /// and no window of a failed pass is cut, that is the same as what the host above names.
+    /// What the plugins' session client keeps from pass to pass ([`Kept`]), where each failed pass had captured the whole
+    /// array. In these histories, where no message changes either, that is the same as what the host above names. A pass
+    /// that fails ahead of its capture leaves one unknown result, so each write of its step is refused: none is here.
     ReadsAsAPlugin,
 }
 
@@ -170,8 +171,9 @@ fn tools_of(rows: &[Value]) -> Vec<Value> {
     tools.filter(|tool| tool.is_string()).cloned().collect()
 }
 
-/// The two members as a plugin's session client keeps them (`packages/opencode-plugin/src/shared/request-shown.ts`): a
-/// served window sets the end and names each result behind it, and a failed one leaves the end and is searched for it.
+/// A model of the two members as a plugin's session client keeps them
+/// (`packages/opencode-plugin/src/shared/request-shown.ts`, which its own tests run): a served window sets the end and
+/// names each result behind it, and one that failed behind its capture leaves the end and is searched for it.
 #[derive(Default)]
 struct Kept {
     end: Option<String>,
@@ -230,12 +232,6 @@ fn beginnings(requests: usize) -> Vec<(Vec<(Pass, Step)>, Pass)> {
 struct Verdicts {
     asked: usize,
     refused: usize,
-}
-
-fn create(id: &str, summary: &str) -> Value {
-    json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
-        "domain_id": "memory", "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
-        "source_id": "eidnara_memory", "source_revision": 1 } })
 }
 
 /// A pass of `session` over `rows`, behind which the array goes on where `is_cut`.
@@ -381,8 +377,15 @@ fn note_of(content: &str, member: &Value) -> Value {
     json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": content }, "request_shown": member })
 }
 
-/// What a transient answer gives the memory tool and the note tool to write stands nowhere under the data root, whatever
-/// the daemon was shown of its request, and each refusal is the same bytes for other words and for a commit that no check
+/// [`note_of`] as a plugin sends it, under the id of its call.
+fn keyed_note(content: &str, member: &Value) -> Value {
+    let mut note = note_of(content, member);
+    note["arguments"]["command_id"] = json!("made-note");
+    note
+}
+
+/// What a transient answer gives the memory tool and the note tool to write stands nowhere under the data root, nor does
+/// the digest that the commit brings, whatever the daemon was shown of its request, and each refusal is the same bytes for other words and for a commit that no check
 /// would pass. A refused commit keeps no receipt: once a pass has shown that the answer stands, the same commit is
 /// applied, a second time only by its receipt, and the scan finds its words, as it does the note's. Rejects a daemon that
 /// takes the writes where no pass has shown it the result or later messages followed its window, one that checks what
@@ -390,7 +393,9 @@ fn note_of(content: &str, member: &Value) -> Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_words_of_a_transient_answers_write_stand_nowhere() {
     const WORDS: &str = "nine copper keys under the green stair";
-    let words = [("the words".to_owned(), WORDS.as_bytes().to_vec())];
+    let digest = sha256_hex(create("one", WORDS).to_string().as_bytes());
+    let words = [("words", WORDS), ("digest", &digest)];
+    let words = words.map(|(what, text)| (what.to_owned(), text.as_bytes().to_vec()));
     for pass in PASSES {
         let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
         let route = test_route(7);
@@ -418,11 +423,9 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
         for operation in [create("one", WORDS), create("one", "other"), nothing_stored] {
             assert_eq!(send(commit(operation, &member)).await, refusal());
         }
-        let refused = send(note_of(WORDS, &member)).await;
-        let said = refused["content"][0]["text"].as_str().unwrap();
-        let path = "Error: unsupported_retention (note_write).";
-        assert!(said.starts_with(path), "{refused}");
-        assert_eq!(send(note_of("other", &member)).await, refused);
+        for content in [WORDS, "other"] {
+            assert_eq!(send(keyed_note(content, &member)).await, refused_note());
+        }
         assert_eq!(found_below(dir.path(), &words), BTreeSet::new(), "{pass:?}");
 
         conversation.step(Step::Says);
@@ -433,10 +436,19 @@ async fn the_words_of_a_transient_answers_write_stand_nowhere() {
             assert_eq!(taken["state"]["kind"], "available", "{taken}");
             assert_eq!(taken["receipt"]["replayed"], is_replayed, "{taken}");
         }
-        let taken = send(note_of(WORDS, &kept.member())).await;
-        assert_eq!(taken["isError"], false, "{taken}");
+        // So is the note, under the id of the call that was refused.
+        let taken = send(keyed_note(WORDS, &kept.member())).await;
+        let said = taken["content"][0]["text"].as_str().unwrap();
+        assert!(said.starts_with("Saved session note"), "{taken}");
+        let replayed = send(keyed_note(WORDS, &kept.member())).await;
+        assert_eq!(replayed["content"], taken["content"]);
+        assert_eq!(replayed["replayed"], true, "{replayed}");
         let found = found_below(dir.path(), &words);
-        for place in ["decisions.decision_payload", "notes.content"] {
+        for place in [
+            "decisions.decision_payload: words",
+            "notes.content: words",
+            "commit_log.request_digest: digest",
+        ] {
             let is_found = found.iter().any(|found| found.contains(place));
             assert!(is_found, "{place}: {found:#?}");
         }
@@ -450,6 +462,7 @@ async fn both_refuse(handler: &Handler, project: &Path, member: &Value) -> bool 
     let note = note_of("plain words", member);
     let note = tool_body(Box::pin(handler.dispatch_value(route, note)).await);
     assert_eq!(note["isError"], is_refused, "{member}: {note}");
+    assert_eq!(note == refused_note(), is_refused, "{member}: {note}");
     is_refused
 }
 
@@ -588,59 +601,102 @@ async fn a_write_is_taken_only_at_the_very_end_that_the_daemon_holds() {
     }
 }
 
-/// The step behind a script of Pi that called a listed tool, and the one behind the report of a subagent whose session
-/// waits for the answer to a listed result, are transient answers too. A write that names them as the plugins do, the
-/// script's calls beside its own tool and the report as one unknown result, is refused however the daemon was shown the
-/// request. One that names their own tools alone is taken where no pass has shown the result, so a plugin that does so
-/// is rejected.
+/// The rows of two hosts beside what the plugins name of them (`request-shown.test.ts` holds the plugins to the same file).
+const PARITY: &str = include_str!(
+    "../../../packages/opencode-plugin/src/shared/__fixtures__/request-shown-parity.json"
+);
+
+/// A write that names as the plugins do is refused for each result by which the daemon's own walk finds that one waits: a
+/// listed tool's, a script's that called one, a subagent's report, and a read of the file to which one was saved. So it is
+/// where no pass has shown the daemon that result and where a cut one has not. Behind a pass that has, the wait alone
+/// refuses it. Rejects a plugin that names such a result by its own tool, and a walk that finds one which they do not name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_scripts_result_and_a_subagents_report_refuse_the_write_of_their_answer() {
-    let mut script = row("pi", "m2", "result codemode");
-    script["message"]["nestedCalls"] = json!({ "calls": [{ "name": VAULT }], "complete": true });
-    let scripted = vec![
-        row("pi", "m0", "ask"),
-        row("pi", "m1", "call codemode"),
-        script,
-    ];
-    let report = reported("task", Some(CHILD))[..2].to_vec();
-    for (harness, rows, own, named) in [
-        ("pi", scripted, "codemode", json!(["codemode", VAULT])),
-        ("opencode", report, "task", json!([""])),
-    ] {
+async fn what_the_plugins_name_refuses_the_write_of_each_answer_that_the_walk_finds() {
+    let cases: Vec<Value> = serde_json::from_str(PARITY).unwrap();
+    for case in &cases {
+        let (name, harness) = (&case["name"], case["harness"].as_str().unwrap());
+        let waits = case["waits"].as_bool().unwrap();
+        let [shown, behind] = ["shown", "behind"].map(|rows| case[rows].as_array().unwrap());
+        let listed = [json!(VAULT), json!("")];
+        let names = case["results_behind"].as_array().unwrap();
+        let is_named = names.iter().any(|name| listed.contains(name));
         for pass in PASSES {
-            let (handler, _store, _dir) = with_a_child(false).await;
+            let (handler, store, _dir) = with_a_child(false).await;
             let route = test_route(7);
-            let mut bound = handler
-                .bindings
-                .lock()
-                .unwrap()
-                .get(&route)
-                .unwrap()
-                .clone();
+            let bound = handler.bindings.lock().unwrap().get(&route).cloned();
+            let mut bound = bound.unwrap();
             bound.harness = harness.to_owned();
             let project = bound.project_root.clone();
             handler.bind_route(route, bound);
             child_pass(&handler, WAITING).await;
-            let shown = if pass == Pass::Whole {
-                &rows[..]
+            let is_whole = pass == Pass::Whole;
+            let rows = if is_whole {
+                [&shown[..], behind].concat()
             } else {
-                &rows[..1]
+                shown.clone()
             };
-            let mut request = request(harness, shown, 0, 1_000);
+            let mut request = request(harness, &rows, 0, 1_000);
             request["suffix_follows"] = json!(pass == Pass::Cut);
-            source_capture_tests::pass_on(&handler, route, request).await;
+            let served = source_capture_tests::pass_on(&handler, route, request).await;
             settled(&handler).await;
-            let last = shown.last().unwrap();
+            assert_eq!(served["status"], "ok", "{name}: {served}");
+            let last = rows.last().unwrap();
             let id = last.pointer("/info/id").or_else(|| last.get("id")).unwrap();
             let parts = last["parts"].as_array().map_or(0, Vec::len);
             let end = format!("{}#{parts}", id.as_str().unwrap());
-            let is_whole = pass == Pass::Whole;
-            for (names, is_due) in [(named.clone(), true), (json!([own]), is_whole)] {
-                let names = if is_whole { json!([]) } else { names };
-                let member = json!({ "end": end, "results_behind": names });
-                let is_refused = both_refuse(&handler, &project, &member).await;
-                assert_eq!(is_refused, is_due, "{harness}, {pass:?}: {member}");
+            if !is_whole {
+                assert_eq!(case["end"], end, "{name}");
             }
+            let meta = store.load(SESSION).unwrap().meta;
+            let held = crate::transient::place_of(&end);
+            assert_eq!(meta.shown_end, Some(held), "{name}, {pass:?}");
+            let has_wait = meta.transient_behind.is_some();
+            assert_eq!(has_wait, is_whole && waits, "{name}, {pass:?}");
+            let named = if is_whole { json!([]) } else { json!(names) };
+            let member = json!({ "end": end, "results_behind": named });
+            let is_refused = both_refuse(&handler, &project, &member).await;
+            assert_eq!(is_refused, waits, "{name}, {pass:?}: {member}");
+            assert_eq!(is_named, waits, "{name}");
+        }
+    }
+}
+
+/// The end of a session that another root or another person holds says nothing of a write under the same id: it is judged
+/// as in a session of which the daemon holds none, and that of the root and the person who hold it by the end. Rejects a
+/// daemon that loads the end by the session's id alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_end_of_another_roots_or_persons_session_says_nothing_of_a_write() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    for (route, root, person, session) in [
+        (7, &project, Some("alice"), SESSION),
+        (8, &elsewhere, Some("alice"), SESSION),
+        (9, &project, Some("bob"), SESSION),
+        (10, &elsewhere, Some("alice"), "ses-unused"),
+    ] {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "pi", session);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.principal = person.map(str::to_owned);
+        handler.bind_route(test_route(route), bound);
+    }
+    let rows = [row("pi", "m0", "ask")];
+    show(&handler, test_route(7), SESSION, &rows, false).await;
+    for (route, root, session, holds) in [
+        (7, &project, SESSION, true),
+        (8, &elsewhere, SESSION, false),
+        (9, &project, SESSION, false),
+        (10, &elsewhere, "ses-unused", false),
+    ] {
+        for (end, is_held) in [(json!("m0#0"), true), (json!(null), false)] {
+            let member = json!({ "end": end, "results_behind": [] });
+            let route = test_route(route);
+            let is_refused = is_write_refused(&handler, route, session, root, Some(&member)).await;
+            assert_eq!(
+                is_refused,
+                is_held != holds,
+                "{session} at {root:?}: {member}"
+            );
         }
     }
 }

@@ -8550,20 +8550,31 @@ impl HandlerCore {
         channel: RouteHandle,
         shown: Option<&transient::RequestShown>,
     ) -> bool {
-        let (session, tools) = {
+        let binding = {
             let bindings = self.bindings.lock().expect("bindings mutex");
             let listed = bindings.get(&channel);
             let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
             let Some(binding) = listed else {
                 return false;
             };
-            let tools = binding.config.transient_tools.clone();
-            (binding.session.clone(), tools)
+            binding.clone()
         };
-        let store = self.store();
+        let (store, session) = (self.store(), binding.session.clone());
         let read = move || store.map(|store| store.load_meta(&session));
         match kernel_routes::blocking(read).await {
-            Ok(Some(Ok(meta))) => transient::may_answer(&meta, &tools, shown),
+            Ok(Some(Ok(mut meta))) => {
+                if shown.is_some()
+                    && let Err(error) = self.ask_lineage(&binding.session, &binding).await
+                {
+                    if !matches!(&error, PreparedOutcome::Error { code, .. } if code == "session_unresolved")
+                    {
+                        return true;
+                    }
+                    // The route's root or person does not hold the session, so its end says nothing here.
+                    meta.shown_end = None;
+                }
+                transient::may_answer(&meta, &binding.config.transient_tools, shown)
+            }
             unread => {
                 if let Ok(Some(Err(error))) = unread {
                     reportln!(

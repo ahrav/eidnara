@@ -16,6 +16,11 @@
 //! what a transient one held: that of a later call whose arguments name the file that the harness's row of a transient result
 //! ahead of it in the window names as that of the whole, and the report of a subagent whose session still waits for the
 //! answer to one.
+//!
+//! On a route that lists a tool, a memory or note write can be refused ([`may_answer`]): one that carries a
+//! [`RequestShown`] by the end that the newest committed window left ([`shown_end`]), by a result that waits and by the
+//! results that it names behind that end, and one that carries none by that window alone. Section 7.21 of
+//! `docs/host-wire-protocol.md` has the whole rule and the writes that it spares.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,7 +51,7 @@ pub(crate) const UNNAMED_TOOL: &str = "tool";
 /// The tool whose result the output of a shell line is that the user ran.
 const SHELL_TOOL: &str = "bash";
 
-/// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
+/// The two paths that refuse a write that can hold the answer to a transient result ([`may_answer`]): the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
 pub(crate) const NOTE_WRITE: &str = "note_write";
 /// What the note tool answers there. The plugins print the same sentence for the memory tool's refusal (`MEMORY_STATE_GUIDANCE` in `kernel-client/state.ts`).
@@ -643,7 +648,7 @@ pub(crate) fn step_answers(meta: &ModuleMeta) -> bool {
     behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
 }
 
-/// What a memory or note write names of the request that its step answers (Section 7.21).
+/// What a memory or note write names of the request that its step answers (Section 7.21 of `docs/host-wire-protocol.md`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RequestShown {

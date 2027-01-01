@@ -849,12 +849,14 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
             let (handler, store, dir, project) = bound(Arc::default(), harness, tools).await;
             let calls = if harness == "pi" { 3 } else { 2 };
             pass(&handler, request(harness, &rows[..calls], 0, 1_000)).await;
-            let waits = || {
+            let holds = |member: &str| {
                 let meta = store.load(SESSION).unwrap().meta;
                 let meta = serde_json::to_string(&meta).unwrap();
-                meta.contains("transient_behind")
+                meta.contains(member)
             };
+            let waits = || holds("transient_behind");
             assert_eq!(waits(), is_listed, "{case}");
+            assert_eq!(holds("shown_end"), is_listed, "{case}");
 
             handler.unbind_route(test_route(7));
             bind(&handler, 7, &project, harness, tools);
@@ -2662,6 +2664,19 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
     assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
 }
 
+/// The operation by which the memory tool makes a memory.
+fn create(id: &str, summary: &str) -> Value {
+    json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
+        "domain_id": "memory", "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
+        "source_id": "eidnara_memory", "source_revision": 1 } })
+}
+
+/// What the note tool answers to a write beside a waiting result.
+fn refused_note() -> Value {
+    let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
+    json!({ "content": [{ "type": "text", "text": said }], "isError": true })
+}
+
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
 /// refused in the same bytes for any content, also for one that no check would pass, and when sent again, also one that
 /// was applied earlier. Nothing is written. The user's own mark, an erase and a read pass. A step that the provider
@@ -2680,11 +2695,6 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     };
     let commit = async |key: &str, kind: &str, operation: Value| {
         commit_of(route, SESSION, key, kind, operation).await
-    };
-    let create = |id: &str, summary: &str| {
-        json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
-            "domain_id": "memory", "decision_kind": "CONSTRAINTS", "payload": { "summary": summary, "rationale": "" },
-            "source_id": "eidnara_memory", "source_revision": 1 } })
     };
     let mark =
         |event: &str| json!({ "op": "disposition", "object_id": "mem-kept", "event": event });
@@ -2726,7 +2736,6 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             "tokens": [], "operations": operations, "source_kind": kind, "preview": is_preview });
         tool_body(Box::pin(handler.dispatch_value(route, request)).await)
     };
-    let said = "Error: unsupported_retention (note_write). Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.";
     let read = note(json!({ "action": "read" })).await;
     for shown in [&shown[..3], &shown[..4], &shown[..5]] {
         pass(&handler, window(shown)).await;
@@ -2767,9 +2776,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         ] {
             for _ in 0..2 {
                 let answer = note(arguments.clone()).await;
-                let whole =
-                    json!({ "content": [{ "type": "text", "text": said }], "isError": true });
-                assert_eq!(answer, whole);
+                assert_eq!(answer, refused_note());
             }
         }
         // A preview is refused as its commit is, but for the user's own mark. A commit of nothing is no mark, and one

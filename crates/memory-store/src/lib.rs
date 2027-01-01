@@ -2693,7 +2693,8 @@ pub struct ModuleMeta {
     /// route lists a transient tool: the beginning of the digest of the id of its last message and the count of that
     /// message's parts. A memory or note write that names
     /// what its host has shown of its request is judged by `transient_behind` only where it names this end. A reset of the
-    /// folds leaves none, so such a write waits for the next pass. It is only compared.
+    /// folds and a descent leave none: a write that names an end is refused until the next pass sets one, and one that names
+    /// none goes by the wait and by the results that it names. It is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_end: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -14970,6 +14971,8 @@ impl MemoryStore {
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
             target_meta = source_meta;
+            // No pass under the target's own key has shown this end.
+            target_meta.shown_end = None;
             // A descent imports the folds, not a complete identity inventory for their members.
             target_meta.history_identity_runs.clear();
             target_meta.deferred_coverage_cut = None;
@@ -38875,7 +38878,7 @@ mod lineage_descent_tests {
         assert_eq!(target.core.boundary_id, "ccm-0#1");
     }
 
-    /// The descendant inherits the source's history, so it inherits the producer's sequence and Q31 nonadmission facts while in-flight firing state is cleared.
+    /// The descendant inherits the source's history, so it inherits the producer's sequence and Q31 nonadmission facts while in-flight firing state and the shown end are cleared.
     #[test]
     fn descent_keeps_the_producer_sequence_and_nonadmission_facts() {
         let dir = tempfile::tempdir().unwrap();
@@ -38883,6 +38886,8 @@ mod lineage_descent_tests {
         seed_lineage(&store, "A", 10);
         let loaded = store.load("A").unwrap();
         let mut meta = loaded.meta.clone();
+        meta.shown_end = Some("aaaaaaaa".into());
+        meta.transient_behind = Some("bbbbbbbb".into());
         meta.history_summarizer = HistorySummarizerDurableState {
             state: HistorySummarizerPhase::Publishing,
             firing_seq: 5,
@@ -38918,7 +38923,11 @@ mod lineage_descent_tests {
                 first_marks: None,
             })
             .unwrap();
-        let target = store.load("B").unwrap().meta.history_summarizer;
+        let target = store.load("B").unwrap().meta;
+        // No pass of the target has shown the daemon the source's end, while what waited there still does.
+        let kept = (target.shown_end, target.transient_behind.as_deref());
+        assert_eq!(kept, (None, Some("bbbbbbbb")));
+        let target = target.history_summarizer;
         assert_eq!(target.state, HistorySummarizerPhase::Idle);
         assert_eq!(target.producer_run_id, None);
         assert_eq!(target.firing_seq, 5);
