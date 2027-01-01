@@ -10049,6 +10049,8 @@ impl HandlerCore {
                 );
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_window:{session_id}"));
         let parsed = Arc::clone(&ready.request);
         let initial_snapshot = match store
             .load_history_summarizer_assembly_snapshot(&session_id, WRAPUP_REFERENCE_ROWS)
@@ -10062,6 +10064,8 @@ impl HandlerCore {
                 };
             }
         };
+        #[cfg(test)]
+        self.at_step(&format!("wrapup_assembled:{session_id}"));
         if ready.revert_epoch != initial_snapshot.revert_epoch {
             return Self::retryable_wrapup_response(
                 RetryableWrapupReason::SnapshotStale,
