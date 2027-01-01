@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import {
     appendFileSync,
     existsSync,
@@ -25,6 +25,9 @@ const REVISION = "The qilvane exporter writes its frames to the queue tindle-two
 const CORRECTION = "The qilvane exporter writes its frames to the queue brack-three.";
 const README = readFileSync(join(import.meta.dir, "../../../README.md"), "utf8");
 const VERSION = /run headless on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
+
+// One case starts some thirty programs one behind another.
+setDefaultTimeout(90_000);
 
 /** A call of the tool mode, as a fault reads it. */
 interface Call {
