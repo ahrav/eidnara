@@ -1177,7 +1177,8 @@ Status: active
 Exercised: not yet - no test queues a drop, advances the clock past the TTL without taking a
 pass, and then issues one pass.
 Guarantee: A durably queued agent drop whose target stays in the live tail, and is neither text of a
-message other than the assistant's nor the call or the result of a tool named `question`, is applied
+message other than the assistant's nor the call or the result of a tool named `question`, or of a tool that
+called one by the record on its result (`crates/daemon/src/transform.rs#question_arcs`), is applied
 within one cache-TTL interval of quiet, measured from the last observed response, and not deferred
 indefinitely. A drop of either is refused:
 `split_user_text_drops` (`crates/daemon/src/transform.rs#split_user_text_drops`) keeps it from the

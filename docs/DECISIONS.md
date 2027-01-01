@@ -536,7 +536,8 @@ repository.
   change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
   `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
   the user gave to the host's question tool is a tool result in the request. An agent's drop of it is refused, as the
-  drop of the user's text is; the selection by age and at an emergency can still take it, although only the user could
+  drop of the user's text is, also where a script of Pi's asked and the record of its calls names the tool; the
+  selection by age and at an emergency can still take it, although only the user could
   give it again. A fold reads the window as the harness sends it, so the model that writes the summary is still shown
   an answer that the user typed as the user's words (D35). A drop an earlier version froze
   stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
@@ -547,7 +548,8 @@ repository.
   `absent_target_pending_row_survives_subset_pass`,
   `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
   `a_held_remainder_rides_a_fresh_drop_of_assistant_text_and_no_refused_one` in `crates/daemon/src/transform.rs`, and
-  `late_drops_of_user_text_do_not_put_a_fold_off` in `crates/daemon/src/lib.rs`.
+  `late_drops_of_user_text_do_not_put_a_fold_off` in `crates/daemon/src/lib.rs`; for a script that asked,
+  `crates/daemon/src/transform.rs#an_agent_drop_of_a_scripts_result_is_refused_where_the_script_asked_a_question`.
 
 ### D30. A line that OpenCode wrote in the user's place stays in the request
 
