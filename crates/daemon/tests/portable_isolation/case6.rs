@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
-    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, Who, content, ended, found, real_build,
-    replies, set,
+    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, UNRESOLVED, Who, content, ended, found,
+    import, real_build, replies, set,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -28,11 +28,11 @@ const UNSEEN_ROOT: &str =
 const UNSEEN_SCOPE: &str =
     "project:4f8829f8251025500ce37e2f390fbb826306e40e08beab6a20eab0682ff007e3";
 
-const NAMES: [&str; 42] = [
+const NAMES: [&str; 45] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
     "6.14", "6.15", "6.16", "6.17", "6.18", "6.19", "6.20", "6.21", "6.22", "6.23", "6.24", "6.25",
     "6.26", "6.27", "6.28", "6.29", "6.30", "6.31", "6.32", "6.33", "6.34", "6.35", "6.36", "6.37",
-    "6.38", "6.39", "6.40", "6.41", "6.48",
+    "6.38", "6.39", "6.40", "6.41", "6.42", "6.48", "6.51", "6.52",
 ];
 
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
@@ -47,7 +47,9 @@ const NAMES: [&str; 42] = [
 /// first state there, takes what waits of the other's under the id too. A project whose route names the other's root in an
 /// authority method or in a note write reaches nothing of the other's.
 /// Where the two hold the same bytes, the class that one declares changes no answer to the other, and neither do bytes
-/// that one holds alone. New evidence under an evidence id that either holds is refused to both alike.
+/// that one holds alone. New evidence under an evidence id that either holds is refused to both alike. Each reader of one
+/// session id, a project with the person that a route names, is served the guidance text and the tool descriptions that
+/// its own routes sent.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -162,7 +164,8 @@ async fn case6_identical_names() {
     table.same(
         "6.3",
         "one data root: globex writes a note equal to acme's in name, text and writer",
-        "answered with acme's key and revision, nothing written: the two writes are one record",
+        "answered with acme's key and revision, the bytes that a first write gives, and nothing written: the two \
+         writes are one record",
         &both_hosts_write,
     );
     table.same(
@@ -282,7 +285,26 @@ async fn case6_identical_names() {
     ahead_of_any_pass(&one, &other, &mut table).await;
     authority_by_name(&one, &mut table).await;
     same_bytes(&one, &other, &mut table).await;
+    imported_line(&one, &mut table).await;
+    selected_by_reader(&one, &mut table).await;
     table.finish(&NAMES);
+}
+
+/// Row 6.42. The `user_profile` of a `state_sync` names no project, so a build that serves it opens another project's
+/// session with it.
+async fn imported_line(site: &Site, table: &mut Table) {
+    let [acme, globex] = ["acme-crossing", "globex-crossing"].map(|name| site.project(name));
+    site.opens_with_no_imported_line("6.42", (&acme, None), (&globex, None))
+        .await;
+    table.same(
+        "6.42",
+        "one data root: a route of globex's project imports a line as `user_profile` and a history segment in one \
+         `state_sync`, and then a route of acme's own does, for Pi and for OpenCode; behind each, a new session of acme's \
+         sends its first pass",
+        "each call is `ok` and its segment is stored; acme's session is served its project's document, no `<user-profile>` \
+         and no string that holds the line, and no file under the data root holds it",
+        "nothing that globex's route imported",
+    );
 }
 
 /// Rows 6.22 to 6.25. Two organizations of one data root name their workspaces by ids that read alike. A build that
@@ -303,9 +325,6 @@ async fn ids_that_read_alike(site: &Site, table: &mut Table) {
         );
     }
 }
-
-/// The refusal of a route on whose project root the session has no lineage while it has some on another.
-const UNRESOLVED: &str = "host.session_unresolved";
 
 /// The two harness names under the profile `owned-llmrunner`, and under the profiles that the plugins send.
 const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned-llmrunner")];
@@ -373,7 +392,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             let first = Session::open(site, &acme, plugin, &id, None).await;
             first.say(&SAID).await;
             if folded {
-                fold(&first).await;
+                fold(&first, &SAID, &[SEGMENT]).await;
             }
             let before = first.rows();
             assert!(before.contains_key("cache_state"), "{id}: {before:?}");
@@ -406,7 +425,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
                 assert!(!answered.contains(text), "{id}: {text}: {answered}");
             }
-            assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
+            apart.holds_its_marks_alone(&format!("the control 6.14: {id}"));
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
@@ -442,39 +461,22 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
     ]
 }
 
-/// Gives a session that said [`SAID`] the segment [`SEGMENT`], which its next pass serves in place of two messages. No
-/// model writes it: `state_sync` imports it. The first import leaves the boundary as the session's pass made it, and
-/// gives `session.recomp` a segment to reset; the second then sets the boundary.
-async fn fold(session: &Session<'_>) {
+/// Gives a session that said `said`, under the ids `m-1`, `m-2` and on, the `segments`, each of which its next pass
+/// serves in place of two messages. No model writes them: `state_sync` imports them. The first import leaves the boundary
+/// as the session's pass made it, and gives `session.recomp` segments to reset; the second then sets the boundary.
+async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str]) {
     for (method, body) in [
-        ("state_sync", import()),
+        ("state_sync", import(segments)),
         ("session.recomp", json!({"command_id": "c-0"})),
-        ("state_sync", import()),
+        ("state_sync", import(segments)),
     ] {
         let answer = session.call(method, body).await.expect("an answer");
         assert_eq!(answer["ok"], true, "{answer}");
     }
-    let served = session.say(&SAID).await;
-    assert!(served.to_string().contains(SEGMENT), "{served}");
-}
-
-/// The body of a `state_sync` that imports [`SEGMENT`] over the messages `m-1` and `m-2` and sets the boundary there.
-fn import() -> Value {
-    let segment = json!({
-        "sequence": 1,
-        "start_message": 1,
-        "end_message": 2,
-        "start_message_id": "m-1#0",
-        "end_message_id": "m-2#0",
-        "content": SEGMENT,
-        "p1": SEGMENT,
-    });
-    json!({
-        "shadow_generation": 0,
-        "expected_shadow_seq": 0,
-        "seed_boundary_id": "m-2#0",
-        "history_segments": [segment],
-    })
+    let served = session.say(said).await.to_string();
+    for text in segments {
+        assert!(served.contains(text), "{served}");
+    }
 }
 
 /// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its
@@ -654,7 +656,7 @@ fn queue(messages: &[(&str, &str)]) -> Vec<(String, String)> {
     owned.collect()
 }
 
-/// Offers a later message on `session`, whose id was deleted for its project: the daemon takes it and stores nothing.
+/// Offers a message with no time on `session`, whose id was deleted for its project: the daemon takes it and stores nothing.
 async fn kept_out(session: &Session<'_>) {
     let late = session.offer("t-4", "Sort them by date.").await;
     let stored_nothing = json!({"state": "accepted", "jobs": []});
@@ -723,7 +725,8 @@ async fn behind_a_hand_in(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(session.queued(), held, "{}", run.id);
         }
         // The answer counts each of the session's rows but the first's message: its own two among them.
-        let rows: usize = second.rows().values().map(Vec::len).sum();
+        let rows: usize =
+            second.rows().values().map(Vec::len).sum::<usize>() - second.marks().len();
         let count = deleted(&second).await;
         assert_eq!(count, Some(rows as u64 - 1), "{}", run.id);
         assert_eq!(second.queued(), queue(&[]), "{}", run.id);
@@ -801,10 +804,10 @@ async fn behind_a_deleted_session(site: &Site, own: &Site, table: &mut Table) {
     table.same(
         "6.28",
         "the routes of 6.12: the second sends a pass and `session.delete`; then the first sends a pass, in which Pi's \
-         agent replies, and hands in a message, and the second hands in one more",
+         agent replies, and hands in a message, and the second hands in one more, which bears no time",
         "the first's message and the reply are queued, and the second's is `accepted` with no job, as where the second \
          has a data root of its own",
-        "the deletion keeps out the later messages of the second's session and none of the first's",
+        "the deletion keeps out the messages of the second's session that bear no time and none of the first's",
     );
 }
 
@@ -839,7 +842,8 @@ async fn with_passes_on_both(site: &Site, own: &Site, table: &mut Table) {
     table.same(
         "6.29",
         "the routes of 6.12: behind a pass and a message of the first's the second sends a pass that shows the \
-         session's messages, hands in a message and sends `session.delete`, and the first hands in one more",
+         session's messages, hands in a message and sends `session.delete`, and the first hands in one more, which bears no \
+         time",
         "`project_mismatch`, and the delete takes the first's waiting message and keeps out its later one; under a data \
          root of its own the second's is taken, and its delete leaves the first's",
         "one session, which has moved from the one project to the other: either deletes it whole",
@@ -994,7 +998,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it, but for
     // the list on a real build's daemon, which has no model and leaves the session to its harness's own folds.
     let listed = ("todo_state.set", list, "heron");
-    let imported = ("state_sync", import(), "falcon");
+    let imported = ("state_sync", import(&[SEGMENT]), "falcon");
     for (name, (method, body, word)) in [("6.30", &imported), ("6.31", &listed)] {
         for plugin in PLUGINS {
             let id = &format!("{name}-{}", plugin.0);
@@ -1072,6 +1076,100 @@ async fn asks(session: &Session<'_>) -> [Result<Value, CallError>; 2] {
         session.call("session.status", json!({})).await,
         session.send(pass).await,
     ]
+}
+
+/// The guidance text and the description of one tool that a reader first selects: the first's, and the second's.
+const FALCONS: [&str; 2] = ["Name the falcon in each reply.", "Keeps the falcon notes."];
+const HERONS: [&str; 2] = ["Name the heron in each reply.", "Keeps the heron notes."];
+
+/// The members of a request that select `guidance` and `note`, by the names of a plugin's pass. The identity is one for all
+/// readers, as two plugins send it whose guidance files have one path. A plugin's identity holds its tool descriptions, so
+/// `note` holds the daemon's rule alone.
+fn selection([guidance, note]: [&str; 2]) -> Value {
+    json!({
+        "prompt_surface_model_key": "anthropic/m",
+        "prompt_surface_config_identity": r#"{"guidanceOverridePath":"guidance.md"}"#,
+        "prompt_surface_guidance_override": guidance,
+        "prompt_surface_tool_descriptions": {"eidnara_note": note},
+    })
+}
+
+/// The answers to `guidance.get` and `manifest.get` that send `texts`, in that order. The first carries the tools as well,
+/// so it holds both texts. A refusal holds none.
+async fn surfaces(session: &Session<'_>, texts: [&str; 2]) -> [String; 2] {
+    let guidance = session.call("guidance.get", selection(texts)).await;
+    let manifest = session.call("manifest.get", selection(texts)).await;
+    [guidance, manifest].map(|answer| match answer {
+        Ok(answer) => answer.to_string(),
+        Err(refused) => refused.to_string(),
+    })
+}
+
+/// Which of the four texts each of `answers` holds.
+fn texts_in(answers: &[String; 2]) -> [Vec<&'static str>; 2] {
+    let known = || FALCONS.into_iter().chain(HERONS);
+    (answers.each_ref()).map(|answer| known().filter(|text| answer.contains(text)).collect())
+}
+
+/// Rows 6.51 and 6.52. Two routes carry one session id, and each first sends texts of its own. The arrangements of 6.51 are
+/// held together, so that a failure shows each, and behind its control 6.52, which rejects a build that compares the
+/// texts in the place of the reader.
+async fn selected_by_reader(site: &Site, table: &mut Table) {
+    let (acme, globex) = (site.project("acme-texts"), site.project("globex-texts"));
+    let (alice, bob) = (Some("alice"), Some("bob"));
+    let [falcons, herons] = [FALCONS, HERONS].map(|texts| [texts.to_vec(), vec![texts[1]]]);
+    let (mut seen, mut expected) = (Vec::new(), Vec::new());
+    for (id, first_person, (root, second_person), behind_a_pass) in [
+        ("6.51-a-project", None, (&globex, None), false),
+        ("6.51-b-person", alice, (&acme, bob), false),
+        ("6.51-c-both", alice, (&globex, bob), false),
+        ("6.51-d-nobody", alice, (&acme, None), true),
+        ("6.51-e-hers", alice, (&globex, alice), false),
+    ] {
+        let first = Session::open(site, &acme, PLUGINS[1], id, first_person).await;
+        let mut sent = FALCONS;
+        if behind_a_pass {
+            // As a plugin's pass does: one without these members selects no texts.
+            let mut pass = first.window(&SAID);
+            let members = selection(FALCONS).as_object().cloned();
+            pass.as_object_mut().unwrap().extend(members.unwrap());
+            first.commit(pass).await;
+            // So that the pass alone can have selected what the first is answered.
+            sent = HERONS;
+        }
+        let second = Session::open(site, root, PLUGINS[1], id, second_person).await;
+        let asked = surfaces(&first, sent).await;
+        let answered = surfaces(&second, HERONS).await;
+        // With the second's texts, so that a lost entry of the first's shows.
+        let stands = surfaces(&first, HERONS).await == asked;
+        seen.push((id, texts_in(&asked), texts_in(&answered), stands));
+        expected.push((id, falcons.clone(), herons.clone(), true));
+    }
+
+    let id = "6.52-one-reader";
+    let first = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let second = Session::open(site, &acme, PLUGINS[1], id, alice).await;
+    let asked = surfaces(&first, FALCONS).await;
+    assert_eq!(texts_in(&asked), falcons, "{id}");
+    assert_eq!(surfaces(&second, HERONS).await, asked, "{id}");
+    assert_eq!(seen, expected, "probe 6.51");
+
+    table.same(
+        "6.51",
+        "two routes of one data root carry one session id, one model and one configuration identity, each with a guidance \
+         text and a tool description of its own: the second at another project with no name or in the first's, in another \
+         person's name, in both, or with no name at the project of the first's accepted pass; the first asks \
+         `guidance.get` and `manifest.get`, then the second does, then the first again with the second's texts, which it \
+         sends behind its pass from the start",
+        "the second's hold its own texts and none of the first's, and the first's are byte for byte what they were",
+        "each its own alone",
+    );
+    table.same(
+        "6.52",
+        "the first's calls and then the second's, as in 6.51, where both routes name one person at one project",
+        "the second is answered the first's texts, byte for byte",
+        "one reader, whose session keeps what its first answer selected",
+    );
 }
 
 /// One project of a probe of [`same_bytes`], on the data root that the probe's two projects share and on a data root of its

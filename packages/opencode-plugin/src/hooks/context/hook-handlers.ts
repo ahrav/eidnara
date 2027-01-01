@@ -46,15 +46,16 @@ export type HistoryRefreshSessions = Set<string>;
 export type DeferredHistoryRefreshSessions = Set<string>;
 
 /**
- * A `SystemPromptRefreshSessions` entry requires re-reading system-prompt adjuncts from disk on the next system-transform call.
- * System-prompt adjuncts include project docs, the user profile, key files, and the sticky date.
- * `system-prompt-hash.ts` consumes `SystemPromptRefreshSessions` entries.
- * `system-prompt-hash.ts` drains each entry after refreshing.
+ * A `SystemPromptRefreshSessions` entry marks the session's next system-transform call as cache-busting: where the call
+ * fetches the daemon's guidance it asks the daemon again, and the sticky date may advance.
+ * `system-prompt-hash.ts` consumes the entries. It drains one behind a call that could settle the prompt's hash and raised no
+ * refresh itself.
  *
  * `/eidnara-flush`, real variant changes, and system-prompt hash changes add sessions to `SystemPromptRefreshSessions`.
  *
  * HistorySummarizer, compressor, and recomp do not add sessions to `SystemPromptRefreshSessions`.
- * HistorySummarizer, compressor, and recomp do not change disk adjuncts, so re-reading them performs unnecessary I/O.
+ * HistorySummarizer, compressor, and recomp change neither the guidance nor the date, so a refresh for them would cost a
+ * needless call to the daemon.
  */
 export type SystemPromptRefreshSessions = Set<string>;
 
