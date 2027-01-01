@@ -1476,7 +1476,10 @@ further test, `--test references` of the first crate, which runs each on a provi
 A host that hands in references to records of its own finds them by the words of the fields it handed in and never by a
 word of a record's body, which Eidnara does not hold; it fetches the record through its own access before it shows one.
 Where the store is put back from an earlier copy or made anew, the references stand as that store holds them, and no
-answer says so: the host hands each record in again and retires again what it retired since.
+answer says so: the host hands each record in again and retires again what it retired since. A `retire` that a host sent
+while memory was turned off, while the workspace was archived or while no daemon ran was not taken: behind the return a
+Find names that record again until the host has sent the `retire` once more, so keep the host that owes it running across
+the return.
 
 A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
 members name what ran, to which the crates of the default branch add `case_set`, below: `contract_version` is the
