@@ -42,7 +42,8 @@ asserts it equals `eval_core::PRECEDENCE_SENTENCE`, the sentence M0 measured.
 
 `crates/daemon/src/prompt_surface.rs::tests::every_guidance_names_the_correction_markers_the_renderer_emits`
 builds the shapes by calling `correction_marker` with key `name` and ordinal
-0, replacing `@0` with `@N`. For each of the four assets it finds the line
+0, replacing `@0` with `@N`. For each of the eight assets, four of them for a
+route whose memory is off, it finds the line
 holding the spliced value shape and asserts that line also holds the spliced
 retraction shape, the footer line over both entry shapes, and
 `PRECEDENCE_SENTENCE`. It then finds the `Never reproduce` line and asserts it
@@ -74,7 +75,7 @@ test time.
 
 ## What a test must construct
 
-All four assets checked against shapes produced by the production formatter;
+All eight assets checked against shapes produced by the production formatter;
 the never-reproduce line checked for all three bracket shapes; the redactor run
 over each asset; and the plugin golden compared byte for byte with the asset
 files.

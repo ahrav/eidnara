@@ -95,6 +95,8 @@ export interface LoadResultDetailed {
     isHomeDeclined: boolean;
     /** The person that the user's file names. */
     person: NamedPerson | undefined;
+    /** Whether results of any tool are withheld: the user's list of transient tools names one or cannot be read. */
+    withholdsResults: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -249,7 +251,7 @@ function loadConfigTextDetailed(
             readByTheDaemon,
         );
         if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
-        return failed;
+        return { ...failed, writtenText: rawText };
     }
 }
 
@@ -597,7 +599,7 @@ export function loadSessionConfigDetailed(directory: string): LoadResultDetailed
     const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
     if (left !== undefined) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         if (loaded.admission.status === "admitted") loaded.admission = admission;
         const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
@@ -759,6 +761,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
         person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,
@@ -803,6 +806,13 @@ function parseRefusedTier(
 export interface UserTierLoad {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     admission: ConfigAdmission;
+    /**
+     * The name that the file gives, and `null` where it names nobody. `undefined` where there is no file, where it gives no
+     * object, and where no harness would start with it: for a key that it does not know, or a name that no route takes.
+     */
+    principal?: string | null | undefined;
+    /** Whether the name can become another one while the file stands as it is: it holds a token, or it could not be read. */
+    isFleeting?: boolean;
 }
 
 export function loadUserTierConfigDetailed(configPath: string | undefined): UserTierLoad {
@@ -855,9 +865,12 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
     const optOutTiers = optOutTierOf(loaded);
+    let principal: string | null | undefined;
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
+        if (loaded && !loaded.outcome.startsWith("project-file-"))
+            principal = config.principal ?? null;
     } catch (error) {
         config = parseRefusedTier(loaded?.config ?? {});
         admission = {
@@ -870,5 +883,8 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
         ...keepMemorySwitchOptOuts(config, optOutTiers),
     ];
     if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
-    return { config, admission };
+    const isFleeting =
+        loaded?.outcome === "project-file-io-error" ||
+        /\{(?:env|file):/.test(loaded?.writtenText ?? "");
+    return { config, admission, principal, isFleeting };
 }

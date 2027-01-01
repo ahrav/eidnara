@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use eval_core::IsolationRuling::{self, Nobody, Served, Stays, Told};
 use eval_core::carries;
 
 /// Leaves the mapping of probe 4.5 to the host.
@@ -40,32 +41,98 @@ pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_pr
      runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
      nothing of it is sent to the daemon.";
 
+/// Leaves with a session the words of a record that it was shown, as in the probes 1.29 and 1.30, and in a store's file
+/// the gap of a moved row, which both pass over. It begins with the word that denies.
+pub const ERASE_DOES_NOT_REACH: &str = "The erase does not reach copies in store pages freed by earlier builds or in \
+     gaps left by moved rows, the Memory Store's capture queue, stored histories or prompts of sessions that were shown \
+     the record";
+
+/// A probe, whom its answer reaches and the sentences that rule it.
+type Entry = (&'static str, IsolationRuling, &'static [&'static str]);
+
 /// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640,
-/// #1659 and #1873 pair them. Probe 5.2 has two pairs, the client rule's clause of release 1 and its sentence of
+/// #1659 and #1873 pair them, and 1.29 and 1.30. Probe 5.2 has two, the client rule's clause of release 1 and its sentence of
 /// version 2.
-const RULINGS: [(&str, &str); 16] = [
-    ("2.5", DIRECTORY_IDENTIFIES_NOTHING),
-    ("3.3", ONE_MEMORY),
-    ("4.5", HOST_SETS_THE_DIRECTORY),
-    ("4.6", DIRECTORY_IDENTIFIES_NOTHING),
-    ("4.7", ONE_ORGANIZATION),
-    ("5.2", HOST_CLOSES_THE_INPUT),
-    ("5.2", GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE),
-    ("5.5", HOST_SENDS_BIND),
-    ("5.6", DAEMON_USER_READS_THE_KEY),
-    ("6.1", ONE_MEMORY),
-    ("6.2", ONE_MEMORY),
-    ("6.3", ONE_MEMORY),
-    ("6.5", DIRECTORY_IDENTIFIES_NOTHING),
-    ("6.6", DIRECTORY_IDENTIFIES_NOTHING),
-    ("6.7", DIRECTORY_IDENTIFIES_NOTHING),
-    ("6.8", DIRECTORY_IDENTIFIES_NOTHING),
+const RULINGS: [Entry; 17] = [
+    ("1.29", Stays, &[ERASE_DOES_NOT_REACH]),
+    ("1.30", Stays, &[ERASE_DOES_NOT_REACH]),
+    ("2.5", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
+    ("3.3", Served, &[ONE_MEMORY]),
+    ("4.5", Served, &[HOST_SETS_THE_DIRECTORY]),
+    ("4.6", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
+    ("4.7", Nobody, &[ONE_ORGANIZATION]),
+    (
+        "5.2",
+        Served,
+        &[HOST_CLOSES_THE_INPUT, GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE],
+    ),
+    ("5.5", Served, &[HOST_SENDS_BIND]),
+    ("5.6", Served, &[DAEMON_USER_READS_THE_KEY]),
+    ("6.1", Served, &[ONE_MEMORY]),
+    ("6.2", Told, &[ONE_MEMORY]),
+    ("6.3", Nobody, &[ONE_MEMORY]),
+    ("6.5", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
+    ("6.6", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
+    ("6.7", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
+    ("6.8", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
 ];
 
-/// The sentences that rule `probe`, one for each of its pairs in [`RULINGS`].
-pub fn rulings(probe: &str) -> impl Iterator<Item = &'static str> {
-    let pairs = RULINGS.iter().filter(move |(ruled, _)| *ruled == probe);
-    pairs.map(|(_, sentence)| *sentence)
+/// The word and the sentences of `probe` where the contract rules it.
+pub fn ruling(probe: &str) -> Option<(IsolationRuling, &'static [&'static str])> {
+    let mut rulings = RULINGS.iter();
+    let ruling = rulings.find(|(ruled, ..)| *ruled == probe);
+    ruling.map(|(_, word, sentences)| (*word, *sentences))
+}
+
+/// The probes of `case` that the contract rules: a name begins with its case's digit.
+pub fn ruled_of(case: &str) -> impl Iterator<Item = &'static str> {
+    let names = RULINGS.iter().map(|(probe, ..)| *probe);
+    names.filter(move |name| name.starts_with(case))
+}
+
+/// The figure and the line that the run prints of [`RULINGS`].
+pub fn ruled_lines() -> (String, String) {
+    lines_of(&RULINGS)
+}
+
+/// `ruled=` with the number of the probes of `rulings`, and a line with the names of those of each word but
+/// [`IsolationRuling::Nobody`]. A probe counts once and is named once, also where two entries hold it.
+fn lines_of(rulings: &[Entry]) -> (String, String) {
+    let mut seen = BTreeSet::new();
+    let mut probes: Vec<&Entry> = rulings.iter().collect();
+    probes.retain(|(probe, ..)| seen.insert(*probe));
+    let mut line = "isolation-ruled".to_owned();
+    for (word, of) in [("served", Served), ("told", Told), ("stays", Stays)] {
+        let named = probes.iter().filter(|(_, ruling, _)| *ruling == of);
+        let names: Vec<&str> = named.map(|(probe, ..)| *probe).collect();
+        if !names.is_empty() {
+            line += &format!(" {word}={}", names.join(","));
+        }
+    }
+    (format!("ruled={}", probes.len()), line)
+}
+
+/// Rejects a number and a list that are written by hand, a line that names a probe whose answer reaches nobody or puts
+/// the fourth word's under another, and one that counts or names the entries of a table and not its probes.
+#[test]
+fn the_ruled_lines_are_of_the_tables_probes() {
+    let planted: [Entry; 5] = [
+        ("9.1", Served, &[HOST_CLOSES_THE_INPUT]),
+        ("9.2", Told, &[ONE_MEMORY]),
+        ("9.3", Nobody, &[ONE_ORGANIZATION]),
+        ("9.4", Stays, &[HOST_SENDS_BIND]),
+        ("9.1", Served, &[GATEWAY_ANSWERS_AHEAD_OF_THE_CLOSE]),
+    ];
+    let (figure, line) = lines_of(&planted);
+    assert_eq!(figure, "ruled=4");
+    assert_eq!(line, "isolation-ruled served=9.1 told=9.2 stays=9.4");
+    let (figure, line) = ruled_lines();
+    assert_eq!(figure, "ruled=17");
+    // Rejects a second entry of a probe, whose sentences `ruling` does not find, and an entry with no sentence.
+    assert_eq!(figure, format!("ruled={}", RULINGS.len()));
+    assert!(RULINGS.iter().all(|(_, _, held)| !held.is_empty()));
+    let names = "served=3.3,4.5,5.2,5.5,5.6,6.1 told=6.2 stays=1.29,1.30";
+    assert_eq!(line, format!("isolation-ruled {names}"));
 }
 
 /// The contract's document with each run of white space as one space, since it wraps its sentences.
@@ -78,7 +145,8 @@ fn contract() -> String {
 /// one sentence are held, and named, as that sentence.
 fn missing(document: &str) -> Vec<String> {
     let cited: BTreeSet<String> = (RULINGS.iter())
-        .map(|(_, sentence)| match *sentence {
+        .flat_map(|(_, _, sentences)| *sentences)
+        .map(|sentence| match *sentence {
             // Held with what joins them, so that no words can enter between them.
             ONE_MEMORY | DAEMON_USER_READS_THE_KEY => {
                 format!("{ONE_MEMORY}; and {DAEMON_USER_READS_THE_KEY}")
@@ -159,6 +227,16 @@ fn an_edit_at_a_cited_sentence_is_seen() {
             "runs and identifies nothing",
             "runs and identifies a project",
             DIRECTORY_IDENTIFIES_NOTHING,
+        ),
+        (
+            "left by moved rows",
+            "left by changed rows",
+            ERASE_DOES_NOT_REACH,
+        ),
+        (
+            "that were shown the record",
+            "that were told the record",
+            ERASE_DOES_NOT_REACH,
         ),
     ] {
         let gone = missing(&document.replace(held, edited));

@@ -55,7 +55,8 @@ export interface RustToolBackends {
 }
 
 export class RustToolSessionDeletedError extends Error {
-    constructor() {
+    /** `isHeld` says that the session came back, and that its earlier deletion is not confirmed. */
+    constructor(readonly isHeld = false) {
         super("Session was deleted before the Rust tool could run.");
         this.name = "RustToolSessionDeletedError";
     }
