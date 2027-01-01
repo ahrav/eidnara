@@ -149,6 +149,55 @@ impl Build {
     fn state(&self) -> String {
         state(&self.data_root())
     }
+
+    /// [`Build::launch`] with its launcher behind the example `kernel_floor`: the daemon, each gateway and the seeder
+    /// meet the call table of the release `floor`.
+    fn launch_at(&self, floor: &str) -> Launch {
+        let launcher = std::fs::read_to_string(self.launcher()).expect("the launcher reads");
+        let identity = launcher
+            .lines()
+            .nth(1)
+            .expect("the line of the binary's SHA-256");
+        let launcher = at_the_floor(self.scratch.path(), self.launcher(), floor, identity);
+        Launch {
+            launcher,
+            ..self.launch()
+        }
+    }
+}
+
+/// The kernel floor that the release contract states for this target: `kernel_min` in `release/host-release.json`.
+fn kernel_floor() -> String {
+    let contract = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../release/host-release.json");
+    let contract = std::fs::read_to_string(contract).expect("the release contract reads");
+    let contract: Value = serde_json::from_str(&contract).expect("the release contract is JSON");
+    let rows = contract["platforms"]["supported"].as_array();
+    let row = (rows.expect("the supported platforms").iter())
+        .find(|row| row["target"] == "linux-x64-gnu");
+    let floor = row.expect("this target's row")["kernel_min"].as_str();
+    floor.expect("a kernel floor").to_owned()
+}
+
+/// A program in `directory` that runs `program`, with the arguments it is given, behind the daemon crate's example
+/// `kernel_floor`: `program` and every process it starts meet the call table of the release `floor`, where a call that
+/// `floor` lacks answers `ENOSYS`. `second_line` is a comment that the text holds as its second line, by which a
+/// launcher keeps the identity of the one it runs.
+fn at_the_floor(directory: &Path, program: &Path, floor: &str, second_line: &str) -> PathBuf {
+    let filter = example_of(&["--workspace", "--all-features"], "kernel_floor");
+    let filter = shell_word(filter.to_str().expect("a UTF-8 path"));
+    let run = shell_word(program.to_str().expect("a UTF-8 path"));
+    let name = program.file_name().expect("a program's name");
+    let path = directory.join(format!("{}-at-the-floor", name.display()));
+    let text = format!("#!/bin/sh\n{second_line}\nexec {filter} --floor {floor} -- {run} \"$@\"\n");
+    // Another process makes the program, as for `seeding_launcher`: a program that anyone holds open for writing does
+    // not start.
+    let written = directory.join(format!("{}-at-the-floor.sh", name.display()));
+    std::fs::write(&written, text).expect("the program's text");
+    let made = (Command::new("install").args(["-T", "-m", "700"]))
+        .args([&written, &path])
+        .status();
+    assert!(made.expect("`install` runs").success());
+    path
 }
 
 /// The lifecycle state `status` reads under `data_root`.
@@ -319,6 +368,82 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         after.filter(|case| case.result == CaseResult::Pass).count() > 0,
         "a case behind the outage"
     );
+}
+
+/// O1.4 at the lower edge of the supported platform. The release contract states a kernel floor, and every machine
+/// that runs these tests has a newer kernel, so this run takes away what the floor lacks: behind the example
+/// `kernel_floor`, each call that the floor's release does not have answers `ENOSYS` to the daemon, to each gateway, to
+/// the seeder and to the reference client. Every case file then has the result it has with every call of this
+/// machine's kernel, and the reference client binds, finds and reads a seeded memory and exits with 0.
+///
+/// Rejects a build that needs a call newer than its stated floor on the road of a Bind, a Find or a Read, which every
+/// other test here passes on a newer kernel: a launcher that takes a refused `close_range` for a failure starts no
+/// daemon here. The run emulates which calls exist, and no older behaviour inside a call that both kernels have.
+#[test]
+fn the_case_files_and_the_reference_client_answer_at_the_kernel_floor_as_above_it() {
+    let floor = kernel_floor();
+    let cases = |at_the_floor: bool| {
+        let build = Build::new();
+        let launch = if at_the_floor {
+            build.launch_at(&floor)
+        } else {
+            build.launch()
+        };
+        let link = build.scratch.path().join("link");
+        let mut provider = BuildProvider::new(launch, &link).expect("the provider");
+        provider.name_program(Path::new(BIN)).expect("the binary");
+        let report =
+            run_dir(&mut provider, &fixtures_dir(), HOST_REVISION).expect("the cases load");
+        provider.stop().expect("the daemon stops");
+        assert_eq!(build.state(), "stopped", "the run left its daemon running");
+        report.cases
+    };
+    let (above, at) = (cases(false), cases(true));
+    let passed = |case: &&CaseReport| case.result == CaseResult::Pass;
+    assert!(above.iter().filter(passed).count() > 0, "{above:#?}");
+    assert_eq!(at, above, "the results at the floor and above it");
+
+    let build = Build::new();
+    let link = build.scratch.path().join("link");
+    let mut provider = BuildProvider::new(build.launch_at(&floor), &link).expect("the provider");
+    provider.open(None).expect("the build starts");
+    let workspace = "ws-floor";
+    let statement = Statement::workspace(workspace);
+    provider.seed(&statement).expect("the workspace is stated");
+    let content = MemoryContent {
+        category: "FACT".to_owned(),
+        summary: "the ferry leaves from the north quay".to_owned(),
+        rationale: "seeded at the kernel floor".to_owned(),
+    };
+    let memory = Memory {
+        content: content.clone(),
+        writer: "assistant".to_owned(),
+        lineage: "reference".to_owned(),
+        author: None,
+        own: false,
+    };
+    let put = Statement::Put {
+        workspace: workspace.to_owned(),
+        memory,
+    };
+    (provider.seed(&put).expect("the memory is seeded")).expect("a put stores a pair");
+    let client = at_the_floor(
+        build.scratch.path(),
+        &example("reference_client"),
+        &floor,
+        "",
+    );
+    let (code, lines, said, _) = run_client(&client, &build.data_root(), workspace, "ferry quay");
+    assert_eq!(code, 0, "{lines:?} {said:?}");
+    let [_, _, read] = lines.as_slice() else {
+        panic!("three answers: {lines:?}");
+    };
+    assert_eq!(
+        read["content"],
+        serde_json::to_value(&content).unwrap(),
+        "{read}"
+    );
+    provider.stop().expect("the daemon stops");
 }
 
 /// One run of a real build over nine files through a provider that states a caution and a hide by the product's own

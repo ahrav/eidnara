@@ -36,6 +36,10 @@ path = "examples/eval_runner/main.rs"
 required-features = ["eval-runner"]
 test = true
 
+[[example]]
+name = "kernel_floor"
+path = "examples/kernel_floor.rs"
+
 [[bin]]
 name = "eidnara-host"
 path = "src/bin/eidnara-host.rs"
