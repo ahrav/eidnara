@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -35,12 +35,13 @@ test("the preload points the OpenCode config dir at the same isolated root", () 
     }
 });
 
-// Rejects a preload that makes no link on a host that has npm's cache. The host's directory is not looked at here, since npm can
-// make or remove a cache while the tests run: the preload's one read stands in the variable, and where it found none this is skipped.
-const npmCache = process.env.EIDNARA_TEST_NPM_CACHE;
-test.skipIf(npmCache === "")("the preload links npm's cache where the host has one", () => {
-    expect(npmCache).toBe(join(homedir(), ".npm"));
-    expect(readlinkSync(join(process.env.HOME ?? "", ".npm"))).toBe(npmCache);
+// Rejects a preload that makes no link on a host that has npm's cache, and one that makes a link on a host that has none, also
+// where the preload's own look at the host is the wrong one: the truth is the real home, looked at here.
+test("the preload links npm's cache where the real home holds one, and makes no link where it holds none", () => {
+    const cache = join(homedir(), ".npm");
+    const link = join(process.env.HOME ?? "", ".npm");
+    if (existsSync(cache)) expect(readlinkSync(link)).toBe(cache);
+    else expect(() => lstatSync(link)).toThrow();
 });
 
 test("the isolated root exists for the duration of the run", () => {

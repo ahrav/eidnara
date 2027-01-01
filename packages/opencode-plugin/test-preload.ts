@@ -30,10 +30,8 @@ process.env.XDG_CONFIG_HOME = isolatedConfigHome;
 // home keeps one path in every process, since cargo builds the dependencies anew for another.
 process.env.CARGO_HOME ||= resolve(homedir(), ".cargo");
 process.env.RUSTUP_HOME ||= resolve(homedir(), ".rustup");
-// The host's directory is read once, here: the preload's own test asks for the link by this word.
-const npmCache = existsSync(resolve(homedir(), ".npm")) ? resolve(homedir(), ".npm") : "";
-process.env.EIDNARA_TEST_NPM_CACHE = npmCache;
-if (npmCache) symlinkSync(npmCache, join(isolatedRoot, ".npm"));
+const npmCache = resolve(homedir(), ".npm");
+if (existsSync(npmCache)) symlinkSync(npmCache, join(isolatedRoot, ".npm"));
 process.env.HOME = isolatedRoot;
 process.env.OPENCODE_CONFIG_DIR = join(isolatedConfigHome, "opencode");
 // The conflict check reads what these name as further layers of OpenCode's configuration.
