@@ -15,6 +15,10 @@ as the daemon crate's own tests make one) under a data root of the run's own.
 - `bisect.sh` shows what a host has to send to learn which field of `record-port-1234.txt` is refused.
 - `scan.sh` searches files as bytes for the markers of `markers-1.tsv`, `markers-j.tsv` and `markers-l.tsv`; it leaves
   `connection.json`, which holds the daemon's key, unread.
+- `run-n.sh <eidnara-host> <scratch dir> <out dir>` makes the session `n` on a data root of its own (a deadline of 1 ms,
+  a stop of the daemon under the binding, an operator's export), and `out/run-n-1` and `out/run-n-2` are its two runs,
+  on the build of the first commit of this branch, as `out/run1` to `out/run3` are. `out/run4-prototype` is one run of
+  `run-all.sh` on the build of the prototype commit.
 - `forms-table.sh` makes `out/<run>/forms.tsv` and `forms-labels.tsv` from a run's answers.
 - `out/run1` is the first run, made by hand with the same case files; `out/run2` and `out/run3` are two runs of
   `run-all.sh` on fresh data roots. `table.tsv` of a run holds every case: id, name, the answer with its request id

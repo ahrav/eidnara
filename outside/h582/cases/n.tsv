@@ -1,0 +1,14 @@
+bn	bound: ws-n	{"bind":{"request_id":"@ID@","versions":[2],"workspace":"ws-n","principal":"p-1","host_session":"s-@ID@","sources":["memory","host_references"],"operations":["find","read","write","end"]}}
+n01	written: a refer at the revision 4821 (control)	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/alpha-mkn01k","revision":4821,"order":1,"fields":["harbor ledger mkn01f"]}}}
+n02	a Find for the revision's number	{"find":{"request_id":"@ID@","handle":"@H@","query":"4821","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+n03	a Find for a word of the key	{"find":{"request_id":"@ID@","handle":"@H@","query":"mkn01k","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+n04	a Find for a word of a field (control)	{"find":{"request_id":"@ID@","handle":"@H@","query":"mkn01f","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+n05	a refer with a deadline of 1 ms	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":1,"refer":{"key":"doc/dl-mkn05k","revision":1,"order":1,"fields":["ledger mkn05f"]}}}
+n06	a Find for the refer of 1 ms	{"find":{"request_id":"@ID@","handle":"@H@","query":"mkn05f","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+n07	the same refer with a deadline of 5000 ms	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/dl-mkn05k","revision":1,"order":1,"fields":["ledger mkn05f"]}}}
+n08	a retire with a deadline of 1 ms	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":1,"retire":{"key":"doc/dl-mkn05k","revision":1,"order":1}}}
+n09	a Find behind the retire of 1 ms	{"find":{"request_id":"@ID@","handle":"@H@","query":"mkn05f","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+n10	the same retire with a deadline of 5000 ms	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"retire":{"key":"doc/dl-mkn05k","revision":1,"order":1}}}
+!stop	the daemon is stopped under the binding	-
+n11	a refer behind the daemon's stop	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/gone-mkn11k","revision":1,"order":1,"fields":["ledger mkn11f"]}}}
+n12	a retire behind the daemon's stop	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"retire":{"key":"doc/alpha-mkn01k","revision":4821,"order":1}}}

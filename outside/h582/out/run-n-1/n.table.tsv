@@ -1,0 +1,13 @@
+bn	bound: ws-n	{"version":2,"handle":"<handle>","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-n","principal":"p-1"}}	{"event":"answered","outcome":"bound","duration_us":N,"wait_us":N,"data_root":"/data/tsw/tmp/h582.xcRe1j/s6/root"}
+n01	written: a refer at the revision 4821 (control)	{"outcome":"written","key":"doc/alpha-mkn01k","revision":4821}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+n02	a Find for the revision's number	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+n03	a Find for a word of the key	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+n04	a Find for a word of a field (control)	{"results":[{"source":"host_references","key":"doc/alpha-mkn01k","revision":4821}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+n05	a refer with a deadline of 1 ms	{"outcome":"unavailable"}	{"event":"answered","outcome":"unavailable","form":"refer","duration_us":N,"wait_us":N}
+n06	a Find for the refer of 1 ms	{"results":[],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+n07	the same refer with a deadline of 5000 ms	{"outcome":"written","key":"doc/dl-mkn05k","revision":1}	{"event":"answered","outcome":"written","form":"refer","duration_us":N,"wait_us":N}
+n08	a retire with a deadline of 1 ms	{"outcome":"unavailable"}	{"event":"answered","outcome":"unavailable","form":"retire","duration_us":N,"wait_us":N}
+n09	a Find behind the retire of 1 ms	{"results":[{"source":"host_references","key":"doc/dl-mkn05k","revision":1}],"sources":[{"source":"host_references","outcome":"complete","freshness":"stale"}]}	{"event":"answered","outcome":"complete","duration_us":N,"wait_us":N}
+n10	the same retire with a deadline of 5000 ms	{"outcome":"written","key":"doc/dl-mkn05k","revision":1}	{"event":"answered","outcome":"written","form":"retire","duration_us":N,"wait_us":N}
+n11	a refer behind the daemon's stop	{"outcome":"unavailable"}	{"event":"answered","outcome":"unavailable","form":"refer","duration_us":N,"wait_us":N}
+n12	a retire behind the daemon's stop	(no answer: the gateway had ended, or 70 s passed)	(no line)
