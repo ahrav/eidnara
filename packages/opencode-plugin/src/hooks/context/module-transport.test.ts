@@ -862,6 +862,8 @@ describe("the connection of one process", () => {
                     };
                     expect((await run({ prepare })).kind).toBe("declined");
                     expect([passes, published]).toEqual([["alice"], []]);
+                    // The route was opened anew, so the pass came as far as its send.
+                    expect([...names.values()]).toEqual(["alice", "bob"]);
                     // No answer came: what the transport says of the route is none, and what the last answer said stands.
                     expect(session.state("ses").isUnfoldedByFile).toBe(true);
                     return;
