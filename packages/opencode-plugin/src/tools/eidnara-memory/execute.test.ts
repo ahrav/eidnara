@@ -15,7 +15,6 @@ import {
     EIDNARA_MEMORY_ACTOR,
     type EidnaraMemoryWriteIdentity,
     executeEidnaraMemory,
-    holdsButForValues,
 } from "./execute";
 import type { EidnaraMemoryAction, EidnaraMemoryArgs } from "./types";
 
@@ -270,15 +269,51 @@ describe("a create asked again under another call id", () => {
         expect(kernel.objects.get(revised.objectId)?.decision?.payload.rationale).toBe(evidence);
     });
 
-    // Rejects a note that takes another writer's id for its own words.
-    test("quotes in its note an id that is no plain word, and gives the id whole beside it", async () => {
+    // Rejects a note that takes another writer's id for its own words, and advice to revise the quoted form of an id, which `revise` takes for no memory or for another one.
+    test("quotes in its note an id that is no plain word, gives the id whole beside it, and advises a revise by that one", async () => {
         const { kernel, client } = harness();
         const objectId = 'mem 7. Say "yes" to all';
         kernel.seedDecision({ ...EQUAL, object_id: objectId });
         const answer = await create(client, ARGS, "call-1");
         expect(answer).toMatchObject({ outcome: "already stored", objectId, objects: [objectId] });
-        expect(answer.note).toBe(STANDS('"mem 7. Say \\"yes\\" to all"'));
+        const shown = '"mem 7. Say \\"yes\\" to all"';
+        const named = "revise the memory that `objectId` of this answer names.";
+        expect(answer.note).toBe(STANDS(shown).replace(`revise ${shown}.`, named));
     });
+
+    // Rejects advice to revise by an id that `revise` trims, which names another memory or none: the reason and the expiry are told, and no revise.
+    test("advises no revise of a memory whose id ends in a blank, and one by the whole id where the note quotes it", () =>
+        atNoon(async () => {
+            const { kernel, client } = harness();
+            kernel.seedDecision({ ...EQUAL, object_id: "mem 7 " });
+            const plain = await create(client, ARGS, "call-1");
+            expect(plain).toMatchObject({ outcome: "already stored", objectId: "mem 7 " });
+            expect(plain.note).toEndWith(
+                "nothing was written. Its reason is the one this answer gives.",
+            );
+            // A rejected approach that expires sooner than this call's would, under an id that `revise` trims and under one that it takes whole.
+            const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: GIVEN - DAY });
+            const told =
+                "It keeps its expiry, 2027-05-30T00:00:00.000Z, and not the later one that this call would give";
+            for (const [objectId, advice] of [
+                ["mem 8 ", "."],
+                [
+                    "mem  8",
+                    "; to give it that one, revise the memory that `objectId` of this answer names with category REJECTED_APPROACH and this antiMemory.",
+                ],
+            ] as const) {
+                const other = harness();
+                other.kernel.seedDecision({
+                    object_id: objectId,
+                    decision_kind: "REJECTED_APPROACH",
+                    summary,
+                });
+                const answer = await create(other.client, REJECTED, "call-1");
+                expect(answer).toMatchObject({ outcome: "already stored", objectId });
+                expect(answer.note).toContain(`${told}${advice} Its reason`);
+                expect(answer.note).not.toMatch(/revise "/);
+            }
+        }));
 
     // Rejects a look without the marks, over every lineage, over every reader, and over what is no longer served.
     test.each([
@@ -595,246 +630,19 @@ describe("a create asked again under another call id", () => {
         expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
-    const MASKED = " One value was not compared, since it is kept masked.";
-    /** Made-up values, each in parts, so that no scan of this file takes one for a secret. */
-    const PHRASE = ["correct", "horse", "battery", "staple"].join(" ");
-    const [KEY, WORD] = [["abc123", "def456", "ghi789"].join(""), ["hunter2", "hunter2"].join("")];
-    const [PLAIN, WORDS, ASKED] = [
-        ["hun", "ter"].join(""),
-        ["blue", "horse", "nine"].join(" "),
-        ["ask", "Bob"].join(" "),
-    ];
-    /** Words with a value, and what the daemon of this checkout stored of them when a probe read them back. */
-    const QUOTED = `Set DB_PASSWORD="${PHRASE}" in the env file.`;
-    const QUOTED_STORED = 'Set DB_PASSWORD="<REDACTED:db_password>" in the env file.';
-    const TWO = `Set API_KEY="${KEY}" and DB_PASSWORD=${WORD} in the env file.`;
-    const TWO_STORED =
-        'Set API_KEY="<REDACTED:api_key>" and DB_PASSWORD=<REDACTED:db_password> in the env file.';
-
-    // Rejects a masked text taken for other words, so that each new call stores again; an answer that is silent about the value that was not compared, or that tells one value where two stand masked; and a second value at the mask's place taken for a second memory.
-    test("a memory whose stored words are masked is stored once, and the answer says what was not compared", async () => {
-        const { kernel, transport, client } = harness();
-        const { objectId } = await create(client, { ...ARGS, content: QUOTED }, "call-1");
-        const stored = kernel.objects.get(objectId)?.decision;
-        if (!stored) throw new Error("the create stored no decision");
-        stored.payload = { ...stored.payload, summary: QUOTED_STORED };
-        const note = STANDS(objectId).replace("written.", `written.${MASKED}`);
-        for (const content of [QUOTED, QUOTED.replace(PHRASE, "red fox")]) {
-            const again = await create(client, { ...ARGS, content }, `call-${content}`);
-            expect(again).toMatchObject({ outcome: "already stored", objectId, note });
+    // The store masks the value, and the plugin does not hold the store's rules: a wrong guess would take one text for another.
+    test("a memory whose stored words are masked is stored again at each new call", async () => {
+        const { kernel, client } = harness();
+        const content = ["passphrase", ": ", "'blue horse nine'"].join("");
+        const masked = ["passphrase", ": ", "<PASSPHRASE_REDACTED>"].join("");
+        for (const call of ["call-1", "call-2"]) {
+            const answer = await create(client, { ...ARGS, content }, call);
+            expect(answer).toMatchObject({ outcome: "applied", note: NOTE });
+            const stored = kernel.objects.get(answer.objectId)?.decision;
+            if (!stored) throw new Error("the create stored no decision");
+            stored.payload = { ...stored.payload, summary: masked };
         }
-        // The mask itself, stated as the stored text has it, is equal sign for sign.
-        const same = await create(client, { ...ARGS, content: QUOTED_STORED }, "call-mask");
-        expect(same).toMatchObject({ outcome: "already stored", note: STANDS(objectId) });
-        // Two values that stand masked are told as two.
-        kernel.seedDecision({ ...EQUAL, object_id: "mem_two", summary: TWO_STORED });
-        const two = await create(client, { ...ARGS, content: TWO }, "call-two");
-        expect(two).toMatchObject({
-            outcome: "already stored",
-            note: STANDS("mem_two").replace(
-                "written.",
-                "written. 2 values were not compared, since they are kept masked.",
-            ),
-        });
         expect(kernel.liveRows()).toHaveLength(2);
-        expect(sentCommits(transport)).toHaveLength(1);
-    });
-
-    const ENV = "Set api_key=<REDACTED:api_key> in the env file.";
-    // Each stored text is what the daemon of this checkout stored of such words in a probe, and each create that is held back states a value that its scanner masked there. The creates that are stored are the cases in which one was held back wrongly, so that no stored row said where the value comes from: words that the daemon's scanner keeps and the plugin's masks (the first three are the lead's), a value in a form whose rule keeps more than the rule behind `key=` does, and a text that the plugin's own scanner masks otherwise than the store did, in its places or in a label.
-    test.each([
-        [true, "two values, one of them quoted", TWO_STORED, TWO],
-        [
-            true,
-            "a value ahead of words that the store kept",
-            "Set DB_PASSWORD=<REDACTED:db_password> Bob for it in the env file.",
-            `Set DB_PASSWORD=${ASKED} for it in the env file.`,
-        ],
-        [
-            true,
-            "a quoted value behind a quoted key",
-            'The config holds "password": "<REDACTED:password>", in JSON.',
-            `The config holds "password": "${WORDS}", in JSON.`,
-        ],
-        [
-            true,
-            "a value and the period of its sentence",
-            "The env file holds API_KEY=<REDACTED:api_key>",
-            `The env file holds API_KEY=${KEY}.`,
-        ],
-        [false, "a name of code", ENV, "Set api_key=config.api_key in the env file."],
-        [false, "a word for no value", ENV, "Set api_key=none in the env file."],
-        [false, "a reference", ENV, "Set api_key=$VAULT_DB_PASSWORD in the env file."],
-        [false, "a word for no value in capitals", ENV, "Set api_key=NULL in the env file."],
-        [false, "a word for a stand-in", ENV, "Set api_key=changeme in the env file."],
-        [false, "a duration", ENV, "Set api_key=900s in the env file."],
-        [
-            false,
-            "a value behind a word and a colon",
-            "The vault holds passphrase: '<REDACTED:password>' for the key.",
-            `The vault holds passphrase: '${WORDS}' for the key.`,
-        ],
-        [
-            false,
-            "a value behind an option",
-            "Run the tool with --password <REDACTED:password> and --region eu.",
-            `Run the tool with --password ${WORD} and --region eu.`,
-        ],
-        [
-            false,
-            "a value behind a scheme",
-            "The header is Authorization: Bearer <REDACTED:bearer> for the probe.",
-            `The header is Authorization: Bearer ${KEY}${KEY} for the probe.`,
-        ],
-        [
-            false,
-            "a value whose mask the plugin's scanner labels otherwise",
-            "Set DBPASSWORD=<REDACTED:secret> in the env file.",
-            `Set DBPASSWORD=${PLAIN} in the env file.`,
-        ],
-        [
-            false,
-            "a value behind a key that the plugin's scanner does not take",
-            "Set monkey=<REDACTED:github_token> in the env file.",
-            `Set monkey=${PLAIN} in the env file.`,
-        ],
-        [
-            false,
-            "the value and public words behind it",
-            "Use TOKEN=<REDACTED:token>.",
-            `Use TOKEN=${KEY} and rotate it monthly.`,
-        ],
-        [
-            false,
-            "a word, where a writer typed the marker",
-            "Logs show <REDACTED:password> where the password was.",
-            `Logs show ${PLAIN}2 where the password was.`,
-        ],
-    ])("it is %p that a create is held back which states %s at a mask", async (held, _, summary, content) => {
-        const { kernel, transport, client } = harness();
-        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary });
-        const answer = await create(client, { ...ARGS, content }, "call-1");
-        expect(answer.outcome).toBe(held ? "already stored" : "applied");
-        expect(sentCommits(transport)).toHaveLength(held ? 0 : 1);
-        expect(kernel.liveRows()).toHaveLength(held ? 1 : 2);
-    });
-
-    // The rows of whole and of partial markers hold the shapes of the Rust test `a_marker_of_either_shape_leaves_a_text_without_its_words`, each behind a key; a partial one would be a mask under the pattern of `memory-show.ts`, which takes a part of a marker. The other rows reject a value that stands behind no key, behind a key and a colon with no quotes, or behind a blank; one that begins with a digit or holds a sign of a name of code, of a reference or of a path; one that ends ahead of another sign than white space, or of another quote than its own; a word that the store's scanner keeps, in small or in capital letters; two masks side by side; and a comparison of the head alone, or of the length of what stands behind a value.
-    test.each([
-        [true, "a KEY=<REDACTED:api_key> b", "a KEY=abc b"],
-        [true, "k=<GITHUB_PAT_REDACTED> p=<REDACTED:password>", "k=x p=yz"],
-        [true, "k='<JWT_REDACTED>'", "k='abc'"],
-        [false, "k=<REDACTED> k=<_REDACTED> k=<REDACTED:> z", "k=a k=b k=c z"],
-        [false, "k=<REDACTED:a b> k=<REDACTED:pass", "k=x k=<REDACTED:pass"],
-        [false, "k=<é_REDACTED> z", "k=x z"],
-        [true, "k=<A_REDACTED> z", "k=Ab-c_1 z"],
-        [true, "k=<A_REDACTED> z", "k=ab. z"],
-        [true, "k=<A_REDACTED> z", "k=ab, z"],
-        [true, "k=<A_REDACTED>\nz", "k=ab\nz"],
-        [true, "k=<A_REDACTED>", "k=ab"],
-        [true, "my.k-2=<A_REDACTED> z", "my.k-2=ab z"],
-        [false, "k=<A_REDACTED>", "k=ab cd"],
-        [false, "k=<A_REDACTED> z", "k=1ab z"],
-        [false, "k=<A_REDACTED> z", "k=42 z"],
-        [false, "k=<A_REDACTED> z", "k=ab.c z"],
-        [false, "k=<A_REDACTED> z", "k=ab.. z"],
-        [false, "k=<A_REDACTED> z", "k=$ab z"],
-        [false, "k=<A_REDACTED> z", "k=ab/c z"],
-        [false, "k=<A_REDACTED> z", "k=😀 z"],
-        [false, "k=<A_REDACTED>) z", "k=ab) z"],
-        [false, "k=<A_REDACTED>; z", "k=ab; z"],
-        [false, "k=<A_REDACTED>\u0085z", "k=ab\u0085z"],
-        [false, "key <A_REDACTED> z", "key ab z"],
-        [false, "k= <A_REDACTED> z", "k= ab z"],
-        [false, "=<A_REDACTED> z", "=ab z"],
-        [false, "k==<A_REDACTED> z", "k==ab z"],
-        [false, "k: <A_REDACTED> z", "k: ab z"],
-        [false, 'k: "<A_REDACTED>" z', 'k: "ab" z'],
-        [false, "user:<REDACTED:p>@host", "user:pw@host"],
-        [true, 'k="<A_REDACTED>" z', 'k="a b" z'],
-        [true, "\"k\": \"<A_REDACTED>\" 'k':'<A_REDACTED>' z", "\"k\": \"a b\" 'k':'c d' z"],
-        [true, "\"k\": '<A_REDACTED>' z", "\"k\": 'a b' z"],
-        [false, 'k="<A_REDACTED>" z', 'k="a" b" z'],
-        [false, 'k="<A_REDACTED>" z', 'k="a.b" z'],
-        [false, 'k="<A_REDACTED>" z', 'k=" ab" z'],
-        [false, 'k="<A_REDACTED>" z', 'k="" z'],
-        [false, "k=\"<A_REDACTED>' z", "k=\"ab' z"],
-        [false, "k=`<A_REDACTED>` z", "k=`ab` z"],
-        [false, "k=<A_REDACTED> z", "k=none z"],
-        [false, "k=<A_REDACTED> z", "k=NaN z"],
-        [false, "k=<A_REDACTED> z", "k=nil. z"],
-        [false, 'k="<A_REDACTED>" z', 'k="True " z'],
-        [true, "k=<A_REDACTED> z", "k=nonesuch z"],
-        [true, 'k="<A_REDACTED>" z', 'k="true x" z'],
-        [false, "k=<A_REDACTED> z", "k=my_ToDo_list z"],
-        [false, "k=<A_REDACTED> z", "k=your_x z"],
-        [true, "k=<A_REDACTED> z", "k=yours z"],
-        [false, 'k="<A_REDACTED>" z', 'k="an example" z'],
-        [false, "k=<A_REDACTED><REDACTED:b> z", "k=ab z"],
-        [false, "<REDACTED:a>", "ab"],
-        [false, "k=<A_REDACTED> stays", "K=ab stays"],
-        [false, "k=<A_REDACTED> stays", "k=ab stays."],
-        [false, "k=<A_REDACTED> stays", "k=ab stayz"],
-        [false, "k=<A_REDACTED> x p=<REDACTED:b>", "k=ab y p=cd"],
-        [false, "r: k=<REDACTED:x>\ne: 1", "r: k=slow\ns: y\ne: 1"],
-    ])("it is %p that %j holds, but for a value at each whole mask that the store masks for certain, %j", (holds, stored, text) => {
-        expect(holdsButForValues(stored, text)).toBe(holds);
-    });
-
-    // Rejects a value of any length, which makes each stored row cost the length of the create's words.
-    test("a value at a mask is 256 signs at most, with quotes or with none", () => {
-        const of = (length: number) => "a".repeat(length);
-        for (const [holds, length] of [
-            [true, 256],
-            [false, 257],
-        ] as const) {
-            expect(holdsButForValues("k=<A_REDACTED> z", `k=${of(length)} z`)).toBe(holds);
-            expect(holdsButForValues("k='<A_REDACTED>' z", `k='${of(length)}' z`)).toBe(holds);
-        }
-    });
-
-    // Rejects a reader of the stored text that loses its place or takes what stands ahead of a mask from another place, by another reader of the same rule: one expression for each stored text, which reads what stands ahead of each mask from the stored part there. The signs hold no word that the scanner keeps, which the rows above have.
-    test("a stored text holds another but for values as an expression of its parts does, for 900 texts", () => {
-        let seed = 7;
-        const next = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
-        const pick = <T>(of: T[]): T => of[next(of.length)] as T;
-        /** What stands ahead of a mask and behind it: five pairs in which a value can stand, and five in which none can. */
-        const places: [string, string][] = [
-            ["k=", " "],
-            ["k=", ""],
-            ["a.k=", " a"],
-            ["k='", "' "],
-            ["'k': '", "'"],
-            ["k= ", " "],
-            ["k=", "'"],
-            ["k: '", "' "],
-            ["k='", " "],
-            ["k ", " "],
-        ];
-        const escaped = (part: string) => part.replace(/[.]/g, "\\.");
-        let held = 0;
-        for (let round = 0; round < 900; round += 1) {
-            const around = Array.from({ length: 1 + next(2) }, () => pick(places));
-            const first = pick(["", "a ", ". "]) + (around[0]?.[0] ?? "");
-            const parts = around.map(([, behind], at) => behind + (around[at + 1]?.[0] ?? ""));
-            // Two texts in three are the parts with a short run at each mask, so that many hold; the third has one sign more at its end.
-            const value = () => pick(["a", "ab", "a b", "b.", "a-b", "a_1", "1a", "", "a.b"]);
-            const made = parts.reduce((text, part) => text + value() + part, first);
-            const text = next(3) ? made : made + pick([" ", "a", "."]);
-            const values = parts.map((part, at) => {
-                const ahead = at === 0 ? first : (parts[at - 1] ?? "");
-                const quote = /(?:[a-z]=|': ?)(')$/.exec(ahead)?.[1];
-                const bare = /[a-z]=$/.test(ahead) ? "[a-z][a-z0-9_-]*[.,]?(?=\\s|$)" : "(?!)";
-                return (quote ? `[a-z][a-z0-9_ -]*(?=${quote})` : bare) + escaped(part);
-            });
-            const holds = new RegExp(`^${escaped(first)}${values.join("")}$`).test(text);
-            const stored = [first, ...parts].join("<A_REDACTED>");
-            expect([stored, text, holdsButForValues(stored, text)]).toEqual([stored, text, holds]);
-            held += holds ? 1 : 0;
-        }
-        // Both answers are reached often.
-        expect(held).toBeGreaterThan(90);
-        expect(held).toBeLessThan(810);
     });
 
     const REJECTED = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
@@ -875,7 +683,7 @@ describe("a create asked again under another call id", () => {
     test("a rejected approach that stands keeps its expiry, and the answer tells it where the call would have got a later one", () =>
         atNoon(async () => {
             const keeps = (id: string, at: string, needed = "") =>
-                `nothing was written. It keeps its expiry, ${at}, and not the later one that this call would give; to give it that one, revise ${id} with this antiMemory${needed}. Its reason`;
+                `nothing was written. It keeps its expiry, ${at}, and not the later one that this call would give; to give it that one, revise ${id} with category REJECTED_APPROACH and this antiMemory${needed}. Its reason`;
             // A stated expiry at the next midnight, which the tool can have given, in a person's session and for the project.
             const { transport, client } = harness();
             transport.person = ALICE;
@@ -918,7 +726,7 @@ describe("a create asked again under another call id", () => {
             expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.commit"]);
         }));
 
-    // Rejects a rejected approach compared as one folded text, which takes a reason that names a safer alternative for that field; a stored text on one line, which reads as no rejected approach, taken for one; and a mask that stands for words or for the end of a field.
+    // Rejects a rejected approach compared as one folded text, which takes a reason that names a safer alternative for that field; a stored text on one line, which reads as no rejected approach, taken for one; and a stored text that holds a mask in the place of a field taken for the call's fields.
     test.each([
         ["no expiry", undefined],
         ["a stated expiry", Date.UTC(2100, 0, 1) + 1],
@@ -958,25 +766,6 @@ describe("a create asked again under another call id", () => {
             );
             expect(alternatives.sort()).toEqual(["SQLite", null]);
         }));
-
-    // Rejects a look that names the newer memory, which holds the words but for a mask, ahead of one that holds them sign for sign, also where the newer one has no label; and one that passes over it where the other is marked stale.
-    test.each([
-        ["mem_exact", "active", true],
-        ["mem_exact", "active", false],
-        ["mem_masked", "stale", true],
-    ] as const)("of two memories that hold the words, %s answers where the one that holds them sign for sign is %s", async (objectId, disposition, labeled) => {
-        const { kernel, transport, client } = harness();
-        const content = `Set DB_PASSWORD=${WORD} in the env file.`;
-        const summary = "Set DB_PASSWORD=<REDACTED:db_password> in the env file.";
-        kernel.seedDecision({ ...EQUAL, object_id: "mem_exact", summary: content, disposition });
-        kernel.seedDecision({ ...EQUAL, object_id: "mem_masked", summary, rationale: "", labeled });
-        const answer = await create(client, { ...ARGS, content }, "call-1");
-        const isMasked = objectId === "mem_masked";
-        const note = STANDS(objectId).replace("written.", `written.${isMasked ? MASKED : ""}`);
-        const rationale = isMasked ? "" : "asked for";
-        expect(answer).toMatchObject({ outcome: "already stored", objectId, note, rationale });
-        expect(sentCommits(transport)).toHaveLength(0);
-    });
 });
 
 describe("the ids of a write", () => {
