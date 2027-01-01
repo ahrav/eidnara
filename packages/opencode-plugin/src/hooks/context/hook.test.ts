@@ -14,7 +14,7 @@ import {
     utimesSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
@@ -167,9 +167,12 @@ const tempDirs: string[] = [];
 const unregisterProviders: Array<() => void> = [];
 const originalXdgDataHome = process.env.XDG_DATA_HOME;
 
-/** An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. */
+/**
+ * An empty data home has no `opencode.db`, so tool verdicts freeze fail-open and prompt hashes persist. It is resolved, since
+ * a data home below a link can be refused and then has no connection file.
+ */
 function useTempDataHome(prefix: string): string {
-    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
     tempDirs.push(dir);
     process.env.XDG_DATA_HOME = dir;
     return dir;
@@ -2090,7 +2093,8 @@ describe("eidnara hook", () => {
     describe("a project's capture switch while the server runs", () => {
         const SESSION = "capture-switch";
         const LINE = { memory: { auto_capture: false } };
-        const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const ON =
+            "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
         const configHome = process.env.XDG_CONFIG_HOME;
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         afterEach(() => {
@@ -6353,7 +6357,7 @@ describe("eidnara hook", () => {
                 asked,
                 sent,
             }) => {
-                const home = realpathSync(useTempDataHome("capture-stores-"));
+                const home = useTempDataHome("capture-stores-");
                 const [noted, store] = ["a.json", name].map((file) => join(home, file));
                 // The file of the client's own store stands, which tells the two apart.
                 writeFileSync(store, "");
@@ -6384,9 +6388,7 @@ describe("eidnara hook", () => {
 
             it("sends a deletion ahead of the drain that was noted by another name of its connection file, which is gone", async () => {
                 const { hook, fake, created, claims } = openingHook({ store: "managed-default" });
-                // A data home below a link can be refused, and then has no connection file.
-                const home = realpathSync(process.env.XDG_DATA_HOME as string);
-                process.env.XDG_DATA_HOME = home;
+                const home = process.env.XDG_DATA_HOME as string;
                 mkdirSync(join(home, "eidnara/run"), { recursive: true });
                 symlinkSync(home, join(home, "link"));
                 const refuse = async () => {
@@ -11161,10 +11163,9 @@ describe("eidnara hook", () => {
 
     it("returns null and records no_project when no project identity resolves", () => {
         useTempDataHome("hook-no-project-");
-        const home = process.env.HOME ?? process.env.USERPROFILE ?? "/";
         const hook = createEidnaraHook(
             createDeps({
-                directory: home,
+                directory: homedir(),
                 rustModeModuleClient: createFakeModuleClient().client,
                 config: {
                     protected_tags: 3,
@@ -12239,6 +12240,41 @@ describe("eidnara hook", () => {
         expect([await pass("ses-child"), await pass("ses-child")]).toEqual([4, 4]);
         for (let more = 0; more < MAX_LIVE_USAGE_SESSIONS; more += 1) await pass(`ses-${more}`);
         expect(await pass("ses-a", "m-2")).toBe(4 + MAX_LIVE_USAGE_SESSIONS);
+    });
+
+    // Rejects a refusal that ends at the discovery without a word, and a pass that is sent behind it.
+    it("shows the one toast in a session whose discovery the daemon refuses, and sends no transform", async () => {
+        useTempDataHome("hook-discovery-unresolved-");
+        const fake = createFakeModuleClient();
+        const { call } = fake.client;
+        fake.client.call = async (request) => {
+            if (request.method !== "transform.boundary") return call(request);
+            throw new HostCallError("terminal", "start anew.", "session_unresolved");
+        };
+        const client = createClientMock();
+        client.tui.showToast = mock(async () => ({ data: true })) as never;
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        for (const id of ["m-1", "m-2"]) {
+            const messages = installOneRawMessage("ses-a", id);
+            await hook["experimental.chat.messages.transform"]({}, { messages });
+            await Bun.sleep(0);
+        }
+        const message = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
+        expect(client.tui.showToast.mock.calls).toEqual([
+            [
+                {
+                    body: {
+                        title: "Eidnara memory",
+                        message,
+                        variant: "warning",
+                        duration: 20_000,
+                    },
+                },
+            ],
+        ] as never);
+        expect(fake.calls.filter(({ method }) => method === "transform")).toEqual([]);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
@@ -13894,7 +13930,7 @@ describe("rust-mode guidance fetch", () => {
                     live?: ReturnType<typeof createLiveSessionState>;
                 } = {},
             ) {
-                const home = client.home ?? realpathSync(useTempDataHome("hook-noted-"));
+                const home = client.home ?? useTempDataHome("hook-noted-");
                 process.env.XDG_DATA_HOME = home;
                 const project = join(home, "repo");
                 const failing = new Map<string, Error>();

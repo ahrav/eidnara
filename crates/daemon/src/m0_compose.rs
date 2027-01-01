@@ -1,5 +1,5 @@
-//! This module reads a session's durable state.
-//! The durable state includes history_segments, the user profile, and project docs; the caller supplies the pass's canonical memory rows.
+//! This module composes m0 from a session's stored history_segments and the project's documents, which it reads from their
+//! files; the caller supplies the pass's canonical memory rows.
 //! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due`, or where the stored m0
 //! may be another project's (`m0_may_be_of_another_root`), serves freshly composed m0 bytes for one response and preserves
 //! the stored composition.
@@ -31,11 +31,10 @@ use crate::memory_render::{
     render_memory_line_without_number,
 };
 use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
-use crate::served_text::served;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M0Composition {
-    /// `m0_bytes` contains docs, the profile, decayed history_segments, and memories.
+    /// `m0_bytes` contains docs, decayed history_segments, and memories.
     pub m0_bytes: String,
     /// `boundary_id` anchors cache reverts at the last covered raw message.
     /// `boundary_id` is empty when no history_segments are summarized, leaving the live array as the tail.
@@ -64,9 +63,8 @@ pub struct M0ComposeInputs<'a> {
     pub history_budget_tokens: f64,
     /// System-role content covered by the current fold.
     pub covered_system_messages: &'a [String],
-    /// The project-memory and user-profile blocks in m0 require `inject_memory` to be true.
+    /// The project-memory block in m0 requires `inject_memory` to be true.
     pub inject_memory: bool,
-    pub user_profile_budget_tokens: f64,
     /// `inject_docs` matches whether the TypeScript materializer includes the project-docs block.
     pub inject_docs: bool,
     /// The configured documents the project-docs block reads, in order.
@@ -428,27 +426,6 @@ pub(crate) fn trim_block_charging(
 /// retains no more ids under either handle.
 pub(crate) const NUMBERED_SERVED_ID_BYTES: u64 = memory_store::MAX_DURABLE_TEXT_BYTES as u64;
 
-pub(crate) fn trim_user_profile_to_budget(
-    profile: Vec<String>,
-    budget_tokens: f64,
-    estimate_tokens: impl Fn(&str) -> usize + Copy,
-) -> Vec<String> {
-    let mut used = 0usize;
-    profile
-        .into_iter()
-        // The budget counts what is given out.
-        .map(|content| served(&content).into_owned())
-        .filter(|content| {
-            let cost = estimate_tokens(&format!("- {content}")) + 4;
-            if (used + cost) as f64 > budget_tokens.max(1.0) {
-                return false;
-            }
-            used += cost;
-            true
-        })
-        .collect()
-}
-
 /// The history estimate counts only the rendered `<session-history>` slice to match the history budget.
 fn history_slice_tokens(m0_text: &str, estimate_tokens: impl Fn(&str) -> usize) -> usize {
     m0_block(m0_text, "session-history").map_or(0, estimate_tokens)
@@ -464,7 +441,6 @@ fn render_m0_with_decay_pressure_retry(
         render_m0_counted(
             &M0Inputs {
                 project_docs: inputs.project_docs,
-                user_profile: inputs.user_profile,
                 covered_system_messages: inputs.covered_system_messages,
                 history_segments: inputs.history_segments,
                 names_left_out: inputs.names_left_out,
@@ -628,16 +604,6 @@ pub fn compose_m0(
 
     let selected_memories: &[CanonicalMemory] = if inputs.inject_memory { memories } else { &[] };
 
-    let user_profile = if inputs.inject_memory {
-        store.load_active_user_memories()?
-    } else {
-        Vec::new()
-    };
-    let user_profile = trim_user_profile_to_budget(
-        user_profile,
-        inputs.user_profile_budget_tokens,
-        counting(tokens),
-    );
     let mut docs = if inputs.inject_docs {
         read_project_docs_canonical(inputs.project_directory, inputs.project_doc_files)
     } else {
@@ -660,7 +626,6 @@ pub fn compose_m0(
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
             project_docs: &docs.rendered_block,
-            user_profile: &user_profile,
             covered_system_messages: inputs.covered_system_messages,
             history_segments: &decay_history_segments,
             names_left_out: true,
@@ -1385,7 +1350,6 @@ mod bounded_read_tests {
             history_budget_tokens: budget,
             covered_system_messages: &[],
             inject_memory: false,
-            user_profile_budget_tokens: 0.0,
             inject_docs: false,
             project_doc_files: &[],
             document_reads: None,
@@ -1402,7 +1366,6 @@ mod bounded_read_tests {
         render_m0_with_decay_pressure_retry(
             &M0Inputs {
                 project_docs: "",
-                user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &mapped,
                 names_left_out: true,
@@ -1537,17 +1500,6 @@ mod bounded_read_tests {
         assert!(m0.contains(shown) && !m0.contains(&secret), "{m0}");
     }
 
-    #[test]
-    fn the_budget_of_the_user_profile_counts_what_is_given_out() {
-        let secret = "Zx9!kq7".repeat(20);
-        let stored = vec![format!("signs with GPG_PASSPHRASE={secret} set")];
-        let shown = "signs with GPG_PASSPHRASE=<REDACTED:password> set";
-        assert_eq!(
-            trim_user_profile_to_budget(stored, 80.0, str::len),
-            [shown.to_owned()]
-        );
-    }
-
     fn assert_bounded_matches_full(store: &MemoryStore, budget: f64) -> M0Composition {
         let (reference, coverage) = full_read_m0(store, budget);
         let bounded = bounded_m0(store, budget, None);
@@ -1626,11 +1578,8 @@ mod bounded_read_tests {
             SESSION,
             &meta,
             0,
-            false,
-            0.0,
             true,
             crate::m1_compose::DEFAULT_M1_ROW_CAP,
-            tokenizer::estimate_tokens,
         )
         .expect("compose m1")
     }
@@ -2241,7 +2190,6 @@ mod correction_compose_tests {
                 history_budget_tokens: budget,
                 covered_system_messages: &[],
                 inject_memory: false,
-                user_profile_budget_tokens: 0.0,
                 inject_docs: false,
                 project_doc_files: &[],
                 document_reads: None,
@@ -2269,11 +2217,8 @@ mod correction_compose_tests {
             SESSION,
             &meta,
             0,
-            false,
-            0.0,
             true,
             DEFAULT_M1_ROW_CAP,
-            tokenizer::estimate_tokens,
         )
         .expect("compose m1")
         .body

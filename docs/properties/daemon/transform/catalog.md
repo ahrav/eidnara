@@ -1085,8 +1085,10 @@ immediately (`:2298`); each re-entry re-reads all state from scratch; and the on
 carried across the reload is `boundary_divergence_retry`, accumulated with `|=` at `:2289`.
 
 A request runs the loop once, once more for each rerun behind a summarizer's firing, and again
-for a descent whose copy a first mark overtakes (`crates/daemon/src/lib.rs#first_transform`,
-#2454). A descent that stays overtaken has at least `LINEAGE_QUESTIONS` runs, and one more
+for a descent that another write overtakes: a person's first mark, a root's first lineage or
+another descent that writes, on any session and for a route that names a person or nobody
+(`crates/daemon/src/lib.rs#first_transform`, `crates/memory-store/src/lib.rs#first_marks`,
+#2454, #2528). A descent that stays overtaken has at least `LINEAGE_QUESTIONS` runs, and one more
 behind each run that began within `LINEAGE_WAIT`; behind that the request answers
 `store_unavailable`. `a_descent_that_first_marks_overtake_is_tried_again_and_ends` counts
 these runs. A pass that the lineage rule ends there leaves no receipt, an exception to the count

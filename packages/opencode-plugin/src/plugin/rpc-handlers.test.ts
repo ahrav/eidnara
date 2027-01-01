@@ -826,7 +826,8 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const CAPTURE_ON =
+        "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     const REFUSED =
@@ -1360,6 +1361,20 @@ describe("registerRpcHandlers", () => {
                 expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
                 end();
             }
+            // One that its own instance remembers as deleted is offered no more, whatever the daemon would take.
+            const { terminal, other, end } = two(() => otherAt, { capture: "on" });
+            other.live.deletedSessions.add("ses-on-deleted");
+            const params = { sessionId: "ses-on-deleted", directory: terminalAt };
+            const answer = await terminal.handlers.get("status-detail")?.(params);
+            expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
+            end();
+            // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
+            const off = two(() => otherAt, { capture: "off" });
+            off.other.live.deletedSessions.add("ses-off-deleted");
+            expect((await off.poll("ses-off-deleted")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
+            );
+            off.end();
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
