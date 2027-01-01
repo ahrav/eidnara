@@ -3004,7 +3004,11 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 order: 1,
                 fields: vec![],
             };
-            let pair = RetireForm { key, revision };
+            let pair = RetireForm {
+                key,
+                revision,
+                order: None,
+            };
             let form = match is_refer {
                 true => WriteForm::Refer(refer),
                 false => WriteForm::Retire(pair),

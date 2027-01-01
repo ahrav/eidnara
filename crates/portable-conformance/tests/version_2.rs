@@ -3955,7 +3955,7 @@ impl Provider for Faulty {
             return answered(WriteOutcome::Written { key, revision });
         }
         if self.has(Fault::RetiresForItsSenderAlone)
-            && let WriteForm::Retire(RetireForm { key, revision }) = sent.request.form.clone()
+            && let WriteForm::Retire(RetireForm { key, revision, .. }) = sent.request.form.clone()
         {
             self.retired_on = Some((gateway.to_owned(), key.clone()));
             return answered(WriteOutcome::Written { key, revision });

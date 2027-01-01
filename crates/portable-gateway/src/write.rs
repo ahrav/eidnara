@@ -434,7 +434,11 @@ mod tests {
                 "5d72c7b578e443ff42f21f9e217a481c925553932600b0f234c38139c604174c",
             ),
             (
-                WriteForm::Retire(RetireForm { key, revision: 41 }),
+                WriteForm::Retire(RetireForm {
+                    key,
+                    revision: 41,
+                    order: None,
+                }),
                 "817cc8b6a2f5593f47d005f45ed3a2ef411a1586859b0ee542585b5606b212fb",
             ),
         ] {

@@ -98,8 +98,11 @@ impl Gateway {
         self.write(("refer", form))
     }
 
-    fn retire(&mut self, key: &str, revision: u64) -> String {
-        self.write(("retire", json!({"key": key, "revision": revision})))
+    fn retire(&mut self, key: &str, revision: u64, order: u64) -> String {
+        self.write((
+            "retire",
+            json!({"key": key, "revision": revision, "order": order}),
+        ))
     }
 
     /// The pairs that a Find of `query` names. Each Find searches a term here, so its report is `stale`.
@@ -126,7 +129,7 @@ impl Gateway {
 struct Host {
     root: PathBuf,
     records: BTreeMap<&'static str, Record>,
-    handed_in: BTreeMap<&'static str, u64>,
+    handed_in: BTreeMap<&'static str, (u64, u64)>,
     order: u64,
     /// `None` between two gateways.
     gateway: Option<Gateway>,
@@ -162,14 +165,18 @@ impl Host {
         let order = self.order;
         let told = self.gateway().refer(key, revision, order, &[title]);
         assert_eq!(told, "written", "{key}");
-        self.handed_in.insert(key, revision);
+        self.handed_in.insert(key, (revision, order));
         self.assert_no_body();
     }
 
     fn retire(&mut self, key: &'static str) {
-        let revision = self.handed_in.remove(key).expect("a key that stands");
+        let (revision, order) = self.handed_in.remove(key).expect("a key that stands");
         assert!(self.names(key), "{key} ahead of its `retire`");
-        assert_eq!(self.gateway().retire(key, revision), "written", "{key}");
+        assert_eq!(
+            self.gateway().retire(key, revision, order),
+            "written",
+            "{key}"
+        );
         assert!(!self.names(key), "{key} behind its `retire`");
         self.assert_no_body();
     }
@@ -181,7 +188,7 @@ impl Host {
 
     /// Rereads each record that was handed in and tells the store what differs.
     fn reconcile(&mut self) {
-        for (key, revision) in self.handed_in.clone() {
+        for (key, (revision, _)) in self.handed_in.clone() {
             match self.fetch(key) {
                 None => self.retire(key),
                 Some((current, _)) if current != revision => self.hand_in(key),
@@ -312,7 +319,7 @@ fn a_host_hands_each_record_in_once_and_shows_what_its_own_fetch_gives() {
             "{field}"
         );
         assert_ne!(of_bodies(&host.root), Vec::<String>::new(), "{field}");
-        assert_eq!(host.gateway().retire("a-fault", 1), "written");
+        assert_eq!(host.gateway().retire("a-fault", 1, order), "written");
         host.assert_no_body();
     }
     host.end_gateway();
@@ -361,7 +368,7 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
             provider.seed(&delete).expect("the memory is deleted");
             gateway = Gateway::bound(&root);
         } else {
-            assert_eq!(gateway.retire(key, 2), "written");
+            assert_eq!(gateway.retire(key, 2, order + 1), "written");
         }
         assert_stand(&root, &[key, earlier, later], false);
         assert_eq!(gateway.find(&format!("{earlier} {later}")), []);
@@ -370,7 +377,7 @@ fn behind_a_retire_and_behind_a_delete_no_key_and_no_field_stands() {
     assert_stand(&root, &[key, earlier, later], false);
     assert_eq!(gateway.refer(key, 2, 5, &[later]), "written");
     assert_eq!(gateway.find(later), pairs(&[(key, 2)]));
-    assert_eq!(gateway.retire(key, 2), "written");
+    assert_eq!(gateway.retire(key, 2, 5), "written");
     assert_eq!(gateway.process.finish().0, 0);
     provider.stop().expect("the daemon stops");
     assert_stand(&root, &[key, earlier, later], false);
@@ -443,7 +450,7 @@ fn a_reference_that_the_store_would_mask_is_denied_and_leaves_nothing() {
     assert_eq!(gateway.refer("doc-1", 1, 1, &["harbor"]), "written");
     assert_eq!(gateway.refer("doc-1", 2, 2, &["harbor", &shown]), "denied");
     assert_eq!(gateway.find("harbor"), pairs(&[("doc-1", 1)]));
-    assert_eq!(gateway.retire("doc-1", 1), "written");
+    assert_eq!(gateway.retire("doc-1", 1, 1), "written");
     assert_eq!(gateway.find("harbor"), []);
     assert_eq!(gateway.refer("doc-1", 2, 2, &["harbor"]), "written");
     assert_eq!(gateway.process.finish().0, 0);

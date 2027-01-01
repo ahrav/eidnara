@@ -38,8 +38,8 @@ fn refer(key: &str, revision: u64, order: u64, fields: &[&str]) -> Value {
     json!({"refer": {"key": key, "revision": revision, "order": order, "fields": fields}})
 }
 
-fn retire(key: &str, revision: u64) -> Value {
-    json!({"retire": {"key": key, "revision": revision}})
+fn retire(key: &str, revision: u64, order: u64) -> Value {
+    json!({"retire": {"key": key, "revision": revision, "order": order}})
 }
 
 fn pair(key: &str, revision: u64) -> (String, u64) {
@@ -80,9 +80,9 @@ impl<D: Seam> Host<D> {
     }
 
     /// The answer to the write `write_id` of `form` to the source, less its request id.
-    async fn write(&self, write_id: &str, form: Value) -> Value {
-        let mut request = write_request(&self.handle, write_id, form, 5000);
-        request.source = SOURCE.to_owned();
+    async fn write(&self, write_id: &str, mut form: Value) -> Value {
+        form["source"] = json!(SOURCE);
+        let request = write_request(&self.handle, write_id, form, 5000);
         let mut answer = json!(self.gateway.write(&request, start()).await);
         answer.as_object_mut().unwrap().remove("request_id");
         answer
@@ -145,8 +145,8 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
         (refer("doc-1", 7, 3, &["Delta", "harbor"]), "changed"),
         (refer("doc-1", 7, 3, &["delta", "harbor"]), "written"),
         (refer("doc-1", 8, 2, &["delta"]), "changed"),
-        (retire("doc-1", 7), "written"),
-        (retire("doc-1", 7), "written"),
+        (retire("doc-1", 7, 3), "written"),
+        (retire("doc-1", 7, 3), "written"),
     ];
     let count = steps.len();
     for (form, outcome) in steps {
@@ -155,8 +155,8 @@ async fn a_hand_in_is_told_by_its_order_and_leaves_a_digest_of_its_operation_key
     }
     for form in [
         refer("doc-1", 7, 3, &["delta", "harbor"]),
-        retire("doc-2", 1),
-        retire("DOC-1", 7),
+        retire("doc-2", 1, 3),
+        retire("DOC-1", 7, 3),
     ] {
         assert_eq!(host.write("a-lamp", form).await, retired);
     }
@@ -203,7 +203,7 @@ async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing()
     switch_memory(&daemon, &directory, &tier, OFF).await;
     let off = Host::bound(&daemon, "s-2").await;
     let stored = commits(&daemon);
-    for form in [refer("doc-2", 1, 1, &["delta"]), retire("doc-1", 1)] {
+    for form in [refer("doc-2", 1, 1, &["delta"]), retire("doc-1", 1, 1)] {
         assert_eq!(off.write("a-lamp", form).await, said("denied"));
     }
     assert_eq!(off.found("delta", 8).await, (vec![], complete()));
@@ -214,7 +214,7 @@ async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing()
         again.found("delta", 8).await,
         (vec!["doc-1".to_owned()], complete())
     );
-    let gone = again.write("a-lamp", retire("doc-1", 1)).await;
+    let gone = again.write("a-lamp", retire("doc-1", 1, 1)).await;
     assert_eq!(gone, named("written", &pair("doc-1", 1)));
     assert_eq!(again.found("delta", 8).await, (vec![], complete()));
 }
@@ -226,7 +226,7 @@ async fn a_binding_made_while_memory_is_off_hands_nothing_in_and_finds_nothing()
 async fn a_hand_in_whose_answer_is_lost_is_settled_by_the_same_send() {
     let daemon = Daemon::start().await;
     let other = Host::bound(&daemon, "s-1").await;
-    for form in [refer("doc-1", 7, 3, &["delta"]), retire("doc-1", 7)] {
+    for form in [refer("doc-1", 7, 3, &["delta"]), retire("doc-1", 7, 3)] {
         let seam = Paged::of(&daemon, usize::MAX, Loss::Commit);
         let host = Host::of(
             Gateway::with_daemon(daemon.config(), seam).with_clock(start),
@@ -239,6 +239,34 @@ async fn a_hand_in_whose_answer_is_lost_is_settled_by_the_same_send() {
         let again = other.write("a-lamp", form.clone()).await;
         assert_eq!(again, named("written", &pair("doc-1", 7)), "{form}");
     }
+}
+
+/// I4: a `retire` whose answer is lost took effect at its order, and behind a newer hand-in at the same revision the same
+/// `retire` is `changed` with that very pair, which a Find still names. Rejects a store that retires by the revision, and a
+/// gateway that sends another order than the request's.
+#[tokio::test]
+async fn a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out() {
+    let daemon = Daemon::start().await;
+    let other = Host::bound(&daemon, "s-1").await;
+    let (sent, standing) = (retire("doc-1", 7, 1), pair("doc-1", 7));
+    let first = other
+        .write("a-lamp", refer("doc-1", 7, 1, &["delta"]))
+        .await;
+    assert_eq!(first, named("written", &standing));
+    let seam = Paged::of(&daemon, usize::MAX, Loss::Commit);
+    let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
+    let host = Host::of(gateway, "s-2").await;
+    let lost = host.write("a-lamp", sent.clone()).await;
+    assert_eq!(lost, said("unavailable"));
+    assert_eq!(other.found("delta", 8).await, (vec![], complete()));
+    let newer = other
+        .write("a-lamp", refer("doc-1", 7, 2, &["delta"]))
+        .await;
+    assert_eq!(newer, named("written", &standing));
+    let again = other.write("a-lamp", sent).await;
+    assert_eq!(again, named("changed", &standing));
+    let found = (vec!["doc-1".to_owned()], complete());
+    assert_eq!(other.found("delta", 8).await, found);
 }
 
 /// KTD12: the store keeps the principal's name with a reference, so a name in which its scan finds a secret has each `refer`
@@ -294,13 +322,13 @@ async fn an_archived_workspace_names_no_reference_until_its_restore() {
     host.hand_in(&["doc-1"], "delta").await;
     order(&daemon, MemoryAct::Archive).await;
     assert_eq!(host.found("delta", 8).await, (vec![], complete()));
-    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1)] {
+    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1, 2)] {
         assert_eq!(host.write("a-lamp", form).await, said("denied"));
     }
     order(&daemon, MemoryAct::Restore).await;
     let restored = host.found("delta", 8).await;
     assert_eq!(restored, (vec!["doc-1".to_owned()], complete()));
-    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1)] {
+    for form in [refer("doc-1", 1, 2, &["delta"]), retire("doc-1", 1, 2)] {
         let answer = host.write("a-lamp", form).await;
         assert_eq!(answer, named("written", &pair("doc-1", 1)));
     }
@@ -363,7 +391,7 @@ async fn a_find_names_no_masked_key_and_no_row_of_another_writer() {
         .write("a-lamp", refer("doc-<REDACTED:x>", 1, 1, &["delta"]))
         .await;
     assert_eq!((marked, commits(&daemon)), (said("denied"), stored));
-    let gone = host.write("a-lamp", retire("doc-<REDACTED:x>", 1)).await;
+    let gone = host.write("a-lamp", retire("doc-<REDACTED:x>", 1, 1)).await;
     assert_eq!(gone, said("missing"));
 }
 
@@ -545,7 +573,7 @@ async fn a_find_over_several_pages_reports_what_changed_beneath_it() {
     let interrupted = || partial("read_interrupted");
     let of_another = refer("other", 1, 1, &["lantern"]);
     let again = |key| Lands::Write(refer(key, 2, 2, &["delta"]));
-    let gone = |key| Lands::Write(retire(key, 1));
+    let gone = |key| Lands::Write(retire(key, 1, 1));
     for (what, at, lands, expected) in [
         (
             "nothing",
@@ -677,18 +705,23 @@ async fn a_find_past_the_scan_bound_ranks_the_newest_references() {
 async fn the_logs_line_names_the_form_of_a_reference_and_no_word_of_it() {
     let daemon = Daemon::start().await;
     let mut host = Host::bound(&daemon, "s-1").await;
-    let sent = |id: &str, source: &str, form: Value| {
+    let sent = |id: &str, source: &str, mut form: Value| {
+        form["source"] = json!(source);
         let mut request = write_request(&host.handle, "a-lamp", form, 5000);
-        (request.request_id, request.source) = (id.to_owned(), source.to_owned());
+        request.request_id = id.to_owned();
         json!({"write": request}).to_string() + "\n"
     };
     let lines = [
         sent("r-1", SOURCE, refer("quarrylark", 1, 1, &["heliotrope"])),
-        sent("r-2", SOURCE, retire("quarrylark", 1)),
-        sent("r-3", SOURCE, retire("unwritten", 1)),
+        sent("r-2", SOURCE, retire("quarrylark", 1, 1)),
+        sent("r-3", SOURCE, retire("unwritten", 1, 1)),
         sent("r-4", SOURCE, put("heliotrope")),
         sent("r-5", "memory", refer("quarrylark", 1, 1, &["heliotrope"])),
-        sent("r-6", "memory", retire("quarrylark", 1)),
+        sent(
+            "r-6",
+            "memory",
+            json!({"retire": {"key": "quarrylark", "revision": 1}}),
+        ),
     ]
     .concat();
     let (mut output, mut log) = (Vec::new(), Vec::new());

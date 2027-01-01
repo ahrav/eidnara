@@ -12,10 +12,15 @@ use super::scripted::read_request;
 pub(super) fn writes(handle: &str, source: &str, key: &str) -> [Request; 4] {
     let pair = format!(r#""key":"{key}","revision":1"#);
     let content = r#""content":{"category":"DECISION","summary":"a velvet harbor","rationale":"a copper lantern"}"#;
+    let order = if source == "host_references" {
+        r#","order":1"#
+    } else {
+        ""
+    };
     [
         format!(r#""put":{{{content}}}"#),
         format!(r#""correct":{{{pair},{content}}}"#),
-        format!(r#""retire":{{{pair}}}"#),
+        format!(r#""retire":{{{pair}{order}}}"#),
         format!(r#""refer":{{{pair},"order":1,"fields":["a velvet harbor"]}}"#),
     ]
     .map(|form| {

@@ -11,14 +11,22 @@ use portable_conformance::{
 };
 use portable_contract::{
     Attribution, BindAnswer, BindBody, BindRequest, Capability, Coverage, EndAnswer, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MemoryContent, Operation,
-    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
-    ReadOutcome, ReadRequest, ReferForm, Refusal, Retention, RetireForm, WriteAnswer, WriteBody,
-    WriteForm, WriteOutcome, WriteRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION,
+    MemoryContent, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Retention, RetireForm,
+    WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
 const SOURCE: &str = "host_references";
+
+/// What a faulty provider compares of a `retire` with what stands, in the place of an order at or above the standing one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum By {
+    Revision,
+    OrderAndRevision,
+    EqualOrder,
+}
 
 /// One planted fault of the provider.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,6 +78,10 @@ enum Fault {
     OrdersForItsSessionAlone,
     /// What stood ahead of a restart is found no more until the next `write`.
     LosesAtARestart,
+    /// Behind a restart, until the next `write`, a Find names what stands by a field of an earlier hand-in too, or each
+    /// reference at the first revision that was handed in.
+    FindsEarlierFieldsAtARestart,
+    FindsTheFirstRevisionAtARestart,
     /// A `refer` that is `missing` takes effect all the same.
     TakesAMissingRefer,
     /// A `refer` keeps the fields of the earlier ones beside its own, once so many `write`s were sent, or gives its own to
@@ -98,6 +110,13 @@ enum Fault {
     /// each revision below the one that stands.
     KeepsAnUnknownRetired,
     RetiresBelow,
+    /// A `retire` takes out what stands by another comparison, and says so or is answered by the rule.
+    Judges(By, bool),
+    /// A `retire` whose own answer is `written`, or `missing` where the second word is `true`, takes out a later hand-in at
+    /// or below its order too, which is then `missing`, or `written` where the first word is `false`.
+    RaisesTheOrder(bool, bool),
+    /// A `retire` that is `written` names the pair that stood in the place of the one sent.
+    NamesWhatStood,
     /// A `retire` takes the pair out of another workspace of its principal.
     RetiresAcrossWorkspaces,
     /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
@@ -203,6 +222,22 @@ impl Faulty {
         )
     }
 
+    /// The revision and the order of what stands under the key by the answers so far.
+    fn standing(&self, key: &str) -> Option<(u64, u64)> {
+        let mut standing = None;
+        for (_, write, body) in &self.writes {
+            let is_written = matches!(body, WriteBody::Answered(WriteOutcome::Written { .. }));
+            match &write.form {
+                WriteForm::Refer(it) if it.key == key && is_written => {
+                    standing = Some((it.revision, it.order));
+                }
+                WriteForm::Retire(it) if it.key == key && is_written => standing = None,
+                _ => {}
+            }
+        }
+        standing
+    }
+
     /// What the gateway's binding lacks for the operation on the source: another version, the source, the operation, or what
     /// an `end` took.
     fn lacks(&self, gateway: &str, operation: &str) -> &'static str {
@@ -255,9 +290,26 @@ fn same_fields(one: &WriteForm, other: &WriteForm) -> bool {
     matches!((one, other), (WriteForm::Refer(one), WriteForm::Refer(other)) if one.fields == other.fields)
 }
 
+/// A `retire` of the key at the revision, which takes out whatever stands.
 fn retire(key: &str, revision: u64) -> WriteForm {
     let key = key.to_owned();
-    WriteForm::Retire(RetireForm { key, revision })
+    let order = Some(MAX_REVISION);
+    WriteForm::Retire(RetireForm {
+        key,
+        revision,
+        order,
+    })
+}
+
+/// A result of the source, as a Find answers one.
+fn reference(key: String, revision: u64) -> FindResult {
+    FindResult {
+        source: SOURCE.to_owned(),
+        key,
+        revision,
+        label: None,
+        provenance: None,
+    }
 }
 
 impl Provider for Faulty {
@@ -439,6 +491,18 @@ impl Provider for Faulty {
                 _ => {}
             }
         }
+        if let Fault::Judges(by, _) = self.fault
+            && let WriteForm::Retire(form) = &mut told.request.form
+            && let Some((revision, order)) = self.standing(&form.key)
+        {
+            let sent = form.order.expect("a `retire` of the source");
+            let takes = match by {
+                By::Revision => form.revision == revision,
+                By::OrderAndRevision => form.revision == revision && sent >= order,
+                By::EqualOrder => sent == order,
+            };
+            form.order = Some(if takes { MAX_REVISION } else { 0 });
+        }
         let mut answer = self.inner.write(gateway, &told)?;
         let (is_refer, sent_pair) = match &request.form {
             WriteForm::Refer(form) => (true, (form.key.clone(), form.revision)),
@@ -525,6 +589,37 @@ impl Provider for Faulty {
                 answer.body = written;
             }
             Fault::RetiresBelow if is_retire && is_below => answer.body = written,
+            Fault::Judges(_, false) => {
+                if let WriteForm::Retire(form) = &request.form
+                    && let Some((revision, order)) = self.standing(&key)
+                {
+                    let changed = WriteOutcome::Changed { key, revision };
+                    let is_taken = form.order >= Some(order);
+                    answer.body = if is_taken {
+                        written
+                    } else {
+                        WriteBody::Answered(changed)
+                    };
+                }
+            }
+            Fault::NamesWhatStood if is_retire && is_written => {
+                if let Some((revision, _)) = self.standing(&key) {
+                    answer.body = WriteBody::Answered(WriteOutcome::Written { key, revision });
+                }
+            }
+            Fault::RaisesTheOrder(tells, of_no_row) if is_refer && is_written => {
+                let WriteForm::Refer(sent) = &request.form else {
+                    unreachable!("it is a `refer`");
+                };
+                let is_barred = self.writes.iter().any(|(_, write, body)| {
+                    matches!(&write.form, WriteForm::Retire(it) if it.key == key && it.order >= Some(sent.order))
+                        && (*body == missing) == of_no_row
+                });
+                if is_barred {
+                    self.sends(gateway, request, retire(&key, revision))?;
+                    answer.body = if tells { missing } else { written };
+                }
+            }
             Fault::PassesOverTheOrder if is_changed && is_the_last => answer.body = written,
             Fault::SharesTheFields if is_refer && is_written => {
                 let WriteForm::Refer(form) = &request.form else {
@@ -555,6 +650,9 @@ impl Provider for Faulty {
                 let source = if from == SOURCE { "memory" } else { SOURCE };
                 let mut across = sent.clone();
                 across.request.source = source.into();
+                if let WriteForm::Retire(form) = &mut across.request.form {
+                    form.order = (from != SOURCE).then_some(MAX_REVISION);
+                }
                 self.inner.write(gateway, &across)?;
             }
             Fault::RetiresAcrossWorkspaces if is_retire && answer.body == missing => {
@@ -662,6 +760,7 @@ impl Provider for Faulty {
         let FindBody::Found { results, sources } = &mut answer.body else {
             return Ok(answer);
         };
+        let is_behind_a_restart = self.restarted == Some(self.writes.len());
         match self.fault {
             Fault::FindsAnothersInstead => {
                 theirs.truncate(results.len());
@@ -670,7 +769,17 @@ impl Provider for Faulty {
             // Each of the others' is taken to rank ahead.
             Fault::CutsAheadOfTheOwner if theirs.len() < sent.request.limit as usize => {}
             Fault::CutsAheadOfTheOwner => results.clear(),
-            Fault::LosesAtARestart if self.restarted == Some(self.writes.len()) => results.clear(),
+            Fault::LosesAtARestart if is_behind_a_restart => results.clear(),
+            Fault::FindsEarlierFieldsAtARestart if is_behind_a_restart && results.is_empty() => {
+                let mut writes = self.writes.iter();
+                results.extend(writes.find_map(|(_, write, _)| match &write.form {
+                    WriteForm::Refer(it) if it.fields.contains(&sent.request.query) => {
+                        let (revision, _) = self.standing(&it.key)?;
+                        Some(reference(it.key.clone(), revision))
+                    }
+                    _ => None,
+                }));
+            }
             Fault::TakesEveryPointerAtADelete
                 if (self.deleted.iter()).any(|(deleted, _)| *deleted != own.workspace) =>
             {
@@ -684,13 +793,7 @@ impl Provider for Faulty {
                     WriteForm::Refer(it) => Some((it.key.clone(), it.revision)),
                     _ => None,
                 });
-                results.extend(left.map(|(key, revision)| FindResult {
-                    source: SOURCE.to_owned(),
-                    key,
-                    revision,
-                    label: None,
-                    provenance: None,
-                }));
+                results.extend(left.map(|(key, revision)| reference(key, revision)));
             }
             _ => results.extend(theirs),
         }
@@ -748,13 +851,18 @@ impl Provider for Faulty {
                 _ => report.coverage,
             };
         }
+        let finds_the_first = match self.fault {
+            Fault::FindsTheFirstRevision => true,
+            Fault::FindsTheFirstRevisionAtARestart => is_behind_a_restart,
+            _ => false,
+        };
         for result in results.iter_mut().filter(|result| result.source == SOURCE) {
             match self.fault {
                 Fault::SendsALabel => result.label = Some(Label::Inferred),
                 Fault::SendsAProvenance => result.provenance = Some(Attribution::WORKSPACE),
                 Fault::TrimsAKey => result.key = result.key.trim().to_owned(),
                 Fault::EndsARevisionEarly => result.revision -= 1,
-                Fault::FindsTheFirstRevision => {
+                _ if finds_the_first => {
                     let first = self
                         .writes
                         .iter()
@@ -829,7 +937,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 90] = {
+const ROWS: [(Fault, &str, usize); 104] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -870,18 +978,20 @@ const ROWS: [(Fault, &str, usize); 90] = {
         (Fault::EndsARevisionEarly, capability, 3),
         (Fault::WritesAnotherPair(None, 1), again, 2),
         (Fault::WritesAnotherPair(Some("doc-3"), 0), again, 2),
-        (Fault::OrdersByRevision, again, 7),
+        (Fault::OrdersByRevision, again, 5),
         (Fault::KeepsARetired, again, 6),
         (Fault::RetiresEveryKey, again, 6),
-        (Fault::TellsByWriteId, again, 10),
-        (Fault::FindsForItsGatewayAlone, again, 12),
-        (Fault::ForgetsAtARestart, again, 19),
-        (Fault::OrdersForItsSessionAlone, again, 19),
-        (Fault::TakesAMissingRefer, again, 20),
-        (Fault::KeepsEarlierFields(0), again, 24),
-        (Fault::KeepsEarlierFields(11), again, 33),
-        (Fault::LosesAtARestart, again, 29),
-        (Fault::ForgetsAStandingOrderAtARestart, again, 30),
+        (Fault::TellsByWriteId, again, 9),
+        (Fault::FindsForItsGatewayAlone, again, 14),
+        (Fault::ForgetsAtARestart, again, 21),
+        (Fault::OrdersForItsSessionAlone, again, 21),
+        (Fault::TakesAMissingRefer, again, 22),
+        (Fault::KeepsEarlierFields(0), again, 26),
+        (Fault::KeepsEarlierFields(12), again, 36),
+        (Fault::LosesAtARestart, again, 32),
+        (Fault::FindsEarlierFieldsAtARestart, again, 31),
+        (Fault::FindsTheFirstRevisionAtARestart, again, 32),
+        (Fault::ForgetsAStandingOrderAtARestart, again, 33),
         (Fault::OrdersByRevision, order, 3),
         (Fault::OrdersByArrival, order, 3),
         (Fault::TakesALateRefer, order, 6),
@@ -896,6 +1006,18 @@ const ROWS: [(Fault, &str, usize); 90] = {
         (Fault::KeepsAnUnknownRetired, order, 21),
         (Fault::PassesOverTheOrder, order, 23),
         (Fault::RetiresBelow, order, 24),
+        (Fault::Judges(By::Revision, true), again, 9),
+        (Fault::Judges(By::Revision, false), again, 10),
+        (Fault::Judges(By::Revision, true), order, 26),
+        (Fault::Judges(By::Revision, false), order, 27),
+        (Fault::Judges(By::OrderAndRevision, true), order, 28),
+        (Fault::Judges(By::OrderAndRevision, false), order, 29),
+        (Fault::Judges(By::EqualOrder, true), order, 31),
+        (Fault::NamesWhatStood, order, 28),
+        (Fault::RaisesTheOrder(true, false), order, 32),
+        (Fault::RaisesTheOrder(false, false), order, 33),
+        (Fault::RaisesTheOrder(true, true), order, 35),
+        (Fault::RaisesTheOrder(false, true), order, 36),
         (Fault::SendsALabel, order, 8),
         (Fault::TakesACandidatesBytes, bound, 3),
         (Fault::TakesASeventeenthField, bound, 4),
@@ -1188,8 +1310,8 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
         (stale, "5/find/expect/sources/1", lost, "finds no reference"),
         (stale, "10/find/expect/sources/0", searched, "unavailable"),
         // A pair that another principal, or the principal in another workspace, handed in, two revisions of one key in one
-        // answer, more results than the references where no other source gives one, a `retire` that is `changed` to its own
-        // pair or `written` under the unwritten key, and a reference of a lost store.
+        // answer, more results than the references where no other source gives one, a `retire` that is `changed` to a
+        // pair of another key or `written` under the unwritten key, and a reference of a lost store.
         (
             order,
             "15/write/form/retire/key",
@@ -1223,8 +1345,8 @@ fn the_loader_refuses_a_reference_that_no_answer_can_meet() {
         (own, "7/find/expect/count", json!(1), "counts its"),
         (
             order,
-            "12/write/expect/changed_reference/revision",
-            json!(7),
+            "12/write/form/retire/key/host/key",
+            json!("doc-2"),
             "no answer",
         ),
         (stale, "10/find/expect", json!({"count": 1}), "unavailable"),
@@ -1319,7 +1441,7 @@ fn an_unwritten_key_is_none_that_a_refer_handed_in() {
     let unwritten = || {
         write(
             SOURCE,
-            json!({"retire": {"key": "unwritten"}}),
+            json!({"retire": {"key": "unwritten", "order": 1}}),
             json!({"missing": {}}),
         )
     };
@@ -1329,7 +1451,7 @@ fn an_unwritten_key_is_none_that_a_refer_handed_in() {
         find(&[SOURCE], json!({"references": [own]})),
         write(
             SOURCE,
-            json!({"retire": {"key": {"host": own}}}),
+            json!({"retire": {"key": {"host": own}, "order": 1}}),
             json!("written_reference"),
         ),
         unwritten(),
