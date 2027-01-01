@@ -1,0 +1,10 @@
+bs	bound: ws-s	{"bind":{"request_id":"@ID@","versions":[2],"workspace":"ws-s","principal":"p-1","host_session":"s-@ID@","sources":["memory","host_references"],"operations":["find","read","write","end"]}}
+s01	written: the record with its first field	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/s-row","revision":1,"order":1,"fields":["ledger mks01f"]}}}
+s02	changed: the record with another field at the same order	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/s-row","revision":1,"order":1,"fields":["ledger mks02f"]}}}
+s03	the row of changed followed: the same hand-in one order higher	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/s-row","revision":1,"order":2,"fields":["ledger mks02f"]}}}
+s04	a Find for the new field	{"find":{"request_id":"@ID@","handle":"@H@","query":"mks02f","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+s05	a Find for the first field	{"find":{"request_id":"@ID@","handle":"@H@","query":"mks01f","sources":["host_references"],"limit":8,"deadline_ms":5000}}
+s06	written: a retire at the order 2	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"retire":{"key":"doc/s-row","revision":1,"order":2}}}
+s07	missing: the record handed in again at the order 2	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/s-row","revision":1,"order":2,"fields":["ledger mks07f"]}}}
+s08	the row of missing followed: the same hand-in one order higher	{"write":{"request_id":"@ID@","handle":"@H@","source":"host_references","write_id":"w-@ID@","deadline_ms":5000,"refer":{"key":"doc/s-row","revision":1,"order":3,"fields":["ledger mks07f"]}}}
+s09	a Find for its field	{"find":{"request_id":"@ID@","handle":"@H@","query":"mks07f","sources":["host_references"],"limit":8,"deadline_ms":5000}}

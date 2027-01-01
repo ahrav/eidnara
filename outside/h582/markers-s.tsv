@@ -1,0 +1,3 @@
+mks01f	the first field, overwritten by s03
+mks02f	the field of s02 and s03, taken out by the retire s06
+mks07f	the field of s07 and s08 (stands: the control)
