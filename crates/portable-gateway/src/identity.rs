@@ -63,7 +63,7 @@ pub(crate) fn shared_scope(root: &Path) -> String {
     format!("project:{digest:x}")
 }
 
-/// Whether `workspace` is spelled as [`shared_scope`] names a project. `eidnara projects` prints a project whose path
+/// Whether `workspace` is spelled as `shared_scope` names a project. `eidnara projects` prints a project whose path
 /// the store does not keep under that name, and an operator's command takes it for no id of a workspace.
 pub fn is_listed_name(workspace: &str) -> bool {
     crate::memory_file::is_term(workspace, "project:")
