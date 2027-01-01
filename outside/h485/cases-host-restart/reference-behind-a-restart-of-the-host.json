@@ -1,0 +1,23 @@
+{
+  "name": "a host that restarted and counts its orders from 1 again hands in a changed record: each hand-in below the last order it no longer knows is answered with the pair that stands and no order, a retire does not clear the order, and the copy is brought in line only by an order above the one the host lost",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 41, "fields": ["delta"]}}, "expect": "written_reference"}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["host_references"], "operations": ["find", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-01", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 1, "fields": ["lantern"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 7}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-01-same-pair", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["lantern"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 7}}}},
+    {"find": {"gateway": "h", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-02", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 2, "fields": ["lantern"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 7}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-04", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 4, "fields": ["lantern"]}}, "expect": {"changed_reference": {"key": "doc-1", "revision": 7}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-retire", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": "written_reference"}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-08", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 8, "fields": ["lantern"]}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-16", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 16, "fields": ["lantern"]}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-32", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 32, "fields": ["lantern"]}}, "expect": {"missing": {}}}},
+    {"find": {"gateway": "h", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
+    {"write": {"gateway": "h", "source": "host_references", "write_id": "b-64", "deadline_ms": 5000, "form": {"refer": {"key": "doc-1", "revision": 8, "order": 64, "fields": ["lantern"]}}, "expect": "written_reference"}},
+    {"find": {"gateway": "h", "query": "lantern", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 8}]}}}
+  ]
+}
