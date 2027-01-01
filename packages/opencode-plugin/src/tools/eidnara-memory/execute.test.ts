@@ -2076,31 +2076,52 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     )("a %s of the project's memory without the word is refused and sends no commit", (action, args, which) =>
         refusedUnasked(action, args, which));
 
-    /** Two rejected approaches of the tool's that the project keeps, `mem_c` and `mem_d`: such a memory alone takes an `antiMemory`. */
-    const seedRejected = (kernel: FakeKernel) => {
+    /** Beside the two notes: two rejected approaches of the tool's that the project keeps, `mem_c` and `mem_d`, since such a memory alone takes an `antiMemory`, and two findings with their evidence, `mem_e` and `mem_f`, whose merge must state an evidence of its own. */
+    const seedKinds = (kernel: FakeKernel) => {
         const summary = renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 4_102_444_800_000 });
         for (const object_id of ["mem_c", "mem_d"])
             kernel.seedDecision({ object_id, decision_kind: "REJECTED_APPROACH", summary });
+        for (const object_id of ["mem_e", "mem_f"]) {
+            const rationale = `Made up: ${object_id} ran.`;
+            kernel.seedDecision({ object_id, decision_kind: "FINDING", summary: "F.", rationale });
+        }
     };
     const REJECTED = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
     const BOTH = { objectIds: ["mem_b", "mem_a"] };
     const BOTH_REJECTED = { objectIds: ["mem_d", "mem_c"] };
+    const BOTH_FOUND = { objectIds: ["mem_f", "mem_e"], evidence: "Made up: both ran." };
     /** Each thing that a change can state of the memory that it leaves, by its action. A revise and a merge that state no category take the target's. */
     const STATED: [EidnaraMemoryAction, string, EidnaraMemoryArgs][] = [
         ["archive", "nothing more", { objectId: "mem_a" }],
         ["revise", "nothing more", { objectId: "mem_a" }],
+        ["revise", "nothing more, of a rejected approach", { objectId: "mem_c" }],
         ["revise", "a category", { objectId: "mem_a", category: NOTE.category }],
         ["revise", "a content", { objectId: "mem_a", content: NOTE.content }],
         ["revise", "a category and a content", { objectId: "mem_a", ...NOTE }],
         ["revise", "an antiMemory", { objectId: "mem_c", antiMemory: ANTI_MEMORY }],
         ["revise", "a category and an antiMemory", { objectId: "mem_c", ...REJECTED }],
+        [
+            "revise",
+            "an antiMemory beside a content of null",
+            rawArgs({ objectId: "mem_c", ...REJECTED, content: null }),
+        ],
         ["merge", "a content", { ...BOTH, content: NOTE.content }],
         ["merge", "a category and a content", { ...BOTH, ...NOTE, category: "NAMING" }],
         ["merge", "an antiMemory", { ...BOTH_REJECTED, antiMemory: ANTI_MEMORY }],
         ["merge", "a category and an antiMemory", { ...BOTH_REJECTED, ...REJECTED }],
+        [
+            "merge",
+            "an antiMemory beside a content of null",
+            rawArgs({ ...BOTH_REJECTED, ...REJECTED, content: null }),
+        ],
+        [
+            "merge",
+            "a content and the evidence of two findings",
+            { ...BOTH_FOUND, content: "Both." },
+        ],
     ];
 
-    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone, and a guard that the word does not open. Each test sends its row with a reason, with an evidence, with both and with neither, under each word that is not `true`, and then once with the word. Left out on purpose are the calls that make no change with the word either (a merge that states neither `content` nor `antiMemory`, a `content` beside an `antiMemory`, an `antiMemory` for a memory that is no rejected approach, a `content` for one that is) and the fields that these three actions do not read.
+    // Rejects a guard that goes by what else the call states, as the refusal of capture's rows passes a revise of the category alone, a guard that the word does not open, and a call with the word that loses what it states of its reason or its evidence. Each test sends its row with a reason, with an evidence, with both and with neither, under each word that is not `true`, and then with the word: once with both, where the evidence must stand in the memory that is left and an archive's reason in its commit, and once as the row stands. The revise that states an `antiMemory` and no category reaches the guard here alone: each plugin's tool refuses it for its shape ahead of any read. Left out on purpose are the calls that make no change with the word either (a merge that states neither `content` nor `antiMemory`, a `content` beside an `antiMemory`, an `antiMemory` for a memory that is no rejected approach, a `content` for one that is, a merge of findings that states no evidence) and the fields that these three actions do not read.
     test.each(
         STATED,
     )("a %s of the project's memory that states %s is refused without the word, whatever reason or evidence it gives", async (action, _, args) => {
@@ -2109,11 +2130,19 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             : `${args.objectId} is a memory`;
         const [reason, evidence] = ["Made up: old.", "Made up: seen."];
         for (const also of [{}, { reason }, { evidence }, { reason, evidence }])
-            await refusedUnasked(action, { ...args, ...also }, which, seedRejected);
-        const { answer, kernel } = route({});
-        seedRejected(kernel);
-        const asked = { ...args, reason, evidence, forProject: true };
-        expect((await answer(action, asked)).outcome).toBe("applied");
+            await refusedUnasked(action, { ...args, ...also }, which, seedKinds);
+        const { answer, kernel, transport } = route({});
+        seedKinds(kernel);
+        const said = await answer(action, { ...args, reason, evidence, forProject: true });
+        expect(said.outcome).toBe("applied");
+        const left = kernel.objects.get(said.objectId ?? "")?.decision?.payload.rationale;
+        const [, sent] = transport.calls.map(({ body }) => body as { intent?: { cause: string } });
+        expect([left, sent?.intent?.cause]).toEqual(
+            action === "archive" ? [undefined, `call-1 reason: ${reason}`] : [evidence, "call-1"],
+        );
+        const bare = route({});
+        seedKinds(bare.kernel);
+        expect((await bare.answer(action, { ...args, forProject: true })).outcome).toBe("applied");
     });
 
     // Rejects a refusal that names an id as it is stored or drops one of three, and one that names a row whose reader is not known.
@@ -2129,12 +2158,14 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         );
     });
 
-    /** The three changes among the recorded requests of the starting head. */
-    const CHANGED = BEFORE.filter(([action]) => ["revise", "merge", "archive"].includes(action));
+    /** The three changes among the recorded requests of the starting head, each with the bytes that it sent there. */
+    const RECORDED_CHANGES = BEFORE.filter(([action]) =>
+        ["revise", "merge", "archive"].includes(action),
+    );
 
     // Rejects a new member and an argument passed on. The bytes are the starting head's, which sends them on this route with the word and without it.
     test.each(
-        CHANGED,
+        RECORDED_CHANGES,
     )("a %s of the project's memory with the word sends the bytes that it sent before", async (action, args, sent) => {
         const { transport, answer } = route({});
         expect((await answer(action, { ...args, forProject: true })).outcome).toBe("applied");
@@ -2165,7 +2196,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
 
     // Rejects a successor of such a row that the route keeps for its person: the request is the starting head's, whatever the call says and where it says nothing.
     test.each(
-        CHANGED,
+        RECORDED_CHANGES,
     )("a %s of a memory whose scope tells no reader sends the bytes that it sent before", async (action, args, sent) => {
         const words = [{}, { forProject: undefined }, { forProject: true }, { forProject: false }];
         for (const scope of [null, "workspace:acme"]) {
