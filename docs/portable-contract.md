@@ -2001,9 +2001,12 @@ says so.
   `record_protected`. It also protects each record of scope `workspace` whose lineage is not `eidnara_memory`,
   and each record that an integration captured for the binding's principal alone. A `correct` is also refused with
   `record_protected` if the build cannot keep the current record's source kind or its `applies_to`, or if the build's
-  Read of the pair for this write answers the same `content` that the `correct` sends, with the label `outdated` or
-  `disputed`; none of these facts alone prevents a `retire`. A mark that is set after that Read and before the `correct`
-  takes effect can still come off. The revision that a `correct` writes has the label `inferred` from its write on,
+  Read of the pair for this write answers the same `content` that the `correct` sends, or a `rationale` in the form of
+  the product's capture of which Read would answer the same text, with the label `outdated` or `disputed`; none of
+  these facts alone prevents a `retire`. A mark that is set after that Read and before the `correct` takes effect can
+  still come off. While an earlier send of the same `correct` is still at work, the same `correct` sent again can be
+  refused with `record_protected` and the earlier send can still take effect. The revision that a `correct` writes has
+  the label `inferred` from its write on,
   whatever label the record had. A `put` or a `correct` whose binding names a principal that the store's
   scan flags can answer `unavailable` without writing a revision, while an otherwise allowed `retire` can still take
   effect. Where the `rationale` that a `put` or a `correct` stored is a JSON object whose member `source` is the string

@@ -925,24 +925,41 @@ async fn a_correct_of_the_content_of_a_disputed_record_is_refused_and_its_retire
     the_content_of_a_marked_record_is_not_written_again(MARKS[1]).await;
 }
 
-/// Each member of the content counts: a `correct` of a marked record that changes its category alone, or its rationale
-/// alone, sends another content and is written as its next revision, with the label of a new one. Rejects a build that
-/// compares the summaries alone, which refuses both.
+/// Each member of the content counts, also beside a rationale in capture's form: a `correct` of a marked record that
+/// changes its category alone, or its rationale alone, sends another content and is written as its next revision, with
+/// the label of a new one. Rejects a build that compares the summaries alone, one that takes every rationale of capture's
+/// form for the record's, and one that compares no category beside such a rationale.
 #[tokio::test]
 async fn a_correct_of_a_marked_record_in_another_category_or_rationale_is_written() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
+    let twice = r#"{"source":"memory_capture","quote":"twice"}"#;
+    let thrice = r#"{"source":"memory_capture","quote":"thrice"}"#;
+    let cases = [
+        ("a copper reason", "category", "CONSTRAINTS", "CONSTRAINTS"),
+        (
+            "a copper reason",
+            "rationale",
+            "a tin reason",
+            "a tin reason",
+        ),
+        (twice, "category", "CONSTRAINTS", "CONSTRAINTS"),
+        (twice, "rationale", thrice, "thrice"),
+    ];
     for mark in MARKS {
-        for (member, other) in [("category", "CONSTRAINTS"), ("rationale", "a tin reason")] {
-            let id = format!("{} {member}", mark[0]);
-            let (first, _) = marked(&daemon, &writer, mark, &id, put(&id)).await;
-            let mut form = correct(&first, &id);
-            form["correct"]["content"][member] = json!(other);
+        for (at, (stands, member, sent, read)) in cases.into_iter().enumerate() {
+            let id = format!("{} {at}", mark[0]);
+            let mut content = content(&id);
+            content["rationale"] = json!(stands);
+            let form = json!({"put": {"content": content}});
+            let (first, _) = marked(&daemon, &writer, mark, &id, form).await;
+            content[member] = json!(sent);
+            let form = json!({"correct": {"key": first.0, "revision": 1, "content": content}});
             let answer = writer.write(&format!("{id} again"), form).await;
             assert_eq!(answer, named("written", &next(&first)), "{id}");
-            let read = writer.read(&next(&first)).await;
-            assert_eq!(read["content"][member], other, "{id}");
-            assert_eq!(read["provenance"]["label"], "inferred", "{id}");
+            let answered = writer.read(&next(&first)).await;
+            assert_eq!(answered["content"][member], read, "{id}");
+            assert_eq!(answered["provenance"]["label"], "inferred", "{id}");
         }
     }
 }
@@ -980,8 +997,7 @@ async fn a_correct_of_equal_content_that_took_effect_is_written_again_behind_a_m
 async fn a_correct_of_the_masked_text_that_a_read_answers_of_a_marked_record_is_refused() {
     let daemon = Daemon::start().await;
     let writer = Writer::bound(&daemon, "p-1", "s-1").await;
-    let form = put("a velvet harbor");
-    let (first, _) = marked(&daemon, &writer, MARKS[0], "put", form).await;
+    let (first, _) = marked(&daemon, &writer, MARKS[0], "put", put("a velvet harbor")).await;
     let stored = flagged("a velvet harbor");
     let payload = json!({"summary": stored, "rationale": "a copper reason", "author": "p-1"});
     super::own::plant(&daemon, &first.0, &payload.to_string());
@@ -998,9 +1014,11 @@ async fn a_correct_of_the_masked_text_that_a_read_answers_of_a_marked_record_is_
 }
 
 /// So it is of a marked record whose rationale has the form of the product's capture: a `correct` that sends back what a
-/// Read answers in the object's place is refused, and the object still stands in the store's live row. Rejects a build
-/// that compares with the stored rationale, which takes the mark off and stores the answered text in the object's place,
-/// and one that refuses every `correct` of such a record.
+/// Read answers in the object's place is refused, and so is one that sends the object again, of which a Read would
+/// answer the same text; the Read stands as it was, and the object in the store's live row. Rejects a build that
+/// compares with the stored rationale, which takes the mark off and stores the answered text in the object's place, one
+/// that compares the rationale as it is sent, which writes the object again and takes the mark off, and one that refuses
+/// every `correct` of such a record.
 #[tokio::test]
 async fn a_correct_of_what_a_read_answers_for_the_object_of_a_marked_record_is_refused() {
     let daemon = Daemon::start().await;
@@ -1012,9 +1030,14 @@ async fn a_correct_of_what_a_read_answers_for_the_object_of_a_marked_record_is_r
     let answered = "a brass bell [\u{2026}] rings twice";
     assert_eq!(read["content"]["rationale"], answered, "{read}");
     let tip = daemon.tip().await;
-    let answer = writer.write("equal", sent_back(&first, &read)).await;
-    assert_eq!(answer, refused("record_protected"));
+    for (id, rationale) in [("answered", answered), ("object", object)] {
+        let mut form = sent_back(&first, &read);
+        form["correct"]["content"]["rationale"] = json!(rationale);
+        let answer = writer.write(id, form).await;
+        assert_eq!(answer, refused("record_protected"), "{id}");
+    }
     assert_eq!(daemon.tip().await, tip);
+    assert_eq!(writer.read(&first).await, read);
     assert_eq!(object_of(&daemon, "a velvet harbor"), first.0);
     let rationale = "SELECT json_extract(CAST(decision_payload AS TEXT), '$.rationale') FROM decisions \
                      WHERE object_id = ?1";

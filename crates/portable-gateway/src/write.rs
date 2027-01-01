@@ -20,7 +20,7 @@ use portable_contract::{
 use serde_json::{Value, json};
 
 use crate::AVAILABLE;
-use crate::find::{Budget, Clock, Met, Source, decoded, is_masked};
+use crate::find::{Budget, Clock, Met, Source, decoded, is_masked, said};
 use crate::identity::{new_handle, tagged_digest};
 use crate::read::judged;
 use crate::route::{Commit, Daemon, Rows};
@@ -170,6 +170,14 @@ fn cannot_keep(revision: u64, provenance: &Provenance, principal: &str) -> bool 
         || provenance.applies_to.as_deref() != written
 }
 
+/// Whether a `correct` of `sent` changes no word that a Read answers of the record whose content it answers as `read`:
+/// it sends that content, or that category and summary with a rationale in capture's form of which a Read answers the
+/// same text ([`said`]). A text with a secret that the store masks is another content than its masked text.
+fn restates(sent: &MemoryContent, read: &MemoryContent) -> bool {
+    let is_said = said(&sent.rationale).as_ref() == Some(&read.rationale);
+    sent == read || is_said && (&sent.category, &sent.summary) == (&read.category, &read.summary)
+}
+
 /// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
 /// whether the write took effect.
 impl<D: Daemon> Sending<'_, D> {
@@ -300,7 +308,8 @@ impl<D: Daemon> Sending<'_, D> {
             // The commit would write the same content again as a revision with a label of its own, `inferred`: the mark
             // would come off though no word changed. The memory tool writes nothing for such a call.
             let is_marked = matches!(provenance.label, Some(Label::Outdated | Label::Disputed));
-            let is_restated = is_marked && change.content == Some(content);
+            let is_restated =
+                is_marked && change.content.is_some_and(|sent| restates(sent, content));
             is_protected = is_unkept || is_restated || is_of_capture(&provenance.lineage);
             if !is_protected {
                 let said = self.commit_change(change, Some((&head, provenance)));
