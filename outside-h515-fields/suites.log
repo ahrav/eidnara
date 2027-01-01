@@ -1,4 +1,4 @@
-# seat h515: the summary lines of every suite run, newest commit first
+# seat h515: the summary lines of every suite run, in the order run on the last three commits, then those of the first commit
 at 7687530432
 == gateway-lib: cargo test --locked -p portable-gateway --lib [06:28:14]
    exit=0 [06:28:16] test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s 
@@ -33,6 +33,16 @@ taken up again at 7687530432 [07:02:25]; the run of workspace_lifecycle above en
    exit=0 [07:28:58] 
 == no-default-features at 183ae36b02: cargo check --workspace --no-default-features --locked [07:28:58]
    exit=0 [07:29:25] 
+== fmt at c1314c0698: cargo fmt --all -- --check [07:55:14]
+   exit=0 [07:55:34] 
+== nextest-daemon at c1314c0698: cargo nextest run --locked --profile ci -p daemon --lib --test portable_gateway --test workspace_lifecycle --test portable_isolation --test kernel_routes --test kernel_read_lifetime --test memory_reviewer_wire --test capture_clock --test principal_records --test projects --test direct_host [07:55:34]
+   exit=100 [08:01:43]      Summary [ 264.883s] 6288 tests run: 6283 passed (5 slow), 5 failed, 18 skipped 
+== nextest-gateway-conformance at c1314c0698: cargo nextest run --locked --profile ci -p portable-gateway -p portable-conformance [08:01:43]
+   exit=0 [08:02:16]      Summary [  25.104s] 409 tests run: 409 passed, 0 skipped 
+== clippy-ci at c1314c0698: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings [08:02:16]
+   exit=0 [08:02:53] 
+== docs-ci at c1314c0698: cargo doc --workspace --no-deps --all-features --locked [08:02:53]
+   exit=0 [08:03:07] 
 
 at 3237122c32
 == gateway-lib: cargo test --locked -p portable-gateway --lib [06:10:54]
@@ -48,7 +58,7 @@ at 3237122c32
 == daemon-lib: cargo test --locked -p daemon --lib [06:17:37]
    exit=101 [06:20:23] test result: FAILED. 5252 passed; 10 failed; 18 ignored; 0 measured; 0 filtered out; finished in 132.34s 
 
-# the 20 library tests that end at their watchdogs under plain cargo test, on the prototype's last commit and at the tip (the same names):
+# the 20 library tests that end at their watchdogs under plain cargo test, on the prototype's third commit and at the tip (the same names):
 kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk
 tests::blocking_unit_tests::a_late_page_leaves_the_replacement_collection_untouched
 tests::blocking_unit_tests::host_tests::a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass

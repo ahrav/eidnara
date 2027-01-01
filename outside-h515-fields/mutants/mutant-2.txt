@@ -1,0 +1,13 @@
+test kernel_routes::names::tests::a_key_of_another_family_or_of_no_digests_names_nothing ... ok
+test kernel_routes::names::tests::a_link_leaves_the_old_name_standing ... ok
+test kernel_routes::names::tests::a_retired_name_reaches_an_identity_of_its_own ... FAILED
+test kernel_routes::names::tests::the_newest_commit_on_a_root_decides_and_a_left_name_is_a_project_of_its_own ... ok
+test kernel_routes::names::tests::every_short_sequence_of_acts_reads_as_a_directory_of_inodes ... FAILED
+thread 'kernel_routes::names::tests::a_retired_name_reaches_an_identity_of_its_own' (646838) panicked at crates/daemon/src/kernel_routes/names.rs:258:9:
+  left: "ebdceb389ac933a99ae1853f3aaa09d99a02bc0a4fb2e9ec3a0a92a7ede88442"
+ right: "8c00ea53932e108cbdec8191cc4b34109c30afff34b3bf3546538ce5dbad364c"
+thread 'kernel_routes::names::tests::every_short_sequence_of_acts_reads_as_a_directory_of_inodes' (646839) panicked at crates/daemon/src/kernel_routes/names.rs:377:29:
+  left: true
+ right: false
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 5276 filtered out; finished in 0.00s
+exit=101
