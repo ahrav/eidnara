@@ -2592,7 +2592,7 @@ mod tests {
         }
         drop(slot);
 
-        // The job of the refused submission is failed and not queued, so it does not hold its item: the same submission runs on a runtime that lives.
+        // The refused submission left no job in the table, so nothing holds its item: the same submission runs on a runtime that lives.
         let second = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
