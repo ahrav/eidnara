@@ -201,8 +201,10 @@ describe("the scan of a run's directory", () => {
             symlinkSync("5e", join(root, "link"));
             await expect(scanned()).rejects.toThrow("link is a link");
             const leftOut = ["link", VALUE, `${VALUE}.sock`, `${VALUE}.txt`];
+            // A path that is left out leaves no entry of its last name out that stands elsewhere.
+            writeFileSync(join(root, "zz", `${VALUE}.txt`), "");
             const { places } = await scan(root, VALUE, [TEXT], { leftOut });
-            expect(places).toEqual(PLACES.names.slice(0, 1));
+            expect(places).toEqual([PLACES.names[0], `zz/${VALUE}.txt: name: value`]);
         } finally {
             server.close();
         }
@@ -449,6 +451,10 @@ describe("the scan of a run's directory", () => {
             written(near);
             expect(await scan(root, "abcde", [])).toEqual(NONE);
         }
+        // The value's own base64 is found behind one that is near.
+        written("x!bcde");
+        appendFileSync(join(root, "log"), `\n${Buffer.from("xabcde").toString("base64")}`);
+        expect((await scan(root, "abcde", [])).further).toEqual(["log: bytes: value as base64"]);
         await expect(scan(root, "a", [])).rejects.toThrow("needs two bytes");
         // The name of an artifact that is 64 characters of the trimmed base64, and not the value's.
         mkdirSync(join(root, "93"));
