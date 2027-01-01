@@ -2279,6 +2279,9 @@ pub enum TransformError {
     /// `session_state_unsupported`.
     #[error("the session's stored frozen set has a shape this build does not know")]
     SessionStateUnsupported,
+    /// Another route made the session's first stored state, or typed its first message, while the pass ran.
+    #[error("{}", crate::CROSS_ROOT_LINEAGE_MESSAGE)]
+    SessionUnresolved,
     #[error("decider re-supplied an already-frozen reduction target with different bytes")]
     ReductionConflict,
     #[error("{0}")]
@@ -2325,6 +2328,7 @@ impl TransformError {
     pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::SessionStateUnsupported => "session_state_unsupported",
+            Self::SessionUnresolved => "session_unresolved",
             Self::InvalidWindow(_) => "invalid_params",
             Self::BoundaryUnknown => "boundary_unknown",
             Self::Store(MemoryStoreError::DescentOvertaken) => "store_unavailable",
@@ -2646,10 +2650,25 @@ fn apply_once_with_estimator(
 ) -> Result<TransformWithProjection, TransformError> {
     let mut attempt = 0;
     let mut reset_row_version = None;
+    let mut found_no_state = false;
     loop {
         // An attempt the loop retries discards its composition, and with it the documents that composition read.
         crate::project_docs::clear_reads(ctx.document_reads);
         let record = store.load_fold_authority(&req.session_id)?;
+        // An attempt found no stored state and its commit met another writer's row or typed message, which can have made the
+        // session another route's. So the lineage question is asked again ahead of the next commit, as
+        // `HandlerCore::ask_lineage_of_pass` asks it of the store.
+        if found_no_state {
+            let (session, root) = (&req.session_id, std::path::Path::new(ctx.project_directory));
+            let (own, marks) = store.session_lineage(session, [root; 2])?;
+            if memory_store::refuses_person(&marks, ctx.memory_reader.as_deref())
+                || own == Some(false)
+                    && !window_shows_session(store, session, req.messages.clone())?
+            {
+                return Err(TransformError::SessionUnresolved);
+            }
+        }
+        found_no_state |= record.row_version.is_none();
         let mut authority = fold_authority::plan(record, ctx.fold_authority);
         #[cfg(test)]
         run_transform_attempt_hook(&format!("fold_authority:{}", req.session_id));
