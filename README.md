@@ -424,7 +424,7 @@ same line in a file again and reports it in the same words; a report in other wo
 |---|---|---|---|---|---|
 | Pi 1.8.0 or a later 1.x (`@earendil-works/pi-coding-agent`); CI tests 1.10.0. History is folded and memories are sorted only where the daemon has its own copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0: [Install](#install) says which sessions bring it and when setup offers to fetch it | `@eidnara/pi` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
 | OpenCode 1.19.6 | `@eidnara/opencode` | yes: with memory off, `eidnara_search` answers the session's summaries alone | yes: through the plugin's own tool; a later session is given such a memory by a search alone, never in the block; it has no key of its own: the harness's own tool switch takes the tool away, and with `memory.enabled` at `false` in your own file the tool is not offered | yes: once a summarizer model is named at `eidnara setup`; on by default (`memory.auto_capture`) | yes: once a summarizer model is named at `eidnara setup`, or with `compaction.edits`; on by default (`compaction.enabled`) |
-| Claude Code (`@anthropic-ai/claude-code`); run once, headless, on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; no run on 2.1.358 has called it; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
+| Claude Code (`@anthropic-ai/claude-code`); run headless on `2.1.358` | none: the [tool mode](#the-gateways-tool-mode) of `eidnara-host` | yes: Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search | yes: through the tool mode's `memory_write`, where the launch's Bind offers version 2 and lists `write` and `memory`; on 2.1.358 a scripted model has called it to record a memory and to correct one; the harness keeps a memory of its own, which Eidnara neither reads nor writes | no: the tool mode serves tool access alone | no: the tool mode serves tool access alone |
 
 Each cell says what this build serves.
 
@@ -1305,7 +1305,7 @@ key again right ahead of its use. The example needs a gateway that takes a host'
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
 checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
-with version 2 among the Bind's `versions`. For
+with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
 or, for a mapped Bind, the project's file; a build from this checkout's source also takes `enabled` at the top level of
@@ -1357,7 +1357,10 @@ between characters, each quoted behind a `--seed` of its own. The parts are join
 statement that the shell split at a word `--seed` of its own text is written without that word. The gateway makes one
 commit request of the statement, and the daemon refuses a request over 1 MiB of JSON before it reads it: the statement
 answers `seeding rejected (host.invalid_params); nothing was written`, and is refused again when it is sent again. To
-build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`.
+build the client from a checkout, run `cargo build -p portable-conformance --example reference_client`. The pinned
+build's client matches an answer to its request by the request id alone, so it prints one that does not fit the
+request, such as a `content` at another revision. The client built from this checkout discards such an answer, as the
+contract's client rules ask.
 
 From a checkout of the tag `contract-release-1`, `cargo test --locked -p portable-conformance --test release` checks the
 manifest against the checkout and, on x86-64 Linux with glibc, runs the suite against the pinned build; on another
@@ -1494,7 +1497,8 @@ that beside it, since a program in a gateway's place may answer calls that the b
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these. In the crates of the default branch it carries version
-2's cases too, within the limits that its page lists; at the tag `contract-release-1` it carries version 1 alone.
+2's cases too, within the limits that its page lists; at the tag `contract-release-1`, and at the tag of each release up
+to `eidnara-2026.12.29`, it carries version 1 alone.
 `ThroughClient` carries version 1's cases alone, and the contract crate's own client has no `capture` yet.
 
 ```rust
@@ -2213,7 +2217,9 @@ either file where it cannot be read, is not UTF-8, is over 1 MiB or does not par
 itself be a symbolic link and is followed; a link in the place of the file inside it is still refused. A link whose
 target is missing, at the file or at a directory above it, is refused as well and not taken for no file: an opt-out can
 be behind it, on a disk that is not mounted. Where both an `eidnara.jsonc` and an `eidnara.json` are there, the first counts, also where it
-is such a link. While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
+is such a link. Where the first is in order and the second is another file, `eidnara doctor` says that the second is not
+read, or, where no name is in force and yours is no symbolic link and writes a `principal`, that no name is read there.
+While a file is refused, Eidnara folds no new session, and one that it already folds can go on. It gets
 no new summary while your file gives no JSON object, cannot be read, turns summaries off with
 `history_summarizer.disable` or `compaction.enabled` or Eidnara as a whole with `"enabled": false`, or holds a key at
 its top, in `memory`, in `history_summarizer` or in `compaction` that Eidnara does not know, since that can be a
@@ -2229,16 +2235,19 @@ same way. A file that an earlier release noted in such a session stays the proje
 that went by your name, no file is noted once you take the name out, until you begin a new session.
 The name is no password: whoever sets the same name
 is served the same statements. The same name means the same bytes: `José` typed with a combining mark, or `alice` with a
-space behind it, is another person. A name read with `{file:}` loses the white space at both ends of the file, and a
-file that is not UTF-8 gives no name; a name read with `{env:}` keeps the white space of the variable's value. What
+space behind it, is another person. A name read with `{file:path}` loses the white space at both ends of the file, and a
+file that is not UTF-8 gives no name; a name read with `{env:NAME}` keeps the white space of the variable's value. What
 Eidnara kept under the name that it had read from such a file stays under that misread name; it comes back only where
 the name that you set reads as the misread name itself. What was captured before you set it still belongs to the
 project. A message that still waits when you set, change or take out the name is read only by a session under the name,
 or none, that it was typed under: look at the count in `/eidnara-status` first. What the agent creates with
 `eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project; one
 that it revises or merges stays with whom it was kept for; the tool's answer says which. A project's
-`.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was opened with, so taking the name out of the
-file changes nothing by itself. A session goes by the name that the harness read last once its route is opened anew:
+`.eidnara/eidnara.jsonc` cannot set it. Where no name is in force and that file, or a file of yours that is not read
+and is no symbolic link, writes one, or where your name is a token that Eidnara does not know, such as `${NAME}`, Pi
+says so at a session's start, and the plugin's log and `eidnara doctor` hold the warning; while your own file cannot be
+read or parsed, they name that fault instead. An open route keeps the name it was opened with, so taking the name out of
+the file changes nothing by itself. A session goes by the name that the harness read last once its route is opened anew:
 behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either; `/eidnara-status` says
 which name its captures go by, and the list of `/eidnara-memory-mark` says which name the memory commands read as. With
 no name set then, new captures of a new session belong to the project as before. In the memory block the line of a
@@ -2318,7 +2327,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew (with `compaction.edits` set, a session that was folded earlier keeps its stored summaries while the messages they cover are in the window); `false` then takes `eidnara_reduce` from the agent's tools too, unless `compaction.edits` is `true`. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `compaction.edits` | `false` | `true` offers `eidnara_reduce` in a session that Eidnara does not summarize; read from your own file alone, and a project's file cannot set it |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type in OpenCode or Pi, and the messages wait for one; a host on the portable contract takes memory with a model of its own |
-| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; the same holds for what a host on the portable contract hands in, whatever model it has of its own; `eidnara_reduce` leaves the agent's tools when the harness starts anew, unless `compaction.edits` is `true`, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
@@ -2328,8 +2337,10 @@ A transient tool is one whose results Eidnara does not keep. List it in `retenti
 by the name that its result has in your harness, as a rule the one under which the model calls it, or by a prefix that
 ends in `*`. For a tool server `github` that is `github_*` in OpenCode and `mcp__github__*` in Pi, whose terminal and
 `pi mcp list` show such tools by other names. The name has to be right to the letter: nothing tells you that an entry
-matches no tool. A tool that a Pi script calls runs as `codemode`, and Pi has the tools of a server called in that way
-unless you set it otherwise: list `codemode` too, which leaves out what each script prints. In Pi, a
+matches no tool. Where a script in Pi calls a listed tool, as scripts call a server's tools there unless you set it
+otherwise, all that the script prints counts as that tool's result. While you list any tool, so does the output of a
+script whose calls Pi did not record in full. Another Pi extension of yours that takes the record of a script's calls out
+of its result takes this away for that result; list `codemode` too then. In Pi, a
 command that you run yourself with `!` counts as `bash`: where the list names `bash`, Eidnara keeps the command and how it
 ended, and none of its output. But for the cases
 below, Eidnara writes no text and no digest of such a tool's result, or of the model's first answer to a request that
@@ -2344,7 +2355,8 @@ your model received both. While a tool is listed, an answer of the model is offe
 request of its session follows it, so a session's last answer is not remembered. Where `question` is listed, what you
 type into OpenCode's question tool is part of its result: Eidnara keeps it nowhere and makes no memory of it. The parts
 of a line comment or of a subagent command's line above 16 KiB are then not taken for memory either. Start your harness
-again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before.
+again behind a change of the list, and mind that listing a tool removes nothing that Eidnara stored before;
+[Removing what Eidnara stored](#removing-what-eidnara-stored) says how to remove that.
 What Eidnara has withheld in a session stays withheld there when you take its tool off the list, as long as the list names another tool and Eidnara makes the session's summaries. Where it makes none, it can keep what the session still shows of the listed tool's own result, and the rest stays withheld; with no tool listed, and in a fork made later, Eidnara keeps what the session still shows of it. The output of a command that you run with `!` in Pi, and what you type into OpenCode's question tool, go by the list alone.
 Where
 Eidnara cannot read the list, or cannot read your file whole, it takes every tool for listed, with these cases, until you repair the file and start your harness again. Where the repaired list names a tool and Eidnara makes the session's summaries, what was withheld until then stays withheld, but for the output of a `!` line and what a person types into `question`.
@@ -2354,12 +2366,20 @@ has an interface, OpenCode in its terminal and `eidnara doctor` say so once, wit
 Some things of a listed tool are still kept in this version. What the agent repeats of a result behind that first
 answer, in a later answer or a later tool call, or what a tool that is not listed prints back to it, is kept as any
 text is, and it can go into a summary or a memory. That holds also for a call that is part of the first answer and
-whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A summary that Pi or
+whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
+such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
+`codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
+output. A summary that Pi or
 OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
 An answer that Eidnara first sees when its result has left the conversation can be kept as well.
+
+While a tool is listed, Eidnara stores no to-do list from the request that carries it (`todo_state.set` answers `ok` and
+stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
+which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
+script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

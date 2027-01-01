@@ -211,8 +211,7 @@ impl Drop for Running {
 ///   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
 ///   provider's rule of owner and mode, for the running user, whom the form reads from `/proc/self`.
 /// - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
-///   run at the interface holds a provider to them. A `result` of a `capture` that names an `outcome` is such a line in
-///   this revision of the contract crate. Nothing checks the request id the program uses inside, and
+///   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 ///   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
 ///   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
 ///   such lines of a client it holds.
@@ -601,6 +600,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         held(&self.inner).set_store(state)
     }
 
+    fn lapse(&mut self, work_id: &str) -> Result<(), ProviderError> {
+        held(&self.inner).lapse(work_id)
+    }
+
     fn bind(
         &mut self,
         gateway: &str,
@@ -691,6 +694,10 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
 
     fn bind_wait(&self) -> Duration {
         held(&self.inner).bind_wait()
+    }
+
+    fn work_wait(&self) -> Duration {
+        held(&self.inner).work_wait()
     }
 }
 

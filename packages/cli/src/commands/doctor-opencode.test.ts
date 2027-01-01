@@ -714,6 +714,82 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    it("an_unread_json_beside_a_jsonc_is_a_warning_of_the_doctor", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(user, {});
+        const line = `WARN [user config] ${user}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const summaries: string[] = [];
+        const spies = [
+            spyOn(log, "warn").mockImplementation((message) => void warnings.push(message)),
+            spyOn(log, "message").mockImplementation((message) => void summaries.push(message)),
+        ];
+        const run = async (dir = cwd) => {
+            warnings.length = 0;
+            summaries.length = 0;
+            const code = await runDoctor({ cwd: dir });
+            const named = warnings.filter((warning) => warning.includes("beside it"));
+            return { code, named, warned: Number(summaries.join().match(/WARN (\d+)/)?.[1]) };
+        };
+        try {
+            const alone = await run();
+            expect(alone).toMatchObject({ code: 0, named: [] });
+            expect(alone.warned).toBeGreaterThanOrEqual(0);
+            writeJsonc(user.slice(0, -1), { memory: { auto_capture: false } });
+            expect(await run()).toEqual({ code: 0, named: [line], warned: alone.warned + 1 });
+            // In a folder below a checkout's root the daemon goes by the session's own pair, which is named ahead of the user's.
+            const own = join(cwd, "sub", ".eidnara", "eidnara.jsonc");
+            for (const made of [join(cwd, ".git"), join(own, "..")])
+                mkdirSync(made, { recursive: true });
+            for (const path of [own, own.slice(0, -1)]) writeJsonc(path, {});
+            const below = `WARN [config] ${own}: the eidnara.json beside it is not read. Move what it sets into this file.`;
+            expect(await run(join(cwd, "sub"))).toMatchObject({ code: 0, named: [below, line] });
+        } finally {
+            for (const spy of spies) spy.mockRestore();
+            restore();
+        }
+    });
+
+    it("a_name_not_in_force_is_a_warning_of_the_doctor", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const user = join(configDir, "..", "eidnara", "eidnara.jsonc");
+        writeJsonc(user, {});
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const project = join(cwd, ".eidnara", "eidnara.jsonc");
+        mkdirSync(join(cwd, ".eidnara"));
+        writeJsonc(project, { principal: "tovik" });
+        const { restore } = captureDoctorLog();
+        const warnings: string[] = [];
+        const spy = spyOn(log, "warn").mockImplementation((message) => void warnings.push(message));
+        const run = async () => {
+            warnings.length = 0;
+            const code = await runDoctor({ cwd });
+            return { code, told: warnings.filter((line) => /principal|tovik|No eid/.test(line)) };
+        };
+        const unread = (tier: string, file: string, place: string) =>
+            `WARN [${tier} config] ${file} writes a "principal", and Eidnara does not read a name there. No name is in force: what Eidnara keeps of what you state is kept for the project, and any of its sessions can be given it. Write the name into ${place}, then start Pi or OpenCode again.`;
+        try {
+            expect(await run()).toEqual({ code: 0, told: [unread("project", project, user)] });
+            rmSync(project);
+            writeJsonc(user, { principal: "tovik" });
+            process.env.OPENCODE_CONFIG_DIR = configDir;
+            const xdg = (process.env.XDG_CONFIG_HOME = makeTempDir("eidnara-doctor-xdg-"));
+            const told = unread("user", user, join(xdg, "eidnara", "eidnara.jsonc"));
+            const none = "WARN No eidnara.jsonc found — using defaults";
+            expect(await run()).toEqual({ code: 0, told: [none, told] });
+        } finally {
+            spy.mockRestore();
+            restore();
+        }
+    });
+
     // Rejects a doctor that is silent where no tier file stands, and one that lists the file at the decoded or the folded place
     // as the user's.
     it("says why no user's file is read under a home that was not decoded or not resolved, and lists none", async () => {
