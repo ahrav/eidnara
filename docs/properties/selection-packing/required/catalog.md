@@ -159,7 +159,7 @@ over-range begins at 2^53, the first `f64` that a rounded integer
 (2^53 + 1) also lands on; `EmbedTokens` and
 `ClaudeTokens` do not substitute for each other at compile time.
 Check: `always` - each malformed value maps to its refusal variant; the
-legacy profile trim answers a NaN or negative budget as if it were one token
+legacy memory trim answers a NaN or negative budget as if it were one token
 while `from_budget` refuses the same value; both cross-substitution doctests
 fail to compile. `always` because a single clamped budget is an over-budget
 edit.
@@ -168,8 +168,8 @@ Required faults and enabling state: NaN, negative zero, negative, fractional,
 infinite, 2^53, 2^64, and absent budget values.
 Confidence: high - [evidence](evidence/packing-budget-is-an-integer-never-clamped.md).
 The negative control runs the retained legacy clamp and shows it answering.
-Existing check: `crates/daemon/src/m0_compose.rs`
-`trim_user_profile_to_budget` clamps `budget_tokens.max(1.0)`; it is the
+Existing check:
+`crates/daemon/src/m0_compose.rs#trim_memories_to_budget_charged` clamps `budget_tokens.max(1.0)`; it is the
 precedent the packer must not inherit, not a check.
 Impact: A clamped or rounded budget emits over-budget bytes or silently
 drops required context.
