@@ -931,10 +931,24 @@ fn a_secret_across_two_texts_is_not_stored_without_the_tool() {
         in_three_passes(&told, "\"a plain part\"", WORDS, true),
         as_before
     );
+    // One secret can have another label in the whole than by itself: the store masks the key, and the sentence stays.
+    let key = concat!("AKIA", "Q7RSTUVWXYZ23456");
+    let labelled = in_three_passes(&told, key, WORDS, false);
+    assert_eq!(labelled.0, texts([&told, "<AWS_ACCESS_KEY_ID_REDACTED>"]));
+    assert_eq!(labelled, in_three_passes(&told, key, WORDS, true));
+    // A break behind the passphrase is stored with it, and the pass that takes the texts in carries the message.
+    let behind_a_break = in_three_passes(&format!("{ends}\n"), "And the plums.", "plums", false);
+    assert_eq!(
+        behind_a_break.0,
+        texts([&format!("{masked}\n"), "And the plums."])
+    );
+    assert_eq!(behind_a_break.1[0], Some(2));
     for behind in ["And the plums.", "\"plumcakes\""] {
         let words = behind.trim_matches('"');
         let without = in_three_passes(ends, behind, words, false);
         assert_eq!(without.0, texts([masked, behind]), "{behind}");
+        // The next text would run on from the secret, so the pass that takes the texts in carries none of them.
+        assert_eq!(without.1[0], None, "{behind}");
         assert_eq!(
             without,
             in_three_passes(ends, behind, words, true),

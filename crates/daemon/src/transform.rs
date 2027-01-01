@@ -8739,12 +8739,11 @@ fn stored_texts<'a>(tag_rows: &'a [Arc<TagRow>], mid: &str) -> BTreeMap<usize, &
 }
 
 /// Whether the `texts` of one message, as they came and with a break between them, tell together of a secret that none
-/// of them tells alone. A value with no quotes ends at the break, so a text that ends in its own secret tells nothing of
-/// the next one. A mask ahead of the look would hide a larger secret behind a smaller one. A scan that fails tells of one.
+/// of them tells alone: the whole masks a place that a text by itself keeps. A value with no quotes ends at the break,
+/// so a text that ends in its own secret tells nothing of the next one. A mask ahead of the look would hide a larger
+/// secret behind a smaller one. A message of one text needs no look at the whole. A scan that fails tells of one.
 fn tell_a_secret_together(texts: &[&str]) -> bool {
-    let alone = (texts.iter()).map(|text| served_text::served_parts(&[*text], "").swap_remove(0));
-    let alone = Vec::from_iter(alone);
-    alone.contains(&None) || served_text::served_parts(texts, "\n") != alone
+    texts.len() > 1 && served_text::masks_more_together(texts, "\n") != Some(false)
 }
 
 /// The carried message where the served coverage ends behind it, made of its tag rows. One that the coverage ends on

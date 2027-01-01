@@ -2055,7 +2055,9 @@ repository.
   allows the tool again, the user's sessions under the other agents keep their tags with no tool. Where the plugin
   finds no database file of OpenCode, as with `OPENCODE_DB=:memory:`, it cannot read a first prompt and takes the tool
   as present, also where the configuration takes it away. Two texts of a message that tell of a secret only with
-  nothing between them, as a name that is cut in two, store their text in a session without the tool as with it.
+  nothing between them, as a name that is cut in two, store their text in a session without the tool as with it. Where
+  a pass stored a text whose secret is open at its end, and a later pass adds a second text of the same message that
+  ends it, the end stays in clear; so does a text that comes behind one that could not be scanned.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
