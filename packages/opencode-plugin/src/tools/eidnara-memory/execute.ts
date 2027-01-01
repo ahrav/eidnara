@@ -57,6 +57,8 @@ import {
     FINDING_CATEGORY,
     GET_MAX_CLAIMS,
     MERGE_MAX_TARGETS,
+    V2_MEMORY_CATEGORIES,
+    WRITABLE_MEMORY_CATEGORIES,
 } from "./constants";
 import { executeDispute } from "./dispute";
 import type { EidnaraMemoryAction, EidnaraMemoryArgs } from "./types";
@@ -629,6 +631,27 @@ async function readMemoryRowsChunked(
     };
 }
 
+/**
+ * Refuses a revise or a merge that states no category where the one it would keep is none of this tool's: another
+ * writer's record, as a gateway's `write` stores it, can be filed under any text. The shape check's own sentence is
+ * written for a category that the call states, and here the call stated none, so this one says whose the category is
+ * and what to state: `REJECTED_APPROACH` converts no positive memory, and a `FINDING` wants its evidence.
+ */
+function refuseKeptForeignCategory(
+    args: EidnaraMemoryArgs,
+    merged: EidnaraMemoryArgs,
+    ids: readonly string[],
+): void {
+    const kept = merged.category?.trim();
+    if (args.category != null || !kept) return;
+    if ((WRITABLE_MEMORY_CATEGORIES as readonly string[]).includes(kept)) return;
+    const [stands, it] =
+        ids.length === 1 ? [`${ids[0]} is`, "it"] : [`${ids.join(" and ")} are`, "them"];
+    throw new MemoryInputError(
+        `${stands} filed under the category ${kept}, which is none of this tool's: another writer stored ${it}, as a gateway's write does. Nothing was written. To change ${it} here, state in 'category' one of ${V2_MEMORY_CATEGORIES.join(", ")}, or ${FINDING_CATEGORY} with 'evidence'.`,
+    );
+}
+
 /** An anti-memory predecessor's summary is parsed back into an `antiMemory` payload — never inherited as `content` — because `assertEidnaraMemoryWriteShape` requires the payload arm for the anti-memory category. `null` counts as omitted for every inherited field, matching the shape assertion's admission of null optional strings on the schema-fallback path; a strict `undefined` test would let `reason: null` reach `decisionSpec` as an explicit empty rationale and erase the stored one. The stored rationale of a finding is its evidence, which new evidence alone replaces while the memory stays a finding. */
 function revisionArgs(
     args: EidnaraMemoryArgs,
@@ -1120,6 +1143,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         refuseCapturedRewrite(action, args, predecessors);
         refuseUnaskedProjectChange(client, args, predecessors);
         const merged = revisionArgs(args, predecessors);
+        refuseKeptForeignCategory(args, merged, [target]);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
         if (!category) {
@@ -1224,6 +1248,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
     }
     const merged = revisionArgs(args, predecessors);
+    refuseKeptForeignCategory(args, merged, targets);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
     const category = merged.category?.trim();
     if (!category) throw new MemoryInputError("merge requires a category");

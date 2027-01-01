@@ -921,18 +921,34 @@ describe("executeEidnaraMemory", () => {
         expect(kernel.liveRows()).toHaveLength(0);
     });
 
-    // Rejects a revise that keeps whatever category a record has: another writer's can be any text. Of the seven names that
-    // the refusal lists, the one of a rejected approach converts no positive record.
+    // Rejects a revise that keeps whatever category a record has: another writer's can be any text. A call that states no
+    // category is told whose the category is and what to state, and not that it sent an unknown one: of the seven names
+    // that the tool writes, the one of a rejected approach converts no positive record, and a finding wants its evidence.
+    // Rejects a refusal that names the record's category as the call's own, and one that offers a name that is refused next.
     test("a revise of a record under a category of no list wants one of the names of a positive memory", async () => {
         const { kernel, client } = harness();
         const row = { object_id: "mem_a", decision_kind: "a free word", summary: "port 4321" };
         kernel.seedDecision(row);
+        kernel.seedDecision({ ...row, object_id: "mem_b", summary: "port 4322" });
         const revise = (args: EidnaraMemoryArgs) =>
             run(client, "revise", { objectId: "mem_a", ...args }, "call-r");
+        const ways =
+            "Nothing was written. To change it here, state in 'category' one of PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, or FINDING with 'evidence'.";
+        await expect(revise({ content: CONTENT })).rejects.toThrow(
+            `mem_a is filed under the category a free word, which is none of this tool's: another writer stored it, as a gateway's write does. ${ways}`,
+        );
+        await expect(
+            run(client, "merge", { objectIds: ["mem_a", "mem_b"], content: CONTENT }, "call-m"),
+        ).rejects.toThrow(
+            `mem_a and mem_b are filed under the category a free word, which is none of this tool's: another writer stored them, as a gateway's write does. ${ways.replace("change it", "change them")}`,
+        );
         const names =
             "PROJECT_RULES, ARCHITECTURE, CONSTRAINTS, CONFIG_VALUES, NAMING, FINDING, REJECTED_APPROACH";
-        await expect(revise({ content: CONTENT })).rejects.toThrow(
+        await expect(revise({ content: CONTENT, category: "a free word" })).rejects.toThrow(
             `unknown claim category: a free word (expected one of ${names})`,
+        );
+        await expect(revise({ content: CONTENT, category: "FINDING" })).rejects.toThrow(
+            "a FINDING needs 'evidence'",
         );
         const antiMemory = { trigger: "a", rejectedStrategy: "b", rejectionReason: "c" };
         await expect(revise({ category: "REJECTED_APPROACH", antiMemory })).rejects.toThrow(
