@@ -7769,7 +7769,10 @@ fn new_answer_identities(
     if req.transient_answers.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let mids = req.transient_answers.mids();
+    let mids: Vec<&str> = mids
+        .filter(|mid| projection.identity_by_mid.contains_key(*mid))
+        .collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,

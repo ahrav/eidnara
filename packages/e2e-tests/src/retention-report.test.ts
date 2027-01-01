@@ -20,6 +20,7 @@ const LEAK = "data/eidnara/context/store.db: cell tags.source_bytes: value";
 const PLACES = {
     object: "data/eidnara/context/kernel/artifacts/objects/<object>: bytes: value",
     own: `data/eidnara/context/kernel/artifacts/objects/ef/${"01".repeat(31)}: bytes: value`,
+    ownName: `data/eidnara/context/kernel/artifacts/objects/ef/${"01".repeat(31)}: name: hex digest`,
     digest: "data/eidnara/context/kernel/artifacts/objects/<object>: name: hex digest",
     evidence:
         "data/eidnara/context/kernel/kernel.sqlite: cell evidence_meta.artifact_digest: hex digest",
@@ -203,16 +204,17 @@ describe("what a searched session shows", () => {
     });
 
     it("is a fault where the control has no source of the harness's own summary, which the result's own is not", () => {
-        for (const [isSummarized, names, faults] of [
-            [true, ["object", "own"], []],
-            [true, ["object", "tags"], ["no source"]],
-            [false, ["object", "tags"], []],
+        for (const [harness, names, faults] of [
+            ["OpenCode", ["object", "own", "ownName"], []],
+            ["OpenCode", ["object", "digest"], ["no source"]],
+            ["OpenCode", ["object", "own"], ["no source"]],
+            ["Pi", ["object", "tags"], []],
         ] as const) {
             const places = at(false, (point, marker) => {
                 if (marker !== "summarized") return undefined;
-                return point === "at the end" ? names : ["object", "tags"];
+                return point === "at the end" ? names : ["object", "digest"];
             });
-            const shown = faultsOf({ ...CONTROL, isSummarized, found: places });
+            const shown = faultsOf({ ...CONTROL, harness, isSummarized: true, found: places });
             expect(shown).toEqual(
                 faults.map(
                     (what) => `at the end the control has ${what} of the harness's own summary`,

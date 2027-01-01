@@ -2443,8 +2443,8 @@ which it renders the history anew, brings the newest list that the agent wrote w
 script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
 
 What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
-a later step is kept. In OpenCode 1.19.6 a subagent's answer comes to its parent as the result of `task`: list `task`
-too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
+`task` too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
 and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
 summarized the first session. The list keeps out what a result says and not how long it is, also of a record that a
 listed tool fetched from elsewhere.

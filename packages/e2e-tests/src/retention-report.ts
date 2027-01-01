@@ -182,13 +182,19 @@ export function faultsOf(shown: Shown): string[] {
         ))
             faults.push(`${point} the control lacks ${MARKERS.added} in ${place}`);
     }
-    // The result holds the value as well, so a source that came with the summary shows that the scan sees the summary's text.
+    // The result holds the value as well. An object that came with the summary and is named by its digest holds the summary
+    // alone, which shows that the scan sees it. Pi's own summary is no source.
     const ahead = all(shown.found["behind the searches"].summarized);
-    const ofSummary = all(shown.found["at the end"].summarized).filter(
-        (place) => /\/objects\/.*: bytes: value$/.test(place) && !ahead.includes(place),
-    );
+    const atEnd = all(shown.found["at the end"].summarized);
+    const isOwn = (place: string) => {
+        const object = place.replace(/: name: hex digest$/, "");
+        return (
+            object !== place && !ahead.includes(place) && atEnd.includes(`${object}: bytes: value`)
+        );
+    };
+    const isAsked = !isListed && shown.isSummarized && shown.harness === "OpenCode";
     requires(
-        isListed || !shown.isSummarized || ofSummary.length > 0,
+        !isAsked || atEnd.some(isOwn),
         "at the end the control has no source of the harness's own summary",
     );
     const isMore = "no leak: a text that has to be kept is missing";

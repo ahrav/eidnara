@@ -1010,7 +1010,11 @@ fn render_with_meta(
                 .collect::<Map<_, _>>();
             obj.insert("parts".to_string(), Value::Array(parts));
             if !obj.contains_key("info") {
-                obj.insert("info".to_string(), json!({}));
+                let info = match is_own_summary(&meta.raw) {
+                    true => json!({ "summary": true }),
+                    false => json!({}),
+                };
+                obj.insert("info".to_string(), info);
             }
             if let Some(info_obj) = obj.get_mut("info").and_then(Value::as_object_mut) {
                 if !info_obj.contains_key("id") {
@@ -2191,6 +2195,26 @@ pub(crate) mod tests {
                 },
             ),
         ]
+    }
+
+    /// A row without an `info` says beside its parts that it is a summary. The `info` that the encoder makes says so too, since
+    /// it is the one that is read where there is one. That a step ended is left where it stands.
+    #[test]
+    fn an_info_that_the_encoder_makes_says_that_the_row_is_a_summary() {
+        for is_summary in [true, false] {
+            let row = json!({ "id": "s1", "role": "assistant", "summary": is_summary, "finish": "stop",
+                "parts": [{ "type": "text", "text": "So it stands." }] });
+            let decoded = decode_opencode(std::slice::from_ref(&row));
+            let messages: Vec<_> = decoded.messages.iter().map(|one| one.ck.clone()).collect();
+            let encoded = encode_opencode(&messages, &decoded.sidecar, None);
+            assert!(encoded[0]["info"].is_object());
+            assert_eq!(encoded[0]["info"].get("finish"), None);
+            assert_eq!(is_own_summary(&encoded[0]), is_summary);
+            assert_eq!(
+                decode_opencode(&encoded).messages[0].ck.meta.summary,
+                is_summary
+            );
+        }
     }
 
     #[test]
