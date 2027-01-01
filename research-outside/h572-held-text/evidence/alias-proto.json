@@ -1,0 +1,55 @@
+{
+ "build": {
+  "host": "/data/tsw/tmp/h572.mkyqlc/bin/eidnara-host-proto",
+  "sha256": "4440687071d438e89e361b31cb7c49ccd6f2f033c4a2dff08bc6dcc9904d52db"
+ },
+ "at": "2027-01-01T18:09:02.499Z",
+ "reach": {
+  "request_id": "g4-r2",
+  "outcome": "reached"
+ },
+ "reads": [
+  "content",
+  "content",
+  "content"
+ ],
+ "corrected": {
+  "request_id": "g3-w4",
+  "outcome": "written",
+  "key": "mem_e65f93910f39dd4384cff49139913ccb",
+  "revision": 2
+ },
+ "retired": {
+  "request_id": "g2-w3",
+  "outcome": "written",
+  "key": "mem_42066d646c5072a3b50dd3d6f32927c9",
+  "revision": 1
+ },
+ "findBehindTheChanges": "{\"request_id\":\"g4-f6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}],\"moved\":[{\"source\":\"memory\",\"key\":\"mem_42066d646c5072a3b50dd3d6f32927c9\",\"revision\":1,\"outcome\":\"missing\"},{\"source\":\"shelf\",\"key\":\"mem_e65f93910f39dd4384cff49139913ccb\",\"revision\":1,\"outcome\":\"changed\",\"current\":{\"key\":\"mem_e65f93910f39dd4384cff49139913ccb\",\"revision\":2}}]}",
+ "end": {
+  "request_id": "g4-e7",
+  "outcome": "ended"
+ },
+ "retiredBehindTheEnd": {
+  "request_id": "g3-w5",
+  "outcome": "written",
+  "key": "mem_88748d02069c109235e7f8e7262090e3",
+  "revision": 1
+ },
+ "findBehindTheEnd": "{\"request_id\":\"g4-f8\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+ "readBehindTheEnd": "{\"request_id\":\"g4-r9\",\"outcome\":\"denied\"}",
+ "pairs": {
+  "a1": {
+   "key": "mem_42066d646c5072a3b50dd3d6f32927c9",
+   "revision": 1
+  },
+  "b1": {
+   "key": "mem_e65f93910f39dd4384cff49139913ccb",
+   "revision": 1
+  },
+  "b2": {
+   "key": "mem_88748d02069c109235e7f8e7262090e3",
+   "revision": 1
+  }
+ }
+}

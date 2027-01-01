@@ -67,6 +67,9 @@ its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` a
   is named `missing`, as a Read answers it; a record that is marked stale or disputed is named `content` with the
   label `outdated` or `disputed`; the 257th pair that a binding is answered pushes the first out, which that answer
   names `unwatched`.
+- Under an alias that a `reach` mapped, a held pair is named with the alias as its `source`, also in the answer to a
+  Find of `memory` alone; behind an `end` of the alias its pairs are forgotten and named by no answer, and a Read of
+  one answers `denied` (`alias-proto.json`).
 - Past the bound (300 held pairs, 113 moved): 69 were named as moved, the 44 oldest had been named `unwatched` when
   they were pushed out, and none was left with nothing said.
 - Cost, small texts: reading n held pairs again takes 13 ms and 9,564 bytes at n = 32 and about 100 ms and 76,972
@@ -91,6 +94,7 @@ its tests are the 172 lines of `crates/daemon/tests/portable_gateway/moved.rs` a
   runs with the spread of each build's own runs.
 - `tools.ts`: the tool mode, called by a script in a model's place: what a tool result holds behind the changes.
 - `v1.ts`: the member on a binding of version 1. `bindanswer.ts`: Bind's answer to a Bind that lists the word.
+- `alias.ts`: a pair held under an alias that a `reach` mapped, and behind an `end` of that alias.
 - `evidence/`: `*-tip*` from the tip's build and `*-proto*` from the prototype's; `told-proto-unwatched-n32.json`
   and `cost-proto-unwatched-run1.json` are the prototype bound without the word; `told-proto-n300.json` is the run
   past the bound of 256; `cost-table.md` is `table.ts` over the six cost runs and the control; `checks.txt` holds the
@@ -147,8 +151,9 @@ A build of the tip takes the same lines and answers each Bind that lists `watch`
   tip) and 46 percent for large ones (the prototype's figure behind a move at n = 256).
 - The changes run on a real build are a correction, two corrections, a retirement, a new record, a neighbour's new
   record, and the operator's erase, archive, restore and delete; on the fixture daemon, by the tests, a mark (stale,
-  disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry, a record whose label is
-  taken away, memory turned off under a binding, a `reach` alias and a source that an `end` ended were not run.
+  disputed) and a hide (rejected, contradicted, quarantined). A merge, a fold, an expiry and a record whose label is
+  taken away were not run. Memory turned off under a binding was not run either; the contract reads the setting when
+  the binding is made and at no later time.
 - The member is told with an answer, so a host that sends nothing is told nothing; it bounds the wait to the host's
   next Find or Read and does not close the time between that answer and the use.
 - The read of the heads carries their text from the daemon, so the cost where the store's sequence moved grows with
