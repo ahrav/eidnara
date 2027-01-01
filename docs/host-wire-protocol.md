@@ -1717,8 +1717,11 @@ A `next` call that finds the queue drained, the `ready` reply with `pending`
 0, also starts the judging of the unjudged lasting memories that the route reads (the
 `block-order` records, section on the `<project-memory>` block, below) on the
 host's own model execution, as a background run of the daemon. The run
-belongs to the daemon: it goes on after the calling harness exits, and
-daemon shutdown ends it. It
+belongs to the daemon: the call at work goes on after the calling harness
+exits, and daemon shutdown ends it. The run begins no further call while no
+route of the project is open, an observational route (Section 8.2) not
+counted; the memories that it has not asked about wait for the run of a later
+drain. It
 connects for the project root and harness of the calling route and names the
 first entry of the configured model chain; a call on a route with an empty
 chain starts none. The judgements decide only which lasting memories a block
@@ -1780,7 +1783,7 @@ is passed over; the other lines of the reply still count. The judgements of
 one reply are one Kernel commit, which waits up to five seconds for the
 Kernel's writer. A run continues with the next batch while its last call
 recorded a judgement, the attempt to delete its session counted as a
-deletion, and unjudged memories remain,
+deletion, a route of the project is open, and unjudged memories remain,
 for four batches at most; a failed, timed-out, or cut-off call and a reply
 that names no judgement record nothing and end it, with one exception. A
 call whose model run started and that the provider then ended or rejected
@@ -1802,7 +1805,10 @@ among the twelve. A
 part's reply that names a judgement is one Kernel commit of its own. The
 halving ends early at a part's call that fails another way, at a reply that
 names no judgement, at a commit that fails, at a failed read of the
-project's memories, and at a part whose session's deletion did not count.
+project's memories, at a part whose session's deletion did not count, and
+at a project with no open route. Behind that last end the memories of the
+parts that were not asked about leave the set of asked memories, as they do
+behind a no of the user's file (below).
 The run starts no further batch after the halving. A memory refused in a
 call of its own holds no judgement and stays in the set of asked memories,
 as do the memories of parts the halving did not reach.
@@ -3175,8 +3181,9 @@ an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's obje
 artifact names the domain, the source kind `named_file_recorder`, or the verifier's source kind `verifier`; a path
 leaves the element a pass composes when its file does, and a pass that serves the m0 of an earlier pass serves that
 pass's element. The search projection publishes none of the records, so `eidnara_search` ranks none, and a `kernel.read`
-page returns them with `domain_id` `named-files`. A pass reads the newest records under the read's row and byte bounds,
-counts the ones the recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
+page returns them with `domain_id` `named-files`. A pass reads the newest records that are kept for its route's
+principal, or for the project on a route that names none, under the read's row and byte bounds, counts the ones the
+recorder wrote, leaves out the reading session's own, groups them by path, orders the paths by the
 number of sessions that used each, then by the last use, then by path, looks for the files of the first 32, and lists up
 to eight that pass the named-file path check at that moment, so a path enters a block only while its file exists; a read
 its bounds cut short marks the composition truncated. A line is

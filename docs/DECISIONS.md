@@ -2037,7 +2037,7 @@ repository.
 
 ### D87. A subagent hears of `eidnara_reduce` where its rules leave it the tool
 
-- State: in force from 2026-12-26.
+- State: in force from 2026-12-26, with the choice for the user's own session added on 2027-01-01 (ticket #2501).
 - Choice: for a subagent of OpenCode the plugin reads the rules of its agent and then those of its session, once, in the
   first request that it sees of it under that agent, and takes the last rule that matches the tool, with OpenCode's
   wildcards. The answer stands for the session while it goes on under that agent, and a request that names no agent
@@ -2047,9 +2047,19 @@ repository.
   that request, and the next request reads again.
 - Where OpenCode names the parent while the guidance is being fetched, that request has no guidance: what was asked for
   a session of the user's own is not for a subagent.
-- The user's own session stays as it was: the tools map of its first prompt decides, for good.
+- The user's own session stays as it was: the tools map of its first prompt decides, for good. Where OpenCode's own
+  configuration takes the tool from every agent, the tool counts as absent in every session of the user's own from its
+  first prompt on, unless that prompt's own `tools` allow it. One agent whose own entry allows the tool again keeps
+  every session of the user's own as it was (ticket #2501). The daemon stores the rows of such a session's texts all
+  the same and renders no tag of them, so that the message typed last is carried behind a summary, a large image stays
+  and old reasoning is cleared by the age of its tag, as with the tool; a message whose texts tell of a secret only
+  together stores no text there and is not carried. The same holds for a session of the user's own
+  whose first prompt took the tool by its own `tools`. A session that gets the agent's drops alone stores no row.
 - Reason: OpenCode leaves a tool out of a subagent's requests by the rules of its agent, as for `explore`, and no tools
-  map shows it. The guidance told such a subagent to call a tool that it did not have.
+  map shows it. The guidance told such a subagent to call a tool that it did not have. OpenCode's configuration is the
+  switch that its user has for a tool, and the plugin's `config` hook is handed it; one agent that allows the tool
+  keeps every session as it was, since a session can go on under another agent and a tool that is offered with no tags
+  is worse than tags with no tool.
 - Rejected: to follow the rules while a session is open, for the user's own session too. That took a time limit, an
   answer kept over a failed read, and a comparison of prompts, and the review found five faults in them, for rules that
   seldom change under an open session.
@@ -2057,11 +2067,27 @@ repository.
   for the system prompt knows no agent, so where the pass of the first request under another agent ends ahead of the
   read, its guidance still goes by the agent before. A user's own session in which an earlier prompt turned the tool
   off, and a later one says nothing of it, can be told of the tool. The guidance names the other tools of Eidnara to a
-  subagent also where it has none of them.
+  subagent also where it has none of them. Where OpenCode's configuration takes the tool away, a session that an SDK
+  caller creates with a permission of its own that allows the tool, and a session whose later prompt names the tool in
+  its own `tools`, are offered the tool with no tags. A subagent keeps the answer that was first read for it under its
+  agent, also where OpenCode starts another instance of the plugin in the same process. Where one agent's own entry
+  allows the tool again, the user's sessions under the other agents keep their tags with no tool. Where the plugin
+  finds no database file of OpenCode, as with `OPENCODE_DB=:memory:`, it cannot read a first prompt and takes the tool
+  as present, also where the configuration takes it away. Two texts of a message that tell of a secret only with
+  nothing between them, as a name that is cut in two, store their text in a session without the tool as with it. Where
+  a pass stored a text whose secret is open at its end, and a later pass adds a second text of the same message that
+  ends it, the end stays in clear; so does a text that comes behind one that could not be scanned.
 - Evidence: "a subagent hears of the reduce tool only where its agent and its session leave it, by one read" and "a
   subagent that goes on under another agent hears of the reduce tool by the rules of that one" in
   `packages/opencode-plugin/src/index-two-directories.test.ts`, and the tests under "eidnara_reduce for a subagent" in
-  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`.
+  `packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.test.ts`. For the user's own session: "each
+  instance goes by the configuration that OpenCode builds its agents from, as it stands at the first request" in
+  `index-two-directories.test.ts`, the tests under "eidnara_reduce under the configuration that OpenCode hands the
+  plugin" in `eidnara-reduce-availability.test.ts`, and "is summarized with neither the reduce tool nor a tag where
+  OpenCode's configuration turns the tool off" in `packages/e2e-tests/tests/standing-rules-opencode.test.ts`. For the
+  rows: `opencode_carries_the_words_where_its_configuration_took_the_tool` in
+  `crates/daemon/src/transform/latest_words.rs` and `an_answered_image_stays_in_opencode_without_the_tool_as_with_it`
+  in `crates/daemon/src/transform.rs`.
 
 ### D88. What another plugin writes into the first prompt goes out in each request, and is no user's words to Eidnara
 
@@ -3010,7 +3036,12 @@ serve versions 1 and 2 already.
 ### D136. What the portable memory interface campaign decided between its cycle 83 and its cycle 104
 
 - State: in force. Written on 2026-12-31 for the close of the campaign's cycle 104 on the same day, with `main` at
-  decead2c2. The campaign runs on.
+  decead2c2. The campaign runs on. Its words on a summary's run behind a session that somebody left are narrowed since
+  #1324: the run goes on for 120 seconds behind the close of the session's last route and is cancelled then, where no
+  route of the session stands, and the next pass begins it again. 120 seconds lie above the 90 seconds that a request of
+  a harness waits for the daemon at most, and a call with nobody there then holds a provider for two minutes and no
+  longer for the eleven of the run's own limit. How soon a harness that was started again, or whose connection was
+  lost, asks the daemon again was not measured.
 - Choice, beyond D24 and D135:
   - **The tree keeps no test whose only result is a time that it prints,** unless a check runs it or a record names it.
     By D24 ten timing probes left and seven stay, each named by a record under `docs/properties/`; four more
@@ -3097,7 +3128,8 @@ serve versions 1 and 2 already.
   wherever the store's count of first marks and first rows moved. On a route that names a person it does so also
   where this process holds that person's mark on the route's own root. On a route that names nobody its first read
   stands where this process holds the session proven on that root and no delete of any session has begun or ended
-  since that read's turn began.
+  since that read's turn began. The comparison's report, which the text below announces, is published since 2027-01-01 as
+  the release page `evaluation-2027.01.02`.
 - Choice, beyond D24, D135 and D136:
   - **The history fold stays on by default (`compaction.enabled`).** Eidnara folds only where a summarizer model is
     named. A trial of 2027-01-01 ran Eidnara at this repository's commit bd91e9231324 with the fold off, in Pi 1.10.0,
