@@ -2600,7 +2600,7 @@ mod tests {
         }));
     }
 
-    /// A worker that sees the lane's shutdown leaves its queued job to the shutdown, which removes it. It rejects a worker whose guard fails the job there, for which a dispatcher would record a retry behind an orderly stop.
+    /// A worker that sees the lane's closing signal fails no job for the shutdown. Since the shutdown takes the queued jobs out of the table ahead of its signal, such a worker finds its job gone there and the disarm decides nothing; it keeps the worker's return right by itself, should a signal ever come ahead of the removal. The test gives that state: it signals with the job still in the table. It rejects a worker whose guard fails the job at that return.
     #[tokio::test]
     async fn a_worker_that_sees_the_shutdown_leaves_its_queued_job_to_it() {
         let component = LocalEmbeddingsComponent::ready_with_engine(
