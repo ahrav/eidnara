@@ -1934,8 +1934,9 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         assert!(!stderr.contains("ws-starved"), "{stderr}");
         assert!(!stderr.contains("no data directory"), "{stderr}");
     }
-    // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
-    // with the panic's status and its text on standard error, and answers no state of its own.
+    // C12: the gateway's catch is for the gateway's modes. A `stop` looks at the daemon ahead of any runtime and builds
+    // one only to stop a daemon that runs, so under the same limit and beside no daemon it answers its line and the
+    // runtime library panics nowhere. `lifecycle_cli` holds its answer beside a daemon that runs.
     let output = Command::new("/bin/sh")
         .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
         .env_clear()
@@ -1943,11 +1944,12 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         .stdin(Stdio::null())
         .output()
         .expect("a shell runs eidnara-host stop");
-    assert_eq!(output.status.code(), Some(101), "{output:?}");
-    assert!(output.stdout.is_empty(), "{output:?}");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let answer: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    assert_eq!(answer["state"], "stopped", "{answer}");
+    assert_eq!(answer["reason"], "already_stopped", "{answer}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let in_the_runtime = stderr.contains("tokio-") && stderr.contains("Too many open files");
-    assert!(stderr.contains("panicked") && in_the_runtime, "{stderr}");
+    assert!(!stderr.contains("panicked"), "{stderr}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
