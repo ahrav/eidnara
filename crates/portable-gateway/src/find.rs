@@ -574,11 +574,13 @@ pub(crate) enum Chain {
     Unknown,
 }
 
-/// A caution decodes from a JSON string alone, as the wire document names the member: the derived decoder of the word
-/// would take `{"inferred":null}` for `inferred`. It holds the form and not the truth of the word.
+/// A caution decodes from a JSON string, and a `null` reads as an absent member does, as no caution. The wire document
+/// names the member as a string: the derived decoder of the word would take an object such as `{"inferred":null}` for
+/// `inferred`, and here that fails. Every string decodes, one that is no word of the label as `disputed`: the form is
+/// held, and not the truth of the word.
 fn caution_word<'de, D: serde::Deserializer<'de>>(word: D) -> Result<Option<Label>, D::Error> {
-    let word = String::deserialize(word)?;
-    Label::deserialize(serde::de::value::StringDeserializer::new(word)).map(Some)
+    let word = Option::<String>::deserialize(word)?.map(serde::de::value::StringDeserializer::new);
+    word.map(Label::deserialize).transpose()
 }
 
 const COMPLETE: Coverage = Coverage::Complete {
