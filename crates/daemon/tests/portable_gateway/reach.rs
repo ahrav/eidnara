@@ -373,7 +373,10 @@ impl Seam for Workspaces {
         let step = match step {
             CaptureStep::HandIn(messages) => json!({ "messages": messages }),
             CaptureStep::Next => json!("next"),
-            CaptureStep::Submit { lease, output } => json!({"lease": lease, "output": output}),
+            CaptureStep::Submit { lease, result } => match result {
+                Ok(output) => json!({"lease": lease, "output": output}),
+                Err(error) => json!({"lease": lease, "error": error}),
+            },
         };
         store.steps.push((route.root.clone(), step));
         let answer = store.step_answers.pop_front().expect("no step is expected");
