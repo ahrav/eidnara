@@ -3967,12 +3967,14 @@ async fn a_state_that_does_not_decode_gives_out_nothing_that_was_withheld() {
 async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
     let mut beside = listed(&[VAULT]);
     beside.add(&TransientTools::every());
-    for (turn, tools, is_edited) in [
-        (opencode_turn(), beside, true),
-        (opencode_turn(), listed(&[VAULT]), false),
-        (pi_turn(), listed(&[VAULT]), false),
+    // The parts of the message that the edit leaves, or none where a pass adopts the folds.
+    for (turn, tools, left) in [
+        (opencode_turn(), beside.clone(), Some(&[0][..])),
+        (opencode_turn(), beside, Some(&[0, 2, 3])),
+        (opencode_turn(), listed(&[VAULT]), None),
+        (pi_turn(), listed(&[VAULT]), None),
     ] {
-        let case = format!("{}, edited: {is_edited}", turn.harness);
+        let case = format!("{}, left: {left:?}", turn.harness);
         let (handler, store, dir, project) = handler_for(&turn, &[], true).await;
         let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
         bound.config = keeping(tools);
@@ -3980,8 +3982,11 @@ async fn the_row_of_a_withheld_result_outlives_an_edit_and_an_adoption() {
         handler.bind_route(test_route(7), bound);
         pass_over(&handler, &turn, &turn.rows).await;
         let mut other = turn.rows.clone();
-        if is_edited {
-            other[1]["parts"].as_array_mut().unwrap().truncate(1);
+        if let Some(left) = left {
+            other[1]["parts"] = left
+                .iter()
+                .map(|at| turn.rows[1]["parts"][at].clone())
+                .collect();
         } else {
             other.truncate(1);
             let loaded = store.load(SESSION).unwrap();

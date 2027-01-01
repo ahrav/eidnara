@@ -298,9 +298,10 @@ impl TransientAnswers {
         let mut bringing: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
         // The files to which the harness saved a transient result so far, and whether each call names one.
         let (mut copies, mut naming) = (BTreeSet::new(), BTreeMap::new());
-        // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, but for one of several of a step that was taken out by itself, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
+        // The number of the step under way, whether the model has said something in it and ended it, and the number of the last step that answers a result which was let go of behind the repair. The first step has the number 1 where nothing stands ahead of the window, and else 0, by which nothing is let go of. A fold and a compaction take the front of a window. So once a step has ended, or where the window begins whole, the results that a later answer can be to all stand in it, and one that still withholds the answer sets `is_awaited` for it. In any other place the word of the answer stays, since nobody can tell whose result it was to.
         let mut step = usize::from(last.begins_whole(messages));
-        let (mut has_ended, mut freed) = (false, 0);
+        // The calls that have no result yet, and the number of the step that answers each.
+        let (mut has_ended, mut freed, mut open) = (false, 0, BTreeMap::new());
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -311,7 +312,9 @@ impl TransientAnswers {
             // A block that came behind the stored ones goes by the last of them.
             let newest = stored.last().filter(|_| !stored.iter().any(is_held));
             let marked = |at: usize| stored.get(at).or(newest).is_some_and(|one| one.unread_list);
-            let lets_go = |index, block| marked(index) && !tools.marks(block);
+            // Of a message that has lost a part nobody can tell which result is gone.
+            let is_all = stored.len() <= content.len();
+            let lets_go = |index, block| is_all && marked(index) && !tools.marks(block);
             // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
             // role.
             let is_line = content.iter().any(|block| block.shell_output.is_some());
@@ -329,7 +332,7 @@ impl TransientAnswers {
                 (is_awaited, has_answered) = (is_broken_off, !is_broken_off);
             } else if content.is_empty()
                 && stored.iter().any(is_of_an_answer)
-                && !((takes_each_copy || freed >= step.max(1)) && marked(0))
+                && !((takes_each_copy || open.is_empty() && freed >= step.max(1)) && marked(0))
             {
                 blocks.insert(message.mid.clone(), BTreeSet::new());
             }
@@ -369,6 +372,7 @@ impl TransientAnswers {
                         }
                     };
                     let call = execution_id(block, id);
+                    open.remove(call);
                     let is_same = |one: &&WireBlock| matches!(one.kind(), BlockKind::ToolResult { id: it, .. } if it == id);
                     let part = (call, content[..index].iter().filter(is_same).count());
                     if takes_its_copy() {
@@ -418,7 +422,9 @@ impl TransientAnswers {
                     is_withheld = is_the_models && is_awaited;
                     (opens_the_next, says, is_behind) = (false, false, false);
                 }
-                if freed >= step.max(1) && lets_go(index, block) && !is_behind {
+                // Where a result of the step ahead is gone, it can be a listed tool's.
+                let is_whole = !open.values().any(|answered_by| *answered_by == step);
+                if is_whole && freed >= step.max(1) && lets_go(index, block) && !is_behind {
                     withheld.remove(&index);
                 }
                 if is_withheld {
@@ -433,6 +439,8 @@ impl TransientAnswers {
                 if let BlockKind::ToolCall { id, input, .. } = kind {
                     // A later turn can use an id again. Two calls of one message of Pi under one id cannot be told apart by their results.
                     let names_one = copies.iter().any(|copy| holds(input, copy));
+                    let answered_by = (step + 1) * usize::from(!is_broken_off);
+                    open.insert(execution_id(block, id), answered_by);
                     let named = naming.entry(execution_id(block, id)).or_insert((at, false));
                     *named = (at, names_one || *named == (at, true));
                 }
