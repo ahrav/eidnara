@@ -963,7 +963,7 @@ async fn a_shared_record_of_another_lineage_is_protected() {
 }
 
 /// The line of a write under `handle`, with `request_id`.
-fn line(request_id: &str, handle: &str, write_id: &str, form: Value) -> Value {
+pub(super) fn line(request_id: &str, handle: &str, write_id: &str, form: Value) -> Value {
     let mut request = write_request(handle, write_id, form, 5000);
     request.request_id = request_id.to_owned();
     json!(Request::Write(request))
