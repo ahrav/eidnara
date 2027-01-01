@@ -226,6 +226,26 @@ describe.skipIf(!prereqs.ok)("an OpenCode session in a folder of a checkout", ()
         for (const line of listed) expect(line).toContain("  memories stored: 1  ");
     }, 300_000);
 
+    // The store's own answer that the plugin goes by at the end of an instance, where a session's folder had no answer and
+    // its message was handed in under the checkout's root: refused there, and taken under the folder.
+    it("refuses at the checkout's root what a session says whose earlier messages stand under its folder's key, and takes it under the folder", async () => {
+        const root = join(realpathSync(h.env.workdir), "..", "held-by-its-folder");
+        const folder = join(root, "docs");
+        mkdirSync(folder, { recursive: true });
+        const says = async (at: string, id: string, text: string) => {
+            const session = "ses-held-by-its-folder";
+            const identity = { project_root: at, harness: "opencode", session };
+            const messages = [{ id, role: "user", text }];
+            const body = { method: "memory.capture", session_id: session, project_root: at };
+            return (await h.host.contextRequest(identity, { ...body, messages })).state;
+        };
+        expect(await says(folder, "m-1", TYPED)).toBe("accepted");
+        mkdirSync(join(root, ".git"));
+        const later = "Name every branch with the prefix kd42.";
+        expect(await says(root, "m-2", later)).toBe("project_mismatch");
+        expect(await says(folder, "m-2", later)).toBe("accepted");
+    }, 300_000);
+
     it("goes on by the folder in a session that keeps a note alone there, a dismissed one too, and reads it", async () => {
         const root = join(realpathSync(h.env.workdir), "..", "noted");
         const folder = join(root, "docs");

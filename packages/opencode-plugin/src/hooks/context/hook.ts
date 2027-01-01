@@ -90,6 +90,7 @@ import {
     isDeletionOpen,
     openDeletionOf,
     otherStoreNotice,
+    physical,
     ROUND_MS,
     resendDeletionOf,
     resendDeletions,
@@ -940,7 +941,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const model = liveModelBySession.get(sessionId);
                 const projectRoot = rootForOffer(sessionId, directory);
                 if (projectRoot === undefined) return "held";
-                const outcome = await captureCheckpoint({
+                const isGuess = isCaptureClosing && !hasRoot(sessionId);
+                // The one call of such a hand-in is not to meet the pause that the question's tries left in the transport.
+                if (isGuess) moduleClient.endBackoff?.();
+                const handed = {
                     sessionId,
                     projectRoot,
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
@@ -948,6 +952,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     stop: () => guard.stop() || captureDisabled(sessionId),
                     signal: captureStop.signal,
                     offer,
+                };
+                // Where the store keeps the session's earlier messages for another project, its refusal is the answer that
+                // the question did not give: the session is the folder's, and the folder is asked once, and no other root.
+                const outcome = await captureCheckpoint(handed).catch((error) => {
+                    if (!isGuess || !refusesForeignSession(error)) throw error;
+                    return captureCheckpoint({ ...handed, projectRoot: physical(directory) });
                 });
                 return outcome !== "stopped" ? outcome : guard.stop() ? guard.stoppedBy() : "held";
             } finally {
