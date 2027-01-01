@@ -250,7 +250,9 @@ impl OwnSession {
 /// The rule of turn 1 changes outside the session, or its message is sent again by a step back. The next request holds the
 /// summary's line with the old rule still, and one line that says what became of it, and the two requests behind it are
 /// the same. What the store serves no more is told by no word of it. The other lines of the block stand. Where the message
-/// is sent again, the summary is gone and nothing is said.
+/// is sent again, the summary is gone and nothing is said. A rule that is retired beside a further scope of the project
+/// that does not load is told as taken out: the look is the block's own, and not the route's `kernel.chain`, whose test
+/// of scopes fails on that scope ahead of a retired id.
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
     let id = OwnSession::id(1);
@@ -266,6 +268,7 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
         ("stale", format!("{id}: marked stale: \"{}\"", stored(1))),
         ("disputed", format!("{id}: disputed: \"{}\"", stored(1))),
         ("erased", format!("taken out: {id}")),
+        ("retired", format!("taken out: {id}")),
         ("sent again", String::new()),
     ];
     for (became, expected) in cases {
@@ -276,6 +279,18 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
             "stale" => s.mark(1, MarkStale),
             "disputed" => s.mark(1, MarkDisputed),
             "erased" => s.erase(1).await,
+            "retired" => {
+                let digest = s.0.bound.kernel_project.digest().to_owned();
+                s.0.change("further", |envelope| {
+                    let mut further = kernel_route_fixtures::project_scope_spec("further", &digest);
+                    further.domain_id = kernel_route_fixtures::MEMORY_DOMAIN.to_owned();
+                    envelope.insert_scope(further).map(drop)
+                });
+                let db = rusqlite::Connection::open(s.0.kernel.db_path_for_test()).unwrap();
+                let damage = "UPDATE scope_term SET set_values=x'' WHERE scope_id='further'";
+                assert_eq!(db.execute(damage, []), Ok(1));
+                s.0.change("retire", |envelope| envelope.retire_decision(&id).map(drop));
+            }
             _ => s.0.rows.truncate(2),
         }
         let is_sent_again = became == "sent again";

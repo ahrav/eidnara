@@ -613,3 +613,31 @@ describe("FakeKernel on a route whose memory is off", () => {
         expect(kernel.objects.get("mem_a")?.disposition).toBe("stale");
     });
 });
+
+describe("FakeKernel chain lookups", () => {
+    it("names a live head that explicit search hides, and no served, labeled or retired one, as section 7.12 says", () => {
+        const kernel = new FakeKernel();
+        const seed = (object_id: string, labeled: boolean, disposition: "active" | "rejected") =>
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: object_id,
+                labeled,
+                disposition,
+            });
+        seed("mem_served", false, "active");
+        seed("mem_labeled", true, "active");
+        seed("mem_rejected", false, "rejected");
+        seed("mem_gone", false, "rejected");
+        const retire = [{ op: "retire_decision", object_id: "mem_gone" }];
+        expect(kernel.reply(commitCall(retire)).state).toEqual({ kind: "available" });
+        const ids = ["mem_served", "mem_labeled", "mem_rejected", "mem_gone"];
+        const call = { sessionId: "session", projectRoot: "/repo", method: "kernel.chain" };
+        expect(kernel.reply({ ...call, body: { ids } }).chains).toEqual([
+            { state: "resolved", head_id: "mem_served", head_live: true },
+            { state: "resolved", head_id: "mem_labeled", head_live: true, caution: "inferred" },
+            { state: "resolved", head_id: "mem_rejected", head_live: true, head_hidden: true },
+            { state: "resolved", head_id: "mem_gone", head_live: false },
+        ]);
+    });
+});

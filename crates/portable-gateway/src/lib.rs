@@ -33,7 +33,8 @@
 //! with the memories equal to the last of them, and then one for
 //! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
-//! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
+//! `kernel.chain` of the key and, where it names a live head that it does not report as hidden, the read of that head
+//! by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. A `write` sends `kernel.commit`: a `put` once, and a `correct` and a `retire` up to three times,
 //! two of which ask for a receipt alone, beside the calls of at most two Reads. A `kernel.read` of no object goes ahead of
@@ -92,14 +93,17 @@
 //!
 //! Four residuals stand:
 //!
-//! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
-//!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
-//!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
-//!   contract, is read.
+//! - A head the lookup reports as not live, as hidden, at a revision outside the contract's range, or live under a
+//!   current key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
+//!   only a head the lookup reports as live and not as hidden, under a current key of a key's length and at a revision
+//!   of the contract, is read.
 //! - On a store whose scopes and records load, a key never written, a key of another workspace and a key of
-//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, and the count
-//!   of daemon calls behind them is not: one call for the first two, three for the third (the lookup, the read, a
-//!   second lookup), and five where its head moves once during the Read. That difference in calls concerns records of
+//!   the binding's own workspace that the lookup resolves to a hidden head answer equal in every field, each from one
+//!   call, the lookup. A hidden head that the lookup does not report as hidden still takes three (the lookup, the read,
+//!   a second lookup): one whose id the daemon's scanner takes for a secret, every one on a daemon from before the
+//!   lookup's `head_hidden`, and one hidden only by the time of its read; and five where its head moves once during the
+//!   Read. The lookup of a hidden head walks its chain and reads the surface, so its time can differ from that of a key
+//!   never written. That concerns records of
 //!   the binding's own workspace alone; what time can tell of other workspaces stands in the contract's section on
 //!   timing.
 //! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
@@ -108,8 +112,10 @@
 //!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
 //!   inside the binding's own workspace.
 //! - On a damaged store a key under a scope whose stored terms do not load can fail the lookup, and Read then answers
-//!   `unavailable`, where a key never written answers `missing`; the contract's sixth exception under what no answer
-//!   reveals names it.
+//!   `unavailable`. Where that scope is the workspace's own, the binding's principal's or one of the route's list, a
+//!   key never written answers `unavailable` too. Under a further scope on a route that keeps no list, and where the
+//!   damage is in the record or its chain, a key never written answers `missing`; the contract's sixth exception under
+//!   what no answer reveals names it.
 //!
 //! # Runtime and connections
 //!

@@ -1203,6 +1203,25 @@ async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_o
             "{harness}"
         );
         assert!(carries(OTHER).await, "{harness}");
+
+        // The project's own scope does not load. The route whose memory is off tests no scope for an id that was never
+        // written, where the route whose memory is on fails on it, and answers as that one does once the project is
+        // archived.
+        let db = rusqlite::Connection::open(records.kernel.db_path_for_test()).unwrap();
+        let scope = kernel_routes::ProjectBinding::new(&records.project).scope_id();
+        let unused_set = |set: &str| {
+            let set = format!("UPDATE scope_term SET set_values={set} WHERE scope_id=?1");
+            assert_eq!(db.execute(&set, [&scope]), Ok(1), "{harness}");
+        };
+        let never = records.request("kernel.chain", json!({"ids": ["never-written"]}));
+        unused_set("x''");
+        assert_eq!(records.ask(MAIN, never.clone()).await, absent, "{harness}");
+        let failed = records.ask(OTHER, never.clone()).await;
+        assert_eq!(failed["state"]["kind"], "unavailable", "{harness}");
+        unused_set("NULL");
+        set_archive(&records.handler, &records.project, true).await;
+        unused_set("x''");
+        assert_eq!(records.ask(OTHER, never).await, absent, "{harness}");
     }
 }
 

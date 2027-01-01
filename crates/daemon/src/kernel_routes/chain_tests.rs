@@ -71,6 +71,7 @@ fn spec(object_id: &str, revision: i64, scope_id: &str) -> DecisionSpec {
     spec
 }
 
+/// A live head of the fixture's: its decisions have no admission, so no surface serves one.
 fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
     ChainEntry::Resolved {
         first_id: first_id.to_string(),
@@ -78,6 +79,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: true,
+        head_hidden: true,
         caution: None,
     }
 }
@@ -743,11 +745,11 @@ fn past_the_row_total_each_remaining_id_of_the_project_is_unresolved() {
 }
 
 /// `S_ENTRY.len()` is the exact byte budget for one resolved `s` entry.
-const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true}"#;
+const S_ENTRY: &str = r#"{"state":"resolved","first_id":"s","head_id":"s","head_first_id":"s","head_revision":1,"head_live":true,"head_hidden":true}"#;
 
 /// The resolved entry of the id `e"\` plus a control character, as JSON
 /// escapes it: its bytes are the encoded length, not the stored one.
-const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true}"#;
+const E_ENTRY: &str = r#"{"state":"resolved","first_id":"e\"\\\u0001","head_id":"e\"\\\u0001","head_first_id":"e\"\\\u0001","head_revision":1,"head_live":true,"head_hidden":true}"#;
 
 /// An entry that exceeds the remaining byte budget and all later project ids
 /// return `unresolved`. An unwritten id before the cutoff returns `absent`,
@@ -1181,6 +1183,7 @@ fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) ->
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: false,
+        head_hidden: false,
         caution: None,
     }
 }
@@ -2211,6 +2214,7 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         head_first_id: FLAGGED.to_string(),
         head_revision: 1,
         head_live: true,
+        head_hidden: false,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
@@ -2252,6 +2256,7 @@ fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
         head_first_id: FLAGGED.to_string(),
         head_revision: 1,
         head_live: false,
+        head_hidden: false,
         caution: None,
     };
     assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);

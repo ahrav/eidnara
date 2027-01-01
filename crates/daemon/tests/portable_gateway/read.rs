@@ -320,8 +320,8 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
     }
 
     // IS2 across the race: a correction into a `secret` successor between the lookup and the head's read leaves
-    // both heads with no row, so the third lookup names the hidden successor again and the key answers as an
-    // unwritten one, after five calls.
+    // the first head with no row, and the second lookup reports the successor as hidden, so the key answers as an
+    // unwritten one, after three calls, and after one once the correction has landed.
     let first = seeded(
         &daemon,
         "ws-alpha",
@@ -339,7 +339,7 @@ async fn a_read_racing_a_correction_answers_from_one_state() {
         let request = read_request(&request_id, &handle, &first.object_id, revision);
         let answer = read_received(&gateway, &request, frozen).await;
         assert_eq!(answer, unwritten, "at {revision}");
-        let expected = if revision == 1 { 5 } else { 3 };
+        let expected = if revision == 1 { 3 } else { 1 };
         assert_eq!(
             calls.load(Ordering::SeqCst) - before,
             expected,
@@ -449,8 +449,8 @@ fn without_id(answer: &Value) -> Value {
 /// IS2: a key of another workspace, a head hidden by a rejection and one hidden by the class `secret`, each read
 /// with the head's own revision and with another, a key merged into a survivor that is rejected afterwards, and a
 /// decision of another domain answer as a key never written does: equal in every field but the request id. The
-/// daemon calls behind them are one lookup for the other workspace's key and, as the crate's residual states,
-/// the lookup, the head's read and a second lookup for a hidden head; the other domain's row, which the read
+/// daemon calls behind them are one lookup for the other workspace's key and for each hidden head, which the lookup
+/// reports as hidden, a merged key's among them; the other domain's row, which the read
 /// serves and the contract does not, takes the lookup and the read. None writes. The other workspace's key reads
 /// content under its own workspace, and the binding's own `sensitive` memory reads content as any other.
 #[tokio::test]
@@ -529,13 +529,13 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
     let hidden = [
         (theirs.object_id.as_str(), 1, 1),
         (theirs.object_id.as_str(), 2, 1),
-        ("is2-rejected", 1, 3),
-        ("is2-rejected", 2, 3),
-        ("is2-secret", 1, 3),
-        ("is2-secret", 2, 3),
-        ("is2-c", 1, 3),
-        ("is2-c", 2, 3),
-        ("is2-u", 2, 3),
+        ("is2-rejected", 1, 1),
+        ("is2-rejected", 2, 1),
+        ("is2-secret", 1, 1),
+        ("is2-secret", 2, 1),
+        ("is2-c", 1, 1),
+        ("is2-c", 2, 1),
+        ("is2-u", 2, 1),
         ("is2-other", 1, 2),
         ("is2-other", 2, 2),
     ];
@@ -678,7 +678,8 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 /// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
 /// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
 /// members from, and the Read answers the row's content. Where the page holds no row, the Read sends one further
-/// `kernel.chain` of the key and nothing else.
+/// `kernel.chain` of the key and nothing else, and where the lookup reports the head as hidden, no request but the
+/// lookup.
 #[tokio::test]
 async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request() {
     let host = ScriptedHost::start();
@@ -760,13 +761,23 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     );
 
     // A head's read that returns a complete page with no row sends one further lookup of the key, on the same
-    // route, and the same head then answers `missing`; no other request is sent on that branch either.
-    body["rows"] = json!([]);
+    // route, and the same head then answers `missing`; no other request is sent on that branch either. A daemon from
+    // before the lookup's `head_hidden` answers a hidden head so.
+    let served = std::mem::replace(&mut body["rows"], json!([]));
     host.answer(&body);
     let answer = read_at(&gateway, &handle, "k", 2).await;
     assert_eq!(answer, missing());
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[3..], [lookup.clone(), head, lookup]);
+    assert_eq!(sent[3..], [lookup.clone(), head, lookup.clone()]);
+
+    // A head that the lookup reports as hidden is not read, though this host would serve its row: the one lookup
+    // answers `missing`.
+    body["chains"][0]["head_hidden"] = json!(true);
+    body["rows"] = served;
+    host.answer(&body);
+    assert_eq!(read_at(&gateway, &handle, "k", 2).await, missing());
+    let sent = host.script.requests.lock().unwrap().clone();
+    assert_eq!(sent[6..], [lookup]);
     gateway.close().await;
 }
 

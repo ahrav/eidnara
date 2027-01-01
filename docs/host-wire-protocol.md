@@ -4643,20 +4643,26 @@ request order, so a repeated id is answered at each of its positions. For the
 `ids` `["chain-l-1025","chain-l-1025","never-written","decision-object-1"]`:
 
 ```json
-{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
+{"chains":[{"first_id":"chain-l-0","head_first_id":"chain-l-0","head_hidden":true,"head_id":"chain-l-1025","head_live":true,"head_revision":1026,"state":"resolved"},{"state":"unresolved"},{"state":"absent"},{"state":"unresolved"}],"state":{"kind":"available"}}
 ```
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
 and that has no link of its own, `head_revision` its `source_revision`, and
 `head_live` whether no commit has invalidated it: a retired head resolves with
-`head_live: false`. Whether a read surface serves the head is `kernel.read`'s
-to answer: an entry resolves for a hidden head as for a served one, and
+`head_live: false`. A hidden head resolves as a served one does. A resolved
+entry carries `"head_hidden": true` where the head is live, the redactor does
+not flag its id, and the read of the explicit-search surface by that id, with
+which `caution` begins too, finds no row of the head or a row that the surface
+hides, at the state of the walks. Every other resolved entry leaves the member
+out, and its absence does not say that a surface serves the head: that is
+`kernel.read`'s to answer, and a daemon from before the member leaves it out
+for hidden heads too.
 `caution`, below, names a head's caution as stated there. `first_id` is where
 the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
@@ -4672,18 +4678,17 @@ or the entry's state, never the `first_id` of an entry that resolves.
 read, in the order the next sentences give. A head that is not live carries no
 `caution` member. The route reads the explicit-search surface by the head's id,
 and that read names no id the redactor flags as a secret: a live head whose id
-the redactor flags carries `disputed`, whatever `kernel.read` serves for it,
-and any other live head that read gives no row for carries no member. A head
-the surface serves with no label and a head it hides carry no member, so its
-absence does not tell a hidden head from one served with no label. A head it
+the redactor flags carries `disputed`, whatever `kernel.read` serves for it.
+For any other live head, no row, a hidden row and a row served with no label
+all give no `caution`. A head it
 serves with a label carries `disputed` where the loader refuses the head's own
 latest admission under another policy revision or a class word this build does
 not know, whatever disposition that admission stores; else `disputed` where
 that admission holds the head disputed, `outdated` where it holds it stale,
-and `inferred` otherwise. `caution` is a
-member of the resolved entry and its bytes count toward the reply's byte cap
-below, so at the cutoff an entry with a caution can answer `unresolved` where
-the same entry without one fits.
+and `inferred` otherwise. `caution` and `head_hidden` are
+members of the resolved entry and their bytes count toward the reply's byte cap
+below, so at the cutoff an entry with one of them can answer `unresolved` where
+the same entry without it fits.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
@@ -4701,22 +4706,34 @@ their ends, the entry that passes the byte cap among them, which then answers
 under another policy revision or a class word this build does not know, the
 entry carries `disputed`, above, and the request goes on. Two other Kernel
 reads can fail and the request go on. The first is a listing of scopes: to
-settle an id that the project's own scope does not hold, the route seeks it
-under the scopes whose project term can name the bound project, from a list
+settle an id that the project's own scope does not hold, and for the test of
+scopes below, the route takes the scopes whose project term can name the bound
+project from a list
 that the route makes at its first request to need one, keeps, and makes again
 at the next such request once the store has gained a scope or a restore has
 installed another history. Where the listing meets a stored set that is no
 JSON text that SQLite can parse, it fails and the route keeps no list. The
 route keeps none either, though no read has failed, where the listing finds
 more than 512 scopes that can name the project or hold no project term,
-or where their list passes 65,536 bytes. While the route keeps no list,
+or where their list passes 81,920 bytes. While the route keeps no list,
 each request that needs one lists anew, once, and reads the row of each
 such id without that seek. The second is a test of scopes ahead of a replay:
 before the route replays a walk that the daemon remembers for the project, it
 tests again the scopes that walk tested, and where one of them does not load
 it walks in the replay's place; that scope then fails the request only where
-the walk itself meets it, and the walk can end before it does, as `unresolved`
-at a bound above. Every other failure of a Kernel read, on any id, fails the
+the walk itself meets it or the test of scopes below does, and the walk can end
+before it does, as `unresolved`
+at a bound above. On a route whose memory is on, an `absent` entry, a resolved
+entry whose `head_live` is `false` and one with `head_hidden` are answered
+behind a test of scopes: the project's own scope, that of the principal that
+the route names, where it names one, and each scope of the route's list. Each
+is tested as the scope of a row is, so one whose readable exact `project` or
+`entity` value names another project or another principal passes, whatever the
+rest of it holds, and so does one that the store does not hold. Where another
+of them does not load, the whole request fails, an id that was never written
+among its ids or not. While the route keeps no list, the test covers the first
+two scopes alone, and a lookup can still fail on a further scope that it meets.
+Every other failure of a Kernel read, on any id, fails the
 request, a stored value of that admission that does not decode among them: the
 answer is that failure's state alone, with no `chains` member.
 

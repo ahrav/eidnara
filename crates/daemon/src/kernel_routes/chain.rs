@@ -6,7 +6,8 @@
 //! so a repeated id is answered at each of its positions. An entry's walks
 //! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row. A resolved entry also names its head's caution, read at
+//! returns its row. A resolved entry also names its head's caution, and says
+//! where the explicit-search surface serves no row of the head, both read at
 //! the same state; `head_caution` states the order of its reads.
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
@@ -162,9 +163,12 @@ pub(crate) enum ChainEntry {
         head_first_id: String,
         /// The head's `source_revision`.
         head_revision: i64,
-        /// Whether the head has no invalidating commit. Whether a read surface
-        /// serves it is `kernel.read`'s.
+        /// Whether the head has no invalidating commit.
         head_live: bool,
+        /// Whether the explicit-search surface serves no row of the live head,
+        /// as [`head_standing`] reads it; left out where it does not hold.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        head_hidden: bool,
         /// The head's caution, as [`head_caution`] reads it; left out for a
         /// head with no caution.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -231,25 +235,41 @@ pub(crate) fn head_caution(
     head_id: &str,
     head: &SupersessionRow,
 ) -> Result<Option<Caution>, KernelError> {
+    head_standing(envelope, head_id, head).map(|(_, caution)| caution)
+}
+
+/// Whether the explicit-search surface serves no row of the head `head_id`,
+/// and the head's caution, by the reads and in the order that
+/// [`head_caution`] states. The first holds for a live head whose id the
+/// redactor does not flag and that the read by its id gives no row for or a
+/// row the surface hides: a `kernel.read` of the id at the same state serves
+/// no row of it.
+fn head_standing(
+    envelope: &Envelope<'_>,
+    head_id: &str,
+    head: &SupersessionRow,
+) -> Result<(bool, Option<Caution>), KernelError> {
     if head.invalidated_commit_seq.is_some() {
-        return Ok(None);
+        return Ok((false, None));
     }
     let Some(row) = envelope.served_rows_for(&[head_id], None)?.remove(head_id) else {
-        return Ok(reject_secret_text(head_id)
-            .is_err()
-            .then_some(Caution::Disputed));
+        let is_flagged = reject_secret_text(head_id).is_err();
+        return Ok((!is_flagged, is_flagged.then_some(Caution::Disputed)));
     };
     let served = row.visibility(Surface::ExplicitSearch);
     let disposition = if served == SurfaceVisibility::Labeled {
         match envelope.subject_admission(head_id) {
             Ok(own) => own.map(|(own, _)| own.disposition),
-            Err(KernelError::AdmissionPolicy) => return Ok(Some(Caution::Disputed)),
+            Err(KernelError::AdmissionPolicy) => return Ok((false, Some(Caution::Disputed))),
             Err(error) => return Err(error),
         }
     } else {
         None
     };
-    Ok(caution(served, disposition))
+    Ok((
+        served == SurfaceVisibility::Hidden,
+        caution(served, disposition),
+    ))
 }
 
 /// Why a walk ended short of its end, or why a resolved entry did not fit the
@@ -602,7 +622,7 @@ impl Walks<'_, '_> {
             walked.extend(behind.iter().map(|(to, back)| (*to, back, true)));
             Some(self.walk_to_first_id(&head.id, head.row.created_commit_seq, &walked)?)
         };
-        let caution = head_caution(self.envelope, &head.id, &head.row)?;
+        let (head_hidden, caution) = head_standing(self.envelope, &head.id, &head.row)?;
         if let Some(memo) = self.memo {
             self.learn(
                 memo,
@@ -619,6 +639,7 @@ impl Walks<'_, '_> {
             head_id: head.id,
             head_revision: head.row.source_revision,
             head_live: head.row.invalidated_commit_seq.is_none(),
+            head_hidden,
             caution,
         })
     }
@@ -756,7 +777,7 @@ impl HandlerCore {
     }
 }
 
-/// The lookup's answer for `ids` in `project`: [`chains_then`] with nothing read behind the entries.
+/// The lookup's answer for `ids` in `project`: [`chains_then`] with [`scopes_tested`] behind the entries.
 fn lookup(
     store: &kernel::KernelStore,
     project: &super::ProjectBinding,
@@ -766,10 +787,47 @@ fn lookup(
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    match chains_then(route, ids, memo, budget, |_, chains| Ok(chains)) {
+    let tested = |preview: &Preview<'_>, chains| scopes_tested(preview, project, lists, chains);
+    match chains_then(route, ids, memo, budget, tested) {
         Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
         Err(error) => state_only(KernelOutcome::from(error)),
     }
+}
+
+/// `chains` as the route answers them. Where an entry names no live head that the explicit-search surface
+/// serves (`absent`, a head that is not live, a head with `head_hidden`), the route first tests the scopes
+/// that a row of its reader can stand under: the project's own, that of the route's principal, and each scope
+/// of the route's list. Each is tested as a row's scope is ([`names_bound_project`]), so one that another
+/// project's or another principal's readable value settles passes unread. A row under one that does not load
+/// fails its request at that test, so beside such a scope an id that leads to no served head fails the request
+/// too, whether the registry holds it or not. Where the slot keeps no lists, the first two alone are tested.
+fn scopes_tested(
+    preview: &Preview<'_>,
+    project: &super::ProjectBinding,
+    lists: &ScopeListSlot,
+    chains: Vec<ChainEntry>,
+) -> Result<Vec<ChainEntry>, KernelError> {
+    let is_served = |entry: &ChainEntry| match entry {
+        ChainEntry::Resolved {
+            head_live,
+            head_hidden,
+            ..
+        } => *head_live && !*head_hidden,
+        ChainEntry::Unresolved => true,
+        ChainEntry::Absent => false,
+    };
+    if chains.iter().all(is_served) {
+        return Ok(chains);
+    }
+    let mut scopes = vec![project.scope_id(), project.reader_id()];
+    if let Some(listed) = preview.scopes_that_can_match(project.scope_term(), lists)? {
+        scopes.extend(listed.ids()?);
+    }
+    let mut filter = ScopeFilter::new(project);
+    for scope_id in &scopes {
+        names_bound_project(preview, &mut filter, Some(scope_id))?;
+    }
+    Ok(chains)
 }
 
 /// What `then` makes of the entries of `ids` in the project, and the commit that both were read at: they are read under

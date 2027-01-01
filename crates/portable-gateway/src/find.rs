@@ -501,6 +501,11 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         head_live: bool,
+        /// Whether the lookup read that the surface serves no row of the live head, so that a read of it by id would
+        /// return none: Read then answers `missing` from the lookup alone. A daemon that leaves the member out says
+        /// nothing, and the head is read.
+        #[serde(default)]
+        head_hidden: bool,
         /// The head's caution as the lookup read it at the tip, decoded into the contract's label; absent for a head
         /// with no caution. Reading an absent member as no caution assumes a daemon of the gateway's own build, whose
         /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,

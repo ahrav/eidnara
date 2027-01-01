@@ -125,8 +125,8 @@ fn at_revision<R>(
 
 /// What one lookup of a key gives.
 enum Resolved {
-    /// The key leads to no record, or to a head that is not live, whose key passes the contract's bound or whose
-    /// revision lies outside the contract's range.
+    /// The key leads to no record, or to a head that is not live, that the lookup reports as hidden, whose key passes
+    /// the contract's bound or whose revision lies outside the contract's range.
     Missing,
     Head(Head),
 }
@@ -156,6 +156,7 @@ async fn resolve<D: Daemon>(
             head_first_id,
             head_revision,
             head_live: true,
+            head_hidden: false,
             caution,
             ..
         } if (KEY_BYTES.0..=KEY_BYTES.1).contains(&head_first_id.len())
