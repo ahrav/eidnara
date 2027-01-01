@@ -205,7 +205,7 @@
         {
             "path": "tests/opencode-another-plugin.test.ts",
             "tier": "rust-only",
-            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's; with a plugin behind Eidnara that takes out each message without an id or a creation time, each request behind a fold holds the summary; with one that puts the daemon's messages back into the next array, each request holds one summary",
             "contract_refs": [
                 "U5-PORT"
             ]

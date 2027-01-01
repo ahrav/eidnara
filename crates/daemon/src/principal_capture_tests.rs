@@ -2042,7 +2042,7 @@ async fn a_pass_that_anothers_first_state_overtakes_is_refused() {
                     "write",
                     None,
                     |tx| {
-                        tx.insert_note_once(note, route_lineage(&reader, None))
+                        tx.insert_note_once(note, true, route_lineage(&reader, None))
                             .map(|_| b"{}".to_vec())
                     },
                 );
