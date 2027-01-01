@@ -38,7 +38,7 @@ import {
 import { earlierDeliveryText } from "../../shared/kernel-client/state";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { keptFor, shownPersonName } from "../../shared/named-person";
-import { isNonSecretScalarValue, redactSecretText } from "../../shared/redaction";
+import { redactSecretText } from "../../shared/redaction";
 import {
     MAX_RENDER_FIELD_BYTES,
     OBJECT_ID,
@@ -838,27 +838,28 @@ const MASK = /<(?:REDACTED:\w+|\w+_REDACTED)>/g;
 /** How a stored text holds the words of a create: sign for sign, or but for values that its masks stand for. */
 type Held = "equal" | "masked" | undefined;
 
+/** A value that the store's scanner masks for certain, with what stands ahead of it: behind `key=`, letters, digits, `_` and `-` that begin with a letter, then one `.` or `,` or none, then white space or the end; or, between two quotes of one kind behind `key=` or behind a quoted key and `:`, such a run with blanks. None is a number, a duration, a name of code or a reference, which the scanner keeps. A run is 256 signs at most, so that no stored row costs more than that to compare. */
+const VALUE =
+    /(?<=[\w.-]=)[A-Za-z][\w-]{0,255}[.,]?(?=\s|$)|(?<=(?:[\w.-]=|["']: ?)(["']))[A-Za-z][\w -]{0,255}(?=\1)/y;
+/** A value that the scanner keeps all the same: a word for no value, or one that holds a word for a stand-in (`SCALAR_KEYWORDS` in `crates/secret-scanner/src/evaluator.rs`, `value_suppressors_any` in `crates/secret-scanner/conservative_overlay.yaml`; to be changed with them). */
+const KEPT =
+    /^(?:true|false|null|undefined|none|nil|nan|inf|infinity)[ .,]*$|placeholder|example|changeme|redacted|dummy|notasecret|xxxx|your[-_]|insert_|todo|fixme/i;
+
 /**
- * Whether `stored`, a text as a read serves it, holds `text` but for one value at each of its masks: the text around
- * the masks is equal sign for sign, and each mask stands for a run of one sign or more that ends ahead of white space
- * or of the sign that stands behind the mask, or between two quote signs of one kind ahead of the closing one. That is
- * how the store's scanner takes a value. `true`, `false`, `null`, `undefined` and a number are none, since the scanner
- * keeps them under most keys. Two masks side by side, and a text of masks alone, hold nothing. The rule narrows what a
- * mask can stand for; it does not show that the store would mask the run.
+ * Whether `stored`, a text as a read serves it, holds `text` but for a `VALUE` at each of its masks that is not
+ * `KEPT`: the text around the masks is equal sign for sign. Any other run at a mask is taken for words that the store
+ * would keep, so that its create is stored.
  */
 export function holdsButForValues(stored: string, text: string): boolean {
     const [first = "", ...parts] = stored.split(MASK);
-    if (!parts.length || !(first + parts.join("")).trim() || !text.startsWith(first)) return false;
+    if (!parts.length || !text.startsWith(first)) return false;
     let at = first.length;
     for (const [index, part] of parts.entries()) {
-        const open = text.charAt(at - 1);
-        const isQuoted = /["'`]/.test(open) && part.startsWith(open);
-        const blank = isQuoted ? -1 : text.slice(at).search(/\p{White_Space}/u);
-        const sign = part ? text.indexOf(part.charAt(0), at) : -1;
-        const to = Math.min(blank < 0 ? text.length : at + blank, sign < 0 ? text.length : sign);
-        const isWhole = index === parts.length - 1 ? to + part.length === text.length : part !== "";
-        if (to === at || !isWhole || !text.startsWith(part, to)) return false;
-        if (isNonSecretScalarValue(text.slice(at, to))) return false;
+        VALUE.lastIndex = at;
+        const to = at + (VALUE.exec(text)?.[0].length ?? 0);
+        const isWhole = index < parts.length - 1 || to + part.length === text.length;
+        if (to === at || KEPT.test(text.slice(at, to)) || !isWhole || !text.startsWith(part, to))
+            return false;
         at = to + part.length;
     }
     return true;
@@ -960,7 +961,10 @@ function renderStoredOutcome(
             ? " That gives the reason to every session of the project, so ask the user first."
             : "";
     const reason = `${isFinding ? "Its evidence is the reason that" : "Its reason is the one"} this answer gives; to give it another, revise ${id}${needed && ` with ${needed}`}.${asks}`;
-    const masked = isMasked ? " One value was not compared, since it is kept masked." : "";
+    const count = row.decision?.payload.summary.match(MASK)?.length ?? 1;
+    const [said, it] =
+        count > 1 ? [`${count} values were`, "they are"] : ["One value was", "it is"];
+    const masked = isMasked ? ` ${said} not compared, since ${it} kept masked.` : "";
     // The memory that stands keeps its own expiry, so the answer tells where that is another than the call would have got, and how to give it that one.
     const expiry =
         wouldExpire == null
@@ -1192,13 +1196,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const fold = args.antiMemory ? (words: string) => words : foldedText;
         const text = fold(spec.payload.summary);
-        // A stored text holds the call's words where it is the call's text sign for sign, or where it is that text but for one value at each mask and the plugin's own scanner masks the call's text at the same places and nowhere else: the two texts then have the same parts between their masks. The scanner is asked once, and only where a stored text agrees so far, so a create of plain words pays nothing for it.
+        // A stored text holds the call's words where it is the call's text sign for sign, or where it is that text but for values that the store's scanner masks for certain and it is what the plugin's own scanner makes of the call's text, each mask with its label. The scanner is asked once, and only where a stored text agrees so far, so a create of plain words pays nothing for it.
         let own: string | undefined;
         const kind = (stored: string): Held => {
             if (stored === text) return "equal";
             if (!holdsButForValues(stored, text)) return undefined;
-            own ??= JSON.stringify(fold(redactSecretText(spec.payload.summary)).split(MASK));
-            return JSON.stringify(stored.split(MASK)) === own ? "masked" : undefined;
+            own ??= fold(redactSecretText(spec.payload.summary));
+            return stored === own ? "masked" : undefined;
         };
         // A memory in plain words is compared with its white space folded. A rejected approach is compared field by field: the stored one is read and rendered anew, under this call's expiry where the call states none and the stored one can have been generated, as `replayMatchesRow` compares a replay. An expiry that the call states has to be the stored one, and a stored text that does not read as a rejected approach is none.
         const held = (row: ReadRow): Held => {

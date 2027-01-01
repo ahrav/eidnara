@@ -41,8 +41,8 @@ const APPROACH = {
 const REJECTED = { action: "create", category: "REJECTED_APPROACH", antiMemory: APPROACH };
 /** A value in parts, so that no scan of this file reads a secret, and the mask that the fake store keeps in its place: the daemon of this checkout kept these quote signs and gave this label when a probe stored such words. */
 const VALUE = ["blue", "horse", "nine"].join(" ");
-const MASK = "<REDACTED:password>";
-const words = (value: string) => `The staging passphrase: '${value}', rotated monthly.`;
+const MASK = "<REDACTED:db_password>";
+const words = (value: string) => `The staging DB_PASSWORD='${value}', rotated monthly.`;
 
 /** The two kinds: the call, the text that the store holds of it, and one call whose words differ by one sign. */
 const KINDS = [

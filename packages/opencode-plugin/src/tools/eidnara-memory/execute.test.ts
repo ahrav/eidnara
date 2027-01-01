@@ -599,11 +599,19 @@ describe("a create asked again under another call id", () => {
     /** Made-up values, each in parts, so that no scan of this file takes one for a secret. */
     const PHRASE = ["correct", "horse", "battery", "staple"].join(" ");
     const [KEY, WORD] = [["abc123", "def456", "ghi789"].join(""), ["hunter2", "hunter2"].join("")];
+    const [PLAIN, WORDS, ASKED] = [
+        ["hun", "ter"].join(""),
+        ["blue", "horse", "nine"].join(" "),
+        ["ask", "Bob"].join(" "),
+    ];
     /** Words with a value, and what the daemon of this checkout stored of them when a probe read them back. */
     const QUOTED = `Set DB_PASSWORD="${PHRASE}" in the env file.`;
     const QUOTED_STORED = 'Set DB_PASSWORD="<REDACTED:db_password>" in the env file.';
+    const TWO = `Set API_KEY="${KEY}" and DB_PASSWORD=${WORD} in the env file.`;
+    const TWO_STORED =
+        'Set API_KEY="<REDACTED:api_key>" and DB_PASSWORD=<REDACTED:db_password> in the env file.';
 
-    // Rejects a masked text taken for other words, so that each new call stores again; an answer that is silent about the value that was not compared; and a second value at the mask's place taken for a second memory.
+    // Rejects a masked text taken for other words, so that each new call stores again; an answer that is silent about the value that was not compared, or that tells one value where two stand masked; and a second value at the mask's place taken for a second memory.
     test("a memory whose stored words are masked is stored once, and the answer says what was not compared", async () => {
         const { kernel, transport, client } = harness();
         const { objectId } = await create(client, { ...ARGS, content: QUOTED }, "call-1");
@@ -618,31 +626,78 @@ describe("a create asked again under another call id", () => {
         // The mask itself, stated as the stored text has it, is equal sign for sign.
         const same = await create(client, { ...ARGS, content: QUOTED_STORED }, "call-mask");
         expect(same).toMatchObject({ outcome: "already stored", note: STANDS(objectId) });
-        expect(kernel.liveRows()).toHaveLength(1);
+        // Two values that stand masked are told as two.
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_two", summary: TWO_STORED });
+        const two = await create(client, { ...ARGS, content: TWO }, "call-two");
+        expect(two).toMatchObject({
+            outcome: "already stored",
+            note: STANDS("mem_two").replace(
+                "written.",
+                "written. 2 values were not compared, since they are kept masked.",
+            ),
+        });
+        expect(kernel.liveRows()).toHaveLength(2);
         expect(sentCommits(transport)).toHaveLength(1);
     });
 
-    // Each stored text that holds its words is what the daemon stored of them in the probe. The others are the cases in which a create was held back wrongly: they reject a mask that stands for several words or for a word that the store keeps, one that the plugin's own scanner is not asked about, and one that it is asked about with the words around it left out.
+    const ENV = "Set api_key=<REDACTED:api_key> in the env file.";
+    // Each stored text is what the daemon of this checkout stored of such words in a probe, and each create that is held back states a value that its scanner masked there. The creates that are stored are the cases in which one was held back wrongly, so that no stored row said where the value comes from: words that the daemon's scanner keeps and the plugin's masks (the first three are the lead's), a value in a form whose rule keeps more than the rule behind `key=` does, and a text that the plugin's own scanner masks otherwise than the store did, in its places or in a label.
     test.each([
-        [
-            true,
-            "two values, one of them quoted",
-            'Set API_KEY="<REDACTED:api_key>" and DB_PASSWORD=<REDACTED:db_password> in the env file.',
-            `Set API_KEY="${KEY}" and DB_PASSWORD=${WORD} in the env file.`,
-        ],
-        [
-            true,
-            "a value that the plugin's scanner masks under another label",
-            "The vault holds passphrase: '<REDACTED:password>' for the key.",
-            "The vault holds passphrase: 'blue horse nine' for the key.",
-        ],
+        [true, "two values, one of them quoted", TWO_STORED, TWO],
         [
             true,
             "a value ahead of words that the store kept",
             "Set DB_PASSWORD=<REDACTED:db_password> Bob for it in the env file.",
-            "Set DB_PASSWORD=ask Bob for it in the env file.",
+            `Set DB_PASSWORD=${ASKED} for it in the env file.`,
         ],
-        [false, "public words", "passphrase: <REDACTED:password>", "passphrase: ask Bob for x9"],
+        [
+            true,
+            "a quoted value behind a quoted key",
+            'The config holds "password": "<REDACTED:password>", in JSON.',
+            `The config holds "password": "${WORDS}", in JSON.`,
+        ],
+        [
+            true,
+            "a value and the period of its sentence",
+            "The env file holds API_KEY=<REDACTED:api_key>",
+            `The env file holds API_KEY=${KEY}.`,
+        ],
+        [false, "a name of code", ENV, "Set api_key=config.api_key in the env file."],
+        [false, "a word for no value", ENV, "Set api_key=none in the env file."],
+        [false, "a reference", ENV, "Set api_key=$VAULT_DB_PASSWORD in the env file."],
+        [false, "a word for no value in capitals", ENV, "Set api_key=NULL in the env file."],
+        [false, "a word for a stand-in", ENV, "Set api_key=changeme in the env file."],
+        [false, "a duration", ENV, "Set api_key=900s in the env file."],
+        [
+            false,
+            "a value behind a word and a colon",
+            "The vault holds passphrase: '<REDACTED:password>' for the key.",
+            `The vault holds passphrase: '${WORDS}' for the key.`,
+        ],
+        [
+            false,
+            "a value behind an option",
+            "Run the tool with --password <REDACTED:password> and --region eu.",
+            `Run the tool with --password ${WORD} and --region eu.`,
+        ],
+        [
+            false,
+            "a value behind a scheme",
+            "The header is Authorization: Bearer <REDACTED:bearer> for the probe.",
+            `The header is Authorization: Bearer ${KEY}${KEY} for the probe.`,
+        ],
+        [
+            false,
+            "a value whose mask the plugin's scanner labels otherwise",
+            "Set DBPASSWORD=<REDACTED:secret> in the env file.",
+            `Set DBPASSWORD=${PLAIN} in the env file.`,
+        ],
+        [
+            false,
+            "a value behind a key that the plugin's scanner does not take",
+            "Set monkey=<REDACTED:github_token> in the env file.",
+            `Set monkey=${PLAIN} in the env file.`,
+        ],
         [
             false,
             "the value and public words behind it",
@@ -653,19 +708,7 @@ describe("a create asked again under another call id", () => {
             false,
             "a word, where a writer typed the marker",
             "Logs show <REDACTED:password> where the password was.",
-            "Logs show hunter2 where the password was.",
-        ],
-        [
-            false,
-            "a value that the daemon's scanner alone knows",
-            "Deploys read the token <GITHUB_PAT_REDACTED> from the vault.",
-            "Deploys read the token tok123 from the vault.",
-        ],
-        [
-            false,
-            "a word that the scanner keeps",
-            "Set API_KEY=<REDACTED:api_key> in the env file.",
-            "Set API_KEY=null in the env file.",
+            `Logs show ${PLAIN}2 where the password was.`,
         ],
     ])("it is %p that a create is held back which states %s at a mask", async (held, _, summary, content) => {
         const { kernel, transport, client } = harness();
@@ -676,66 +719,122 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(held ? 1 : 2);
     });
 
-    // The first three rows that hold, and the three behind "no whole mask", are the vectors of the Rust test `a_marker_of_either_shape_leaves_a_text_without_its_words`; each of those three would hold under the pattern of `memory-show.ts`, which takes a part of a marker. The rows reject a value that holds white space, its own closing quote or the sign behind its mask; a value of no sign; a word that the scanner keeps; two masks side by side, which one sign of two code units would fill; and a comparison of the head or of the tail alone.
+    // The rows of whole and of partial markers hold the shapes of the Rust test `a_marker_of_either_shape_leaves_a_text_without_its_words`, each behind a key; a partial one would be a mask under the pattern of `memory-show.ts`, which takes a part of a marker. The other rows reject a value that stands behind no key, behind a key and a colon with no quotes, or behind a blank; one that begins with a digit or holds a sign of a name of code, of a reference or of a path; one that ends ahead of another sign than white space, or of another quote than its own; a word that the store's scanner keeps, in small or in capital letters; two masks side by side; and a comparison of the head alone, or of the length of what stands behind a value.
     test.each([
-        [true, "a KEY=<REDACTED:api_key>, b", "a KEY=abc, b"],
-        [true, "a<GITHUB_PAT_REDACTED>b<REDACTED:password>", "axbyz"],
-        [true, "<<JWT_REDACTED>>", "<abc>"],
-        [false, "a < b, <REDACTED>, <_REDACTED>, <REDACTED:>", "a < b, <REDACTED>, <x, y>"],
-        [false, "<REDACTED:a b>, <REDACTED:pass", "xa b>, ypass"],
-        [false, "a redacted password: <é_REDACTED>", "a redacted password: <éx"],
-        [true, "key <JWT_REDACTED> stays", "key 😀 stays"],
-        [false, "key <JWT_REDACTED> stays", "key a b stays"],
-        [false, "key <JWT_REDACTED> stays", "key  stays"],
-        [false, "key <JWT_REDACTED> stays", "Key ab stays"],
-        [false, "key <JWT_REDACTED> stays", "key ab stays."],
-        [true, "key <JWT_REDACTED>", "key ab"],
-        [false, "key <JWT_REDACTED>", "key ab cd"],
-        [false, "r: <REDACTED:x>\ne: 1", "r: slow\ns: y\ne: 1"],
-        [true, 'say "<REDACTED:x>" now', 'say "a b" now'],
-        [false, 'say "<REDACTED:x>" now', 'say "a" b" now'],
-        [true, "user:<REDACTED:p>@host", "user:pw@host"],
-        [false, "user:<REDACTED:p>@host", "user:p@w@host"],
-        [true, "n=<REDACTED:n> x", "n=4x2 x"],
-        [false, "n=<REDACTED:n> x", "n=42 x"],
-        [false, "n=<REDACTED:n> x", "n=null x"],
-        [false, "k <A_REDACTED><REDACTED:b> z", "k 😀 z"],
-        [false, "k <A_REDACTED><REDACTED:b> z", "k 😀😀 z"],
-        [false, "<REDACTED:a> <JWT_REDACTED>", "a b"],
-    ])("it is %p that %j holds, but for one value at each whole mask, %j", (holds, stored, text) => {
+        [true, "a KEY=<REDACTED:api_key> b", "a KEY=abc b"],
+        [true, "k=<GITHUB_PAT_REDACTED> p=<REDACTED:password>", "k=x p=yz"],
+        [true, "k='<JWT_REDACTED>'", "k='abc'"],
+        [false, "k=<REDACTED> k=<_REDACTED> k=<REDACTED:> z", "k=a k=b k=c z"],
+        [false, "k=<REDACTED:a b> k=<REDACTED:pass", "k=x k=<REDACTED:pass"],
+        [false, "k=<é_REDACTED> z", "k=x z"],
+        [true, "k=<A_REDACTED> z", "k=Ab-c_1 z"],
+        [true, "k=<A_REDACTED> z", "k=ab. z"],
+        [true, "k=<A_REDACTED> z", "k=ab, z"],
+        [true, "k=<A_REDACTED>\nz", "k=ab\nz"],
+        [true, "k=<A_REDACTED>", "k=ab"],
+        [true, "my.k-2=<A_REDACTED> z", "my.k-2=ab z"],
+        [false, "k=<A_REDACTED>", "k=ab cd"],
+        [false, "k=<A_REDACTED> z", "k=1ab z"],
+        [false, "k=<A_REDACTED> z", "k=42 z"],
+        [false, "k=<A_REDACTED> z", "k=ab.c z"],
+        [false, "k=<A_REDACTED> z", "k=ab.. z"],
+        [false, "k=<A_REDACTED> z", "k=$ab z"],
+        [false, "k=<A_REDACTED> z", "k=ab/c z"],
+        [false, "k=<A_REDACTED> z", "k=😀 z"],
+        [false, "k=<A_REDACTED>) z", "k=ab) z"],
+        [false, "k=<A_REDACTED>; z", "k=ab; z"],
+        [false, "k=<A_REDACTED>\u0085z", "k=ab\u0085z"],
+        [false, "key <A_REDACTED> z", "key ab z"],
+        [false, "k= <A_REDACTED> z", "k= ab z"],
+        [false, "=<A_REDACTED> z", "=ab z"],
+        [false, "k==<A_REDACTED> z", "k==ab z"],
+        [false, "k: <A_REDACTED> z", "k: ab z"],
+        [false, 'k: "<A_REDACTED>" z', 'k: "ab" z'],
+        [false, "user:<REDACTED:p>@host", "user:pw@host"],
+        [true, 'k="<A_REDACTED>" z', 'k="a b" z'],
+        [true, "\"k\": \"<A_REDACTED>\" 'k':'<A_REDACTED>' z", "\"k\": \"a b\" 'k':'c d' z"],
+        [true, "\"k\": '<A_REDACTED>' z", "\"k\": 'a b' z"],
+        [false, 'k="<A_REDACTED>" z', 'k="a" b" z'],
+        [false, 'k="<A_REDACTED>" z', 'k="a.b" z'],
+        [false, 'k="<A_REDACTED>" z', 'k=" ab" z'],
+        [false, 'k="<A_REDACTED>" z', 'k="" z'],
+        [false, "k=\"<A_REDACTED>' z", "k=\"ab' z"],
+        [false, "k=`<A_REDACTED>` z", "k=`ab` z"],
+        [false, "k=<A_REDACTED> z", "k=none z"],
+        [false, "k=<A_REDACTED> z", "k=NaN z"],
+        [false, "k=<A_REDACTED> z", "k=nil. z"],
+        [false, 'k="<A_REDACTED>" z', 'k="True " z'],
+        [true, "k=<A_REDACTED> z", "k=nonesuch z"],
+        [true, 'k="<A_REDACTED>" z', 'k="true x" z'],
+        [false, "k=<A_REDACTED> z", "k=my_ToDo_list z"],
+        [false, "k=<A_REDACTED> z", "k=your_x z"],
+        [true, "k=<A_REDACTED> z", "k=yours z"],
+        [false, 'k="<A_REDACTED>" z', 'k="an example" z'],
+        [false, "k=<A_REDACTED><REDACTED:b> z", "k=ab z"],
+        [false, "<REDACTED:a>", "ab"],
+        [false, "k=<A_REDACTED> stays", "K=ab stays"],
+        [false, "k=<A_REDACTED> stays", "k=ab stays."],
+        [false, "k=<A_REDACTED> stays", "k=ab stayz"],
+        [false, "k=<A_REDACTED> x p=<REDACTED:b>", "k=ab y p=cd"],
+        [false, "r: k=<REDACTED:x>\ne: 1", "r: k=slow\ns: y\ne: 1"],
+    ])("it is %p that %j holds, but for a value at each whole mask that the store masks for certain, %j", (holds, stored, text) => {
         expect(holdsButForValues(stored, text)).toBe(holds);
     });
 
-    // Rejects a reader of the stored text that loses its place, by another reader of the same rule: one expression for each stored text.
-    test("a stored text holds another but for values as an expression of its parts does, for 600 texts", () => {
+    // Rejects a value of any length, which makes each stored row cost the length of the create's words.
+    test("a value at a mask is 256 signs at most, with quotes or with none", () => {
+        const of = (length: number) => "a".repeat(length);
+        for (const [holds, length] of [
+            [true, 256],
+            [false, 257],
+        ] as const) {
+            expect(holdsButForValues("k=<A_REDACTED> z", `k=${of(length)} z`)).toBe(holds);
+            expect(holdsButForValues("k='<A_REDACTED>' z", `k='${of(length)}' z`)).toBe(holds);
+        }
+    });
+
+    // Rejects a reader of the stored text that loses its place or takes what stands ahead of a mask from another place, by another reader of the same rule: one expression for each stored text, which reads what stands ahead of each mask from the stored part there. The signs hold no word that the scanner keeps, which the rows above have.
+    test("a stored text holds another but for values as an expression of its parts does, for 900 texts", () => {
         let seed = 7;
         const next = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
-        const signs = (length: number) => Array.from({ length }, () => "ab ',"[next(5)]).join("");
+        const pick = <T>(of: T[]): T => of[next(of.length)] as T;
+        /** What stands ahead of a mask and behind it: five pairs in which a value can stand, and five in which none can. */
+        const places: [string, string][] = [
+            ["k=", " "],
+            ["k=", ""],
+            ["a.k=", " a"],
+            ["k='", "' "],
+            ["'k': '", "'"],
+            ["k= ", " "],
+            ["k=", "'"],
+            ["k: '", "' "],
+            ["k='", " "],
+            ["k ", " "],
+        ];
+        const escaped = (part: string) => part.replace(/[.]/g, "\\.");
         let held = 0;
-        for (let round = 0; round < 600; round += 1) {
-            const [first = "", ...parts] = Array.from({ length: 2 + next(2) }, () =>
-                signs(next(4)),
-            );
-            // Two texts in three are the parts with a short run at each mask, so that many hold.
-            const made = parts.reduce((text, part) => text + signs(1 + next(2)) + part, first);
-            const text = next(3) ? made : signs(1 + next(12));
+        for (let round = 0; round < 900; round += 1) {
+            const around = Array.from({ length: 1 + next(2) }, () => pick(places));
+            const first = pick(["", "a ", ". "]) + (around[0]?.[0] ?? "");
+            const parts = around.map(([, behind], at) => behind + (around[at + 1]?.[0] ?? ""));
+            // Two texts in three are the parts with a short run at each mask, so that many hold; the third has one sign more at its end.
+            const value = () => pick(["a", "ab", "a b", "b.", "a-b", "a_1", "1a", "", "a.b"]);
+            const made = parts.reduce((text, part) => text + value() + part, first);
+            const text = next(3) ? made : made + pick([" ", "a", "."]);
             const values = parts.map((part, at) => {
-                const open = (at === 0 ? first : (parts[at - 1] ?? "")).slice(-1);
-                const run =
-                    open === "'" && part.startsWith("'") ? "[^']+" : `[^\\s${part.charAt(0)}]+`;
-                return run + part;
+                const ahead = at === 0 ? first : (parts[at - 1] ?? "");
+                const quote = /(?:[a-z]=|': ?)(')$/.exec(ahead)?.[1];
+                const bare = /[a-z]=$/.test(ahead) ? "[a-z][a-z0-9_-]*[.,]?(?=\\s|$)" : "(?!)";
+                return (quote ? `[a-z][a-z0-9_ -]*(?=${quote})` : bare) + escaped(part);
             });
-            const holds =
-                parts.slice(0, -1).every(Boolean) &&
-                (first + parts.join("")).trim() !== "" &&
-                new RegExp(`^${first}${values.join("")}$`).test(text);
+            const holds = new RegExp(`^${escaped(first)}${values.join("")}$`).test(text);
             const stored = [first, ...parts].join("<A_REDACTED>");
             expect([stored, text, holdsButForValues(stored, text)]).toEqual([stored, text, holds]);
             held += holds ? 1 : 0;
         }
         // Both answers are reached often.
-        expect(held).toBeGreaterThan(60);
-        expect(held).toBeLessThan(540);
+        expect(held).toBeGreaterThan(90);
+        expect(held).toBeLessThan(810);
     });
 
     const REJECTED = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
