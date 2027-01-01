@@ -443,11 +443,8 @@ fn a_source_keeps_her_answer_and_loses_a_bare_text() {
         }
         let (_, answers, _) = first_walk(harness, &rows);
         let window = rows.iter().cloned().map(Arc::new).collect();
-        let profile = if harness == "pi" {
-            SerializerProfile::Pi
-        } else {
-            SerializerProfile::OpencodeAiSdk
-        };
+        let both = [SerializerProfile::Pi, SerializerProfile::OpencodeAiSdk];
+        let profile = both[usize::from(harness != "pi")];
         let (kept, _) = answers.cut_from(window, profile, &listed(&[VAULT]));
         let (kept, rows) = (json!(kept), json!(rows));
         let (says, answer) = match harness {
@@ -495,6 +492,14 @@ fn walked_anew(harness: &str, rows: &[Value], before: &Window, history: &[TagRow
     )
 }
 
+fn messages_of(harness: &str, rows: &[Arc<Value>]) -> Vec<Arc<wire::IngressMessage>> {
+    let messages = match harness {
+        "pi" => codec::pi::derive_pi_window(rows).ok(),
+        _ => codec::opencode::derive_opencode_window(rows, transient::TransientTools::none()).ok(),
+    };
+    messages.unwrap().into_iter().map(Arc::new).collect()
+}
+
 /// The window of `rows` behind a pass that left `known` and `looked` beside the stored `history`.
 fn walked(
     harness: &str,
@@ -505,12 +510,7 @@ fn walked(
     history: &[TagRow],
 ) -> Window {
     let rows: Vec<_> = rows.iter().cloned().map(Arc::new).collect();
-    let messages = match harness {
-        "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
-        _ => codec::opencode::derive_opencode_window(&rows, transient::TransientTools::none())
-            .unwrap(),
-    };
-    let messages: Vec<_> = messages.into_iter().map(Arc::new).collect();
+    let messages = messages_of(harness, &rows);
     let tools = listed(&[VAULT]);
     let (last, waits) = (Default::default(), |_: &str| waits);
     let answers = TransientAnswers::walk(
@@ -665,10 +665,8 @@ fn a_cut_block_keeps_its_other_words_until_nobody_knows_the_place() {
         let index = usize::from(harness == "opencode");
         let left = kept_of(&first, "m3", index)["text"].clone();
         let reminder = "<system-reminder>made</system-reminder>";
-        assert_eq!(
-            left,
-            format!("{reminder}\nThe vault says: {MARK}.\n{BESIDE_SAID}")
-        );
+        let expected = format!("{reminder}\nThe vault says: {MARK}.\n{BESIDE_SAID}");
+        assert_eq!(left, expected);
         let stored = [tag_row(&format!("m3#{index}"), left.as_str().unwrap())];
         for (rows, looked, history, knows) in [
             (&rows[..], &*first.1.looked, &[][..], true),
@@ -795,6 +793,10 @@ fn a_cut_source_keeps_what_its_parts_are_known_by() {
     rows[3]["parts"][1]["tool"] = json!("question");
     rows[3]["parts"][2]["callID"] = json!(SAID);
     rows[4]["parts"][1]["state"]["metadata"] = json!({ "interrupted": true, "output": "half" });
+    // A part under the same call that has not ended has no error to be read.
+    let mut running = rows[4]["parts"][1].clone();
+    running["state"] = json!({ "status": "running", "input": {} });
+    rows[4]["parts"].as_array_mut().unwrap().insert(1, running);
     let (_, answers, _) = first_walk("opencode", &rows);
     let window = rows.into_iter().map(Arc::new).collect();
     let (kept, _) = answers.cut_from(window, SerializerProfile::OpencodeAiSdk, &listed(&[VAULT]));
@@ -804,7 +806,7 @@ fn a_cut_source_keeps_what_its_parts_are_known_by() {
         (&parts(3, 2)["tool"], &parts(3, 2)["callID"]),
         (&json!(SAID), &json!(SAID))
     );
-    assert_eq!(parts(4, 1)["state"]["error"], MARK);
+    assert_eq!(parts(4, 2)["state"]["error"], MARK);
 }
 
 /// The same window leaves the same rows in the same process and in a new one, and behind the harness's own compaction too,
@@ -837,6 +839,19 @@ async fn a_line_stays_out_behind_a_restart_and_a_compaction() {
         stage.offer_turn(&each_road()).await;
         stage.pass(&rows[at..], 41).await;
         assert_eq!(stage.kept(&lines), BTreeMap::new(), "{harness}");
+
+        // A history that cannot be read is no empty one.
+        let mut request: TransformRequest =
+            serde_json::from_value(request(harness, &rows, 1, 0)).unwrap();
+        request.transient_tools = listed(&[VAULT]);
+        let window = messages_of(harness, request.native_messages.as_deref().unwrap());
+        request.messages = wire::IngressMessages(window);
+        let none = (&Default::default(), &Default::default());
+        let look = || TransientAnswers::in_window(&stage.store, &request, none.0, none.1);
+        assert!(look().is_ok());
+        let lost = "ALTER TABLE tags RENAME TO lost";
+        stage.store.execute_tag_sql_for_test(lost).unwrap();
+        assert!(look().is_err(), "{harness}");
     }
 }
 
@@ -985,16 +1000,12 @@ async fn an_offered_fragment_loses_the_line() {
             .unwrap();
         let mut stage = Stage::open(harness).await;
         stage.pass(&rows[..at], 0).await;
-        stage
-            .offer(json!([{ "id": "m6", "role": "assistant", "text": said }]))
-            .await;
+        let part = json!({ "id": "m6", "role": "assistant", "text": said });
+        stage.offer(json!([part])).await;
         assert_eq!(stage.queued("m6"), [""; 0], "{harness}: it is held");
         stage.pass(&rows, 1).await;
-        assert_eq!(
-            stage.queued("m6"),
-            [format!("It said: {MARK}.")],
-            "{harness}"
-        );
+        let queued = stage.queued("m6");
+        assert_eq!(queued, [format!("It said: {MARK}.")], "{harness}");
 
         let (head, tail) = long.split_at(16 * 1024);
         assert!(!head.contains(SAID) && !tail.contains(SAID));
@@ -1003,34 +1014,36 @@ async fn an_offered_fragment_loses_the_line() {
             { "id": second, "role": "assistant", "text": tail, "lead": head }]);
         stage.offer(parts).await;
         // Pi's own window has queued the other message of that id.
-        let both =
-            json!({ "id": first, "role": "assistant", "text": format!("{SAID} and {READ}.") });
-        stage.offer(json!([both])).await;
-        assert!(
-            stage
-                .queued(&first)
-                .contains(&format!("{MARK} and {MARK}.")),
-            "{harness}"
-        );
+        // The person's own message can have that id too, and loses nothing.
+        for (role, said) in [("assistant", SAID), ("user", ONLY)] {
+            let text = format!("{said} and {READ}.");
+            let part = json!({ "id": first, "role": role, "text": text });
+            stage.offer(json!([part])).await;
+        }
         let (queued, part) = (stage.queued(&first), format!("{filler}{MARK}"));
+        for whole in [format!("{MARK} and {MARK}."), format!("{ONLY} and {READ}.")] {
+            assert!(queued.contains(&whole), "{harness}: {queued:?}");
+        }
         let is_cut = queued.contains(&part) && !queued.concat().contains(SAID);
         assert!(is_cut, "{harness}: {queued:?}");
-        assert_eq!(
-            stage.queued(&second),
-            [format!("{MARK}\n{BESIDE_SAID}")],
-            "{harness}"
-        );
+        let expected = [format!("{MARK}\n{BESIDE_SAID}")];
+        assert_eq!(stage.queued(&second), expected, "{harness}");
 
         // A part that comes with too little of what stands ahead of it can begin within the line.
         let (_, tail) = long.split_at(16 * 1024 + 9);
         let id = format!("{hash}:{}", 16 * 1024 + 9);
         let part = json!({ "id": id, "role": "assistant", "text": tail, "lead": "fer" });
         stage.offer(json!([part])).await;
-        assert_eq!(
-            stage.queued(&id),
-            [format!("{MARK}\n{BESIDE_SAID}")],
-            "{harness}"
-        );
+        assert_eq!(stage.queued(&id), expected, "{harness}");
+
+        // One whose lead shows where its line begins, or more than the longest line, keeps its first words.
+        for (from, lead) in [(20_000, "before\nand "), (30_000, &*"word ".repeat(60))] {
+            let (id, text) = (format!("{hash}:{from}"), format!("these words, {SAID}."));
+            let part = json!({ "id": id, "role": "assistant", "text": text, "lead": lead });
+            stage.offer(json!([part])).await;
+            let queued = stage.queued(&id);
+            assert_eq!(queued, [format!("these words, {MARK}.")], "{harness}");
+        }
 
         // What stands beside the middle part of a long line shows neither end of it.
         let hash = crate::sha256_hex(b"m8");
@@ -1042,22 +1055,27 @@ async fn an_offered_fragment_loses_the_line() {
         stage.offer(json!([part, end])).await;
         let of_the_end = stage.queued(&format!("{hash}:165340"));
         assert_eq!(of_the_end, [format!("{MARK}\n{PLAIN}")], "{harness}");
-        assert!(
-            !stage.queued(&hash).concat().contains("and on"),
-            "{harness}"
-        );
+        let queued = stage.queued(&hash).concat();
+        assert!(!queued.contains("and on"), "{harness}");
 
         // A message that has left the window is offered late. The pass no longer knows its words.
         rows.remove(at);
         stage.pass(&rows, 1).await;
-        stage
-            .offer(json!([{ "id": "m6", "role": "assistant", "text": format!("{said} ") }]))
-            .await;
-        assert_eq!(
-            stage.queued("m6"),
-            [format!("It said: {MARK}.")],
-            "{harness}"
-        );
+        let part = json!({ "id": "m6", "role": "assistant", "text": format!("{said} ") });
+        stage.offer(json!([part])).await;
+        let queued = stage.queued("m6");
+        assert_eq!(queued, [format!("It said: {MARK}.")], "{harness}");
+
+        // A new process that no longer has the result withholds the long text whole, and so each part of it.
+        let is_long = |row: &Value| row.to_string().contains(&filler);
+        let at = rows.iter().position(is_long).unwrap();
+        let mut stage = stage.restarted().await;
+        stage.pass(&rows[at..], 1).await;
+        let from = long.len() - BESIDE_SAID.len();
+        let id = format!("{}:{from}", crate::sha256_hex(b"m4"));
+        let part = json!({ "id": id, "role": "assistant", "text": BESIDE_SAID, "lead": "\n" });
+        stage.offer(json!([part])).await;
+        assert_eq!(stage.queued(&id), [MARK; 0], "{harness}");
     }
 }
 
