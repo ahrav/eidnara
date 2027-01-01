@@ -757,9 +757,7 @@ export class BedrockGateway {
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         // A text ends a turn, so the tool calls alone are steps done. A turn that is done is served its last text again,
         // which the log of the arm `keyed` takes, and a summary of the harness's own behind the prompt counts for nothing.
-        const done = messages
-            .slice(anchor + 1)
-            .filter((m) => m.role === "assistant" && m.content.some((b) => b.toolUse)).length;
+        const done = turnExchanges(messages, anchor).length;
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(

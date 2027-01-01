@@ -1277,12 +1277,26 @@ describe("what a request offers and what its turn did", () => {
                     { role: "assistant", content: [use("t2", "bash", { command: "ls two" })] },
                     { role: "user", content: [result("t2", "two")] },
                 ];
-                expect(await answered(twoLists, [...messages, ...second])).toEqual({
-                    events: expect.stringContaining('"text":"Two files."'),
-                    callers: ["main_scripted"],
-                    count: 0,
-                    forwarded: 0,
-                });
+                const grouped = [
+                    {
+                        role: "assistant",
+                        content: ["ls one", "ls two"].map((command, i) =>
+                            use(`t${i}`, "bash", { command }),
+                        ),
+                    },
+                    { role: "user", content: [result("t0", "one"), result("t1", "two")] },
+                ];
+                for (const behind of [
+                    [...listed, followUp, ...second],
+                    [...grouped, followUp],
+                ]) {
+                    expect(await answered(twoLists, [...summary, ask, ...behind])).toEqual({
+                        events: expect.stringContaining('"text":"Two files."'),
+                        callers: ["main_scripted"],
+                        count: 0,
+                        forwarded: 0,
+                    });
+                }
             });
 
             it("counts a summary behind the turn's prompt for no step", async () => {
@@ -1304,6 +1318,12 @@ describe("what a request offers and what its turn did", () => {
                     callers: ["main_scripted"],
                     count: 0,
                     forwarded: 0,
+                });
+                const older = [...messages, followUp];
+                expect(await answered(steps, older, `${opening}Another tail.`)).toMatchObject({
+                    callers: ["main"],
+                    count: 1,
+                    forwarded: 1,
                 });
             });
 
