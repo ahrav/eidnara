@@ -31,7 +31,7 @@ pub(super) async fn found<D: Seam>(gateway: &Gateway<D>, handle: &str, query: &s
 }
 
 /// The answer of a Read of `key` at revision 1.
-async fn answer(gateway: &Gateway, handle: &str, key: &str) -> Value {
+async fn answer<D: Seam>(gateway: &Gateway<D>, handle: &str, key: &str) -> Value {
     decoded(&read(gateway, &read_request(handle, key, 1)).await)
 }
 
@@ -396,7 +396,7 @@ fn pair_of(row: &Value) -> Pair {
 
 /// A Find's results for a query that the plan, the remark and [`BUDGET`] match, in rank order: of each its pair and its
 /// member `label`, `None` where it has none.
-async fn labeled(gateway: &Gateway, handle: &str) -> Vec<(Pair, Option<Value>)> {
+async fn labeled<D: Seam>(gateway: &Gateway<D>, handle: &str) -> Vec<(Pair, Option<Value>)> {
     let found = decoded(&find(gateway, &find_request(handle, "move retry budget", 8)).await);
     let results = found["results"].as_array().expect("results").iter();
     let pair = |it: &Value| {
@@ -411,7 +411,7 @@ async fn labeled(gateway: &Gateway, handle: &str) -> Vec<(Pair, Option<Value>)> 
 }
 
 /// Reads the plan's `key` at revision 1, at which it was stated, and follows the `changed` pair, which is `current`.
-async fn followed(gateway: &Gateway, handle: &str, current: &Pair) -> Value {
+async fn followed<D: Seam>(gateway: &Gateway<D>, handle: &str, current: &Pair) -> Value {
     let moved = answer(gateway, handle, &current.0).await;
     let changed =
         json!({"request_id": "r-1", "outcome": "changed", "key": current.0, "revision": current.1});
@@ -451,7 +451,7 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         (pair_of(&budget), None),
     ];
     for version in [1, 2] {
-        let mut gateway = daemon.gateway().with_clock(start);
+        let mut gateway = daemon.unhurried().with_clock(start);
         let bound = gateway
             .bind(&bind_request("b-1", &[version], "ws-alpha", "p-1"))
             .await;
@@ -461,7 +461,6 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         let read = followed(&gateway, &handle, &plan).await;
         assert_eq!(read["content"]["rationale"], PLAN, "{read}");
         assert_eq!(read["provenance"]["label"], "outdated", "{read}");
-        gateway.close().await;
     }
 }
 
@@ -481,13 +480,12 @@ async fn a_finished_plan_without_an_approval_gives_its_key_to_the_remark() {
     report_done(&daemon).await;
     let remark = (key, pair_of(&row_of(&daemon, DONE).await).1);
     let budget = pair_of(&row_of(&daemon, BUDGET).await);
-    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.unhurried(), "ws-alpha").await;
     let read = followed(&gateway, &handle, &remark).await;
     assert_eq!(read["content"]["rationale"], DONE, "{read}");
     assert_eq!(read["provenance"]["label"], "inferred", "{read}");
     let expected = [(remark, Some(json!("inferred"))), (budget, None)];
     assert_eq!(labeled(&gateway, &handle).await, expected);
-    gateway.close().await;
 }
 
 /// Seeds a memory in `ws-alpha` with the source kind, the lineage and the texts given, and answers its key. The row

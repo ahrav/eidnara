@@ -198,7 +198,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
             assert!(action(label).contains(of_row), "{label}");
         }
         let unlabeled = "a result without one is served with no caution and holds over a labeled one, whatever their \
-                         order.";
+                         order; where the labeled one reads as a later change by the user, tell the user that both \
+                         stand.";
         assert!(described.contains(unlabeled), "{described}");
     }
 
