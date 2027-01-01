@@ -19,7 +19,6 @@ import type { NamedPerson } from "../../shared/named-person";
 import {
     noteRequestBehind,
     noteRequestShown,
-    type RowShown,
     RowsSoFar,
     requestShownOf,
     rowsShown,
@@ -2158,10 +2157,11 @@ export function createTransformSessionClient(
         };
         let sentMembers: readonly unknown[] = [];
         /** What a write can name of `sentMembers`, as they were captured. */
-        let sentRows: readonly RowShown[] = [];
+        let sentRows: ReturnType<typeof rowsShown> = [];
         const soFar = new RowsSoFar();
         /** Whether the request can hold more than `sentMembers`. */
         let goesOn = true;
+        let hostEnd = 0;
         /** What the last output stood for where it went out again, as the record of a request has it. */
         let servedAs: SentRequest["window"];
         let failOpenSource:
@@ -2729,6 +2729,7 @@ export function createTransformSessionClient(
             sentMembers = messages;
             if (requestShownOf(sessionId)) sentRows = rowsShown(messages, soFar);
             goesOn = end < hostLength;
+            hostEnd = hostLength;
             const ids = new Set<unknown>();
             for (const message of messages) {
                 const id = source.idOf(message);
@@ -3240,8 +3241,8 @@ export function createTransformSessionClient(
                 // Read ahead of the publication, which can write into the host's own array.
                 const isNamed = goesOn && requestShownOf(sessionId) !== undefined;
                 const behind = isNamed ? source.liveWindow(end, hostLength, hostLength) : [];
-                const isRead = inspectReferenceableMessages(behind, lease.aloneBytes).ok;
-                const rowsBehind = behind && isRead ? rowsShown(behind, soFar) : UNREAD;
+                const { ok } = inspectReferenceableMessages(behind, lease.aloneBytes);
+                const rowsBehind = behind && ok ? rowsShown(behind, soFar) : UNREAD;
                 // Publication and state promotion are synchronous from here to the lease release.
                 const failure = source.publish(candidate, messages, boundaryIndex, end);
                 if (failure)
@@ -3351,6 +3352,9 @@ export function createTransformSessionClient(
             }
             servedFrom = "raw";
             materializeReason = "none";
+            // No message is read here: whether the array is still the same one, of the same length. The last output can have
+            // gone into it already.
+            goesOn ||= !hasServedLast && !source.liveWindow(hostEnd, hostEnd, hostEnd);
             // Read ahead of the try below with the last output, whose publication can write into the host's own array.
             const lastId =
                 source.requestTokensAt && !source.summarizes

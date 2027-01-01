@@ -667,10 +667,8 @@ pub(crate) fn read_shown<'de, D: Deserializer<'de>>(
     let mut strings = shown.end.iter().chain(&shown.results_behind);
     let is_bounded = shown.results_behind.len() <= MAX_RESULTS_BEHIND
         && strings.all(|string| string.len() <= MAX_ENTRY_BYTES);
-    if !is_bounded {
-        return Err(D::Error::custom("request_shown is beyond its bounds"));
-    }
-    Ok(Some(shown))
+    let refused = || D::Error::custom("request_shown is beyond its bounds");
+    is_bounded.then_some(Some(shown)).ok_or_else(refused)
 }
 
 /// Whether the step that writes can answer a result of one of `tools`, those that its route lists. A write that names nothing is judged by the newest committed window, whichever request that was of. One that names what its host has `shown` of its own request answers none only where the daemon holds that very end, no result waited there and none of a listed tool stands behind it.

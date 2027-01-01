@@ -201,6 +201,13 @@ describe("what a write names of the request that its step answers", () => {
             const name = finished.slice(5);
             expect(named(window(finished), [], false)?.results_behind).toEqual([name, name]);
         }
+        // So is one that finishes as its message, ahead of the end, gains another part, and one that comes beside it.
+        named([openCode("m1", "text", "runs:vault"), openCode("m2", "text")], []);
+        const grown = [openCode("m1", "text", "tool:vault", "text"), openCode("m2", "text")];
+        expect(named(grown, [], false)?.results_behind).toEqual(["vault"]);
+        named([openCode("m1", "runs:read"), openCode("m2", "text")], []);
+        const beside = [openCode("m1", "runs:read", "tool:vault"), openCode("m2", "text")];
+        expect(named(beside, [], false)?.results_behind).toEqual(["vault"]);
         // Shown once, it stands at the end, and only what comes later is behind it.
         named(window("tool:vault"), []);
         expect(named(window("tool:vault"), [], false)?.results_behind).toEqual([]);
@@ -254,6 +261,11 @@ describe("what a write names of the request that its step answers", () => {
             expect(sessions.map(requestShownOf)).toEqual([unread, clean, undefined]);
             noteRequestUnread();
             expect(sessions.map(requestShownOf)).toEqual([unread, unread, undefined]);
+            // A pass that was under way ahead of it is of an older request: the daemon holds its end by now, and that is all.
+            noteRequestShown("ses", rowsShown([pi("e2")]));
+            noteRequestBehind("ses", [], []);
+            expect(requestShownOf("ses")).toEqual({ end: "e2#0", results_behind: [""] });
+            expect(named([pi("e2")], [])).toEqual({ end: "e2#0", results_behind: [] });
         } finally {
             forgetRequestShown("ses-b");
         }

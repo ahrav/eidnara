@@ -611,6 +611,31 @@ describe("transform session client over plain data", () => {
             expect(host.published).toHaveLength(published);
         });
 
+        it("names one unknown result where the host's array has gained a message and the call was refused, with no last output to look by", async () => {
+            const admission = new TransformCaptureAdmission();
+            const host = plainHost(3);
+            for (const value of host.values) Object.assign(value, { message: {} });
+            const gains: Reply = () => {
+                host.values.push(result("m4", "vault"));
+                throw new Error("the answer was lost");
+            };
+            const transport = fakeTransport({
+                "transform.boundary": [() => ({ anchors: [] })],
+                transform: [gains],
+            });
+            const client = createTransformSessionClient({ moduleClient: transport.client });
+            const admitted = admission.admit("ses");
+            if (!("lease" in admitted)) throw new Error("admission declined");
+            noteRequestBegun("ses", true);
+            await client.run("ses", admitted.lease, {
+                ...source(host),
+                // As OpenCode's does, it says so where the array is not as long as it was.
+                liveWindow: (start, end, length) =>
+                    host.values.length === length ? host.values.slice(start, end) : undefined,
+            });
+            expect(requestShownOf("ses")).toEqual({ end: null, results_behind: [""] });
+        });
+
         it("leaves what a newer request names to that request", async () => {
             const answer = Promise.withResolvers<never>();
             const sent = Promise.withResolvers<void>();

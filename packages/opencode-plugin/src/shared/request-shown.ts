@@ -30,10 +30,12 @@ const MAX_STRING_BYTES = 256;
 
 /**
  * By session, for those whose user lists a tool, until a deletion in OpenCode or the end of the session's runtime in Pi.
- * `running` are the results of each message in which a tool still ran as the daemon was shown it, by the message as an end:
- * the tool finishes there later, under the same id and count.
+ * `running` are the messages in which a tool still ran as the daemon was shown them: the tool finishes there later, often
+ * under the same count of parts. An entry `isUnread` from a request that nobody read on to the next
+ * one, and a pass that was under way ahead of that moves the end alone.
  */
-const kept = new Map<string, { shown: RequestShown; running: Map<unknown, string> }>();
+type Kept = { shown: RequestShown; running: RowShown[]; isUnread: boolean };
+const kept = new Map<string, Kept>();
 
 const isText = (value: unknown): value is string => typeof value === "string";
 /** The wire takes no half of a surrogate pair. */
@@ -97,13 +99,11 @@ function resultsIn(row: unknown, soFar: RowsSoFar): (string | null)[] {
     let tools: unknown[] = [];
     if (Array.isArray(parts)) tools = parts.flatMap((part) => toolOf(part, soFar));
     else if (parts !== undefined || !isRecord(message)) tools = [UNKNOWN];
-    else if (message.role === "toolResult")
-        tools = soFar.named(
-            [message.toolName, ...calledTools(message)],
-            soFar.calls.get(message.toolCallId),
-            savedCopies(message),
-        );
-    else if (message.role === "bashExecution" && message.excludeFromContext !== true)
+    else if (message.role === "toolResult") {
+        const input = soFar.calls.get(message.toolCallId);
+        tools = [message.toolName, ...calledTools(message)];
+        tools = soFar.named(tools, input, savedCopies(message));
+    } else if (message.role === "bashExecution" && message.excludeFromContext !== true)
         tools = soFar.named(["bash"], undefined, savedCopies(message));
     else if (Array.isArray(message.content))
         for (const part of message.content)
@@ -128,11 +128,11 @@ export function rowsShown(rows: readonly unknown[], soFar = new RowsSoFar()): Ro
  * A request of `sessionId` goes out. Until its pass says more, one unknown result stands behind the end that was served
  * last. Where the user lists no tool nothing is kept, so a write names nothing.
  */
-export function noteRequestBegun(sessionId: string, withholdsResults: boolean): void {
-    const { shown, running = new Map() } = kept.get(sessionId) ?? {};
+export function noteRequestBegun(id: string, withholdsResults: boolean, isUnread = false): void {
+    const { shown, running = [] } = kept.get(id) ?? {};
     const begun = { end: shown?.end ?? null, results_behind: [UNKNOWN] };
-    if (withholdsResults) kept.set(sessionId, { shown: begun, running });
-    else kept.delete(sessionId);
+    if (withholdsResults) kept.set(id, { shown: begun, running, isUnread });
+    else kept.delete(id);
 }
 
 /**
@@ -141,15 +141,19 @@ export function noteRequestBegun(sessionId: string, withholdsResults: boolean): 
  */
 export function noteRequestUnread(sessionId?: string): void {
     for (const id of sessionId === undefined ? [...kept.keys()] : [sessionId])
-        noteRequestBegun(id, kept.has(id));
+        noteRequestBegun(id, kept.has(id), true);
 }
 
+const idOf = ({ end }: RowShown) => end?.slice(0, end.lastIndexOf("#"));
+/** Whether `row` is the message `was` with a result that stood there as no result then. */
+const hasMore = (was: RowShown, row: RowShown): boolean =>
+    idOf(was) === idOf(row) && row.results.some((tool, at) => tool !== was.results[at]);
+
 /** The daemon has answered for `window`, whose last message is the end from now on. */
-export function noteRequestShown(sessionId: string, window: readonly RowShown[]): void {
+export function noteRequestShown(id: string, window: readonly RowShown[]): void {
     const shown = { end: window.at(-1)?.end ?? null, results_behind: [UNKNOWN] };
-    const rows = window.filter(({ results }) => results.includes(null));
-    const running = new Map(rows.map((row) => [row.end, JSON.stringify(row.results)]));
-    if (kept.has(sessionId)) kept.set(sessionId, { shown, running });
+    const running = window.filter(({ results }) => results.includes(null));
+    if (kept.has(id)) kept.set(id, { isUnread: false, ...kept.get(id), shown, running });
 }
 
 /**
@@ -161,16 +165,15 @@ export function noteRequestBehind(
     window: readonly RowShown[],
     behind: readonly RowShown[],
 ): void {
-    const { shown, running } = kept.get(sessionId) ?? {};
-    if (!shown || !running) return;
-    const at = shown.end === null ? -1 : window.findIndex(({ end }) => end === shown.end);
-    const hasFinished = ({ end, results }: RowShown) =>
-        running.has(end) && running.get(end) !== JSON.stringify(results);
-    const isUnseen = (row: RowShown, index: number) => index > at || hasFinished(row);
+    const last = kept.get(sessionId);
+    if (!last || last.isUnread) return;
+    const at = window.findIndex(({ end }) => end !== null && end === last.shown.end);
+    const isUnseen = (row: RowShown, index: number) =>
+        index > at || last.running.some((was) => hasMore(was, row));
     const rows = [...window.filter(isUnseen), ...behind];
     const names = rows.flatMap(({ results }) => results).filter(isText);
     const results_behind = names.length > MAX_RESULTS_BEHIND ? [UNKNOWN] : names;
-    kept.set(sessionId, { shown: { end: shown.end, results_behind }, running });
+    kept.set(sessionId, { ...last, shown: { ...last.shown, results_behind } });
 }
 
 /** What a write of `sessionId` carries. */
