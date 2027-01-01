@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +7,7 @@ import { HostCallError } from "../../shared/host-client";
 import * as logger from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
+import { onStoppedClock } from "../../testing/stopped-clock";
 import { canonicalJsonLength } from "./edit-recipe";
 import * as eventResolvers from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
@@ -614,6 +615,27 @@ describe("boundary discovery", () => {
         expect(timeouts[0]).toBeGreaterThan(2_000);
         expect(timeouts[0]).toBeLessThanOrEqual(3_000);
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
+    });
+
+    // Rejects a short budget for the first pass alone: the session's next request would wait for the same start.
+    it("gives each walk a tenth of a second while the daemon's first start under its data root copies", async () => {
+        const sessionId = `discovery-first-start-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index < 2) throw new Error("managed startup waiter detached: deadline");
+                return { anchors: [] };
+            },
+        });
+        client.awaitsFirstStart = () => timeouts.length < 2;
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await onStoppedClock({ jest, spyOn }, async () => {
+            for (const count of [3, 3, 3])
+                await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        });
+
+        // The third pass is no first one, and the start is over.
+        expect(timeouts).toEqual([100, 100, 1_000]);
+        expect(bodies).toHaveLength(1);
     });
 
     it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
@@ -1520,13 +1542,14 @@ describe("window-scoped fail-open", () => {
             ] as const) {
                 const sessionId = `absent-${name}-${Date.now()}`;
                 let looks = 0;
-                const { client, bodies } = fakeDaemon({
+                const { client, bodies, timeouts } = fakeDaemon({
                     pages: () => {
                         looks += 1;
                         if (looks > 1) return { anchors: [] };
                         throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
                     },
                 });
+                client.awaitsFirstStart = () => true;
                 const told: string[] = [];
                 const transform = createRustModeTransform(
                     {
@@ -1539,8 +1562,25 @@ describe("window-scoped fail-open", () => {
                 const host = hostArray(sessionId, 4);
                 Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
                 (host[1]?.parts[0] as { text: string }).text = "word ".repeat(words);
-                await transform.run(sessionId, { messages: host });
+                await onStoppedClock({ jest, spyOn }, async (advance) => {
+                    let isOver = false;
+                    let pauses = 0;
+                    const pass = transform.run(sessionId, { messages: host }).finally(() => {
+                        isOver = true;
+                    });
+                    for (let turn = 0; !isOver && turn < 10_000; turn += 1) {
+                        if (told.length > pauses) {
+                            pauses += 1;
+                            advance(1_000);
+                        }
+                        await new Promise((resolve) => setImmediate(resolve));
+                    }
+                    expect(isOver).toBe(true);
+                    await pass;
+                });
                 expect([name, told, bodies.length]).toEqual([name, [...waits], waits.length]);
+                // A pass that waits has the five seconds of a call, also for a first start.
+                expect(timeouts).toEqual(waits.length > 0 ? [100, 5_000] : [100]);
             }
         } finally {
             limitSpy.mockRestore();

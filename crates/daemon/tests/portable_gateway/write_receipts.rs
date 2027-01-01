@@ -79,6 +79,8 @@ async fn a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_n
         ),
         (["k-3", "a"], insert("gone")),
         (["k-4", "a"], retire("gone")),
+        // An object whose id is the operation key of the look-ups below.
+        (["k-5", "a"], insert("k-9")),
     ];
     let mut receipts = vec![(["k-1", "a"], first)];
     for (identity, operation) in sends {
@@ -103,12 +105,14 @@ async fn a_receipt_answers_ahead_of_the_operation_and_a_probe_of_any_id_writes_n
         ("gone", state("conflict", "retracted")),
         ("unwritten", state("invalid", "not_found")),
         ("foreign", state("invalid", "not_found")),
+        ("k-9", state("conflict", "known_as_of_advanced")),
     ] {
         for operation in [supersede(id, "another", "eidnara_memory"), retire(id)] {
-            let look_up = commit(&daemon, route, ["k-9", "a"], operation.clone(), Some("k-9"));
+            let look_up = commit(&daemon, route, ["k-9", "a"], operation.clone(), Some(""));
             let answer = commit(&daemon, route, ["k-9", "a"], operation, Some(id)).await;
             assert_eq!(answer, refusal, "{id}");
-            // The gateway's own token names the key, and no record's state decides over it.
+            // The gateway's own token names the empty id, which no object has, so no record's state decides over it, also
+            // where an object holds the operation key as its id, as the last row's does: a token of that key is a conflict.
             assert_eq!(look_up.await, state("invalid", "not_found"), "{id}");
         }
     }

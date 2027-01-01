@@ -2,7 +2,7 @@
 //! not through SQLite.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
 use memory_store::{MemoryStore, MemoryStoreError, StoreError, StoredHistorySegment};
@@ -178,6 +178,21 @@ fn a_truncation_that_does_not_run_is_an_error() {
         .expect_err("no checkpoint runs inside the connection's own transaction");
     store.execute_tag_sql_for_test("ROLLBACK").unwrap();
     store.truncate_write_ahead_log().unwrap();
+}
+
+/// A deadline further off than SQLite's own timeout can hold, which is 2^31 milliseconds, truncates a free log as any
+/// other does. It rejects a wait that is handed to the engine as a number of milliseconds, where the call panics.
+#[test]
+fn a_truncation_with_a_distant_deadline_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "distant-deadline");
+    store
+        .replace_history_segments("kept", &summaries(KEPT, 1, 1))
+        .unwrap();
+    assert!(family_counts(dir.path(), KEPT).1 > 0);
+    let in_thirty_days = Instant::now() + Duration::from_secs(30 * 24 * 60 * 60);
+    store.truncate_log(Some(in_thirty_days)).unwrap();
+    assert_eq!(family_counts(dir.path(), KEPT).1, 0);
 }
 
 /// The limit of `a_deleted_sessions_text_leaves_the_database_family_at_the_next_checkpoint`.

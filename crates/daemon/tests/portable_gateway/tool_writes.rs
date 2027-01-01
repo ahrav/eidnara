@@ -1,6 +1,7 @@
 //! The tool mode's third tool, `memory_write`, as a process over the fixture daemon: where it is offered, what a call of
 //! it writes under the launch's binding, what a call cannot name, and what each word of an answer says to do next.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use portable_contract::Request;
@@ -54,12 +55,16 @@ fn answer(server: &mut GatewayProcess, line: &str) -> Value {
 async fn the_tool_is_offered_only_where_the_launchs_binding_takes_a_write() {
     let daemon = Daemon::start().await;
     let form = put("a velvet harbor");
-    for (change, tools) in [
-        (json!({}), 3),
-        (json!({"versions": [2], "operations": ["write"]}), 3),
-        (json!({"operations": ["find", "read"]}), 2),
-        (json!({"versions": [1]}), 2),
-        (json!({"sources": ["team", "host_records"]}), 2),
+    for (write_id, change, tools) in [
+        ("a-lamp", json!({}), 3),
+        (
+            "a-stool",
+            json!({"versions": [2], "operations": ["write"]}),
+            3,
+        ),
+        ("a-shelf", json!({"operations": ["find", "read"]}), 2),
+        ("a-chair", json!({"versions": [1]}), 2),
+        ("a-bench", json!({"sources": ["team", "host_records"]}), 2),
     ] {
         let mut bind: Value = serde_json::from_str(&writing_launch(WORKSPACE)).unwrap();
         let change = change.as_object().unwrap().clone();
@@ -74,7 +79,7 @@ async fn the_tool_is_offered_only_where_the_launchs_binding_takes_a_write() {
             Some(tools),
             "{bind}"
         );
-        server.send(write_call(2, "a-lamp", &form).as_bytes());
+        server.send(write_call(2, write_id, &form).as_bytes());
         let reply = server.answer();
         let answered = if tools == 3 {
             assert_eq!(reply["result"]["structuredContent"]["outcome"], "written");
@@ -127,6 +132,8 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     assert_eq!(read["content"], first["put"]["content"], "{read}");
     assert_eq!(read["provenance"]["author"], "p-1", "{read}");
     assert_eq!(read["provenance"]["source_kind"], "assistant", "{read}");
+    assert_eq!(read["provenance"]["lineage"], "eidnara_memory", "{read}");
+    assert_eq!(read["provenance"]["label"], "inferred", "{read}");
 
     let corrected = answer(
         &mut server,
@@ -166,23 +173,46 @@ async fn a_call_records_corrects_and_retires_by_the_pairs_that_find_and_read_ret
     let (status, _, log) = server.finish();
     assert_eq!(status, 0, "{log}");
     let of_a_call = ["duration_us", "event", "outcome", "request_id", "wait_us"];
-    let notes = notes(&log);
+    let mut notes = notes(&log);
     for note in &notes[1..notes.len() - 1] {
         let mut members: Vec<&String> = note.as_object().unwrap().keys().collect();
         members.sort();
         assert_eq!(members, of_a_call, "{note}");
     }
+    // The launch's line names the data root, whose path is the test's own and can hold a short name of the list.
+    let root = std::fs::canonicalize(daemon.fixture.root()).expect("the root's real path");
+    let named = notes[0].as_object_mut().unwrap().remove("data_root");
+    assert_eq!(named, Some(json!(root)));
+    let log = json!(notes).to_string();
     for held in [
         "velvet", "copper", "no list", "a-lamp", "a-shelf", &pair.0, WORKSPACE, "p-1",
     ] {
         assert!(!log.contains(held), "{held} stands in {log}");
     }
-    assert!(!holds_a_handle(
-        &log.replace(&daemon.fixture.root().display().to_string(), "")
-    ));
+    assert!(!holds_a_handle(&log));
 }
 
-/// The schema of each form lists, and requires, the members of the form that the tests here send and that the gateway takes.
+/// Two calls with one text whose `write_id`s differ in the case of one letter, or in a space at the end, are two writes: each
+/// answers `written` with a key of its own, and each sent again answers its own key and commits nothing. Rejects a mode that
+/// trims a `write_id` or folds its case, under which the later call answers the earlier one's key.
+#[tokio::test]
+async fn write_ids_that_differ_in_a_letters_case_or_a_space_are_two_writes() {
+    let daemon = Daemon::start().await;
+    let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
+    let form = put("a velvet harbor");
+    let calls = ["a-lamp", "a-Lamp", "a-stool", "a-stool "].map(|id| write_call(1, id, &form));
+    let first = calls.each_ref().map(|call| answer(&mut server, call));
+    let keys: HashSet<String> = first.iter().map(|written| pair_of(written).0).collect();
+    assert_eq!(keys.len(), calls.len(), "{first:?}");
+    let tip = daemon.tip().await;
+    let again = calls.each_ref().map(|call| answer(&mut server, call));
+    assert_eq!(again, first);
+    assert_eq!(daemon.tip().await, tip, "a call sent again commits nothing");
+    assert_eq!(server.finish().0, 0);
+}
+
+/// The schema of each form lists, and requires, the members of the form that the tests here send and that the gateway takes,
+/// each of the type that is sent.
 #[tokio::test]
 async fn the_schema_of_each_form_is_the_contracts() {
     let daemon = Daemon::start().await;
@@ -196,7 +226,19 @@ async fn the_schema_of_each_form_is_the_contracts() {
         names.sort();
         names
     };
+    let typed = |properties: &Value, sent: &Value| {
+        for (name, value) in sent.as_object().unwrap() {
+            let is = match value {
+                Value::String(_) => "string",
+                Value::Number(_) => "integer",
+                _ => "object",
+            };
+            assert_eq!(properties[name]["type"], is, "{name}");
+        }
+    };
     let closed = |schema: &Value, sent: &Value| {
+        assert_eq!(schema["type"], "object", "{schema}");
+        typed(&schema["properties"], sent);
         let mut required: Vec<String> = serde_json::from_value(schema["required"].clone()).unwrap();
         required.sort();
         assert_eq!(required, members(sent), "{schema}");
@@ -217,6 +259,7 @@ async fn the_schema_of_each_form_is_the_contracts() {
         sent[name] = json!({});
     }
     assert_eq!(members(properties), members(&sent));
+    typed(properties, &sent);
     assert_eq!(schema["required"], json!(["source", "write_id"]));
     assert_eq!(server.finish().0, 0);
 }
@@ -260,6 +303,10 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         (with(r#""workspace":"zebrine""#), "unknown_member", unknown.clone()),
         (with(r#""principal":"zebrine""#), "unknown_member", unknown.clone()),
         (with(r#""refer":{"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
+        (with(r#""refer":1,"request_id":"zebrine""#), "not_served", unknown.clone()),
+        (with(r#""refer":null"#), "wrong_type", unknown.clone()),
+        (with(r#""retire":null"#), "wrong_type", "The argument `retire` or a member of it is of the wrong type.".to_owned()),
+        (instead(&form, r#","ref\u0065r" : {"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(&form, r#","refer":{"key":"k","revision":1,"order":1,"fields":[]}"#), "not_served", unknown.clone()),
         (instead(r#""rationale":"""#, r#""rationale":"","author":"zebrine""#), "unknown_member", unknown.clone()),
         (with(r#""retire":{"key":"k","revision":1}"#), "out_of_range", no_form.to_owned()),
@@ -277,7 +324,9 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
         let refused = result(&mut server, &call(1, "memory_write", arguments));
         let answer = &refused["structuredContent"];
         assert_eq!(answer["refusal"], "malformed_request", "{arguments}");
-        assert_ne!(answer["request_id"], "zebrine", "{arguments}");
+        // Two request ids stand on the line where the caller gives one.
+        let has_id = answer.get("request_id").is_some();
+        assert_eq!(has_id, !arguments.contains("request_id"), "{arguments}");
         assert_eq!(refused["isError"], true, "{arguments}");
         assert_eq!(
             refused["content"][1]["text"],
@@ -307,8 +356,8 @@ async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_not
 }
 
 /// The sentence of `word`: what its row of the contract's table says of a `write` of `memory`, of `denied` behind the row's
-/// first sentence, and of `unavailable` less the
-/// new request id, which the mode makes for each call.
+/// first sentence and less what it says of a reference, of an `end` and of what a host still owes on a later binding, and of
+/// `unavailable` less the new request id, which the mode makes for each call.
 fn sentence(word: &str) -> String {
     let row = action(word);
     let (from, to) = match word {
@@ -327,7 +376,28 @@ fn sentence(word: &str) -> String {
         "denied" => {
             let opening = "Do not resend; the binding does not allow the request. ";
             assert!(row.starts_with(opening), "{row}");
-            format!("{opening}{kept}")
+            let (cause, rest) = kept
+                .split_once(" Against this row's")
+                .expect("what is owed");
+            let (_, again) = rest.split_once(" Where the same write").expect("its end");
+            let of_a_host = [
+                (
+                    " or was made while memory was off, the host has ended the source, the binding's workspace is archived, or the \
+                     `refer` is one that the section on references has the provider refuse;",
+                    ", was made while memory was off, or its workspace is archived;",
+                ),
+                (
+                    "neither lifts an archive nor has the provider take such a `refer`.",
+                    "does not lift an archive.",
+                ),
+            ];
+            let cause = of_a_host
+                .iter()
+                .fold(cause.to_owned(), |cause, (row, tool)| {
+                    assert!(cause.contains(row), "{cause}");
+                    cause.replace(row, tool)
+                });
+            format!("{opening}{cause} Where the same write{again}")
         }
         "unavailable" => {
             let without = kept.replace("each under a new request id but with", "each with");

@@ -266,6 +266,14 @@
             ]
         },
         {
+            "path": "tests/permission-rule-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a `permission` rule for `eidnara_memory` in a real OpenCode: under `ask` each write is asked for under the tool's name and its action until `always` stands for that action, and a rejected write is not made; a rule by action denies that action alone; with no rule nothing is asked and each write is made; the plugin's log holds no text of the written memories",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-capture-emptied-project-file.test.ts",
             "tier": "pi-rust",
             "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
@@ -509,6 +517,14 @@
             ]
         },
         {
+            "path": "tests/shell-delete-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a session deleted at a shell (#2478): behind `opencode session delete` of the installed OpenCode with the built plugin and the real daemon, with no other OpenCode running, the daemon counts no row of the session and no note of the deletion stands; where the daemon does not answer within the wait, the command ends all the same, the note stays, and the next OpenCode deletes the session",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/history-edits-opencode.test.ts",
             "tier": "rust-only",
             "rationale": "history edits where nobody but OpenCode summarizes (#2431): without compaction.edits no request holds eidnara_reduce or a tag; with it in the three kinds of such a session the output that the agent marks leaves a later request and an unmarked one stays, no summarizer is called, and OpenCode compacts",
@@ -575,7 +591,7 @@
         {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
-            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search; a rule typed behind a prompt template's name and then plainly is one row and one line, and once it is rejected it stays out when it is typed behind the name again; the session that stated a rule is folded and is told of its correction in another one",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -583,7 +599,7 @@
         {
             "path": "tests/standing-rules-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold; the session that stated a rule is folded and is told of its correction in another one",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -608,6 +624,14 @@
             "path": "tests/two-people-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a second named person of a project is given in Pi neither what the first one typed nor what her agent noted for her (#2385): not in the block, the search, the list, a get by id or the capture request; nor is the first one given what the second typed; a later session of each holds that person's own words and what is the project's, and the second person's first session, ahead of its own rule, and a later session with no name hold the project's alone",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/transient-saved-copy-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "with a tool in `retention.transient_tools` whose large result OpenCode shortens and saves to a file, no file below Eidnara's data directory holds a line that the agent then reads from that file with another tool (#2396); with no tool listed, or with another tool alone, one does",
             "contract_refs": [
                 "U5-PORT"
             ]

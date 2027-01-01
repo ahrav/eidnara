@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -172,6 +173,27 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// The files to which Pi saved the whole of the output of `message`: the one that its record names, shortened or not, or,
+/// where it names none, as behind a timeout or an abort, each that a notice in its text names.
+pub(crate) fn saved_copies(message: &Value) -> Vec<&str> {
+    let mut members = ["/fullOutputPath", "/details/fullOutputPath"].into_iter();
+    if let Some(path) = members.find_map(|member| message.pointer(member)?.as_str()) {
+        return vec![path];
+    }
+    let parts = message.get("content").and_then(Value::as_array);
+    let texts = (parts.into_iter().flatten()).filter_map(|part| part.get("text")?.as_str());
+    let copies = texts.flat_map(str::lines).filter_map(noticed_copy);
+    copies.collect()
+}
+
+/// The file that `line` names where it is Pi's notice: `[Showing ... Full output: <path>]` of its shell tool, or
+/// `[Full output: <path> (read ...)]` of a server's tool or a script.
+fn noticed_copy(line: &str) -> Option<&str> {
+    let notice = line.strip_prefix('[')?.strip_suffix(']')?;
+    let (_, path) = notice.split_once("Full output: ")?;
+    Some(path.rsplit_once(" (read").map_or(path, |(path, _)| path))
+}
+
 /// Decodes a window of Pi rows, or declines it.
 ///
 /// A message's ordinal is its window position, `index + 1`. Each decoded message's mid is its
@@ -282,7 +304,9 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
         }
         PiRole::BashExecution => {
             if message.get("excludeFromContext").and_then(Value::as_bool) != Some(true) {
-                push_message_text(&mut content, &mut block_metas, bash_execution_text(message));
+                let (text, output) = bash_execution(message);
+                push_message_text(&mut content, &mut block_metas, text);
+                content[0].shell_output = Some(output);
             }
         }
         PiRole::BranchSummary => push_message_text(
@@ -341,8 +365,14 @@ fn classify_row(index: usize, row: &Value) -> Result<(&str, &Value, PiRole), PiD
     Ok((id, message, role))
 }
 
-/// Pi 1.8.0 `bashExecutionToText`, with `bashTruncationNote` for a truncated result.
+#[cfg(test)]
 fn bash_execution_text(message: &Value) -> String {
+    bash_execution(message).0
+}
+
+/// Pi 1.8.0 `bashExecutionToText`, with `bashTruncationNote` for a truncated result, and where in that text the output
+/// stands. A command can hold the same words, so the place is counted from the pieces.
+fn bash_execution(message: &Value) -> (String, Range<usize>) {
     let field = |key| message.get(key).and_then(Value::as_str);
     let command = field("command").unwrap_or_default();
     let output = field("output").filter(|output| !output.is_empty());
@@ -360,15 +390,18 @@ fn bash_execution_text(message: &Value) -> String {
     };
     // The pieces borrow the row and the text is sized once, so a long output is copied once.
     let mut pieces = vec!["Ran `", command, "`\n"];
+    pieces.extend(output.map(|_| "```\n"));
+    let start: usize = pieces.iter().map(|piece| piece.len()).sum();
+    let place = start..start + output.map_or(0, str::len);
     match output {
-        Some(output) => pieces.extend(["```\n", output, "\n```"]),
+        Some(output) => pieces.extend([output, "\n```"]),
         None => pieces.push("(no output)"),
     }
     pieces.extend(status.as_deref());
     if message.get("truncated").and_then(Value::as_bool) == Some(true) {
         pieces.extend(["\n\n[Output truncated", note[0], note[1], "]"]);
     }
-    pieces.concat()
+    (pieces.concat(), place)
 }
 
 /// Pi's `${exitCode}` uses JavaScript number formatting: JavaScript reads every JSON number as
@@ -2293,6 +2326,28 @@ mod tests {
                 "timestamp": 9
             } }))]
         );
+    }
+
+    /// Where the output stands is read by the daemon alone: no JSON carries it, no comparison sees it, and an edit takes it
+    /// away.
+    #[test]
+    fn the_place_of_a_bash_output_stays_in_the_decoded_block() {
+        let decoded = decode(&[
+            json!({ "role": "bashExecution", "command": "ls", "output": "ls", "exitCode": 0,
+            "cancelled": false, "truncated": false, "timestamp": 1 }),
+        ]);
+        let mut block = decoded.messages[0].ck.content()[0].clone();
+        assert_eq!(block.shell_output, Some(13..15));
+        let mut json = serde_json::to_value(&block).unwrap();
+        assert_eq!(
+            json.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["kind"]
+        );
+        json["shell_output"] = json!({ "start": 13, "end": 15 });
+        let read: WireBlock = serde_json::from_value(json).unwrap();
+        assert_eq!((&read.shell_output, &read), (&None, &block));
+        block.kind_mut();
+        assert_eq!(block.shell_output, None);
     }
 
     #[test]

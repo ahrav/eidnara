@@ -6,14 +6,17 @@ import lock from "../../../../release/production-inputs.lock.json";
 import { armSpec, keyedToolName } from "./arms";
 import { readOutput } from "./command-arm";
 import { armOf } from "./compare";
+import { longestWaitMs } from "./deadline";
 import {
     fill,
     type HarnessCommand,
     type HarnessFile,
     parseHarness,
+    parseInputs,
     programOf,
     readHarness,
 } from "./harness-file";
+import { inventedInputs } from "./invented-harness";
 
 const TRACKED = resolve(import.meta.dir, "../../harnesses");
 const tracked = (name: string) => readHarness(join(TRACKED, `${name}.json`));
@@ -254,5 +257,28 @@ describe("readOutput", () => {
             expect(readOutput(JSON.stringify(value), { ...at, textAt })).toEqual(nothing);
         const own = JSON.stringify({ constructor: { name: "said" } });
         expect(readOutput(own, { ...at, textAt: "constructor.name" }).answer).toBe("said");
+    });
+});
+
+describe("a run's inputs", () => {
+    it("take a deadline up to what an arm's timers hold", () => {
+        // A timer over 2^31 - 1 ms fires at once.
+        const [timer, longest] = [2_147_483_647, 1_073_561_823];
+        expect(parseInputs(JSON.stringify(inventedInputs(longest))).time.task_deadline_ms).toBe(
+            longest,
+        );
+        expect(longestWaitMs(longest)).toBeLessThanOrEqual(timer);
+        expect(longestWaitMs(longest + 1)).toBeGreaterThan(timer);
+    });
+
+    it("take a pause up to the longest sleep, and refuse a longer one by its name", () => {
+        for (const name of ["pace_ms", "session_gap_ms"] as const) {
+            const given = (ms: number) => {
+                const inputs = inventedInputs(120_000);
+                return JSON.stringify({ ...inputs, time: { ...inputs.time, [name]: ms } });
+            };
+            expect(parseInputs(given(2_147_483_647)).time[name]).toBe(2_147_483_647);
+            expect(() => parseInputs(given(2_147_483_648))).toThrow(`time.${name} is over`);
+        }
     });
 });

@@ -931,15 +931,13 @@ impl Paired for WriteAnswer {
             WriteBody::Answered(WriteOutcome::Written { key, revision }) => match form {
                 WriteForm::Put(_) => true,
                 WriteForm::Correct(it) => *key == it.key && *revision != it.revision,
-                WriteForm::Retire(it) => (key, *revision) == (&it.key, it.revision),
-                WriteForm::Refer(it) => (key, *revision) == (&it.key, it.revision),
+                WriteForm::Retire(_) | WriteForm::Refer(_) => form.pair() == Some((key, *revision)),
             },
             WriteBody::Answered(WriteOutcome::Changed { key, revision }) => {
                 match (source.as_str(), form) {
-                    ("memory", WriteForm::Correct(it)) => {
-                        (key, *revision) != (&it.key, it.revision)
+                    ("memory", WriteForm::Correct(_) | WriteForm::Retire(_)) => {
+                        form.pair() != Some((key, *revision))
                     }
-                    ("memory", WriteForm::Retire(it)) => (key, *revision) != (&it.key, it.revision),
                     (HOST_REFERENCES_SOURCE, WriteForm::Retire(it)) => {
                         *key == it.key && *revision != it.revision
                     }
@@ -947,7 +945,7 @@ impl Paired for WriteAnswer {
                     _ => false,
                 }
             }
-            WriteBody::Answered(WriteOutcome::Missing) => !matches!(form, WriteForm::Put(_)),
+            WriteBody::Answered(WriteOutcome::Missing) => form.pair().is_some(),
             WriteBody::Refused {
                 refusal: Refusal::RecordProtected,
             } => matches!(form, WriteForm::Correct(_) | WriteForm::Retire(_)),
@@ -979,7 +977,7 @@ impl Paired for EndAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ReferForm, WriteForm, WriteRequest};
+    use crate::{ReferForm, RetireForm, WriteForm, WriteRequest};
 
     /// A `refer` built in Rust, which no decoder has counted, is in range with 16 fields and out of it with 17, at no bytes.
     #[test]
@@ -1469,10 +1467,12 @@ mod tests {
     thread_local! {
         /// The held clock: an instant, and how many more readings give it before the clock jumps.
         static HELD: std::cell::Cell<Option<(Instant, u32)>> = const { std::cell::Cell::new(None) };
+        /// How far the clock jumps.
+        static JUMP: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::from_secs(10)) };
     }
 
-    /// A clock that stands still for the readings its test allows and then stands ten seconds on, as the real one
-    /// does for a thread that loses the processor between two readings.
+    /// A clock that stands still for the readings its test allows and then stands on by its jump, ten seconds where the
+    /// test sets no other, as the real one does for a thread that loses the processor between two readings.
     fn held_clock() -> Instant {
         HELD.with(|held| {
             let (at, readings) = held.get().expect("the test holds the clock");
@@ -1481,7 +1481,7 @@ mod tests {
                     held.set(Some((at, left)));
                     at
                 }
-                None => at + Duration::from_secs(10),
+                None => at + JUMP.get(),
             }
         })
     }
@@ -1528,6 +1528,63 @@ mod tests {
                 "the waiting line was read"
             );
         }
+    }
+
+    /// Writes through `client` under `deadline_ms`, with `event` of the request's id sent once the line is handed over.
+    fn write_answered(
+        (mut client, wake, queue): (Client, SyncSender<Event>, Receiver<Vec<u8>>),
+        deadline_ms: u32,
+        event: fn(&str) -> Event,
+    ) -> (Client, Reply<WriteAnswer>) {
+        let answering = thread::spawn(move || {
+            let written = queue.recv_timeout(Duration::from_secs(5)).unwrap();
+            let request = crate::decode_request(&written).expect("a `write`");
+            wake.send(event(request.request_id())).unwrap();
+        });
+        let reply = client.write(WriteRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            source: "memory".to_owned(),
+            write_id: "a-lamp".to_owned(),
+            deadline_ms,
+            form: WriteForm::Retire(RetireForm {
+                key: "k-1".to_owned(),
+                revision: 4,
+            }),
+        });
+        answering.join().unwrap();
+        (client, reply)
+    }
+
+    /// A `write` takes its answer until the request's own deadline and the grace of 250 ms have passed since its hand-over,
+    /// and none from that instant on. The clock stands still until the answer is read and then stands a nanosecond short of
+    /// the instant, or at it. Rejects a wait of one length for every request, and one without the grace.
+    #[test]
+    fn a_write_waits_for_its_own_deadline_and_the_grace() {
+        let missing = |id: &str| line(&format!(r#"{{"request_id":"{id}","outcome":"missing"}}"#));
+        for deadline_ms in [4000, 5000] {
+            let cutoff = Duration::from_millis(u64::from(deadline_ms) + 250);
+            for (jump, in_time) in [(cutoff - Duration::from_nanos(1), true), (cutoff, false)] {
+                let mut bare = bare_client(false);
+                // The call, the hand-over and the time left.
+                hold_clock(&mut bare.0, 3);
+                JUMP.set(jump);
+                let (_, reply) = write_answered(bare, deadline_ms, missing);
+                assert_eq!(matches!(reply, Reply::Answer(_)), in_time, "{jump:?}");
+            }
+        }
+    }
+
+    /// A `write` that is pending when the output ends is answered `unavailable` there, with its deadline still to come, and the
+    /// gateway is ended. The clock stands still, so a client that waits on past the end is seen by its open gateway.
+    #[test]
+    fn a_write_pending_at_the_end_of_the_output_ends_the_gateway() {
+        let mut bare = bare_client(false);
+        hold_clock(&mut bare.0, u32::MAX);
+        let (mut client, reply) = write_answered(bare, 5000, |_| Event::End);
+        assert_eq!(reply, Reply::Unavailable);
+        assert!(client.lines.is_none(), "the gateway is ended");
+        assert!(client.take_end() && !client.take_end());
     }
 
     /// A held line that the writer frees once the line's time from the call has passed is not handed over. The

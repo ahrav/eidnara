@@ -23,6 +23,7 @@ import {
 } from "../../plugin/rust-tool-backends";
 import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { newNameText } from "../../shared/changed-name";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import { FLUSH_STATUS_TIMEOUT_MS } from "../../shared/flush-answer";
@@ -70,6 +71,7 @@ import {
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
 import { createModelLimits, getSdkWindowUnderFloor } from "../../shared/models-dev-cache";
+import { personLine, sessionNameLines } from "../../shared/named-person";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
 import { openCodeCommandWord } from "../../shared/opencode-command-word";
@@ -137,7 +139,11 @@ import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-notification";
-import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
+import {
+    knownSessionDirectory,
+    resolveSessionDirectory,
+    type SessionDirectoryResolver,
+} from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
@@ -304,6 +310,9 @@ function note(noticed: Noticed, sessionId: string): () => boolean {
  * deleted one. Each directory has an instance of its own in the process. */
 const heldNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
 const otherStoreNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+
+/** The notice of a changed name, once in the process. Each directory has an instance of its own there. */
+export const newNameNoticed: Noticed = new BoundedSessionMap(1);
 
 export function createEidnaraHook(deps: EidnaraDeps) {
     const contextUsageMap =
@@ -575,13 +584,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
      * names each once, and the list of memories shows them until the session ends or this process. */
     const rejectedRepeats = new BoundedSessionMap<string[]>(MAX_LIVE_USAGE_SESSIONS);
-    /** Sessions in whose terminal the user was told that their memory belongs to another folder: the refusal lasts, so it
+    /** Sessions in whose terminal the user was told that their messages are refused for memory: the refusal lasts, so it
      * is named once. Where the other terminals alone could be told, the first one that shows the session is told as well. */
     const foreignWarned: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const foreignWarnedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const warnForeignSession = (sessionId: string): void => {
         if (foreignWarned.has(sessionId)) return;
-        const here = () => foreignSessionNotice("start a new session");
+        const here = foreignSessionNotice;
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
@@ -916,9 +925,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
     const offerCommandLine = (sessionId: string, words: string): void => {
+        if (untypedRun) return;
+        void tellNewName(sessionId).catch(() => undefined);
         // Nothing else holds the line. So where the session has no name yet this folder stands for it, and the offer asks
         // again behind its one read of the session.
-        if (untypedRun || captureDisabled(sessionId, deps.directory)) return;
+        if (captureDisabled(sessionId, deps.directory)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
         const tell = (reason: string, cause?: unknown): void => {
@@ -980,7 +991,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             });
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
-        if (isCaptureClosing || captureDisabled(sessionId)) return;
         try {
             const messages = [
                 ...openCodeCaptureMessages(
@@ -994,6 +1004,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ),
             ];
             if (messages.length === 0) return;
+            void tellNewName(sessionId).catch(() => undefined);
+            if (isCaptureClosing || captureDisabled(sessionId)) return;
             void offerUserMessages(sessionId, messages).catch((error) => {
                 log(`memory capture user checkpoint pending: ${failureMessage(error)}`);
                 logFact("capture", { event: "pending", ...errorFields(error) }, sessionId);
@@ -1022,6 +1034,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
         });
         if (messages.length === 0) return;
+        void tellNewName(sessionId, state?.time?.end).catch(() => undefined);
         const readAgain = (): void => {
             const before = readAgainFrom.peek(sessionId);
             const alone = before === undefined || before.messageId === messageId;
@@ -1687,6 +1700,37 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
+    /** Tells the user, once in the process, that the user's file names another person than the session goes by, and as the status
+     * does, under whose name its memory commands read where that is another one: in the session's own terminals, and by OpenCode's
+     * toast, which reaches each of its terminals, where none has Eidnara's part. It comes with what was typed at `typedAt`, and not
+     * ahead of it. A fork copies what was typed before it began, and nobody types in a subagent's session. At its turn the notice
+     * is dropped where its words no longer hold, and then, as where nobody could see it, the next typed message tries again. */
+    const tellNewName = async (sessionId: string, typedAt = Date.now()): Promise<void> => {
+        const text = () => {
+            const projectRoot = knownSessionDirectory(sessionDirectoryDeps, sessionId);
+            const isNamed = namedDirectoryBySession.get(sessionId) === projectRoot;
+            const person = moduleClient.personOf?.(sessionId, projectRoot);
+            const memory = isNamed ? kernelClient({ sessionId, projectRoot }) : undefined;
+            const changed = newNameText(person);
+            // Of the status's lines on names, the one of the session's own says nothing new.
+            const beside = sessionNameLines(person, memory).replace(personLine(person), "");
+            return changed && changed + beside;
+        };
+        if (newNameNoticed.size > 0 || text() === undefined) return;
+        // OpenCode says whose the session is, by a read that pins no root for its route, also where it fails.
+        const {
+            sessionDirectoryBySession: _,
+            sessionMetadataReadStateBySession: __,
+            ...own
+        } = sessionDirectoryDeps;
+        if (!sessionOrigins.has(sessionId)) await resolveSessionDirectory(own, sessionId);
+        const message = text();
+        if (message === undefined) return;
+        const isOwn = () => (ownSessionCreatedAt(sessionId) ?? Number.POSITIVE_INFINITY) <= typedAt;
+        const holds = () => isOwn() && text() === message && !isUnattended();
+        // Two sessions can wait for that read at once, and the process has one notice.
+        noticeOnce(newNameNoticed, sessionId, message, true, holds, true, "process");
+    };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
         if (subagentSessions.has(sessionId)) return;
         void showHostToast(deps.client, {
@@ -1987,9 +2031,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const isOfThisProject = (sessionId: string) =>
         isOfLoadedProject(namedDirectoryBySession.get(sessionId), deps.directory);
 
+    const kernelClient = kernelClientResolver(deps.config, deps.lifetime);
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
-        kernelClient: kernelClientResolver(deps.config, deps.lifetime),
+        kernelClient,
         memoryOffSources: deps.config.memoryOffSources,
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,

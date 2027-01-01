@@ -1007,6 +1007,16 @@ impl WriteForm {
         }
     }
 
+    /// The pair that the form names; a `put` names none.
+    pub(crate) fn pair(&self) -> Option<(&str, u64)> {
+        match self {
+            Self::Put(_) => None,
+            Self::Correct(it) => Some((&it.key, it.revision)),
+            Self::Retire(it) => Some((&it.key, it.revision)),
+            Self::Refer(it) => Some((&it.key, it.revision)),
+        }
+    }
+
     fn in_range(&self) -> bool {
         let pair_ok =
             |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;

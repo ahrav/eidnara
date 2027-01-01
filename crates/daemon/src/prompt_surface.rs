@@ -176,7 +176,7 @@ pub struct GuidanceAsset {
     pub fallback: bool,
 }
 
-/// Frozen per-session prompt-surface inputs.
+/// The prompt-surface inputs that one reader of a session has frozen.
 ///
 /// `tool_descriptions` keys are tool IDs. `BTreeMap` ordering makes derived identities independent of insertion order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,6 +220,19 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
             bytes: light.unwrap_or(full),
             fallback: light.is_none(),
         },
+    }
+}
+
+/// The authored guidance for a route whose memory is off: that of [`guidance_asset`] less what it says of `eidnara_memory`, with no word that the other lacks. So a change of the one is a change of both.
+pub fn memory_off_guidance(preset: PromptSurfacePreset, variant: GuidanceVariant) -> &'static str {
+    use {GuidanceVariant as V, PromptSurfacePreset as P};
+    match (preset, variant) {
+        (P::Full, V::Full) => include_str!("../assets/guidance_primary_memory_off.txt"),
+        (P::Full, V::NoReduce) => include_str!("../assets/guidance_no_reduce_memory_off.txt"),
+        (P::Light, V::Full) => include_str!("../assets/guidance_light_primary_memory_off.txt"),
+        (P::Light, V::NoReduce) => {
+            include_str!("../assets/guidance_light_no_reduce_memory_off.txt")
+        }
     }
 }
 
@@ -418,6 +431,22 @@ fn hex_digest(bytes: impl AsRef<[u8]>) -> String {
         .collect()
 }
 
+/// The built-in guidance of each route, with memory on and off.
+#[cfg(test)]
+pub(crate) fn every_guidance() -> impl Iterator<Item = &'static str> {
+    let presets = [PromptSurfacePreset::Full, PromptSurfacePreset::Light];
+    presets.into_iter().flat_map(|preset| {
+        [GuidanceVariant::Full, GuidanceVariant::NoReduce]
+            .into_iter()
+            .flat_map(move |variant| {
+                [
+                    guidance_asset(preset, variant).bytes,
+                    memory_off_guidance(preset, variant),
+                ]
+            })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -587,7 +616,7 @@ mod tests {
             shape("value", MarkerForm::Entry),
             shape("", MarkerForm::Entry),
         ]);
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             let paragraph = guidance
                 .lines()
                 .find(|line| line.contains(&shape("value", MarkerForm::Splice)))
@@ -617,7 +646,7 @@ mod tests {
     #[test]
     fn no_guidance_holds_text_the_secret_scanner_flags() {
         let redactor = context_core::redaction::Redactor::new().unwrap();
-        for guidance in BUILT_IN_GUIDANCE {
+        for guidance in every_guidance() {
             assert_eq!(redactor.redact(guidance).unwrap().detections, []);
         }
     }

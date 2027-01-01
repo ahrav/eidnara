@@ -148,6 +148,9 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     for says in [
         "This tool is not read-only",
         "A call repeated under its `write_id` has no further effect.",
+        "repeat the call with the same `write_id` and arguments a limited number of times, on the same store, workspace \
+         and principal alone (elsewhere it is a new write), or report that its outcome is unknown.",
+        "take a new one only for a write you never sent",
         "A record written with this tool is found by a search of memory; Pi and OpenCode give it no line of its own in a \
          session's memory, but a line on the user's own statement can quote it where the two disagree. Pi and OpenCode \
          give their sessions, without a search, what a user typed there; this tool writes nothing of that kind.",
@@ -999,8 +1002,9 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
     assert_eq!(launched["capabilities"], served_to_tools(2), "{log}");
 }
 
-/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`
-/// and `end`. No tool and no method sends either: each as a tool's name is an unknown tool, as a method an unknown
+/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`,
+/// `end`, `capture` and `infer`. No tool and no method sends one of the three requests: each as a tool's name is an unknown
+/// tool, as a method an unknown
 /// method, and the contract's own line of each is no request of the protocol, where a mode that hands the line on to the
 /// gateway answers the contract's word. Behind them the alias still answers `denied` and no record, and the Find of the
 /// bound workspace the same results and reports. The launch's binding keeps `memory` alone, so the gateway denies a
@@ -1016,7 +1020,7 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut bind = bind("launch", "ws-bound")["bind"].take();
     bind["versions"] = json!([2]);
     bind["sources"] = json!(["memory", "team"]);
-    bind["operations"] = json!(["find", "read", "reach", "end"]);
+    bind["operations"] = json!(["find", "read", "reach", "end", "capture", "infer"]);
     let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
     let search = |server: &mut Process, id: u64, source: &str| {
         let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
@@ -1033,7 +1037,9 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let mut ids = 2..;
     let mut next = || ids.next().expect("an id");
     let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
-    for (operation, arguments) in [("reach", reach), ("end", json!({}))] {
+    let part = json!({"id": "a-part", "by": "user", "text": "a lantern of mine"});
+    let offer = json!({"deadline_ms": 1000, "offer": {"parts": [part]}});
+    for (operation, arguments) in [("reach", reach), ("end", json!({})), ("capture", offer)] {
         for name in [operation.to_owned(), format!("memory_{operation}")] {
             server.send(call(next(), &name, &arguments.to_string()).as_bytes());
             let error = json!({"code": -32602, "message": "Unknown tool"});
@@ -1904,6 +1910,62 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     }
 }
 
+/// KTD14: the mode serves no `host_references`, since no host stands between a result and its reader. A launch that lists
+/// the source beside `memory` answers a Find of `memory` as the plain gateway does and reports the source `denied`, for a
+/// reference that the plain gateway of the same Bind hands in and finds. Rejects a mode that keeps the sources of its
+/// launch.
+#[tokio::test]
+async fn a_launch_that_allows_host_references_serves_none_of_them() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    seeded(&daemon, &put("ws-pointed", "one", "a lantern stands")).await;
+    let mut bind = bind("b-1", "ws-pointed");
+    bind["bind"]["versions"] = json!([2]);
+    bind["bind"]["sources"] = json!(["memory", "host_references"]);
+    bind["bind"]["operations"] = json!(["find", "read", "write"]);
+    let mut plain = started(&daemon, &[]).await;
+    let handle = handle_of(&plain.exchange(&bind), "b-1");
+    let handed_in = plain.exchange(
+        &json!({"write": {"request_id": "w-1", "handle": handle, "source": "host_references",
+        "write_id": "a-lamp", "deadline_ms": 5000,
+        "refer": {"key": "doc-1", "revision": 7, "order": 1, "fields": ["lantern"]}}}),
+    );
+    assert_eq!(handed_in["outcome"], "written", "{handed_in}");
+    let mut both = find("f-1", &handle, "lantern");
+    both["find"]["sources"] = json!(["memory", "host_references"]);
+    let found = plain.exchange(&both);
+    assert_eq!(found["results"][1]["key"], "doc-1", "{found}");
+
+    let mut server = Process::start(
+        daemon.fixture.root(),
+        &["--tools", &bind["bind"].to_string()],
+    );
+    let served = [WITH_RESULTS.to_owned(), label_block("inferred")];
+    let of_memory = find("r", &handle, "lantern");
+    let line = compared(&mut plain, &mut server, 1, of_memory, &served);
+    let of_memory: Value = serde_json::from_str(&line).expect("an answer");
+    let denied = json!({"source": "host_references", "outcome": "denied"});
+    let nothing = json!([]);
+    for (id, sources, results, reports) in [
+        (
+            2,
+            json!(["memory", "host_references"]),
+            &of_memory["results"],
+            json!([of_memory["sources"][0], denied]),
+        ),
+        (3, json!(["host_references"]), &nothing, json!([denied])),
+    ] {
+        let arguments = json!({"query": "lantern", "sources": sources, "limit": 8}).to_string();
+        let result = result(&mut server, &call(id, "memory_find", &arguments));
+        let answer =
+            json!({"request_id": format!("call-{id}"), "results": results, "sources": reports});
+        assert_eq!(result["structuredContent"], answer);
+    }
+    let log = server.finish().2;
+    assert_eq!(notes(&log)[0]["capabilities"], served_to_tools(2), "{log}");
+    assert_eq!(plain.finish().0, 0);
+}
+
 /// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's
 /// `request_id` is the one of its line in the log, which is held whole. No call has the launch's own id: a launch that
 /// takes `call-1` leaves it to the launch, and so does one that takes `call-2`, where a mode that gave way to the first
@@ -2030,12 +2092,15 @@ async fn a_server_keeps_the_memory_switch_its_launch_found() {
         ];
         lines.map(|line| result(server, &line))
     };
+    let tip = daemon.tip().await;
     let [found, read, wrote] = answers(&mut off);
+    assert_eq!(daemon.tip().await, tip, "a denied write commits nothing");
     assert_eq!(found, nothing_found());
     assert_eq!(read["structuredContent"]["outcome"], "missing", "{read}");
     assert_eq!(wrote["structuredContent"]["outcome"], "denied", "{wrote}");
     let [found, read, wrote] = answers(&mut on);
     assert_eq!(wrote["structuredContent"]["outcome"], "written", "{wrote}");
+    assert!(daemon.tip().await > tip, "the write is a first one");
     let results = &found["structuredContent"]["results"];
     assert_eq!(results[0]["key"], kept["object_id"], "{found}");
     assert_eq!(read["structuredContent"]["outcome"], "content", "{read}");

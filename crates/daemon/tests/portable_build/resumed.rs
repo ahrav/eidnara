@@ -41,7 +41,12 @@ pub(super) fn project(
 }
 
 /// Seeds a memory of the project `name`, `author`'s own where one is given.
-fn put(provider: &mut BuildProvider, name: &str, summary: &str, author: Option<&str>) -> Stored {
+pub(super) fn put(
+    provider: &mut BuildProvider,
+    name: &str,
+    summary: &str,
+    author: Option<&str>,
+) -> Stored {
     let memory = Memory {
         content: MemoryContent {
             category: "DECISION".to_owned(),
@@ -233,10 +238,10 @@ fn content(id: usize, revision: u64, label: Option<&str>) -> String {
     answer(id, content)
 }
 
-/// The command of a scripted gateway, which writes each request line to `log` and gives it the next of `answers`. It ends
-/// at a line that none is left for, and at the end of its input.
-fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
-    let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; printf '%s\n' "$1"; shift; done"#;
+/// The command of a scripted gateway, which writes each request line to `log` and gives it the next of `answers`, or
+/// nothing where that is empty. It ends at a line that none is left for, and at the end of its input.
+pub(super) fn scripted(log: &Path, answers: &[String]) -> Vec<OsString> {
+    let serve = r#"while read -r l; do printf '%s\n' "$l" >> "$0"; [ $# -gt 0 ] || exit 0; [ -z "$1" ] || printf '%s\n' "$1"; shift; done"#;
     let shell = ["sh", "-c", serve].map(OsString::from).into_iter();
     let answers = answers.iter().map(OsString::from);
     shell.chain([log.into()]).chain(answers).collect()

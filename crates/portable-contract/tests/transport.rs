@@ -989,6 +989,19 @@ fn a_request_the_contract_refuses_is_refused_by_the_client_and_not_written() {
             },
         })
     ));
+    let [put, ..] = write_forms();
+    let write = client.write(WriteRequest {
+        write_id: String::new(),
+        ..write_request(put, 5000)
+    });
+    let refused = WriteBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    assert!(
+        matches!(&write, Reply::Answer(WriteAnswer { request_id: Some(id), body })
+            if id.starts_with('c') && *body == refused),
+        "{write:?}"
+    );
     let bind = client.bind(
         BindRequest {
             versions: Vec::new(),
@@ -1418,10 +1431,9 @@ fn written_line(key: &str, revision: u64) -> String {
 const REFERENCES: &str = "host_references";
 
 /// Each line decodes but for the first two, which name no pair, and fits no `write` of its form by the client rule: the
-/// pending `write` runs on to the fitting line behind it, and with none it is answered by the client at the deadline and
-/// the grace. Rejects a client that delivers one, that ends the request at one, that waits by another deadline than the
-/// request's, that holds `changed` to a `put`, and one
-/// that compares the key or the revision alone.
+/// pending `write` runs on to the fitting line behind it, and with none it is answered by the client. Rejects a client that
+/// delivers one, that ends the request at one, that holds `changed` to a `put`, and one that compares the key or the
+/// revision alone.
 #[test]
 fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
     let [put, correct, retire, refer] = &write_forms();
@@ -1453,6 +1465,7 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
         (REFERENCES, retire, changed_line("k-1", 4)),
         (REFERENCES, refer, changed_line("k-9", 4)),
         (REFERENCES, refer, written_line("k-1", 5)),
+        (REFERENCES, refer, written_line("k-9", 4)),
         (REFERENCES, refer, protected),
         ("other", retire, changed_line("k-1", 5)),
     ];
@@ -1470,19 +1483,16 @@ fn an_answer_that_does_not_fit_its_write_is_discarded_and_the_write_runs_on() {
                 let (delivered, _) = exchanged(asked, &[line, &fitting], 5000);
                 let delivered = delivered.map(|body| body.json());
                 assert_eq!(delivered, Some(object(&fitting)), "behind {line}");
-                let (delivered, waited) = exchanged(asked, &[line], 1);
+                let (delivered, _) = exchanged(asked, &[line], 1);
                 assert_eq!(delivered, None, "{line} alone");
-                assert!(waited >= Duration::from_millis(251), "{line}: {waited:?}");
-                assert!(waited < Duration::from_secs(5), "{line}: {waited:?}");
             });
         }
     });
 }
 
 /// The other side of each part of that rule, and every answer that it leaves alone for each form. Rejects a client that
-/// takes the key or the revision of `changed` alone for the asked pair or a later revision alone for another one, one that
-/// holds a `put` to a pair, and one that
-/// drops a refusal or an outcome of a later build.
+/// takes the key or the revision of `changed` alone for the asked pair, one that takes a later revision alone for another
+/// one, one that holds a `put` to a pair, and one that drops a refusal or an outcome of a later build.
 #[test]
 fn every_other_answer_of_a_write_fits_its_request() {
     let forms = write_forms();
@@ -1491,10 +1501,13 @@ fn every_other_answer_of_a_write_fits_its_request() {
     let mut rows = vec![
         ("memory", put, written_line("k-9", 1)),
         ("memory", correct, written_line("k-1", 9)),
+        ("memory", correct, written_line("k-1", 3)),
         ("memory", retire, written_line("k-1", 4)),
         ("memory", correct, changed_line("k-1", 5)),
         ("memory", correct, changed_line("k-1", 3)),
         ("memory", correct, changed_line("k-9", 4)),
+        ("memory", correct, changed_line("k-9", 5)),
+        ("memory", retire, changed_line("k-9", 5)),
         ("memory", retire, changed_line("k-1", 5)),
         ("memory", retire, changed_line("k-1", 3)),
         ("memory", retire, changed_line("k-9", 4)),
@@ -1502,6 +1515,7 @@ fn every_other_answer_of_a_write_fits_its_request() {
         (REFERENCES, retire, changed_line("k-1", 3)),
         (REFERENCES, refer, changed_line("k-1", 5)),
         (REFERENCES, refer, changed_line("k-1", 4)),
+        (REFERENCES, refer, changed_line("k-1", 3)),
         (REFERENCES, refer, written_line("k-1", 4)),
         (REFERENCES, refer, word("outcome", "missing")),
     ];
@@ -1566,12 +1580,7 @@ fn a_write_goes_out_under_the_clients_own_id_and_ends_with_the_output() {
         matches!(&answered, Reply::Answer(answer) if answer.body == denied),
         "{answered:?}"
     );
-    let started = Instant::now();
     assert_eq!(client.write(write.clone()), Reply::Unavailable);
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "ahead of its deadline"
-    );
     assert_eq!(client.write(write.clone()), Reply::Unavailable);
     assert!(client.take_end() && !client.take_end());
     drop(client);

@@ -44,10 +44,11 @@ import {
     saidWhileOff,
     writeCaptureOffFiles,
 } from "../testing/capture-off-files";
+import { CAPTURE_QUEUE, ONE_RESTS } from "../testing/capture-queue-block";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
-import { ALICE, ALICE_LINE, evenBlanks } from "../testing/named-person";
+import { ALICE, ALICE_LINE, evenBlanks, memoryReadsAs } from "../testing/named-person";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
 import {
     BoundedTtlCache,
@@ -101,7 +102,13 @@ function register(
     admission: ConfigAdmission = ADMITTED,
     sources: LoadedOffSources = {},
     personOf?: (sessionId: string, projectRoot: string) => NamedPerson | undefined,
-): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
+): {
+    handlers: Map<string, Handler>;
+    calls: string[];
+    roots: string[];
+    looks: unknown[];
+    client: RustModeModuleClient;
+} {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
     const roots: string[] = [];
@@ -137,7 +144,7 @@ function register(
         foldAuthority,
         lifetime,
     });
-    return { handlers, calls, roots, looks };
+    return { handlers, calls, roots, looks, client: rustModeModuleClient };
 }
 
 /** OpenCode's client as the polls use it: it answers with the session's record, or fails where `named` gives `null`. */
@@ -260,20 +267,32 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    test("status-detail says the name that the session's route was opened with, or that there is none", async () => {
+    // Rejects a status that reads one route, a second name where both agree, none where memory is off, where the user's list and
+    // three marks still go out under it, and one for a session of no instance here, where nobody knows whether the memory
+    // commands refuse it.
+    test("status-detail says the name that the session's route was opened with, or that there is none, and that of its memory commands where it is another", async () => {
         const sessionId = "ses-handler-person";
-        configurePrincipal({ ...ALICE, name: "mallory" });
+        const mallory = { ...ALICE, name: "mallory" };
+        const off = { memory: { enabled: false } };
         try {
-            for (const [person, line] of [
-                [ALICE, ALICE_LINE],
-                [undefined, "Name: none"],
+            // No route of the memory commands is open, so they read as the name of now.
+            for (const [person, now, line, overrides = {}, named = () => process.cwd()] of [
+                [ALICE, mallory, `${ALICE_LINE}\n${memoryReadsAs("mallory")}`],
+                [ALICE, undefined, `${ALICE_LINE}\n${memoryReadsAs()}`],
+                [undefined, mallory, `Name: none\n${memoryReadsAs("mallory")}`],
+                [ALICE, { ...ALICE }, ALICE_LINE],
+                [undefined, undefined, "Name: none"],
+                [ALICE, mallory, `${ALICE_LINE}\n${memoryReadsAs("mallory")}`, off],
+                [ALICE, mallory, ALICE_LINE, {}, () => null],
             ] as const) {
-                const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                configurePrincipal(now);
+                const none = [undefined, undefined, undefined, undefined] as const;
                 const asked: unknown[] = [];
                 const { handlers } = register(
-                    {},
+                    overrides,
                     DAEMON_STATUS,
                     ...none,
+                    named,
                     undefined,
                     undefined,
                     (...session) => {
@@ -292,6 +311,56 @@ describe("registerRpcHandlers", () => {
             }
         } finally {
             configurePrincipal(undefined);
+        }
+    });
+
+    // Rejects the name of the configuration in the place of the open route's, the route at the checkout's root, over which the
+    // agent's memory tools go, and a line for a session that the memory commands refuse, whose directory is a fallback.
+    test("status-detail says the name of the route that the memory commands go over, below the root of a checkout too", async () => {
+        const tree = checkoutTree();
+        const sessionId = "ses-handler-below";
+        const names = new Map([
+            [tree.first, "carol"],
+            [tree.below, "bob"],
+        ]);
+        const personOf = spyOn(HostModuleTransport.prototype, "personOf").mockImplementation(
+            (id, root) => ({ ...ALICE, name: (id === sessionId && names.get(root)) || "mallory" }),
+        );
+        try {
+            // The instance that owns the session has not looked for its directory in the last one, and another one polls.
+            for (const [pinned, line, isNamed = pinned !== undefined] of [
+                [tree.below, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
+                [tree.first, ALICE_LINE],
+                [tree.below, ALICE_LINE, false],
+                [undefined, `${ALICE_LINE}\n${memoryReadsAs("bob")}`],
+            ] as const) {
+                const live = createLiveSessionState();
+                if (pinned !== undefined) live.sessionDirectoryBySession.set(sessionId, pinned);
+                if (isNamed) live.namedDirectoryBySession.set(sessionId, tree.below);
+                const lifetime = new AbortController();
+                const of = (state: typeof live, directory: string) =>
+                    register(
+                        {},
+                        DAEMON_STATUS,
+                        state,
+                        undefined,
+                        lifetime.signal,
+                        directory,
+                        () => tree.below,
+                        undefined,
+                        undefined,
+                        () => ALICE,
+                    ).handlers;
+                const own = of(live, tree.below);
+                const handlers = isNamed ? own : of(createLiveSessionState(), tree.linked);
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                lifetime.abort();
+                const { personLine } = detail as unknown as StatusDetail;
+                expect(evenBlanks(personLine ?? "")).toBe(line);
+            }
+        } finally {
+            personOf.mockRestore();
+            tree.remove();
         }
     });
 
@@ -509,6 +578,58 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail tells a session with a name what waits under none", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_under_no_name });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-under-no-name",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith("2 messages from sessions here with no name set (");
+    });
+
+    test("status-detail names an archive's end where the daemon calls capture off, as it does for an archived project", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const status = { ...DAEMON_STATUS, waiting_under_no_name, capture: "off" };
+        const { handlers } = register(chain, status);
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-archived",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toEndWith(
+            " No session reads them while capture is off. To have them read, turn capture on (or have the project's memory restored, if its operator archived it), take the name out, restart and open a session here; what comes of them is kept for the project.",
+        );
+    });
+
+    test("status-detail tells what waits under no name of the folder that OpenCode named alone", async () => {
+        const waiting_under_no_name = { count: 2, oldest_at_ms: Date.now() - 60_000 };
+        const status = { ...DAEMON_STATUS, waiting_under_no_name };
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const elsewhere = () => "/named/elsewhere";
+        const pinnedFirst = (sessionId: string) => {
+            const live = createLiveSessionState();
+            live.sessionDirectoryBySession.set(sessionId, "/pinned/first");
+            return live;
+        };
+        const open = (live = createLiveSessionState(), named?: () => string) =>
+            register(chain, status, live, undefined, undefined, undefined, named);
+        for (const [sessionId, { handlers, calls }, isShown] of [
+            ["ses-unnamed", registerUnnamed(chain, status), false],
+            // A session of an instance here, and one of a folder that no instance here runs.
+            ["ses-pinned", open(pinnedFirst("ses-pinned")), false],
+            ["ses-pinned-away", open(pinnedFirst("ses-pinned-away"), elsewhere), false],
+            ["ses-named-away", open(undefined, elsewhere), true],
+        ] as const) {
+            const detail = await handlers.get("status-detail")?.({ sessionId });
+            expect(calls).toContain("session.status");
+            const { memoryNotice = "" } = detail as unknown as StatusDetail;
+            expect([sessionId, memoryNotice.includes("with no name set")]).toEqual([
+                sessionId,
+                isShown,
+            ]);
+        }
+    });
+
     test("status-detail names what capture gave up on", async () => {
         const chain = { history_summarizer: { model: "provider/summarizer" } };
         const { handlers } = register(chain, { ...DAEMON_STATUS, given_up: 1 });
@@ -516,6 +637,178 @@ describe("registerRpcHandlers", () => {
             sessionId: "ses-handler-loss",
         })) as unknown as StatusDetail;
         expect(detail.memoryNotice).toStartWith("Eidnara gave up on 1 message or part of a long");
+    });
+
+    test("status-detail says how many messages of all projects rest, and a poll of the sidebar asks for no queue", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const waiting_messages = { count: 1, oldest_at_ms: Date.now() - 60_000 };
+        const noticeWith = async (
+            status: object,
+            captureQueue?: RustModeModuleClient["captureQueue"],
+        ) => {
+            const { handlers, client } = register(chain, { ...DAEMON_STATUS, ...status });
+            Object.assign(client, { captureQueue });
+            const read = async (method: string) =>
+                (await handlers.get(method)?.({
+                    sessionId: "ses-rests",
+                })) as unknown as StatusDetail;
+            await read("sidebar-snapshot");
+            const polled = asked;
+            return { polled, notice: (await read("status-detail")).memoryNotice };
+        };
+        let asked = 0;
+        const rests = async () => {
+            asked += 1;
+            return { ...CAPTURE_QUEUE, paused: 1 };
+        };
+        const today = await noticeWith({ waiting_messages });
+        const resting = await noticeWith({ waiting_messages }, rests);
+        expect([resting.polled, asked]).toEqual([0, 1]);
+        expect(resting.notice).toBe(`${today.notice} ${ONE_RESTS}`);
+        expect((await noticeWith({}, rests)).notice).toBe(ONE_RESTS);
+        const late = await noticeWith({ waiting_messages }, async () => undefined);
+        expect(late.notice).toBe(today.notice);
+    });
+
+    test("status-detail asks for the queue once the status has come, and not where that took two seconds", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        try {
+            for (const [statusMs, order] of [
+                [1_999, ["status", "queue"]],
+                [2_000, ["status"]],
+            ] as const) {
+                const { handlers, client } = register({}, DAEMON_STATUS);
+                const { call } = client;
+                const came: string[] = [];
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await Bun.sleep(1);
+                        now += statusMs;
+                        came.push("status");
+                        return call(...args);
+                    },
+                    captureQueue: async () => void came.push("queue"),
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId: "ses-late" });
+                expect(detail?.error).toBeUndefined();
+                expect(came).toEqual([...order]);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    test("status-detail reads the status again where an event of the session came while it asked for the queue", async () => {
+        const { handlers, client, calls } = register({}, DAEMON_STATUS);
+        const { call } = client;
+        let segments = 4;
+        Object.assign(client, {
+            call: async (...args: Parameters<typeof call>) => {
+                await call(...args);
+                return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+            },
+            captureQueue: async () => {
+                segments = 9;
+                clearSessionPollCaches("ses-changed");
+                return undefined;
+            },
+        });
+        const detail = await handlers.get("status-detail")?.({ sessionId: "ses-changed" });
+        expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
+    });
+
+    // A cache drops an answer two seconds after it came, so the second read can go to the daemon with no event at all. Here
+    // the caches are emptied in place of that wait.
+    test("status-detail keeps the status it holds where the second read is late or fails", async () => {
+        let now = 0;
+        const clock = spyOn(performance, "now").mockImplementation(() => now);
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        try {
+            for (const [sessionId, queueCame, second] of [
+                ["ses-slow", 2_000, () => new Promise<never>(() => undefined)],
+                ["ses-gone", 0, () => Promise.reject(new Error("the daemon is gone"))],
+                // A second event of the session, during the second read.
+                ["ses-twice", 0, async () => clearSessionPollCaches("ses-twice")],
+            ] as const) {
+                now = 0;
+                const { handlers, client, calls } = register(chain, DAEMON_STATUS);
+                const { call } = client;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        const answer = await call(...args);
+                        if (calls.length === 1) return answer;
+                        await second();
+                        return { result: { ...DAEMON_STATUS, history_segment_count: 9 } };
+                    },
+                    captureQueue: async () => {
+                        now = queueCame;
+                        clearSessionPollCaches(sessionId);
+                        return { ...CAPTURE_QUEUE, paused: 1 };
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.error, detail?.history_segmentCount, calls.length]).toEqual([
+                    undefined,
+                    4,
+                    2,
+                ]);
+                expect(detail?.memoryNotice).toBe(ONE_RESTS);
+            }
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
+    // A memory read that fails rejects nothing: it answers with its state and no rows.
+    test("status-detail keeps the memories it holds where the second read brings none, and takes the second status", async () => {
+        const SEARCH = "explicit_search";
+        const more = (kernel: FakeKernel) => {
+            const third = { decision_kind: "PROJECT_RULES", summary: "Use tabs." };
+            kernel.seedDecision({ object_id: `mem_${"c".repeat(32)}`, ...third });
+        };
+        const fails = (kernel: FakeKernel) =>
+            kernel.surfaceStates.set(SEARCH, unavailable("store_unavailable"));
+        const unjudged = (kernel: FakeKernel) => {
+            more(kernel);
+            kernel.gatedSurfaceStates.set(SEARCH, unavailable("no_required_consumer"));
+        };
+        for (const [sessionId, changes, shown] of [
+            ["ses-store-failed", fails, [2, "available"]],
+            // The second read is the one shown where it brings the memories, under this state too.
+            ["ses-more", more, [3, "available"]],
+            ["ses-unjudged", unjudged, [3, "unavailable:no_required_consumer"]],
+        ] as const) {
+            const kernel = new FakeKernel();
+            seedMemories(kernel);
+            const reads = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+                async (request) => kernel.reply(request),
+            );
+            try {
+                const host = { connection_file: import.meta.path };
+                const { handlers, client, calls } = register({ host }, DAEMON_STATUS);
+                const { call } = client;
+                let segments = 4;
+                Object.assign(client, {
+                    call: async (...args: Parameters<typeof call>) => {
+                        await call(...args);
+                        return { result: { ...DAEMON_STATUS, history_segment_count: segments } };
+                    },
+                    captureQueue: async () => {
+                        segments = 9;
+                        changes(kernel);
+                        clearSessionPollCaches(sessionId);
+                        return undefined;
+                    },
+                });
+                const detail = await handlers.get("status-detail")?.({ sessionId });
+                expect([detail?.memoryCount, detail?.memoryState]).toEqual([...shown]);
+                expect([detail?.history_segmentCount, calls.length]).toEqual([9, 2]);
+            } finally {
+                clearSessionPollCaches(sessionId);
+                reads.mockRestore();
+            }
+        }
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
@@ -533,9 +826,12 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
+    const CAPTURE_ON =
+        "Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
+    const REFUSED =
+        "Capture is refused for this session: Eidnara took what was said in it earlier for another folder, or under another name than the one it has now, or under none. So its messages are not queued for new memory. To save memory here, start a new session.";
     const PROJECT_OFF =
         "Automatic capture is off for this project (FILE). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.";
     test.each<[string, string | undefined, string[], string[]]>([
@@ -548,10 +844,12 @@ describe("registerRpcHandlers", () => {
             [CAPTURE_ON, MEMORY_EXTRACTION_WAITS_NOTICE],
         ],
         ["the user's own", "unanswered", [CAPTURE_OFF], [UNANSWERED]],
+        ["the user's own", "refused", [CAPTURE_OFF], [REFUSED]],
         ["the user's own", "off", [PROJECT_OFF], [PROJECT_OFF]],
         ["the user's own", undefined, [], []],
         ["a subagent's", "on", [], []],
         ["a subagent's", "unanswered", [], []],
+        ["a subagent's", "refused", [], []],
     ])("status-detail in a session of %s where the daemon says %s, as the project's file stands", async (whose, capture, under, out) => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-switch-"));
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
@@ -889,7 +1187,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "on" | "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" | "refused" } = {},
             /** With these the user's own file holds `memory.enabled` `false` too, or it or the terminal's project file is unread. */
             memoryOff?: { user: string; unread?: "user" | "project" },
         ) {
@@ -1038,8 +1336,9 @@ describe("registerRpcHandlers", () => {
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (${said}), and`);
                 end();
-                // The daemon's "on" for the session ends what an instance that does not run it read. No word of it ends nothing.
-                for (const status of [{ capture: "on" }, {}] as const) {
+                // The daemon's "on" for the session ends what an instance that does not run it read, and so does its
+                // "refused", which it says only where memory and capture were on at the bind. No word of it ends nothing.
+                for (const status of [{ capture: "on" }, { capture: "refused" }, {}] as const) {
                     const now = two(() => at, status, memoryOff);
                     const later = await now.poll(`ses-memory-now-${at?.length}`);
                     const isSaid = at === otherAt || !("capture" in status);
@@ -1062,6 +1361,20 @@ describe("registerRpcHandlers", () => {
                 expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
                 end();
             }
+            // One that its own instance remembers as deleted is offered no more, whatever the daemon would take.
+            const { terminal, other, end } = two(() => otherAt, { capture: "on" });
+            other.live.deletedSessions.add("ses-on-deleted");
+            const params = { sessionId: "ses-on-deleted", directory: terminalAt };
+            const answer = await terminal.handlers.get("status-detail")?.(params);
+            expect((answer as never as StatusDetail).captureStatus).toBeUndefined();
+            end();
+            // Nor is it told of the file of its project that turned capture off, whose sentence says that what is said can be read.
+            const off = two(() => otherAt, { capture: "off" });
+            off.other.live.deletedSessions.add("ses-off-deleted");
+            expect((await off.poll("ses-off-deleted")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
+            );
+            off.end();
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
