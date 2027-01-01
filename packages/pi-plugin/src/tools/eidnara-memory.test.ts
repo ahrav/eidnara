@@ -188,18 +188,6 @@ describe("Pi eidnara_memory create", () => {
     });
 });
 
-describe("Pi eidnara_memory create asked again under a new call", () => {
-    afterEach(() => setSystemTime());
-
-    it.each(ASKED_AGAIN)("%s", async (_, run) => {
-        const { kernel, transport, execute } = harness();
-        const create = async (args: Record<string, unknown>, call: string) =>
-            textOf(await execute(args, call));
-        const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
-        expect(got).toEqual(want);
-    });
-});
-
 describe("Pi eidnara_memory revise", () => {
     it("revises by object id through the cached token and supersedes the target", async () => {
         const tool = harness();
@@ -1233,5 +1221,17 @@ describe("Pi eidnara_memory on an install whose user file names a person", () =>
                 expect(texts.sort()).toEqual([...left]);
             }
         }
+    });
+});
+
+describe("Pi eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    it.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        const create = async (args: Record<string, unknown>, call: string) =>
+            textOf(await execute(args, call));
+        const [got, want] = await run({ kernel, transport, create, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });

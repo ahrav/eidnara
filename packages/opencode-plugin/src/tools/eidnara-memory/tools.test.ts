@@ -1079,10 +1079,10 @@ describe("eidnara_memory anti-memory", () => {
         const ninetyDays = 90 * 24 * 60 * 60 * 1_000;
         const day = 24 * 60 * 60 * 1_000;
         const tool = harness();
-        // The second has a strategy of its own, since the same fields are answered with the memory that stands.
+        // The second names a trigger of its own, since the same fields are answered with the memory that stands.
         for (const [callId, antiMemory] of [
             ["call-anti-ttl", payload],
-            ["call-anti-null-ttl", { ...payload, rejectedStrategy: "Use Valkey", expiresAt: null }],
+            ["call-anti-null-ttl", { ...payload, trigger: "Choosing a queue", expiresAt: null }],
         ] as const) {
             const created = parseJson<CommitJson>(
                 await tool.execute(
@@ -1296,16 +1296,6 @@ describe("eidnara_memory anti-memory", () => {
         );
         expect(kernel.liveRows()).toHaveLength(2);
         expect(tool.transport.calls.some((call) => call.method === "kernel.commit")).toBeFalse();
-    });
-});
-
-describe("eidnara_memory create asked again under a new call", () => {
-    afterEach(() => setSystemTime());
-
-    test.each(ASKED_AGAIN)("%s", async (_, run) => {
-        const { kernel, transport, execute } = harness();
-        const [got, want] = await run({ kernel, transport, create: execute, clock: setSystemTime });
-        expect(got).toEqual(want);
     });
 });
 
@@ -3460,5 +3450,15 @@ describe("eidnara_memory under a permission rule of OpenCode", () => {
         expect(tool.asked).toEqual([question("create"), question("create")]);
         expect([first.outcome, second.outcome]).toEqual(["applied", "already applied"]);
         expect(tool.kernel.liveRows()).toHaveLength(1);
+    });
+});
+
+describe("eidnara_memory create asked again under a new call", () => {
+    afterEach(() => setSystemTime());
+
+    test.each(ASKED_AGAIN)("%s", async (_, run) => {
+        const { kernel, transport, execute } = harness();
+        const [got, want] = await run({ kernel, transport, create: execute, clock: setSystemTime });
+        expect(got).toEqual(want);
     });
 });
