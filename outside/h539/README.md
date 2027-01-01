@@ -21,3 +21,11 @@ the default branch's way and two holds in one binary.
 - `outside/h539/requests/`: the seat's requests as they stood at its end.
 
 Nothing here is part of a tree that lands. No model was called.
+
+Added behind the first push:
+
+- `packages/opencode-plugin/src/hooks/context/outside-h539.test.ts`: what the shipped OpenCode client declares in
+  `boundary` behind an answer that did not go into the request (a lost answer to a request that declared a segment,
+  a lost answer to a request with `null`, an answer whose recipe the client refused), against a fake daemon.
+  `cd packages/opencode-plugin && bun test src/hooks/context/outside-h539.test.ts`; its lines stand in
+  `outside/h539/records/h539-plugin-lines.txt`.

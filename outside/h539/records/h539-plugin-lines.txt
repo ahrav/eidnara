@@ -1,0 +1,14 @@
+h539plugin road=declared-then-lost discovery_walks_before_request=[0]
+h539plugin   pass 1 | declared m-2/1 | window m-2..m-5 (4) | applied | to the model: fold-through-m-2 m-3 m-4 m-5
+h539plugin   pass 2 | declared m-2/1 | window m-2..m-7 (6) | declined | to the model: fold-through-m-2 m-3 m-4 m-5 m-6 m-7
+h539plugin   pass 3 | declared m-2/1 | window m-2..m-9 (8) | applied | to the model: fold-through-m-4 m-5 m-6 m-7 m-8 m-9
+h539plugin   pass 4 | declared m-4/2 | window m-4..m-11 (8) | applied | to the model: fold-through-m-4 m-5 m-6 m-7 m-8 m-9 m-10 m-11
+h539plugin road=null-then-lost discovery_walks_before_request=[0]
+h539plugin   pass 1 | declared null | window m-0..m-5 (6) | declined | to the model: m-0 m-1 m-2 m-3 m-4 m-5
+h539plugin   pass 2 | declared null | window m-0..m-7 (8) | applied | to the model: fold-through-m-2 m-3 m-4 m-5 m-6 m-7
+h539plugin   pass 3 | declared m-2/1 | window m-2..m-9 (8) | applied | to the model: fold-through-m-4 m-5 m-6 m-7 m-8 m-9
+h539plugin   pass 4 | declared m-4/2 | window m-4..m-11 (8) | applied | to the model: fold-through-m-4 m-5 m-6 m-7 m-8 m-9 m-10 m-11
+h539plugin road=null-answered-recipe-refused discovery_walks_before_request=[0]
+h539plugin   pass 1 | declared null | window m-0..m-5 (6) | applied | to the model: fold-7 m-1 m-2 m-3 m-4 m-5
+h539plugin   pass 2 | declared null | window m-0..m-7 (8) | declined | to the model: fold-7 m-1 m-2 m-3 m-4 m-5 m-6 m-7
+h539plugin   pass 3 | declared m-2/1 | window m-2..m-9 (8) | applied | to the model: fold-through-m-2 m-3 m-4 m-5 m-6 m-7 m-8 m-9
