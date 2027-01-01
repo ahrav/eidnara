@@ -4113,7 +4113,7 @@ async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
 /// One session id on four routes: of a project, of two principals in it, and of another project. Each block is empty, so only
 /// the reader tells them apart. Each is told once, and not again as the session comes back to a route. Both principals hold
 /// a mark of the session on the project's root, a state in which the rule on a route's principal serves the session to
-/// both of them there (Section 7.2 of the wire document). A session with no mark on the root is served to both as well,
+/// both of them there (Section 7.2 of the wire document). A session with no mark on any root is served to both as well,
 /// until the first accepted pass of one of them marks it.
 #[tokio::test(flavor = "current_thread")]
 async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {

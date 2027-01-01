@@ -2851,8 +2851,200 @@ async fn a_deletion_on_one_project_keeps_no_held_fragment_of_another_out() {
     );
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["m0"]);
+    // The mark of the deletion stands ahead of it, with no message id.
+    assert_eq!(queued(&dir), ["", "m0"]);
     assert_eq!(held(&handler, 8), [""; 0]);
+}
+
+/// What a route's agent says behind the delete of its session waits in the hold as any other answer, and the pass that
+/// shows it durable queues it. What it said ahead of the delete, or at that very time, is not held. Fails for a road from
+/// the hold that drops what the list of deleted sessions names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_fragment_said_behind_a_deletion_is_queued() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let said = [("m0", marked), ("m1", marked + 1)].map(|(id, at)| {
+        let mut message = assistant(id, "say");
+        message["created_at_ms"] = json!(at);
+        message
+    });
+    assert_eq!(offer(&handler, json!(said)).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    let shown = [
+        ("u0", "ask"),
+        ("m0", "step, say"),
+        ("u1", "ask"),
+        ("m1", "step, say"),
+        ("u2", "ask"),
+    ];
+    pass(&handler, shown_as("opencode", &shown)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
+}
+
+/// A deletion empties what its routes hold under its gate, with its mark, and its purge behind the gate leaves the holds
+/// alone. The deletion here has let its gate go and waits ahead of its purge, for a lock that the test holds. What the
+/// route's agent said behind the mark is handed in meanwhile and held. The purge leaves it there, and the pass that shows
+/// it durable queues it. Fails for a deletion that empties the holds behind its gate's release: the hand-in was answered
+/// `accepted`, so no harness offers the message again, and it is lost.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    // Behind its gate's release and ahead of its purge, the deletion takes this lock.
+    let (holds, held_it) = std::sync::mpsc::channel();
+    let (let_go, waits) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn({
+        let recomps = Arc::clone(&handler.recomp_sessions);
+        move || {
+            let _recomps = recomps.lock().unwrap();
+            holds.send(()).unwrap();
+            // Ends where the test lets go, and where it fails and drops its end.
+            let _ = waits.recv();
+        }
+    });
+    held_it.recv().unwrap();
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deletion = handler.dispatch_value(test_route(7), delete);
+    let meanwhile = async {
+        // The store's delete lays the mark under the gate, so a hand-in from here on waits for the gate's release.
+        let mut marked = None;
+        for _ in 0..3_000 {
+            let read = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+            marked = read.unwrap();
+            if marked.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let marked = marked.expect("the deletion came to its mark");
+        let mut said = assistant("m1", "say");
+        said["created_at_ms"] = json!(marked + 1);
+        let request =
+            json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
+        let answer = handler.handle_memory_capture(test_route(7), &request);
+        assert_eq!(
+            tool_body(answer.await),
+            json!({ "state": "accepted", "jobs": [] })
+        );
+        assert_eq!(held(&handler, 7), ["m1"]);
+        drop(let_go);
+    };
+    let (deleted, ()) = tokio::join!(deletion, meanwhile);
+    holder.join().unwrap();
+    assert_eq!(tool_body(deleted)["ok"], true);
+    assert_eq!(held(&handler, 7), ["m1"], "behind the purge");
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["", "m1"]);
+    assert_eq!(held(&handler, 7), [""; 0]);
+}
+
+/// What a route holds waits where the store cannot say when its session was deleted, and is queued once it can. Where the
+/// user's file says no, it is dropped with no look at the mark. Fails for a hold that queues behind a failed read, one
+/// that drops what it could not judge, and one that a failed read keeps from the user's no.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_hold_whose_read_of_the_mark_fails_waits_and_still_goes_by_a_no() {
+    for says_no in [false, true] {
+        let (handler, store, dir, marked) = a_hold_behind_a_failed_read(says_no).await;
+        assert_eq!(queued(&dir), [""], "no: {says_no}");
+        assert_eq!(held(&handler, 7).is_empty(), says_no);
+        super::capture_consent_tests::damage_the_mark(&store, &marked.to_string());
+        handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+        settled(&handler).await;
+        let queued_then: &[&str] = if says_no { &[""] } else { &["", "m1"] };
+        assert_eq!(queued(&dir), queued_then, "no: {says_no}");
+        assert_eq!(held(&handler, 7), [""; 0]);
+    }
+}
+
+const HELD_AND_SHOWN: [(&str, &str); 3] = [("u0", "ask"), ("m1", "step, say"), ("u1", "ask")];
+
+/// Deletes the session, lets a route hold a fragment said behind the delete, damages the mark and runs the pass that
+/// shows the fragment durable, with the user's file at no where `says_no`. Gives the mark's time.
+async fn a_hold_behind_a_failed_read(
+    says_no: bool,
+) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, i64) {
+    let (handler, store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let delete = json!({ "method": "session.delete", "session_id": SESSION });
+    let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
+    let marked = marked.unwrap().unwrap();
+    let mut said = assistant("m1", "say");
+    said["created_at_ms"] = json!(marked + 1);
+    assert_eq!(offer(&handler, json!([said])).await, 0);
+    assert_eq!(held(&handler, 7), ["m1"]);
+    super::capture_consent_tests::damage_the_mark(&store, "'damaged'");
+    if says_no {
+        handler.capture_yeses.store(0, Ordering::SeqCst);
+    }
+    pass(&handler, shown_as("opencode", &HELD_AND_SHOWN)).await;
+    settled(&handler).await;
+    (handler, store, dir, marked)
+}
+
+/// A read of a mark that fails is one line of the daemon's log at the checkpoint and one at the hold, in
+/// fixed words. The log is the standard error of the daemon's process, so the lines are read from a child of
+/// this test binary. Fails for a daemon that passes over a failed read in silence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
+    const CHILD: &str = "EIDNARA_TEST_MARK_READ_LOG_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        super::capture_consent_tests::a_pass_behind_a_failed_read().await;
+        a_hold_behind_a_failed_read(false).await;
+        // The writer's queue keeps order. The process stays until the parent has read the line: an exit drops what is
+        // still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let of_a_mark: Vec<&str> = logged
+        .lines()
+        .filter_map(|line| line.split_once("could not read a deletion's mark; "))
+        .map(|(_, what_waits)| what_waits)
+        .collect();
+    let waits = [
+        "the checkpoint waits for the next pass",
+        "what a route holds waits for the next pass",
+    ];
+    assert_eq!(of_a_mark, waits, "{logged}");
 }
 
 /// Two routes of one session and one list can serve two projects, and a pass on one shows what the other holds. A held
@@ -2884,16 +3076,24 @@ async fn what_is_held_goes_by_the_last_restore_of_its_own_project() {
 }
 
 /// A route bound through a link, behind its directory's removal, queues under the link's spelling, and its session is the
-/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. A pass on that
-/// route that waits behind the deletion comes ahead of the delete's end of the holds, and queues nothing that the link's
+/// one of the directory's own name too. A deletion sent on the directory's own name is for that project. Where that
+/// deletion's end of the holds has not reached the link's route, a pass on that route behind it queues nothing that the
 /// route holds: the hold asks the list of deleted sessions with both queues of its route, as the hand-in does. A hold that
-/// asks with the link's queue alone stores the fragment behind the deletion.
+/// asks with the link's queue alone stores the fragment behind the deletion, one with a time by the store's mark and one with
+/// none by the list.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds() {
-    let (handler, dir) = a_links_route_holds_a_fragment().await;
+    for said_at_ms in [None, Some(1)] {
+        what_a_links_route_holds_is_kept_out(said_at_ms).await;
+    }
+}
 
-    // The deletion has yet to reach the hold: it ends the holds behind the gate's release.
+#[cfg(unix)]
+async fn what_a_links_route_holds_is_kept_out(said_at_ms: Option<i64>) {
+    let (handler, dir) = a_links_route_holds_a_fragment(said_at_ms).await;
+
+    // The hold as the deletion's end of the holds has not reached it: it is out of the route for the delete and back behind it.
     let hold = handler.route_hold(test_route(8)).unwrap();
     let held_there = std::mem::take(&mut *memory_capture::lock_hold(&hold));
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
@@ -2907,24 +3107,26 @@ async fn a_deletion_on_a_directorys_own_name_keeps_out_what_a_links_route_holds(
         &[("u0", "ask"), ("m0", "step, say"), ("u1", "ask")],
     );
     pass(&handler, shown).await;
-    assert_eq!(queued(&dir), [""; 0]);
+    // The mark of the deletion alone.
+    assert_eq!(queued(&dir), [""]);
     assert_eq!(held(&handler, 8), [""; 0]);
 }
 
 /// Route 7 on a directory's own name, and route 8 bound through a link behind that directory's removal, which holds a
-/// fragment of the same session under the link's spelling.
+/// fragment of the same session under the link's spelling, said at `said_at_ms` where that is a time.
 #[cfg(unix)]
-async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
+async fn a_links_route_holds_a_fragment(said_at_ms: Option<i64>) -> (Handler, tempfile::TempDir) {
     let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     std::os::unix::fs::symlink(dir.path(), dir.path().join("home")).unwrap();
     std::fs::remove_dir_all(&project).unwrap();
     let spelled = dir.path().join("home").join(project.file_name().unwrap());
     bind(&handler, 8, &spelled, "opencode", &[VAULT]);
     assert_ne!(capture_key(&spelled), capture_key(&project));
-    assert_eq!(
-        offer_on(&handler, 8, json!([assistant("m0", "say")])).await,
-        0
-    );
+    let mut said = assistant("m0", "say");
+    if let Some(at) = said_at_ms {
+        said["created_at_ms"] = json!(at);
+    }
+    assert_eq!(offer_on(&handler, 8, json!([said])).await, 0);
     assert_eq!(held(&handler, 8), ["m0"]);
     (handler, dir)
 }
@@ -2935,7 +3137,7 @@ async fn a_links_route_holds_a_fragment() -> (Handler, tempfile::TempDir) {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_on_a_directorys_own_name_empties_what_a_links_route_holds() {
-    let (handler, _dir) = a_links_route_holds_a_fragment().await;
+    let (handler, _dir) = a_links_route_holds_a_fragment(None).await;
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
     let deleted = tool_body(handler.dispatch_value(test_route(7), delete).await);
     assert_eq!(deleted["ok"], true, "{deleted}");
@@ -2969,7 +3171,8 @@ async fn a_deletion_on_one_project_leaves_what_another_ones_route_holds() {
     );
     source_capture_tests::pass_on(&handler, test_route(8), shown).await;
     settled(&handler).await;
-    assert_eq!(queued(&dir), ["m0"]);
+    // Beside the mark that the deletion left in the first project.
+    assert_eq!(queued(&dir), ["", "m0"]);
     let pins = handler.capture_memo.lock().unwrap().pins_for_test();
     assert!(
         !pins.is_empty() && pins.iter().all(|pins| *pins == 0),
@@ -3095,6 +3298,41 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     assert_eq!(offer(&handler, json!([part("m1")])).await, 0);
     pass(&handler, shown_as("pi", &[("m0", "ask"), ("m1", "ask")])).await;
     assert_eq!(queued(&dir), [long]);
+}
+
+/// Beside a transient result that no message answers both operations on a host's reference are refused as any write is, and
+/// the reference stands behind the refusals. Rejects a retirement that passes there as an erase does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
+    let (handler, _store, _dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let mut hers = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    hers.config = keeping(listed(&[VAULT]));
+    hers.principal = Some("alice".to_owned());
+    handler.bind_route(test_route(7), hers);
+    let commit = async |key: &str, operation: &Value| {
+        let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+            "intent": { "producer": "host", "operation_key": key, "request_digest": sha256_hex(key.as_bytes()),
+                "actor": "host", "cause": "made" },
+            "tokens": [], "operations": [operation], "source_kind": "assistant" });
+        tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
+    };
+    let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
+    let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
+    let stands = json!({ "outcome": "done", "revision": 1, "order": 4 });
+    assert_eq!(commit("first", &refer(4)).await["reference"], stands);
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "call vault"),
+        ("m2", "result vault"),
+        ("m3", "say"),
+    ];
+    pass(&handler, shown_as("pi", &shown[..3])).await;
+    let refusal = json!({ "state": { "kind": "invalid", "reason": "unsupported_retention", "path": "memory_write" } });
+    for operation in [&refer(5), &retire] {
+        assert_eq!(commit("beside", operation).await, refusal);
+    }
+    pass(&handler, shown_as("pi", &shown)).await;
+    assert_eq!(commit("behind", &refer(4)).await["reference"], stands);
 }
 
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
