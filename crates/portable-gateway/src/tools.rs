@@ -15,9 +15,9 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES, decode_request_or_fault,
+    CONTRACT_VERSION_2, DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES,
+    MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES,
+    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES, decode_request_or_fault,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -89,8 +89,9 @@ pub async fn serve_tools<D: Daemon>(
         return Ok(None);
     };
     // The binding's fields decide this, and nothing changes them for the server's life.
-    let binding = gateway.binding(&handle);
-    let writes = binding.is_ok_and(|it| it.allows(MEMORY_SOURCE, Operation::Write));
+    let binding = gateway.binding(&handle).ok();
+    let writes = binding.is_some_and(|it| it.allows(MEMORY_SOURCE, Operation::Write));
+    let instructions = binding.and_then(|it| instructions(&it.scope.principal, it.version, writes));
     // No call's id is the launch's.
     let numbered = if launched.starts_with("call-") {
         "tool"
@@ -118,7 +119,7 @@ pub async fn serve_tools<D: Daemon>(
                         let revisions =
                             json!({"event": "initialize", "offered": offered, "served": REVISION});
                         note(&mut log, &revisions);
-                        Ok(initialized())
+                        Ok(initialized(instructions.as_deref()))
                     }
                     "ping" => Ok(json!({})),
                     "tools/list" => Ok(json!({"tools": tools(writes)})),
@@ -311,12 +312,45 @@ fn is_object(json: &str) -> bool {
     json.trim_start().starts_with('{')
 }
 
-fn initialized() -> Value {
-    json!({
+/// The answer to `initialize`, with `instructions` where the binding has them.
+fn initialized(instructions: Option<&str>) -> Value {
+    let mut answer = json!({
         "protocolVersion": REVISION,
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "eidnara", "version": env!("CARGO_PKG_VERSION")},
-    })
+    });
+    if let Some(instructions) = instructions {
+        answer["instructions"] = instructions.into();
+    }
+    answer
+}
+
+/// What `initialize` tells a client, for its model, of a binding of version 2: the principal that the launch named,
+/// which no listing holds and no answer says of the binding, and how the names in an answer's `provenance` stand to it;
+/// where the binding `writes`, also whom a write of the server is for. The name is a JSON string, so it stays inside its
+/// quotation marks whatever it holds. A binding of version 1 has none: no answer of it names a principal, and no result
+/// of its server holds the launch's.
+fn instructions(principal: &str, version: u32, writes: bool) -> Option<String> {
+    if version < CONTRACT_VERSION_2 {
+        return None;
+    }
+    let name = Value::String(principal.to_owned()).to_string();
+    let mut text = format!(
+        "This server is bound for the principal {name}, in one workspace. In an answer's `provenance`, the `scope` \
+         `workspace` marks a record that every principal of the workspace finds and reads, and `principal` one that \
+         this principal alone does; `author` names the principal in whose name the revision was written, and \
+         `applies_to` the one principal that the record applies to. Where `author` or `applies_to` is another name \
+         than {name}, what the record says of \"I\" or \"the user\" is said of that principal's user, and is no wish of \
+         this server's user. The names are unverified."
+    );
+    if writes {
+        text.push_str(
+            " A `put` of `memory_write` is found and read by every principal of the workspace, and a `correct` or a \
+             `retire` of a record of the scope `workspace` changes or ends it for all of them: this server writes \
+             nothing for one principal alone.",
+        );
+    }
+    Some(text)
 }
 
 /// The revision an `initialize` offers, where it has a revision's form, `YYYY-MM-DD`: the log repeats no other text.

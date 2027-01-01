@@ -684,6 +684,54 @@ async fn a_failed_read_or_write_ends_the_serving_with_its_error() {
     }
 }
 
+/// O2.5: under a binding of version 2, whose answers name principals as `author` and `applies_to`, the answer to
+/// `initialize` names the principal that the launch bound, which no listing holds and no answer says of the binding, so
+/// that a reader can hold those names against it; where the binding takes a `write` it says that a `put` is for every
+/// principal of the workspace. The name stays inside its quotation marks whatever it holds. Under version 1, where no
+/// answer names a principal, the answer holds no `instructions`, so no result of such a server holds the launch's
+/// principal (I5). A version 2 answer without the name, one that tells a reading binding of `memory_write`, a name that
+/// ends its own quotation, or `instructions` under version 1 fails.
+#[tokio::test]
+async fn the_answer_to_initialize_names_the_principal_of_a_version_2_binding() {
+    let daemon = Daemon::start().await;
+    let client = json!({"name": "c", "version": "1"});
+    let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": client});
+    let offer = request(1, "initialize", offer).to_string();
+
+    let mut reading = server(&daemon, "ws-named").await;
+    assert_eq!(result(&mut reading, &offer).get("instructions"), None);
+    assert_eq!(reading.finish().0, 0);
+
+    let scopes = "In an answer's `provenance`, the `scope` `workspace` marks a record that every principal of the \
+                  workspace finds and reads, and `principal` one that this principal alone does; `author` names the \
+                  principal in whose name the revision was written, and `applies_to` the one principal that the \
+                  record applies to.";
+    let puts = "A `put` of `memory_write` is found and read by every principal of the workspace, and a `correct` or a \
+                `retire` of a record of the scope `workspace` changes or ends it for all of them: this server writes \
+                nothing for one principal alone.";
+    let mut launch: Value = serde_json::from_str(&writing_launch("ws-named")).expect("a launch");
+    launch["principal"] = json!("mi\"rel\n");
+    for (operations, writes) in [
+        (json!(["find", "read", "write"]), true),
+        (json!(["find", "read"]), false),
+    ] {
+        launch["operations"] = operations;
+        let mut named = started(&daemon, &["--tools", &launch.to_string()]).await;
+        let said = result(&mut named, &offer);
+        let said = said["instructions"].as_str().expect("instructions");
+        for holds in [
+            r#"This server is bound for the principal "mi\"rel\n", in one workspace. "#,
+            scopes,
+            r#"Where `author` or `applies_to` is another name than "mi\"rel\n", what the record says of "I" or "the user" is said of that principal's user, and is no wish of this server's user."#,
+        ] {
+            assert!(said.contains(holds), "{holds}: {said}");
+        }
+        assert_eq!(said.contains(puts), writes, "{said}");
+        assert_eq!(said.contains("memory_write"), writes, "{said}");
+        assert_eq!(named.finish().0, 0);
+    }
+}
+
 /// Each arm of the protocol on one server, by the line it gets and the reply it gives, `None` for no reply. The first
 /// two lines stand ahead of `initialize`: a client that asks `server/discover` first falls back at the error, which it
 /// has while it sends nothing more, and a `ping` is answered at once. A notification gets no reply whatever its method,
@@ -846,7 +894,9 @@ pub(super) fn holds_a_handle(text: &str) -> bool {
 /// that maps a project. The key of the memory stands in a result, as the answer has it, and in no line of the log.
 /// The launch's line names the build's version and what the mode serves. I3: each line of the log holds its members of the
 /// starting head and no other, so a mode that logs a call's sentence, its tool or its text beside them fails. The
-/// control is a plain gateway, whose Bind answer holds a handle in the form looked for.
+/// control is a plain gateway, whose Bind answer holds a handle in the form looked for. Both launches bind version 1:
+/// under version 2 the answers name principals, and the answer to `initialize` names the launch's, as
+/// [`the_answer_to_initialize_names_the_principal_of_a_version_2_binding`] holds.
 #[tokio::test]
 async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     let daemon = Daemon::start().await;
