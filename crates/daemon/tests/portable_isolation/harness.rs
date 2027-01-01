@@ -2014,7 +2014,7 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, as 5.2 does with one of
-/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the sixteen ruled
+/// its two sentences alone and 4.5 with a sentence whose last word goes on, and so does each of the seventeen ruled
 /// probes that reports itself registered. The verdicts of 5.6 and of 2.5, whose answer reaches nobody, read `ruled`.
 /// That of 5.1, whose answer isolation requires, reads `same`.
 #[test]
@@ -2061,8 +2061,8 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "{one}"
     );
     for name in [
-        "1.29", "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5",
-        "6.6", "6.7", "6.8",
+        "1.29", "1.30", "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2",
+        "6.3", "6.5", "6.6", "6.7", "6.8",
     ] {
         let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
         assert!(

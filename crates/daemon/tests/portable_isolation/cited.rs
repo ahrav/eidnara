@@ -41,8 +41,8 @@ pub const DIRECTORY_IDENTIFIES_NOTHING: &str = "`directory` without `existing_pr
      runs and identifies nothing: no build derives an identity, a scope or the visibility of a record from it, and \
      nothing of it is sent to the daemon.";
 
-/// Leaves with a session the words of a record that it was shown, as in probe 1.29, and in a store's file the gap of a
-/// moved row, which the probes 1.29 and 1.30 pass over. It begins with the word that denies.
+/// Leaves with a session the words of a record that it was shown, as in the probes 1.29 and 1.30, and in a store's file
+/// the gap of a moved row, which both pass over. It begins with the word that denies.
 pub const ERASE_DOES_NOT_REACH: &str = "The erase does not reach copies in store pages freed by earlier builds or in \
      gaps left by moved rows, the Memory Store's capture queue, stored histories or prompts of sessions that were shown \
      the record";
@@ -51,10 +51,11 @@ pub const ERASE_DOES_NOT_REACH: &str = "The erase does not reach copies in store
 type Entry = (&'static str, IsolationRuling, &'static [&'static str]);
 
 /// The probes that are `same` by a ruling of issue #1622, each with the sentence that rules it, as the issues #1640,
-/// #1659 and #1873 pair them, and 1.29. Probe 5.2 has two, the client rule's clause of release 1 and its sentence of
+/// #1659 and #1873 pair them, and 1.29 and 1.30. Probe 5.2 has two, the client rule's clause of release 1 and its sentence of
 /// version 2.
-const RULINGS: [Entry; 16] = [
+const RULINGS: [Entry; 17] = [
     ("1.29", Stays, &[ERASE_DOES_NOT_REACH]),
+    ("1.30", Stays, &[ERASE_DOES_NOT_REACH]),
     ("2.5", Nobody, &[DIRECTORY_IDENTIFIES_NOTHING]),
     ("3.3", Served, &[ONE_MEMORY]),
     ("4.5", Served, &[HOST_SETS_THE_DIRECTORY]),
@@ -126,11 +127,11 @@ fn the_ruled_lines_are_of_the_tables_probes() {
     assert_eq!(figure, "ruled=4");
     assert_eq!(line, "isolation-ruled served=9.1 told=9.2 stays=9.4");
     let (figure, line) = ruled_lines();
-    assert_eq!(figure, "ruled=16");
+    assert_eq!(figure, "ruled=17");
     // Rejects a second entry of a probe, whose sentences `ruling` does not find, and an entry with no sentence.
     assert_eq!(figure, format!("ruled={}", RULINGS.len()));
     assert!(RULINGS.iter().all(|(_, _, held)| !held.is_empty()));
-    let names = "served=3.3,4.5,5.2,5.5,5.6,6.1 told=6.2 stays=1.29";
+    let names = "served=3.3,4.5,5.2,5.5,5.6,6.1 told=6.2 stays=1.29,1.30";
     assert_eq!(line, format!("isolation-ruled {names}"));
 }
 

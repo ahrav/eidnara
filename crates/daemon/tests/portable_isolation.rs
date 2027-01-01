@@ -29,7 +29,7 @@
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
 //! or where issue #1622 rules that a sentence of the contract settles it: the sentence leaves the matter to the host,
 //! or says that a deployment gets that answer or what every build answers; that of
-//! 1.29 says where a text stays. An answer that a unit of #1622 changes stays
+//! 1.29 and 1.30 says where a text stays. An answer that a unit of #1622 changes stays
 //! registered, also where the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. Its verdict reads `ruled` in the table and in the case's record. A registered probe has
@@ -71,7 +71,7 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows, and each probe runs on both: each daemon reads the user configuration that the probe writes at its site. A
+//! the same rows, but for what 1.22 and 1.29 add where they sent an erase again, and each probe runs on both: each daemon reads the user configuration that the probe writes at its site. A
 //! real build's daemon also publishes source
 //! descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
