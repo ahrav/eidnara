@@ -312,7 +312,7 @@ fn set_arm(handler: &Handler, arm: Arm) {
 
 /// Which of the works that are out together is answered first.
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Order {
+enum Answered {
     /// The work of the message that arrived last.
     LaterFirst,
     /// The work of the message that arrived first.
@@ -359,12 +359,12 @@ impl Outcome {
 /// Runs one scenario: an earlier session states [`RULE`]; then each of `typed` arrives in a session of its own, in
 /// order. Every session that finds work takes it before any of them answers, so the works of a round are out
 /// together; they are answered in `order`, and the rounds go on until no session finds work.
-async fn run(typed: &[Typed<'_>], order: Order, arm: Arm) -> Outcome {
+async fn run(typed: &[Typed<'_>], order: Answered, arm: Arm) -> Outcome {
     run_behind(&[RULE.to_owned()], typed, order, arm).await
 }
 
 /// [`run`], behind an earlier session that states each of `seeded` in a message of its own.
-async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: Arm) -> Outcome {
+async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Answered, arm: Arm) -> Outcome {
     let (handler, store, _dir, project) =
         handler_with_store_and_kernel(Arc::default(), default_test_config()).await;
     set_arm(&handler, arm);
@@ -405,7 +405,7 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
     let (mut alone, mut idle) = (hosts.len(), 0);
     loop {
         end_waits(&store);
-        let one_by_one = order == Order::LaterFirstThenAlone && rounds > 0;
+        let one_by_one = order == Answered::LaterFirstThenAlone && rounds > 0;
         let asked = if one_by_one {
             alone = (alone + hosts.len() - 1) % hosts.len();
             alone..alone + 1
@@ -432,7 +432,7 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
         idle = 0;
         rounds += 1;
         assert!(rounds <= 12, "the queue does not drain");
-        if order != Order::InOrder {
+        if order != Answered::InOrder {
             out.reverse();
         }
         for (at, work) in out {
@@ -469,7 +469,7 @@ async fn run_behind(seeded: &[String], typed: &[Typed<'_>], order: Order, arm: A
     }
 }
 
-fn outcome_row(table: &str, name: &str, order: Order, arm: Arm, outcome: &Outcome) -> String {
+fn outcome_row(table: &str, name: &str, order: Answered, arm: Arm, outcome: &Outcome) -> String {
     let calls: Vec<String> = outcome.calls.iter().map(usize::to_string).collect();
     format!(
         "H493|{table}|{name}|{order:?}|{arm:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
@@ -572,7 +572,7 @@ async fn h493_table_a_two_sessions() {
         ),
     ];
     for (name, typed) in scenarios {
-        for order in [Order::LaterFirst, Order::InOrder] {
+        for order in [Answered::LaterFirst, Answered::InOrder] {
             for arm in ARMS {
                 let outcome = run(&typed, order, arm).await;
                 println!("{}", outcome_row("A", name, order, arm, &outcome));
@@ -605,7 +605,7 @@ async fn h493_table_b_three_queues() {
         ),
     ];
     for (name, typed) in scenarios {
-        for order in [Order::LaterFirst, Order::InOrder] {
+        for order in [Answered::LaterFirst, Answered::InOrder] {
             for arm in ARMS {
                 let outcome = run(&typed, order, arm).await;
                 println!("{}", outcome_row("B", name, order, arm, &outcome));
@@ -682,12 +682,12 @@ async fn h493_probe_repeat_race() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_released_source_is_planned_again_from_its_answer_where_its_next_request_is_the_same() {
     let typed = [("pi", "user", REPEATS), ("opencode", "user", REPEATS)];
-    let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
+    let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
     assert_eq!(
         (tip.calls.as_slice(), tip.repeated, tip.released),
         (&[2, 1][..], 1, 1)
     );
-    let again = run(&typed, Order::LaterFirst, Arm::Step1).await;
+    let again = run(&typed, Answered::LaterFirst, Arm::Step1).await;
     assert_eq!(
         (again.calls.as_slice(), again.repeated, again.released),
         (&[1, 1][..], 0, 0)
@@ -696,8 +696,8 @@ async fn a_released_source_is_planned_again_from_its_answer_where_its_next_reque
     // A correction that a later repeat overtakes is asked the same request again too, and is judged by the same
     // answer against the rewritten row.
     let typed = [("pi", "user", CORRECTS), ("opencode", "user", REPEATS)];
-    let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
-    let again = run(&typed, Order::LaterFirst, Arm::Step1).await;
+    let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
+    let again = run(&typed, Answered::LaterFirst, Arm::Step1).await;
     assert_eq!(
         (tip.calls.as_slice(), again.calls.as_slice()),
         (&[2, 1][..], &[1, 1][..])
@@ -706,8 +706,8 @@ async fn a_released_source_is_planned_again_from_its_answer_where_its_next_reque
     // Where another session changed the value meanwhile, the next request differs, and the source is extracted
     // again on either road.
     let typed = [("pi", "user", REPEATS), ("opencode", "user", CORRECTS)];
-    let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
-    let again = run(&typed, Order::LaterFirst, Arm::Step1).await;
+    let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
+    let again = run(&typed, Answered::LaterFirst, Arm::Step1).await;
     assert_eq!(
         (tip.calls.as_slice(), again.calls.as_slice()),
         (&[2, 1][..], &[2, 1][..])
@@ -759,7 +759,7 @@ async fn h493_table_c_a_standing_opening() {
             let (mut calls, mut second, mut same, mut bytes) = (0, 0, 0, 0);
             let mut digests = Vec::new();
             for _ in 0..STORES {
-                let outcome = run_behind(&rules, &typed, Order::LaterFirst, arm).await;
+                let outcome = run_behind(&rules, &typed, Answered::LaterFirst, arm).await;
                 assert_eq!(outcome.calls[1], 1);
                 calls += outcome.calls[0];
                 second += usize::from(outcome.calls[0] == 2);
@@ -800,17 +800,17 @@ async fn a_released_source_whose_next_request_offers_the_same_rows_in_another_or
         ("opencode", "user", first.as_str()),
         ("opencode", "user", second.as_str()),
     ];
-    let tip = run_behind(&rules, &typed, Order::LaterFirst, Arm::Tip).await;
+    let tip = run_behind(&rules, &typed, Answered::LaterFirst, Arm::Tip).await;
     assert_eq!(
         (tip.calls.as_slice(), tip.repeated, tip.released),
         (&[2, 1, 0][..], 0, 1)
     );
-    let strict = run_behind(&rules, &typed, Order::LaterFirst, Arm::Step1).await;
+    let strict = run_behind(&rules, &typed, Answered::LaterFirst, Arm::Step1).await;
     assert_eq!(
         (strict.calls.as_slice(), strict.released),
         (&[2, 1, 0][..], 1)
     );
-    let any_order = run_behind(&rules, &typed, Order::LaterFirst, Arm::Step2).await;
+    let any_order = run_behind(&rules, &typed, Answered::LaterFirst, Arm::Step2).await;
     assert_eq!(
         (any_order.calls.as_slice(), any_order.released),
         (&[1, 1, 0][..], 0)
@@ -819,8 +819,8 @@ async fn a_released_source_whose_next_request_offers_the_same_rows_in_another_or
     assert_eq!(any_order.rows, tip.rows);
     // A request that offers a row of another text is no such request: the later session corrects the rule.
     let typed = [("pi", "user", REPEATS), ("opencode", "user", CORRECTS)];
-    let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
-    let any_order = run(&typed, Order::LaterFirst, Arm::Step2).await;
+    let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
+    let any_order = run(&typed, Answered::LaterFirst, Arm::Step2).await;
     assert_eq!(
         (tip.calls.as_slice(), any_order.calls.as_slice()),
         (&[2, 1][..], &[2, 1][..])
@@ -840,14 +840,14 @@ async fn a_released_source_of_a_turn_is_planned_again_where_the_rows_that_its_pl
  {
     for first in [REPEATS_TURN, CORRECTS_TURN] {
         let typed = [("pi", "user", first), ("opencode", "user", REPEATS_TURN)];
-        let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
+        let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
         assert_eq!(
             (tip.calls.as_slice(), tip.repeated, tip.released),
             (&[2, 1][..], 0, 1)
         );
-        let second = run(&typed, Order::LaterFirst, Arm::Step2).await;
+        let second = run(&typed, Answered::LaterFirst, Arm::Step2).await;
         assert_eq!((second.calls.as_slice(), second.released), (&[2, 1][..], 1));
-        let third = run(&typed, Order::LaterFirst, Arm::Step3).await;
+        let third = run(&typed, Answered::LaterFirst, Arm::Step3).await;
         assert_eq!((third.calls.as_slice(), third.released), (&[1, 1][..], 0));
         assert_eq!(second.rows, tip.rows);
         assert_eq!(third.rows, tip.rows);
@@ -858,8 +858,8 @@ async fn a_released_source_of_a_turn_is_planned_again_where_the_rows_that_its_pl
         ("pi", "user", REPEATS_TURN),
         ("opencode", "user", CORRECTS_TURN),
     ];
-    let tip = run(&typed, Order::LaterFirst, Arm::Tip).await;
-    let third = run(&typed, Order::LaterFirst, Arm::Step3).await;
+    let tip = run(&typed, Answered::LaterFirst, Arm::Tip).await;
+    let third = run(&typed, Answered::LaterFirst, Arm::Step3).await;
     assert_eq!(
         (tip.calls.as_slice(), third.calls.as_slice()),
         (&[2, 1][..], &[2, 1][..])
@@ -893,7 +893,7 @@ async fn h493_table_d_every_pair() {
     let (mut works, mut bytes) = ([0, 0], [0, 0]);
     for (first_kind, first) in kinds.iter().enumerate() {
         for (second_kind, second) in kinds.iter().enumerate() {
-            for order in [Order::LaterFirst, Order::InOrder] {
+            for order in [Answered::LaterFirst, Answered::InOrder] {
                 let typed = [
                     ("pi", "user", first.as_str()),
                     ("opencode", "user", second.as_str()),
@@ -912,8 +912,8 @@ async fn h493_table_d_every_pair() {
                     continue;
                 }
                 other_rows += 1;
-                let alone = run(&typed, Order::LaterFirstThenAlone, Arm::Tip).await;
-                let same = order == Order::LaterFirst && alone.rows == step3.rows;
+                let alone = run(&typed, Answered::LaterFirstThenAlone, Arm::Tip).await;
+                let same = order == Answered::LaterFirst && alone.rows == step3.rows;
                 as_one_by_one += usize::from(same);
                 println!(
                     "H493|D|other rows|{first_kind}|{second_kind}|{order:?}|tip {:?}|step3 {:?}|tip one by one {:?}|{same}|tip: {}|step3: {}",
@@ -945,7 +945,7 @@ async fn h493_trace_two_turns_with_a_report() {
         ("opencode", "user", turn.as_str()),
     ];
     for arm in [Arm::Tip, Arm::Step3] {
-        let outcome = run(&typed, Order::LaterFirst, arm).await;
+        let outcome = run(&typed, Answered::LaterFirst, arm).await;
         println!(
             "H493|trace|{arm:?}|end|{:?}|{}",
             outcome.calls,
@@ -984,8 +984,11 @@ async fn h493_table_e_one_session_and_a_message_that_waits() {
                 false => (&typed[1..], (*name).to_owned()),
             };
             for arm in ARMS {
-                let outcome = run(typed, Order::InOrder, arm).await;
-                println!("{}", outcome_row("E", &name, Order::InOrder, arm, &outcome));
+                let outcome = run(typed, Answered::InOrder, arm).await;
+                println!(
+                    "{}",
+                    outcome_row("E", &name, Answered::InOrder, arm, &outcome)
+                );
             }
         }
     }

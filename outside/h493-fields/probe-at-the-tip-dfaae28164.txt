@@ -1,0 +1,15 @@
+H493|probe|seeded|[("mem_9b96223a1331cf72fc46a7ee3184ae5b", "User stated: Deploys of the harbor run from tags.")]
+H493|probe|work_a|"work"|"{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Deploys of the harbor run from tags.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Deploys of the harbor run from tags. Now look at why the harbor test fails.\"}]}"
+H493|probe|work_b|"work"|"{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Deploys of the harbor run from tags.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Deploys of the harbor run from tags. Now look at why the harbor test fails.\"}]}"
+H493|probe|taken_b|{"state":"processed"}|pending=1 failed=0 completed=2
+H493|probe|rows_behind_b|[("mem_8c9bb1454ed169210da524a1a9906f4b", "User stated: Deploys of the harbor run from tags.")]
+H493|probe|taken_a|{"state":"processed"}|pending=1 failed=1 completed=2
+H493|probe|rows_behind_a|[("mem_8c9bb1454ed169210da524a1a9906f4b", "User stated: Deploys of the harbor run from tags.")]
+H493|probe|again_a|"work"|"{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: Deploys of the harbor run from tags.\",\"can_replace\":true,\"user_statement\":true}],\"messages\":[{\"id\":\"source_1\",\"role\":\"user\",\"text\":\"Deploys of the harbor run from tags. Now look at why the harbor test fails.\"}]}"
+H493|probe|same_request|4d9e81bab6a89304|4d9e81bab6a89304|true
+H493|probe|taken_again_a|{"state":"processed"}|pending=0 failed=0 completed=3
+H493|probe|last_a|{"completed":3,"failed":0,"pending":0,"state":"ready"}
+H493|probe|last_b|{"completed":3,"failed":0,"pending":0,"state":"ready"}
+H493|probe|rows|[("mem_8c9bb1454ed169210da524a1a9906f4b", "User stated: Deploys of the harbor run from tags.")]
+H493|probe|stored|["User stated: Deploys of the harbor run from tags."]
+H493|probe|calls|a=2 b=1|bytes a=22676 b=11338
