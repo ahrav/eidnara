@@ -113,6 +113,10 @@ const KEPT = [
 ];
 const QUEUE = `${STORE}: cell memory_capture_jobs.text: value`;
 const LOG = `${STORE}-wal: bytes: value`;
+/** The name of what the plugin asked a model, which is searched beside the files. */
+export const ASKED = "what the plugin asked a model";
+/** Where a text stands once the plugin has read it for memory, which takes it out of the queue. */
+const READ = `${ASKED}: record: value`;
 /** The digest of a block with the names around its text. A pass writes it of each message but the one that the model is
  * still writing, in which OpenCode keeps a tool's result, so behind one turn it is not asked for. */
 const IDENTITY = `${STORE}: cell block_identities.identities: hex digest`;
@@ -124,12 +128,12 @@ const HELD: Record<Point, readonly string[]> = {
     // The queue holds a text until it is read for memory, and that waits until the search behind the fold is done.
     "behind one turn": [...KEPT.filter((place) => !SEGMENTS.includes(place)), QUEUE, LOG, RESULT],
     "behind a fold": [...KEPT, QUEUE, LOG, IDENTITY, RESULT, FOLDED_RESULT],
-    // A stop writes the log back and removes it.
-    "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
-    "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
-    "behind the searches": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT],
+    // A stop writes the log back and removes it. The reading for memory is done ahead of the stop.
+    "behind a stop": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
+    "behind a start": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
+    "behind the searches": [...KEPT, IDENTITY, RESULT, FOLDED_RESULT, READ],
     // A summary that the harness makes itself can take the place of the folds.
-    "at the end": [...KEPT.filter((place) => !SEGMENTS.includes(place)), RESULT],
+    "at the end": [...KEPT.filter((place) => !SEGMENTS.includes(place)), RESULT, READ],
 };
 const INDEX = "data/search-families/<index>/search/search.sqlite: cell lexical.original: value";
 
@@ -194,6 +198,11 @@ export function faultsOf(shown: Shown): string[] {
         `behind the stop the newest answer has ${article(isNewest)} row in the queue`,
     );
     requires(shown.answers.queued > 0, "no answer has a row in the queue");
+    // OpenCode makes a summary of its own whenever it is asked for one. A session without it shows nothing of #2361.
+    requires(
+        shown.harness !== "OpenCode" || shown.isSummarized,
+        "the harness made no summary of its own",
+    );
     const does = (is: boolean, what: string) => (is ? `says ${what}` : `does not say ${what}`);
     requires(
         shown.isHistoryMarked === isListed,
