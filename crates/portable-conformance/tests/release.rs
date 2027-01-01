@@ -644,3 +644,28 @@ fn a_release_whose_build_file_has_another_sum_gives_no_provider() {
         );
     }
 }
+
+/// A check that another checkout built answers for none but that one. Under a target directory that two checkouts
+/// share, cargo runs the binary that one of them built in the other and names the other's package directory to it, and a
+/// check that read the compiled path alone passed or failed the second checkout by the first. The run here is told of a
+/// directory that is no checkout.
+#[test]
+fn a_check_that_another_checkout_built_answers_for_none() {
+    let elsewhere = Scratch::new("elsewhere");
+    let own = std::env::current_exe().expect("this test's own program");
+    let run = std::process::Command::new(own)
+        .args([
+            "--exact",
+            "the_release_manifest_names_what_the_checkout_holds",
+        ])
+        .env("CARGO_MANIFEST_DIR", &elsewhere.0)
+        .output()
+        .expect("a run of the check");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(!run.status.success(), "{said}");
+    let named = elsewhere.0.to_str().expect("a UTF-8 path");
+    assert!(
+        said.contains("was built in") && said.contains(named),
+        "{said}"
+    );
+}
