@@ -2835,7 +2835,7 @@ async fn two_people_under_one_session_id_each_have_a_record_of_a_file() {
 /// record. Rejects a recorder that takes each message of the window for the reader's own.
 #[tokio::test]
 async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
-    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
     let bind = |channel, person, session| {
         let binding = persons_binding(&project, "pi", person, session);
         handler.bind_route(test_route(channel), binding);
@@ -2859,12 +2859,17 @@ async fn a_session_that_a_named_person_used_records_nothing_for_the_project() {
     bind(READER, None, "s3");
     assert_eq!(sends(READER, "s3", 1).await, 2);
     assert_eq!(delivered_paths(&handler, &project, "s2"), [NOTES]);
-    // Her own mark does not outweigh another person's.
+    // Her own mark does not outweigh another person's on another root, and neither does her open route.
     bind(WRITER, Some("alice"), "ses");
     let opened = serve_pi(&handler, WRITER, "ses", &pi_turn(false)).await;
     assert_eq!(opened.unwrap()["status"], "ok");
-    store_mark(&handler.store().unwrap(), &project, BOBS_TERM);
+    store_mark(&handler.store().unwrap(), dir.path(), BOBS_TERM);
     assert_eq!(sends(WRITER, "ses", 1).await, 2);
+    bind(WRITER, Some("alice"), "s5");
+    bind(READER, Some("bob"), "s5");
+    assert_eq!(sends(WRITER, "s5", 1).await, 2);
+    handler.unbind_route(test_route(READER));
+    assert_eq!(sends(WRITER, "s5", 1).await, 3);
 }
 
 /// A session that one named person alone used, or nobody ever named, records a turn for its reader however the session
@@ -2949,12 +2954,11 @@ async fn a_record_from_before_stays_the_projects_beside_a_named_persons_own() {
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert_eq!(rows[..1], before);
     assert!(rows[1].1.ends_with(ALICES_TERM), "{rows:?}");
-    for person in [None, Some("bob"), Some("alice")] {
+    let (old, new) = ("1970-01-02", "2023-11-14");
+    for (person, day) in [(None, old), (Some("bob"), old), (Some("alice"), new)] {
         let lines = lines_read_by(&handler, &persons_binding(&project, "pi", person, "s2"));
         assert_eq!(lines.len(), 1, "{person:?}: {lines:?}");
-        assert!(
-            lines[0].contains("in 1 earlier session,"),
-            "{person:?}: {lines:?}"
-        );
+        let used = format!("in 1 earlier session, last on {day};");
+        assert!(lines[0].contains(&used), "{person:?}: {lines:?}");
     }
 }

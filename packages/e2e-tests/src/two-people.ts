@@ -160,12 +160,14 @@ async function live(name: "pi" | "opencode", { host, workdir }: Project, homes: 
     const later = await begin("first");
     const hers = await givenTo(later);
     await later.type(LAST);
+    const nobody = await begin("nobody");
     return {
         first: { ...hers, offered: model.offered.get(LAST) },
         second: { ...his, offered: model.offered.get(said(HELD.second)) },
         new: { ...fresh, offered: model.offered.get(ASKED) },
-        unnamed: await givenTo(await begin("nobody")),
+        unnamed: await givenTo(nobody),
         told: JSON.stringify(sent.map(({ body }) => body)),
+        toldNobody: JSON.stringify(nobody.session.mock.requests().slice(nobody.before)),
     };
 }
 
@@ -261,7 +263,9 @@ export function itKeepsEachPersonsWords(
     });
 
     if (name === "pi")
-        it("does not send the second person's model the name of the first person's file", () => {
+        it("sends the first person's file to neither the second person's model nor the one with no name", () => {
             expect(run.told.includes(FILE)).toBe(false);
+            expect(run.toldNobody.includes(ASKED)).toBe(true);
+            expect(run.toldNobody.includes(FILE)).toBe(false);
         });
 }

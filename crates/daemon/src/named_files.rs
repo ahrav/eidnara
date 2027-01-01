@@ -963,8 +963,10 @@ impl HandlerCore {
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                _ if !is_readers_alone() => 0,
                 CaptureWord::Yes { read_from, .. } => record.write(&kernel, &gate, &files, || {
+                    if !is_readers_alone() {
+                        return false;
+                    }
                     last_restore.floor(read_from).is_some_and(|floor| {
                         floor.takes(said_at_ms) && (made_at_ms.is_none() || floor.takes(made_at_ms))
                     })

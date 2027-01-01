@@ -78,7 +78,7 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
     // A row goes on in the lines below it that are indented.
     return (section ?? "")
         .split(/\n(?! )/)
-        .map((row) => row.replace(/^\S+?(?: \[(?:[\d-]+T[\d:]+Z|at an unknown time)\])?: /, ""));
+        .map((row) => row.replace(/^\S+?(?: \[([\d-]{10}T[\d:]{5}Z|at an unknown time)\])?: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";
