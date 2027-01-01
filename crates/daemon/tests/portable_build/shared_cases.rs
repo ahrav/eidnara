@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, CaseResult, Report, ScriptedProvider, Step, StoreState, fixtures_dir,
+    Case, CaseResult, Provider as _, Report, ScriptedProvider, Step, StoreState, fixtures_dir,
     fixtures_version_2_dir, load_cases, run_dir,
 };
 use portable_contract::DEADLINE_MS;
@@ -161,4 +161,52 @@ fn both_case_directories_run_on_the_scripted_provider_and_on_a_real_build() {
         };
         assert_eq!(names(&of_scripted), names(&of_real), "{name}");
     }
+}
+
+/// The process that the daemon's lifecycle record under `data_root` names, and whether the kernel reports it stopped by
+/// a signal: the state is the first field behind the command's closing parenthesis, as in `lifecycle_status_query.rs`.
+fn daemon_process(data_root: &Path) -> (u64, bool) {
+    let record = std::fs::read(data_root.join("eidnara/run/host-lifecycle.json"));
+    let record: serde_json::Value = serde_json::from_slice(&record.expect("the record")).unwrap();
+    let pid = record["pid"].as_u64().expect("the daemon's process id");
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let stopped = stat.rsplit_once(") ");
+    (pid, stopped.is_some_and(|(_, rest)| rest.starts_with('T')))
+}
+
+/// A run that fails at a paused store leaves no daemon stopped by a signal: the provider's next `open` lets it go and
+/// ends it, and starts another for the next case; its `stop` does the same for the last. The pause is real: between the
+/// two the kernel reports the daemon stopped. A provider that closed its gateways and ran `stop` on a halted daemon
+/// would wait out each bound and leave the process behind.
+#[test]
+fn a_daemon_that_a_case_left_paused_is_let_go_and_ended() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    let resumed = provider.set_store(&StoreState::Resumed);
+    assert!(resumed.is_err(), "a release with nothing paused");
+    provider.open(None).expect("the first case opens");
+    let paused = provider.set_store(&StoreState::Paused);
+    paused.expect("the daemon stops at the signal");
+    let (first, is_stopped) = daemon_process(&build.data_root());
+    assert!(is_stopped, "the daemon runs on behind a pause");
+    provider.open(None).expect("the next case opens");
+    let (second, is_stopped) = daemon_process(&build.data_root());
+    assert!(
+        second != first && !is_stopped,
+        "the next case has no daemon of its own"
+    );
+    assert!(
+        !Path::new(&format!("/proc/{first}")).exists(),
+        "the paused daemon runs on"
+    );
+    let paused = provider.set_store(&StoreState::Paused);
+    paused.expect("the daemon stops at the signal");
+    provider
+        .stop()
+        .expect("the paused daemon is let go and stopped");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert!(
+        !Path::new(&format!("/proc/{second}")).exists(),
+        "the last daemon runs on"
+    );
 }
