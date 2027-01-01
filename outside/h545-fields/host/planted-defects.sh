@@ -16,5 +16,6 @@ run() { # <name> <sed expression>
 run "M1, a source that does not fit alone is kept in the piece's window" 's|                if render_capture_prompt_with_existing(&alone, &\[\])?.len() <= bound {|                if render_capture_prompt_with_existing(\&alone, \&[])?.len() <= usize::MAX {|'
 run "M2, the room is not read into the bound" 's|            (room.saturating_sub(system.len())).min(MAX_NATIVE_PROMPT_BYTES)|            room.max(MAX_NATIVE_PROMPT_BYTES)|'
 run "M3, a room of 0 is taken" 's|            Some(room) => match room.as_u64().filter(\|room\| \*room > 0) {|            Some(room) => match room.as_u64() {|'
+run "M4, the sources of a piece fill the room and leave the stored rows none of it" "s#                    > bound / 2#                    > bound#"
 git checkout -- "$f"
 echo "== the tree behind the three: $(git status --short | wc -l) changed files" >> "$log"

@@ -1,0 +1,11 @@
+run c-room-n32-b1000-r32768-s64-cor16-1: arm room, n 32, part 1000 bytes, room 32768 bytes, limit 120 s; 2027-01-01T16:08:30Z; bun 1.3.14
+program sha256: e4ca39e2583bb40eef0a7f8489355ef0c0f53cbe621758a88693a5f6bf81a985
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.curre
+drive ended with status 0
+daemon's log, its lines that name capture:
+  2027-01-01T16:08:46Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+  2027-01-01T16:08:46Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+  2027-01-01T16:08:46Z daemon: source capture memory decisions: decisions_source_capture_off (1)
+  2027-01-01T16:08:46Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+  (more lines of these kinds)
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect

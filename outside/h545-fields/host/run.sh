@@ -17,7 +17,7 @@ in_root() { env -i PATH="/usr/bin:/bin:$bun_dir" HOME="$root/home" XDG_DATA_HOME
   echo "program sha256: $(sha256sum "$bin" | cut -d ' ' -f 1)"
   echo "start -> $(in_root "$bin" start --payload-dir "$payload" --payload-manifest-digest "$digest" < /dev/null 2>&1 | cut -c1-160)"
 } > "$records/$label.run.log" 2>&1
-in_root env SEED_PARTS="${SEED_PARTS:-0}" bun "$here/drive.ts" "$label" "$arm" "$n" "$part" "$room" "$limit" "$root/data/eidnara/context/store.db" "$records" "$bin" gateway 2>> "$records/$label.run.log"
+in_root env SEED_PARTS="${SEED_PARTS:-0}" REPEATS="${REPEATS:-0}" CORRECTS="${CORRECTS:-0}" bun "$here/drive.ts" "$label" "$arm" "$n" "$part" "$room" "$limit" "$root/data/eidnara/context/store.db" "$records" "$bin" gateway 2>> "$records/$label.run.log"
 {
   echo "drive ended with status $?"
   echo "daemon's log, its lines that name capture:"

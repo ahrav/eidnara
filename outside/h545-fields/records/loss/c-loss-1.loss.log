@@ -1,0 +1,24 @@
+loss c-loss-1: arm room, room 16384, second room 32768; 2027-01-01T16:10:01Z; program sha256 e4ca39e2583bb40eef0a7f8489355ef0c0f53cbe621758a88693a5f6bf81a985
+start -> {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+== round 1, 16:10:03Z
+-- 2027-01-01T16:10:03.771Z c-loss-1: arm room, room 16384, second room 32768; the large part is part 3 (7978 bytes, mark zqbcgx)
+offer of 8 parts -> accepted
+0.1 s: a piece of 7 (zqbcdx,zqbcex,zqbcfx,zqbchx,zqbcix,zqbcjx,zqbckx), 13346 bytes: called -> taken
+5.2 s: 1 part still waits and 5 s of idle have passed; the host now states a room of 32768
+  the store's rows: 75ec6994 0 1 0 0 0 1 0 - | 1554c82f 0 1 0 0 0 1 0 - | 5af16436 0 1 0 0 0 1 0 - | 2a36ee77 7978 0 0 0 0 0 0 - | 7c6a4315 0 1 0 0 0 1 0 - | 27800619 0 1 0 0 0 1 0 - | 9e1a97b7 0 1 0 0 0 1 0 - | 06564b30 0 1 0 0 0 1 0 -
+5.5 s: a piece of 1 (zqbcgx), 20495 bytes: called -> taken
+round ended with nothing waiting: 2 calls (33841 bytes in), 0 refusals (0 bytes handed out and refused)
+the store's rows (id, bytes of text left, hand-outs, counted failures, ms to retry, ms of pause left, stored, given up, last error):
+  75ec6994 0 1 0 0 0 1 0 -
+  1554c82f 0 1 0 0 0 1 0 -
+  5af16436 0 1 0 0 0 1 0 -
+  2a36ee77 0 1 0 0 0 1 0 -
+  7c6a4315 0 1 0 0 0 1 0 -
+  27800619 0 1 0 0 0 1 0 -
+  9e1a97b7 0 1 0 0 0 1 0 -
+  06564b30 0 1 0 0 0 1 0 -
+== the end, 16:10:09Z; the last round ended with status 0
+workspace show -> {"memories":8,"kept_for_one_person":8,"state":"open"}
+the reader's Find by each part's mark, results: part 0 (zqbcdx): 1; part 1 (zqbcex): 1; part 2 (zqbcfx): 1; part 3 (zqbcgx): 1; part 4 (zqbchx): 1; part 5 (zqbcix): 1; part 6 (zqbcjx): 1; part 7 (zqbckx): 1
+the daemon's log, its lines that name a source given up or a capture failure:
+stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu

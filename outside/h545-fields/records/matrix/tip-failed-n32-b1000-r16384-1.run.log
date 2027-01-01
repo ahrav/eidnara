@@ -7,7 +7,5 @@ daemon's log, its lines that name capture:
   2027-01-01T15:21:18Z daemon: source capture memory decisions: decisions_head_unavailable (1)
   2027-01-01T15:21:18Z daemon: source capture memory decisions: decisions_source_capture_off (1)
   2027-01-01T15:21:18Z daemon: source capture memory decisions: decisions_head_unavailable (1)
-  2027-01-01T15:21:18Z daemon: source capture memory decisions: decisions_source_capture_off (1)
-  2027-01-01T15:21:18Z daemon: source capture memory decisions: decisions_head_unavailable (1)
   (more lines of these kinds)
 stop -> {"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effect

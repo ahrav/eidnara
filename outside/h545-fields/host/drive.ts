@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { Gateway, bind, type Json } from "./host.ts";
-import { partText, markOf } from "./texts.ts";
+import { partText, repeatText, correctionText, markOf } from "./texts.ts";
 
 const [label, arm, nText, partBytesText, roomText, limitText, storeDb, records, ...argv] = process.argv.slice(2);
 const n = Number(nText), partBytes = Number(partBytesText), room = Number(roomText), limitMs = Number(limitText) * 1000;
@@ -18,16 +18,25 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const workspace = `h545-${label}`;
 const bindBody = { versions: [2], workspace, principal: "alice", host_session: "s-1", sources: ["memory"], operations: ["find", "read", "capture", "infer"] };
 
+// CORRECTS=k: the first k parts of the backlog each change the rule of a seeded part.
+const corrects = Number(process.env.CORRECTS ?? 0);
+let namedTargets = 0, noTarget = 0;
+
 // The host's model: one memory for each message of `user`, its first sentence quoted whole; none for another message.
 function model(system: string, prompt: string): string {
   if (!system.includes('{"version":1,"decisions":[')) throw new Error("the system text asks for another form");
-  const asked = JSON.parse(prompt) as { messages: { id: string; role: string; text: string }[] };
+  const asked = JSON.parse(prompt) as { existing_memories: { id: string; content: string; can_replace?: boolean }[]; messages: { id: string; role: string; text: string }[] };
+  const taken = new Set<string>();
   const decisions = asked.messages.map((message) => {
     const first = message.text.slice(0, message.text.indexOf(". ") + 1) || message.text;
-    return {
-      message_id: message.id,
-      memories: message.role === "user" ? [{ category: "PROJECT_RULES", content: first, quote: first, speaker: "user", lifetime: "lasting" }] : [],
-    };
+    const memory: Json = { category: "PROJECT_RULES", content: first, quote: first, speaker: "user", lifetime: "lasting" };
+    // CORRECTS=k: a message that changes a stored rule names that rule's row where the piece holds it, as a model does
+    // that reads the piece; where the piece holds no such row, it can name none.
+    if (corrects > 0 && first.includes("from today on")) {
+      const target = asked.existing_memories.find((row) => row.can_replace === true && !taken.has(row.id) && row.content.includes(markOf(first) ?? "(no mark)") && !row.content.includes("from today on"));
+      if (target) { memory.replaces = target.id; taken.add(target.id); namedTargets += 1; } else { noTarget += 1; }
+    }
+    return { message_id: message.id, memories: message.role === "user" ? [memory] : [] };
   });
   return JSON.stringify({ version: 1, decisions });
 }
@@ -42,7 +51,9 @@ const began = performance.now();
 const binding = await bind(gw, bindBody);
 
 // The backlog: n parts of `user`, handed in by offers of at most 32 parts and 65,536 bytes of text.
-const parts = Array.from({ length: n }, (_, i) => ({ id: `${label}-part-${i}`, by: "user", text: partText(i, partBytes) }));
+// REPEATS=k: the first k parts of the backlog each state the rule of a seeded part again, word for word.
+const repeats = Number(process.env.REPEATS ?? 0);
+const parts = Array.from({ length: n }, (_, i) => ({ id: `${label}-part-${i}`, by: "user", text: i < corrects ? correctionText(1000 + i, i, partBytes) : i < repeats ? repeatText(1000 + i, i, partBytes) : partText(i, partBytes) }));
 const offers: string[] = [];
 let offersUnavailable = 0;
 async function handIn(list: typeof parts) {
@@ -127,10 +138,12 @@ const lastErrors = spawnSync("sqlite3", ["-readonly", "-separator", " ", storeDb
 const show = spawnSync(argv[0], ["workspace", "show", "--workspace", workspace], { encoding: "utf8" }).stdout.trim();
 const reader = new Gateway(argv, "reader", `${records}/${label}.lines.log`);
 const reading = await bind(reader, { ...bindBody, host_session: "reader-1", operations: ["find", "read"] });
-let found = 0;
+let found = 0, foundTwice = 0;
 for (let i = 0; i < n; i += 1) {
   const answer = await reader.send("find", { handle: reading.handle, query: markOf(parts[i].text), sources: ["memory"], limit: 4, deadline_ms: 2000 });
-  if (((answer.results ?? []) as unknown[]).length > 0) found += 1;
+  const results = ((answer.results ?? []) as unknown[]).length;
+  if (results > 0) found += 1;
+  if (results > 1) foundTwice += 1;
 }
 await reader.close();
 
@@ -150,7 +163,7 @@ const summary = {
   seed_parts: seedParts, seed_calls: seedCalls,
   queue_rows: rows[0] - seeded[0], rows_stored: rows[1] - seeded[1], rows_given_up: rows[2] - seeded[2], counted_failures: rows[3] - seeded[3], most_failures_of_a_part: rows[4],
   hand_outs: rows[5] - seeded[5], most_hand_outs_of_a_part: rows[6], rows_paused: rows[7], last_errors: lastErrors,
-  workspace_show: show, found_by_find: found,
+  workspace_show: show, found_by_find: found, repeats, corrects, targets_named_by_the_model: namedTargets, corrections_with_no_target_in_the_piece: noTarget, marks_with_two_results: foundTwice,
 };
 writeFileSync(`${records}/${label}.leases.jsonl`, leases.map((l) => JSON.stringify(l)).join("\n") + "\n");
 writeFileSync(`${records}/${label}.summary.json`, JSON.stringify(summary) + "\n");

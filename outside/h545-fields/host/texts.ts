@@ -63,3 +63,19 @@ export function partText(i: number, partBytes: number): string {
   for (let k = 0; text.length + 1 + TALK[(i + k) % TALK.length].length <= partBytes; k += 1) text += ` ${TALK[(i + k) % TALK.length]}`;
   return text;
 }
+/** A part that states the rule of part `ruleOf` again, word for word, with other talk behind it than that part has. */
+export function repeatText(ruleOf: number, i: number, partBytes: number): string {
+  const subject = SUBJECTS[ruleOf % SUBJECTS.length];
+  const rule = RULES[(ruleOf * 7 + 3) % RULES.length];
+  let text = `For the ${subject} ${mark(ruleOf)}, ${rule}.`;
+  for (let k = 0; text.length + 1 + TALK[(i + k + 5) % TALK.length].length <= partBytes; k += 1) text += ` ${TALK[(i + k + 5) % TALK.length]}`;
+  return text;
+}
+/** A part that changes the rule of part `ruleOf`: the same subject and mark, the next rule of the list in the old one's place. */
+export function correctionText(ruleOf: number, i: number, partBytes: number): string {
+  const subject = SUBJECTS[ruleOf % SUBJECTS.length];
+  const rule = RULES[(ruleOf * 7 + 4) % RULES.length];
+  let text = `For the ${subject} ${mark(ruleOf)}, from today on ${rule}.`;
+  for (let k = 0; text.length + 1 + TALK[(i + k + 5) % TALK.length].length <= partBytes; k += 1) text += ` ${TALK[(i + k + 5) % TALK.length]}`;
+  return text;
+}
