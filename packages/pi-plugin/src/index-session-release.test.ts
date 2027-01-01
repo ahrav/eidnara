@@ -1521,23 +1521,43 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
     });
 
-    // Rejects a look with no summarizer model named, at a compaction or a prompt: no text was read there, and that
-    // prompt's mark would let the opening behind the model's naming read what waits of the deleted session with no word.
-    it("looks at nothing with no summarizer model, and holds and tells once one is named", async () => {
+    // Rejects a mark written with no summarizer model named: the prompt behind the notice read no text there, and the
+    // opening behind the model's naming would read what waits of the deleted session with no word.
+    it("tells with no summarizer model, marks nothing, and holds and tells once one is named", async () => {
         await behindDeletion(
             ["deleted-in-pi"],
             async ({ drains, handler, open, quit }) => {
                 const first = await open("first-behind-it");
-                for (const on of ["session_before_compact", "before_agent_start"]) {
-                    await handler(on)({ reason: "manual", systemPromptOptions: {} }, first);
+                for (const sent of [0, 1]) {
+                    await handler("before_agent_start")({ systemPromptOptions: {} }, first);
                     await __test.settleMemoryCapture();
+                    expect(drains()).toBe(sent);
                 }
-                expect(first.ui.notify).not.toHaveBeenCalled();
+                expect(existsSync(toldFile("deleted-in-pi"))).toBe(false);
+                expect(first.ui.notify).toHaveBeenCalledTimes(1);
                 await quit();
-                const claimed = drains();
                 const second = await open("second-behind-it");
-                expect(drains()).toBe(claimed);
+                expect(drains()).toBe(1);
                 expect(second.ui.notify).toHaveBeenCalledTimes(1);
+            },
+            { modelLater: true },
+        );
+    });
+
+    // Rejects a look that asks for a summarizer model: Pi holds the configuration of its start and the daemon reads the
+    // file as it stands, so a prompt behind the model's naming would claim with no word.
+    it("tells ahead of any claim where a summarizer model is named while Pi is open", async () => {
+        await behindDeletion(
+            ["deleted-in-pi"],
+            async ({ drains, handler, open }) => {
+                const opened = await open("first-behind-it");
+                const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+                mkdirSync(configDir, { recursive: true });
+                writeFileSync(join(configDir, "eidnara.jsonc"), JSON.stringify(SUMMARIZER));
+                await handler("before_agent_start")({ systemPromptOptions: {} }, opened);
+                await __test.settleMemoryCapture();
+                expect(opened.ui.notify).toHaveBeenCalledTimes(1);
+                expect(drains()).toBe(0);
             },
             { modelLater: true },
         );

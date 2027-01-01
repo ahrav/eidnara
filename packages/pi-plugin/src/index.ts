@@ -2317,7 +2317,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const isTold = scope && toldAtOpening.get(scope.sessionId)?.length;
             if (scope && (isTold ? isPrompt : !holdsQueueForGone(ctx, scope))) {
                 scheduleMemoryDrain(ctx, scope);
-                endHoldForGone(scope);
+                endHoldForGone(ctx, scope);
             }
         } catch (error) {
             warnFailed(readableSessionId(ctx), "memory capture drain not scheduled:", error);
@@ -2345,9 +2345,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function holdsQueueForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): boolean {
         const looked = toldAtOpening.get(scope.sessionId);
         if (looked) return looked.length > 0;
-        // With no summarizer model no claim reads a text, so nothing is looked for, told of or marked.
-        const { config, admission } = resolveCurrentProjectDeps(ctx);
-        if (memoryExtractionNotice(config, admission)) return false;
         // The command deletes nothing in a named daemon, and without a screen nobody could be told.
         const isTellable = ctx.hasUI && daemonSessionDeps.isNamedDaemon !== true;
         const untold = isTellable ? untoldGoneSessions(scope.projectRoot, scope.sessionId) : [];
@@ -2356,14 +2353,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         return untold.length > 0;
     }
     /**
-     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark and a later opening
-     * reads the queue again. An opening that ends with no prompt leaves no mark: the next one holds and tells again.
+     * The prompt reads what waits, as the notice said, so what its opening told of gets its mark where this Pi names a
+     * summarizer model. With none, as in an opening that ends with no prompt, no mark is left: the next tells again.
      */
-    function endHoldForGone({ sessionId, projectRoot }: MemoryCaptureScope): void {
+    function endHoldForGone(ctx: ExtensionContext, scope: MemoryCaptureScope): void {
+        const { sessionId, projectRoot } = scope;
         const told = toldAtOpening.get(sessionId);
         toldAtOpening.set(sessionId, []);
         try {
-            if (told?.length) noteGoneTold(projectRoot, sessionId, told);
+            const { config, admission } = resolveCurrentProjectDeps(ctx);
+            if (told?.length && !memoryExtractionNotice(config, admission))
+                noteGoneTold(projectRoot, sessionId, told);
         } catch (error) {
             warnFailed(sessionId, "sessions whose files are gone not marked as told of:", error);
         }
