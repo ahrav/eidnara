@@ -68,6 +68,14 @@
 //! writes under another key than the constraint's leaves the constraint line standing beside the
 //! lifted line.
 //!
+//! A `Lifted` line whose segment stores no claim that lifts its key is the line of a refused
+//! lift. Validation stores it as `Unconfirmed lift (key): …` in every tier ([`unconfirm_lifts`]).
+//! It stores a claim under the key of a `Lifted` line of the segment's `p1` only as that lift's
+//! evidence, and no claim that offered a `Lifted` line and did not keep it. So a fold stores a
+//! line in the `Lifted` form only beside its evidence, and the words a refused lift cites are no
+//! value of the key. A row that an earlier build stored keeps its lines and its claims as
+//! written.
+//!
 //! Retirement only removes lines from a row's tiers. A tier it empties renders the row's heading
 //! alone, at that tier and at a sparser tier the row stores no text for. Corrections apply to
 //! the text that remains, so a superseded claim whose anchor stood only in a retired line lists
@@ -172,6 +180,23 @@ fn lifts(claim: &Claim) -> bool {
         .as_deref()
         .filter(|anchor| !anchor.contains('\n'));
     one_line.and_then(status_line) == Some((Status::Lifted, claim.key.as_str()))
+}
+
+/// `text` with each `Lifted` line of a refused lift worded `Unconfirmed lift (key): …`: a line
+/// whose key no claim of `claims`, the claims its segment stores, lifts. Such a line lifts
+/// nothing, and in this wording it has none of the four forms. The rest of the line stays.
+pub(crate) fn unconfirm_lifts(text: &str, claims: &[Claim]) -> String {
+    let confirmed = |key: &str| claims.iter().any(|claim| claim.key == key && lifts(claim));
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        match status_line(line) {
+            Some((Status::Lifted, key)) if !confirmed(key) => {
+                out.push_str(&line.replacen("Lifted (", "Unconfirmed lift (", 1));
+            }
+            _ => out.push_str(line),
+        }
+    }
+    out
 }
 
 /// The open lines one row retires at render.
@@ -919,8 +944,9 @@ mod tests {
             ])[0],
             format!("Measured.\n{CONSTRAINT}")
         );
-        // A newer claim with `anchor: None` supersedes the lift too. Validation stores a
-        // `Lifted` line's claim that cites an assistant message in this form.
+        // A newer claim with `anchor: None` supersedes the lift too. Validation stores a claim
+        // whose anchor its `p1` does not hold in this form, and an earlier build stored the
+        // claim of a refused lift so.
         let restated = later(vec![claim("policy.measurement-fixes", None)]);
         assert_eq!(
             p1s(&[set, lifted, restated])[0],
