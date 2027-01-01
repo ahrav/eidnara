@@ -617,28 +617,32 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
     let row = || vec![memory(9, "m-9", "alpha")];
     let rows = || {
         [
-            (&["host_records"][..], vec![], "complete"),
-            (&["other", "host_records"], vec![], "complete"),
-            (&["other"], vec![], "denied"),
+            (&["host_records"][..], vec![], "complete", None),
+            (&["other", "host_records"], vec![], "complete", None),
+            (&["other"], vec![], "denied", Some("source_not_listed")),
             (
                 &["host_records", "memory"],
                 scanned(row(), &["m-9"]),
                 "complete",
+                None,
             ),
             (
                 &["host_records", "memory"],
                 vec![read(0, page(row(), false)), chain(0, None)],
                 "partial",
+                None,
             ),
             (
                 &["memory", "host_records"],
                 vec![read(0, None)],
                 "unavailable",
+                Some("call_failed"),
             ),
             (
                 &["host_records", "memory"],
                 vec![lost(Kind::Read)],
                 "unavailable",
+                Some("daemon_lost"),
             ),
         ]
     };
@@ -646,8 +650,17 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
         .into_iter()
         .flat_map(|carries| rows().map(|row| (1, carries, row)));
     let of_version_2 = [
-        (2, false, (&["host_records"][..], vec![], "unavailable")),
-        (2, true, (&["host_records"], vec![], "complete")),
+        (
+            2,
+            false,
+            (
+                &["host_records"][..],
+                vec![],
+                "unavailable",
+                Some("no_candidates"),
+            ),
+        ),
+        (2, true, (&["host_records"], vec![], "complete", None)),
         (
             2,
             false,
@@ -655,10 +668,11 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
                 &["host_records", "memory"],
                 scanned(row(), &["m-9"]),
                 "unavailable",
+                Some("no_candidates"),
             ),
         ),
     ];
-    for (version, carries, (sources, script, outcome)) in of_version_1.chain(of_version_2) {
+    for (version, carries, (sources, script, outcome, cause)) in of_version_1.chain(of_version_2) {
         let bound = bound_for(version, &["memory", "host_records"], &["find", "read"]);
         let (mut fixture, handle) = bound.await;
         let lost = script.iter().any(|step| step.lost.is_some());
@@ -679,9 +693,13 @@ async fn the_log_holds_the_least_coverage_of_the_served_sources() {
         assert_eq!(served.await.unwrap(), ended);
         let left = fixture.double.script.lock().unwrap().steps.len();
         assert_eq!(left, 0, "every scripted call was made");
+        let mut expected = json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0});
+        if let Some(cause) = cause {
+            expected["cause"] = json!(cause);
+        }
         assert_eq!(
             json_lines(log)[0],
-            json!({"event": "answered", "request_id": "f-1", "outcome": outcome, "duration_us": 0, "wait_us": 0}),
+            expected,
             "version {version}, {sources:?}, with a candidate: {carried}"
         );
     }

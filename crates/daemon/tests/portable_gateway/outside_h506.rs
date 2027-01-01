@@ -4,8 +4,8 @@
 //! Each case sends one line to a real `eidnara-host gateway` process over the fixture daemon, keeps the answer line as
 //! the process wrote it, and pairs it with the `answered` line of the process's standard error by the request id. The
 //! test prints one block a case and, at its end, the log lines with their request id and their two times taken out,
-//! grouped by equal bytes: causes in one group read alike in the log. It asserts the count of such groups, so a build
-//! whose log tells more causes apart fails here and names the new count.
+//! grouped by equal bytes: causes in one group read alike in the log. It holds the `cause` of each line to the word that
+//! the case was made with ([`CAUSES`]), and a line of any other case to none.
 //!
 //! Run: `cargo test --locked -p daemon --test portable_gateway --all-features outside_h506 -- --nocapture`.
 
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::Daemon;
 use super::process::{place_marker, seeded, started};
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, handle_of, put, read,
+    GatewayProcess as Process, bind, ended, find, handle_of, put, read, workspace_command,
 };
 
 /// One case: its name, the answer line as written, and the request id that finds its log line.
@@ -394,21 +394,184 @@ async fn seed(daemon: &Daemon) -> String {
         .to_owned()
 }
 
+const DESK: &str = "ws-h506-desk";
+
+/// A `write` of the form `put` under the write id `write_id`.
+fn put_of(request_id: &str, handle: &str, source: &str, write_id: &str) -> Value {
+    json!({"write": {"request_id": request_id, "handle": handle, "source": source, "write_id": write_id,
+        "deadline_ms": 5000,
+        "put": {"content": {"category": "FACT", "summary": "the desk lamp is green", "rationale": ""}}}})
+}
+
+/// Runs `eidnara-host workspace <act>` on [`DESK`] and returns its status.
+async fn desk(daemon: &Daemon, act: &str) -> i32 {
+    daemon.await_live_connections(2).await;
+    let args = ["--workspace", DESK, "--operator", "operator-h506"];
+    let (status, _, _) = ended(workspace_command(daemon.fixture.root(), act, &args));
+    status
+}
+
+/// Version 2 with `write`: the causes that the contract folds into the `denied` of a `write`, and what a Find and a
+/// Read answer once the workspace is archived. `off` is a daemon whose user file turns memory off.
+async fn write_session(daemon: &Daemon, off: &Daemon) -> Vec<(&'static str, String)> {
+    let mut rows = Vec::new();
+    let with_write = ["find", "read", "write"];
+
+    let mut session = Session::default();
+    let mut process = started(daemon, &[]).await;
+    let p = &mut process;
+    let bound = session.ask(
+        p,
+        "bound, version 2, write listed",
+        &bind_of("w-bind", 2, DESK, &["memory"], &with_write),
+    );
+    let handle = handle_of(&bound, "w-bind");
+    let h = handle.as_str();
+    let written = session.ask(p, "written: a put", &put_of("w01", h, "memory", "wid-1"));
+    let key = written["key"].as_str().expect("a written key").to_owned();
+    session.ask(
+        p,
+        "denied: a put of host_records",
+        &put_of("w02", h, "host_records", "wid-2"),
+    );
+    assert_eq!(desk(daemon, "archive").await, 0, "the archive");
+    session.ask(
+        p,
+        "denied: a put to an archived workspace",
+        &put_of("w03", h, "memory", "wid-3"),
+    );
+    session.ask(
+        p,
+        "archived: a Find whose term the written record holds",
+        &find("w04", h, "lamp"),
+    );
+    session.ask(
+        p,
+        "archived: a Read of the written pair",
+        &read("w05", h, &key, 1),
+    );
+    assert_eq!(desk(daemon, "restore").await, 0, "the restore");
+    session.ask(
+        p,
+        "restored: a Find whose term the written record holds",
+        &find("w06", h, "lamp"),
+    );
+    let (status, left, stderr) = process.finish();
+    assert!(left.is_empty(), "{left:?}");
+    rows.extend(session.report(
+        "version 2 with write, an archive and a restore",
+        status,
+        &stderr,
+    ));
+
+    let mut session = Session::default();
+    let mut process = started(daemon, &[]).await;
+    let bound = session.ask(
+        &mut process,
+        "bound, version 2, write not listed",
+        &bind_of("x-bind", 2, DESK, &["memory"], &["find", "read"]),
+    );
+    let handle = handle_of(&bound, "x-bind");
+    session.ask(
+        &mut process,
+        "denied: a put on a binding whose Bind did not list write",
+        &put_of("x01", &handle, "memory", "wid-4"),
+    );
+    let (status, left, stderr) = process.finish();
+    assert!(left.is_empty(), "{left:?}");
+    rows.extend(session.report("version 2 without write", status, &stderr));
+
+    let mut session = Session::default();
+    let mut process = started(off, &[]).await;
+    let bound = session.ask(
+        &mut process,
+        "bound while memory is off, version 2, write listed",
+        &bind_of("y-bind", 2, DESK, &["memory"], &with_write),
+    );
+    let handle = handle_of(&bound, "y-bind");
+    session.ask(
+        &mut process,
+        "denied: a put on a binding made while memory is off",
+        &put_of("y01", &handle, "memory", "wid-5"),
+    );
+    let (status, left, stderr) = process.finish();
+    assert!(left.is_empty(), "{left:?}");
+    rows.extend(session.report(
+        "version 2 with write, memory turned off in the user's file",
+        status,
+        &stderr,
+    ));
+    rows
+}
+
+/// The `cause` that the log line of each case holds: the word of the state the case was made in. A case that is not
+/// listed holds none.
+const CAUSES: [(&str, &str); 17] = [
+    ("denied: a Find before Bind", "no_binding"),
+    ("denied: a Read before Bind", "no_binding"),
+    (
+        "denied: a Find under a handle of no binding",
+        "unknown_handle",
+    ),
+    (
+        "denied: a Read under a handle of no binding",
+        "unknown_handle",
+    ),
+    (
+        "denied: a Read of a source that Bind did not list",
+        "source_not_listed",
+    ),
+    (
+        "denied: a Read of a listed source that the build does not serve",
+        "source_not_served",
+    ),
+    (
+        "denied: a Find of that unserved source alone",
+        "source_not_served",
+    ),
+    (
+        "denied: a Find of an alias that no reach has mapped yet",
+        "source_not_reached",
+    ),
+    ("denied: a Find of the ended alias", "source_not_listed"),
+    ("denied: a Read of host_records", "source_not_served"),
+    ("denied: a Find on the ended binding", "binding_ended"),
+    ("a Find with a deadline of 1 ms", "budget_spent"),
+    (
+        "first of 900 Finds written at once, deadline 1 ms",
+        "budget_spent",
+    ),
+    ("last of 900 Finds written at once, deadline 1 ms", "shed"),
+    (
+        "unavailable: the daemon ended under the binding",
+        "daemon_lost",
+    ),
+    (
+        "unavailable: a Find of host_records with no candidates member",
+        "no_candidates",
+    ),
+    (
+        "match beside unavailable: a Find of memory and host_records with no candidates member",
+        "no_candidates",
+    ),
+];
+
 #[tokio::test]
 async fn outside_h506_the_log_line_of_each_cause() {
     let mut rows = Vec::new();
     let mut daemon = Daemon::start().await;
     let key = seed(&daemon).await;
+    let off = Daemon::start_beside(Some(r#"{ "memory": { "enabled": false } }"#)).await;
+    let off_key = seed(&off).await;
     rows.extend(bounded_session(&daemon).await);
     rows.extend(second_version_session(&daemon, &key).await);
+    rows.extend(write_session(&daemon, &off).await);
     rows.extend(first_session(&mut daemon, &key).await);
-    let off = Daemon::start_beside(Some(r#"{ "memory": { "enabled": false } }"#)).await;
-    let key = seed(&off).await;
-    rows.extend(off_session(&off, &key).await);
+    rows.extend(off_session(&off, &off_key).await);
 
     let mut groups: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
-    for (name, line) in rows {
-        groups.entry(line).or_default().push(name);
+    for (name, line) in &rows {
+        groups.entry(line.clone()).or_default().push(name);
     }
     println!(
         "\n=== the log lines without request id, times and data root, and the cases that share each"
@@ -422,6 +585,15 @@ async fn outside_h506_the_log_line_of_each_cause() {
     println!(
         "\n{} distinct log lines over {} cases",
         groups.len(),
-        groups.values().map(Vec::len).sum::<usize>()
+        rows.len()
     );
+    for (name, line) in &rows {
+        let note: Value = serde_json::from_str(line).expect("a JSON line");
+        let expected = CAUSES.iter().find(|(case, _)| case == name);
+        let expected = expected.map_or(Value::Null, |(_, cause)| json!(cause));
+        assert_eq!(
+            note["cause"], expected,
+            "the cause of the case {name:?}: {line}"
+        );
+    }
 }

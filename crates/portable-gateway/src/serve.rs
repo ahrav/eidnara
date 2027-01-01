@@ -11,14 +11,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES,
-    Malformed, ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
-    decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, CONTRACT_VERSION_2, CaptureBody, Coverage, EndBody, Fault, FindBody,
+    HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Malformed, Operation, ReachBody, ReadBody, ReadOutcome,
+    Refusal, Request, SourceReport, WriteBody, decode_request_or_fault, has_host_prefix,
 };
 use serde::Serialize;
 
 use crate::identity::maps;
-use crate::{Cause, Daemon, Gateway, Received, word};
+use crate::{Cause, Daemon, Gateway, MEMORY_SOURCE, Received, word};
 
 /// How [`serve`], [`serve_arrivals`] or [`serve_tools`](crate::serve_tools) ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +78,8 @@ pub const ANOTHER_BUILD: &str =
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
 ///   `connection_retired` where the binding's connection had ended.
+/// - `cause` for a Find or a Read answered `denied` or `unavailable`: the word of the [`Why`], read from the gateway's
+///   own state and clocks, by the first source that a Find names.
 ///
 /// Behind the `answered` line of the first Bind that meets a daemon of another build, or of the first Find, Read, or `write`
 /// that reads its pair, whose request for a page the daemon does not take, `serve` logs one `another_build` event, whose
@@ -415,7 +417,7 @@ pub(crate) struct Answered {
     request_id: Option<String>,
     pub(crate) outcome: String,
     pub(crate) fault: Option<Fault>,
-    cause: Option<Cause>,
+    cause: Option<Logged>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
 }
@@ -471,6 +473,108 @@ fn least(sources: &[SourceReport]) -> Coverage {
         .unwrap_or(Coverage::Denied)
 }
 
+/// Why a Find or a Read answered `denied` or `unavailable`, as the `cause` of its log line names it (prototype of the
+/// outside seat h506). Each word is read from the gateway's own state and clocks with no call to the daemon, and
+/// holds no value of the request: no handle, source name, query, key or text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Why {
+    /// `denied`: the gateway holds no binding yet; a Bind comes first.
+    NoBinding,
+    /// `denied`: an `end` ended the gateway's binding, and the gateway takes no other.
+    BindingEnded,
+    /// `denied`: the handle is not the binding's.
+    UnknownHandle,
+    /// `denied`: Bind's `operations` did not list the operation, or the build does not serve it on this binding.
+    OperationNotAllowed,
+    /// `denied`: the binding lists the first requested source no longer: Bind's `sources` did not name it, or an `end`
+    /// ended it.
+    SourceNotListed,
+    /// `denied`: the first requested source is an alias of version 2 that no `reach` of the binding has mapped.
+    SourceNotReached,
+    /// `denied`: the binding lists the first requested source, and the build does not serve it for this operation.
+    SourceNotServed,
+    /// `unavailable`: the line waited past its deadline and the client's grace, and the gateway shed it.
+    Shed,
+    /// `unavailable`: a Find of version 2 named a source that takes candidates and carried no `candidates` member, and
+    /// no other source of it is unavailable.
+    NoCandidates,
+    /// `unavailable`: the request found the daemon lost; the gateway ends behind it.
+    DaemonLost,
+    /// `unavailable`: the request's budget was spent when its answer was made.
+    BudgetSpent,
+    /// `unavailable`: a call to the daemon failed, or answered what the gateway could not use, with budget left.
+    CallFailed,
+}
+
+/// The `cause` member of a log line: the step at which a Bind or a `reach` found no daemon, or why a Find or a Read
+/// was `denied` or `unavailable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Logged {
+    Unreachable(Cause),
+    Why(Why),
+}
+
+/// Why the gateway's own state denies `operation` under `handle`, judged by `source`, the first that the request
+/// names.
+fn why_denied<D: Daemon>(
+    gateway: &Gateway<D>,
+    handle: &str,
+    source: Option<&str>,
+    operation: Operation,
+) -> Why {
+    let Some(binding) = gateway.binding.as_ref() else {
+        return if gateway.is_over {
+            Why::BindingEnded
+        } else {
+            Why::NoBinding
+        };
+    };
+    if !binding.is_named(handle) {
+        return Why::UnknownHandle;
+    }
+    if !binding.served.contains(&operation) {
+        return Why::OperationNotAllowed;
+    }
+    let Some(source) = source else {
+        return Why::SourceNotServed;
+    };
+    if !binding.lists(source) {
+        return Why::SourceNotListed;
+    }
+    let is_alias = binding.version == CONTRACT_VERSION_2
+        && source != MEMORY_SOURCE
+        && !has_host_prefix(source);
+    if is_alias && binding.memory_of(source).is_none() {
+        Why::SourceNotReached
+    } else {
+        Why::SourceNotServed
+    }
+}
+
+/// Why a Find or a Read that passed the checks answered `unavailable`. `shed` and `no_candidates` are the caller's
+/// to mend, and the other three say where the provider stood.
+fn why_unavailable<D: Daemon>(
+    gateway: &Gateway<D>,
+    (shed, no_candidates): (bool, bool),
+    started: Instant,
+    deadline_ms: u32,
+) -> Why {
+    let budget = Duration::from_millis(u64::from(deadline_ms));
+    if shed {
+        Why::Shed
+    } else if no_candidates {
+        Why::NoCandidates
+    } else if gateway.lost() {
+        Why::DaemonLost
+    } else if (gateway.clock)().saturating_duration_since(started) >= budget {
+        Why::BudgetSpent
+    } else {
+        Why::CallFailed
+    }
+}
+
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
@@ -486,9 +590,11 @@ pub(crate) async fn answer<D: Daemon>(
     // the budget
     // is spent. Its wall
     // time stays the take-up's, which nothing then reads.
+    let is_shed = |deadline_ms: u32| {
+        waited > Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS))
+    };
     let start = |deadline_ms: u32| {
-        let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
-        if waited > given_up {
+        if is_shed(deadline_ms) {
             Received {
                 at: arrived,
                 ..received
@@ -513,7 +619,7 @@ pub(crate) async fn answer<D: Daemon>(
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered {
                 fault,
-                cause,
+                cause: cause.map(Logged::Unreachable),
                 ..answered
             })
         }
@@ -562,13 +668,15 @@ pub(crate) async fn answer<D: Daemon>(
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered {
                 fault,
-                cause,
+                cause: cause.map(Logged::Unreachable),
                 mapped: Some(maps(&request)),
                 ..answered
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let received = start(request.deadline_ms);
+            let shed = is_shed(request.deadline_ms);
+            let answer = gateway.find(&request, received).await;
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
@@ -576,17 +684,66 @@ pub(crate) async fn answer<D: Daemon>(
                 }
                 FindBody::Found { sources, .. } => (word(&least(sources)), None),
             };
+            let cause = match &answer.body {
+                FindBody::Found { .. } if outcome == "denied" => {
+                    let first = request.sources.first().map(String::as_str);
+                    Some(why_denied(gateway, &request.handle, first, Operation::Find))
+                }
+                FindBody::Found { sources, .. } if outcome == "unavailable" => {
+                    // The sources that take candidates are the only unavailable ones, and the Find sent no list.
+                    let lacks = |report: &SourceReport| {
+                        report.coverage != Coverage::Unavailable
+                            || report.source == HOST_RECORDS_SOURCE
+                    };
+                    let no_candidates = request.candidates.is_none()
+                        && (gateway.binding.as_ref())
+                            .is_some_and(|held| held.version == CONTRACT_VERSION_2)
+                        && sources.iter().all(lacks);
+                    Some(why_unavailable(
+                        gateway,
+                        (shed, no_candidates),
+                        received.at,
+                        request.deadline_ms,
+                    ))
+                }
+                _ => None,
+            };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
-            Ok(Answered { fault, ..answered })
+            Ok(Answered {
+                fault,
+                cause: cause.map(Logged::Why),
+                ..answered
+            })
         }
         Ok(Request::Read(request)) => {
-            let answer = gateway.read(&request, start(request.deadline_ms).at).await;
+            let received = start(request.deadline_ms);
+            let shed = is_shed(request.deadline_ms);
+            let answer = gateway.read(&request, received.at).await;
             let outcome = match &answer.body {
                 ReadBody::Refused { refusal } => word(refusal),
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
                 ReadBody::Answered(outcome) => word(outcome),
             };
-            Answered::of(&answer, answer.request_id.clone(), outcome)
+            let cause = match &answer.body {
+                ReadBody::Answered(ReadOutcome::Denied) => Some(why_denied(
+                    gateway,
+                    &request.handle,
+                    Some(&request.source),
+                    Operation::Read,
+                )),
+                ReadBody::Answered(ReadOutcome::Unavailable) => Some(why_unavailable(
+                    gateway,
+                    (shed, false),
+                    received.at,
+                    request.deadline_ms,
+                )),
+                _ => None,
+            };
+            let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
+            Ok(Answered {
+                cause: cause.map(Logged::Why),
+                ..answered
+            })
         }
     }
 }
@@ -604,7 +761,7 @@ pub(crate) struct Note<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    cause: Option<Cause>,
+    cause: Option<Logged>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1066,8 +1223,8 @@ mod tests {
                 faulted(None, "not_json", None),
                 faulted(None, "not_json", None),
                 faulted(Some("f-1"), "unknown_member", None),
-                answered(Some("f-1"), "denied"),
-                answered(Some(escaped), "denied"),
+                denied_ahead_of_bind("f-1"),
+                denied_ahead_of_bind(escaped),
                 json!({"event": "input_ended"}),
             ]
         );
@@ -1111,6 +1268,13 @@ mod tests {
         if let Some(request_id) = request_id {
             note["request_id"] = json!(request_id);
         }
+        note
+    }
+
+    /// The log line of a Find or a Read that a gateway with no binding denied: its cause is `no_binding`.
+    fn denied_ahead_of_bind(request_id: &str) -> Value {
+        let mut note = answered(Some(request_id), "denied");
+        note["cause"] = json!("no_binding");
         note
     }
 
@@ -1217,7 +1381,7 @@ mod tests {
         let error = served.expect_err("the input's failure ended serve");
         assert_eq!(error.to_string(), "the input is gone");
         assert_eq!(values(&output), [denied("r-1")]);
-        assert_eq!(notes(&log), [answered(Some("r-1"), "denied")]);
+        assert_eq!(notes(&log), [denied_ahead_of_bind("r-1")]);
     }
 
     /// The log names each answer by its own word: a refused Bind by its refusal, not `bound`; a refused Find by its
@@ -1250,7 +1414,7 @@ mod tests {
             [
                 answered(Some("b-1"), "unsupported_version"),
                 faulted(Some("f-1"), "not_served", Some("candidates")),
-                answered(Some("f-2"), "denied"),
+                denied_ahead_of_bind("f-2"),
                 json!({"event": "input_ended"}),
             ]
         );
@@ -1278,7 +1442,7 @@ mod tests {
             notes(&log),
             [
                 faulted(None, "unread", None),
-                answered(Some("r-1"), "denied"),
+                denied_ahead_of_bind("r-1"),
                 json!({"event": "input_ended"}),
             ]
         );

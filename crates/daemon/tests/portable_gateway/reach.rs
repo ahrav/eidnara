@@ -1581,7 +1581,7 @@ async fn serve_answers_a_reach_and_logs_its_word_and_no_name() {
             json!({"outcome": "reached"}),
             json!({"outcome": "denied"}),
             json!({"outcome": "complete"}),
-            json!({"outcome": "denied"}),
+            json!({"outcome": "denied", "cause": "source_not_listed"}),
             json!({"outcome": "complete"}),
             json!({}),
         ]

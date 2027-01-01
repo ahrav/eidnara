@@ -261,7 +261,7 @@ pub use seed::{
     FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
     SeedStanding, SeedStatement, Written, seed, seed_as,
 };
-pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, Why, serve, serve_arrivals};
 pub use show::{Shown, WorkspaceShow};
 pub use tools::{ToolLaunch, serve_tools};
 

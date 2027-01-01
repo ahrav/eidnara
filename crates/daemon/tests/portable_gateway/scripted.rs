@@ -4400,13 +4400,19 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
         json_lines(log),
         [
             answered("f-hold", "complete", 1_251_000, 0),
-            answered("f-shed", "unavailable", 0, 1_251_000),
-            answered("r-shed", "unavailable", 0, 1_251_000),
-            answered("f-unknown", "denied", 0, 1_251_000),
-            answered("r-unknown", "denied", 0, 1_251_000),
+            because(answered("f-shed", "unavailable", 0, 1_251_000), "shed"),
+            because(answered("r-shed", "unavailable", 0, 1_251_000), "shed"),
+            because(
+                answered("f-unknown", "denied", 0, 1_251_000),
+                "unknown_handle"
+            ),
+            because(
+                answered("r-unknown", "denied", 0, 1_251_000),
+                "unknown_handle"
+            ),
             answered("b-2", "already_bound", 0, 1_251_000),
             answered("f-edge", "complete", 0, 1_251_000),
-            answered("f-past", "unavailable", 0, 1_251_000),
+            because(answered("f-past", "unavailable", 0, 1_251_000), "shed"),
             answered("r-edge", "missing", 0, 1_251_000),
             answered("f-whole", "complete", 10_000, 1_251_000),
             answered("r-whole", "missing", 0, 1_261_000),
@@ -4557,9 +4563,12 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
                 "f-candidates",
                 json!({"what": "not_served", "member": "candidates"})
             ),
-            answered("f-two", "unavailable", 1_251_000),
-            answered("f-blank", "unavailable", 1_251_000),
-            answered("r-other", "denied", 1_251_000),
+            because(answered("f-two", "unavailable", 1_251_000), "shed"),
+            because(answered("f-blank", "unavailable", 1_251_000), "shed"),
+            because(
+                answered("r-other", "denied", 1_251_000),
+                "source_not_listed"
+            ),
             json!({"event": "input_ended"}),
         ]
     );
@@ -5889,6 +5898,12 @@ fn launched() -> Value {
         "mapped": false, "version": 1, "capabilities": served_to_tools(1)})
 }
 
+/// `note`, the log line of a Find or a Read answered `denied` or `unavailable`, with the cause that the log names.
+fn because(mut note: Value, cause: &str) -> Value {
+    note["cause"] = json!(cause);
+    note
+}
+
 fn called(call: u64, outcome: &str, duration_us: u64, wait_us: u64) -> Value {
     json!({"event": "answered", "request_id": format!("call-{call}"), "outcome": outcome,
         "duration_us": duration_us, "wait_us": wait_us})
@@ -5955,7 +5970,7 @@ async fn a_tool_call_reaches_the_daemon_only_within_its_wait_and_its_bounds() {
         [
             launched(),
             called(1, "complete", 0, 1_250_000),
-            called(2, "unavailable", 0, 1_250_000),
+            because(called(2, "unavailable", 0, 1_250_000), "shed"),
             faulted(3, json!({"what": "unknown_member"})),
             faulted(4, json!({"what": "out_of_range", "member": "limit"})),
             faulted(5, json!({"what": "not_served", "member": "candidates"})),
@@ -6015,7 +6030,7 @@ async fn a_daemon_lost_while_a_tool_call_is_worked_is_answered_once() {
         log,
         [
             launched(),
-            called(1, "unavailable", 0, 0),
+            because(called(1, "unavailable", 0, 0), "daemon_lost"),
             json!({"event": "daemon_lost"}),
         ]
     );
@@ -6199,9 +6214,9 @@ async fn a_tool_call_the_daemon_does_not_take_names_another_build_once() {
         log,
         [
             launched(),
-            called(1, "unavailable", 0, 0),
+            because(called(1, "unavailable", 0, 0), "call_failed"),
             json!({"event": "another_build", "message": ANOTHER_BUILD}),
-            called(2, "unavailable", 0, 0),
+            because(called(2, "unavailable", 0, 0), "call_failed"),
             json!({"event": "input_ended"}),
         ]
     );

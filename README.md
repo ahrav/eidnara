@@ -1184,6 +1184,30 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   - `another_build`, from a gateway built from this checkout's source: the daemon is of another build than the gateway:
     stop that daemon, start the daemon of the gateway's own build with its `--payload-dir`, and bind again;
   - any other word: read the daemon's log.
+
+  On the line of a Find or a Read answered `denied` or `unavailable`, a gateway built from this checkout's source
+  writes `cause` as well: one word read from the gateway's own state and clocks, with no call to the daemon, which
+  holds nothing of the request. For a Find that names several sources it goes by the first. Behind `denied`:
+  - `no_binding`: the gateway holds no binding yet: send Bind first;
+  - `unknown_handle`: the handle is not the binding's: send the handle that this gateway's Bind answered;
+  - `binding_ended`: an `end` ended the binding: start a new gateway;
+  - `operation_not_allowed`: Bind's `operations` did not list the operation: bind a new gateway that lists it;
+  - `source_not_listed`: Bind's `sources` did not name the source, or an `end` ended it: bind a new gateway that lists
+    it;
+  - `source_not_reached`: the source is an alias that no `reach` has mapped: send the `reach`, and the request again
+    once it answers `reached`; on a binding that has answered `reached`, bind a new gateway;
+  - `source_not_served`: the build does not serve the source for this operation, as a Read of `host_records`: no
+    Bind changes that.
+
+  Behind `unavailable`:
+  - `shed`: the line waited behind earlier lines past its deadline and the client's 250 ms: write one line at a time;
+  - `no_candidates`: a Find under version 2 named `host_records` and carried no `candidates` member: send the
+    candidates, or an empty list; no resend without them and no restart helps;
+  - `daemon_lost`: the daemon ended under the binding; the gateway ends with status 1: start a daemon where none
+    runs, then a new gateway, and bind again;
+  - `budget_spent`: the deadline ended the work: send it again with a longer deadline;
+  - `call_failed`: a call to the daemon failed with time left: send it again a bounded number of times, and read the
+    daemon's log where it stays.
 - **Stopping.** `host stop` ends the daemon. Beside a client that has stopped reading its answers it can take 10 seconds.
   If it then answers `shutdown_timeout` with the state `stopping`, the stop is asked for and not confirmed: run `host
   status` until it reads `stopped`, and take a daemon that stays `stopping` for one that makes no progress. Where `host
