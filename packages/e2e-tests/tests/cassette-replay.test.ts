@@ -214,6 +214,7 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
 
     it("a changed tool result is a ToolResultDrift miss", async () => {
         const path = join(dir, "drift.json");
+        const standing = readdirSync(dir);
         const recorder = await startOracle();
         await recorder.open("record", NAMESPACE, path);
         const readPrompt = "Read drift.md and summarize in one word.";
@@ -245,6 +246,8 @@ describe.skipIf(!rustPrereqs.ok)("agent-loop cassette", () => {
         expect(await oracle.close()).toMatchObject({ misses: 1 });
         await oracle.stop();
         rmSync(path);
+        // A recording and its replay leave each other cassette where it is.
+        expect(readdirSync(dir)).toEqual(expect.arrayContaining(standing));
     });
 
     it("refuses to persist a planted credential and writes no cassette", async () => {
