@@ -2134,7 +2134,19 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
             .unwrap();
         (whole, overview.ended_since_open)
     };
-    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL) BEGIN SELECT RAISE(IGNORE); END";
+    // The fault lets the first of the two writes through and ignores the second. It goes by the rows of this session: the
+    // marks that the earlier deletions left are ended rows too, and with them the first write would be the one ignored.
+    let ended = |of: &str| {
+        let ended = format!(
+            "SELECT COUNT(*) FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id{of}'ses_other'"
+        );
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        queue
+            .with_conn_for_test(|conn| conn.query_row(&ended, [], read))
+            .unwrap()
+    };
+    assert!(ended("<>") > 0 && ended("=") == 0);
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs WHEN EXISTS(SELECT 1 FROM memory_capture_jobs WHERE abandoned_at_ms IS NOT NULL AND session_id='ses_other') BEGIN SELECT RAISE(IGNORE); END";
     queue.execute_tag_sql_for_test(fault).unwrap();
     let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(failed["error"], "store_write_failed", "{failed}");
@@ -2284,7 +2296,8 @@ async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_i
 
     let deleted = delete_session(&handler, SESSION).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
-    assert_eq!(messages(), others);
+    // The delete leaves its mark, which names no message and has no text.
+    assert_eq!(messages(), format!("{others}\n|||dropped_by_user"));
     assert_eq!(ended(), (3, 0));
 }
 
@@ -2305,7 +2318,8 @@ pub(super) fn queued_messages(store: &MemoryStore) -> String {
 /// the session on the first's route, the delete is stopped between the stores and sent again: the second's message waits
 /// as it was behind each, is handed out, and a later one is taken. Where the session has had a pass on the first alone,
 /// the second's message has a prepared answer. A delete that is stopped there ends both messages: each row stands with
-/// its id, with no text and no prepared answer. One that is not stopped stores no later message of the second either.
+/// its id, with no text and no prepared answer. One that is not stopped stores no later message with no time of the second
+/// either, and none said ahead of it once the daemon has started again: it leaves its mark in the second's queue too.
 /// It rejects a write ahead of the Kernel's step that goes by the id alone or by the route's own rows alone, and a
 /// delete that forgets the projects whose messages that write ended.
 #[tokio::test]
@@ -2381,6 +2395,13 @@ async fn a_delete_ends_ahead_of_the_kernel_what_it_takes_of_another_project_and_
         }
         let later = offer(8, "later", "Releases are cut on Mondays.").await;
         assert_eq!(later, Some(usize::from(!is_proven)));
+        let marked = [&project, &other].map(|root| {
+            store
+                .session_deleted_at(SESSION, &[capture_key(root)])
+                .unwrap()
+        });
+        assert!(marked[0].is_some(), "the route's own");
+        assert_eq!(marked[1], marked[0].filter(|_| is_proven), "the other's");
         if !is_proven {
             let next = json!({"method": "memory.capture.next", "session_id": SESSION,
                 "model": "custom-native/model"});

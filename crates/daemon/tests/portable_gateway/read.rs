@@ -749,7 +749,15 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
-    assert_eq!(sent, [lookup.clone(), head.clone()]);
+    // The first is the read behind the open, by which the gateway asks where the daemon resolved the route's root.
+    assert_eq!(
+        sent,
+        [
+            on_route("kernel.project.show"),
+            lookup.clone(),
+            head.clone()
+        ]
+    );
 
     // A head's read that returns a complete page with no row sends one further lookup of the key, on the same
     // route, and the same head then answers `missing`; no other request is sent on that branch either.
@@ -758,7 +766,7 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     let answer = read_at(&gateway, &handle, "k", 2).await;
     assert_eq!(answer, missing());
     let sent = host.script.requests.lock().unwrap().clone();
-    assert_eq!(sent[2..], [lookup.clone(), head, lookup]);
+    assert_eq!(sent[3..], [lookup.clone(), head, lookup]);
     gateway.close().await;
 }
 

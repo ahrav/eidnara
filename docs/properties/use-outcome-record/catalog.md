@@ -27,7 +27,7 @@ session-delete checks that name the maintenance pass are of #2285 and outside
 that run, as are those that other later changes added. The
 definitions in `canonical_memory.rs` are cited by name and resolve in the
 current tree. The line numbers into `crates/kernel/src/open.rs` are those of
-`1a18b44f8`. The five tests of `canonical_memory.rs` that
+`1a18b44f8`. The tests that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -164,15 +164,16 @@ Reachability: default-production - the numbered-handle clause is reached
 through `RowHandle::Number` in a snapshot or a binding whose
 `memory_numbered_block` holds, both built in tests
 Status: active
-Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
+Exercised: yes - ten unit tests in `canonical_memory.rs` vary each rendered
 input and each non-input
-Guarantee: The composition revision is a digest over the rendered rows after
-the token-budget trim, in the digest's own order: the `NAMED_FILES` rows in
+Guarantee: The composition revision is a digest over the rendered rows, which
+are those the token-budget trim kept and behind them the lines of the
+`CHANGED_SINCE_STATED` element, in the digest's own order: the `NAMED_FILES` rows in
 the supplied order, each line up to its last-change clause, the
 positive-category rows sorted by object id across their categories, rows of
 one id in category order, then the `CURRENT_WORK` rows in the supplied
-order, then the lines of the `ALSO_IN_MEMORY` element in the supplied
-order. The block groups the positive-category rows by category, and the
+order, then the lines of the `ALSO_IN_MEMORY` element and those of the
+`CHANGED_SINCE_STATED` element, each in the supplied order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
 the numbered handle (`RowHandle::Number`, which a Pi or OpenCode session takes
@@ -185,7 +186,8 @@ Check: `always` - two snapshots with equal ordered digest inputs and one
 handle have equal revisions, the same rows under the two handles have two,
 and a change to any rendered row outside a last-change clause, or
 to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, or to which
-lines the `ALSO_IN_MEMORY` element holds and their order, changes it; a
+lines the `ALSO_IN_MEMORY` or the `CHANGED_SINCE_STATED` element holds and
+their order, changes it; a
 row the block does not render and a last-change clause contribute no byte to
 it, and how the supplied-order sections interleave in the input, and
 which of two rows of one id in two categories the input holds first, change
@@ -196,7 +198,8 @@ renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
 `NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
 input order of two rows of one id in two categories, or the presence,
-wording, and order of the `ALSO_IN_MEMORY` lines.
+wording, and order of the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED`
+lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
 read at `crates/daemon/src/canonical_memory.rs#with_row_handle`; the revision is a
@@ -219,7 +222,9 @@ Existing check: `revision_changes_only_when_the_rendered_inputs_change`
 `rows_of_one_id_enter_the_revision_in_category_order`
 (`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -327,22 +332,27 @@ Reachability: default-production
 Status: active
 Exercised: partial - the integration test asserts `known_as_of` equals the tip
 at the read of a store at rest, and at the read behind a served pass, whose
-record can move the tip, that it is no older than the tip ahead of that pass;
-no test binds the read to an earlier tip while a later commit lands (R8)
+record can move the tip, that it is no older than the tip ahead of that pass.
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_list_kept_behind_a_change_answers_no_pass_that_captured_ahead_of_it`
+and
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_change_that_commits_while_a_pass_asks_leaves_the_pass_its_own_commit`
+bind the read of the rows to an earlier tip behind a later commit (R8), below
+the composition
 Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
-visible-row read, and the read is bound at that tip.
-Check: `always` - `known_as_of` equals the tip the read was bound at, and every
-admission event at or below it is reflected in the read.
+rows are taken, and the rows are those of that tip: of a read bound at it, or of
+a kept list that no change event separates from it.
+Check: `always` - `known_as_of` equals the captured tip, and every admission
+event at or below it is reflected in the rows.
 Fault/timing angle: A commit that lands between the tip capture and the
 visible-row read.
 Required faults and enabling state: A Canonical read with a concurrent Kernel
 commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
-`read_project_memory_with` captures the tip and passes it as the requested snapshot
-(`read_at_tip` (`crates/daemon/src/canonical_memory.rs#read_at_tip`)); the route
-returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:635`).
+`read_at_tip` (`crates/daemon/src/canonical_memory.rs#read_at_tip`) captures the
+tip and asks for the rows at it
+(`crates/daemon/src/kernel_routes/kept_lists.rs#decisions`), and `deliver`
+(`crates/daemon/src/canonical_memory.rs#deliver`) sets `known_as_of` to it.
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (assertions
@@ -649,15 +659,18 @@ deletion of the session has followed, answers `session_unresolved` where another
 project's first pass for the session id, or ahead of the gate its first typed
 message, has committed meanwhile and the session
 has no lineage on the route's root. A delete on a route that names a person whose
-mark the lineage check had not seen, or saw under the same two conditions,
-answers it where another person's first pass or first typed message has marked that root and the
-person's own mark is not there. Ahead of the Kernel step nothing has changed
+mark the lineage check had not seen on that root, or saw under the same two
+conditions, answers it where another person's first pass or first typed message
+has marked the session, on whatever root, and no mark of the person's own is on
+any. Ahead of the Kernel step nothing has changed
 then. Behind it the refused delete writes nothing in the Memory Store: the step's
 own earlier write has ended the waiting messages that it took, with the scan rows of their
 text and prepared answers, the sources are retired and the use-outcome records
-marked. A repeat on that route is refused ahead of either step while the other
-lineage or mark stands. Evidence whose descriptor's
-commit failed has none and stays until its retention ends. In one open store
+marked. A repeat on that route is refused ahead of either step for as long as the
+session has lineage on another root and none on the route's own, or, where the
+route names a person, holds marks and none of that person's on any root.
+Evidence whose descriptor's commit failed has none and stays until its retention
+ends. In one open store
 whose pass has read the commit that ended an artifact, with no other file
 waiting, no writer in the way and its shard readable, the first pass behind the
 end of the last live evidence, pin, reservation and consumer lag takes its file.
@@ -738,12 +751,12 @@ whose waiting messages stand behind a listing that did not start;
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_behind_the_kernel_step_has_marked_the_use_outcome_records`);
 `a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_refused_for_another_persons_pass_ends_the_routes_own_messages_alone`);
-`a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`
-(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_only_where_it_can_still_be_refused`);
+`a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`
+(`crates/daemon/src/session_delete_race_tests.rs#a_cut_delete_leaves_other_queues_messages_without_her_mark_on_its_root`);
 `a_delete_whose_read_fails_takes_no_row_of_the_session`
 (`crates/daemon/src/session_delete_race_tests.rs#a_delete_whose_read_fails_takes_no_row_of_the_session`);
-`a_delete_that_nothing_overtakes_is_served_as_before`
-(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_served_as_before`);
+`a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`
+(`crates/daemon/src/session_delete_race_tests.rs#a_delete_that_nothing_overtakes_is_answered_by_the_lineage_rule_alone`);
 `a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`
 (`crates/memory-store/src/memory_capture.rs#a_deletion_is_refused_by_another_root_or_another_persons_mark_alone`);
 `a_deletion_let_in_ahead_of_another_one_takes_no_message_of_a_session_begun_between_them`
@@ -821,11 +834,13 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: yes - the Memory Store delete test seeds every session table and
-asserts each is swept; the Kernel copy `last_transform_at` survives the delete
+asserts each is swept, but for the marks that the delete leaves in
+`memory_capture_jobs`; the Kernel copy `last_transform_at` survives the delete
 Guarantee: The per-session pass timestamp `last_committed_pass_at_ms` lives on
 Memory Store session meta and is deleted with the session.
 Check: `always` - after `delete_session`, no row of the session remains in any
-session-keyed table.
+session-keyed table but a mark of the delete in `memory_capture_jobs`, which holds
+the session's id, a queue's key and the time and no pass timestamp.
 Fault/timing angle: none
 Required faults and enabling state: A session with committed passes, then
 `session.delete`.
@@ -1320,12 +1335,12 @@ Status: active
 Exercised: yes - the recorded ids equal the ids of the stored objects the
 fold's snapshot renders, before and after a composition change and a
 dispute, and the record a CAS retry writes names the retry's persisted
-composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
-element add no id
+composition; two snapshot unit tests show the lines of the `ALSO_IN_MEMORY`
+and of the `CHANGED_SINCE_STATED` element add no id
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
-outside the `ALSO_IN_MEMORY` element, of the composition the same fold
-persisted.
+outside the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element, of the
+composition the same fold persisted.
 Check: `always` - for every committed serve, the stored ids equal the ids
 of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
@@ -1347,6 +1362,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`
+(`crates/daemon/src/canonical_memory.rs#the_lines_on_changed_rules_enter_the_revision_and_serve_no_object`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
 Kernel half:

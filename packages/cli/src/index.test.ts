@@ -29,6 +29,7 @@ afterAll(() => {
 function dependencies() {
     const daemonArgs: string[][] = [];
     const reviewArgs: string[][] = [];
+    const projectsArgs: string[][] = [];
     const stdout: string[] = [];
     const stderr: string[] = [];
     const deps: CliDispatchDependencies = {
@@ -40,6 +41,10 @@ function dependencies() {
             reviewArgs.push(args);
             return 0;
         },
+        runProjects: async (args) => {
+            projectsArgs.push(args);
+            return 1;
+        },
         stdout: (line) => stdout.push(line),
         stderr: (line) => stderr.push(line),
     };
@@ -47,6 +52,7 @@ function dependencies() {
         deps,
         daemonArgs,
         reviewArgs,
+        projectsArgs,
         stdout,
         stderr,
     };
@@ -63,6 +69,13 @@ describe("import-safe CLI dispatch", () => {
         await dispatchCli(["--help"], help.deps);
         expect(help.stdout.join("\n")).toContain("review list");
         expect(help.stdout.join("\n")).toContain("review status");
+    });
+
+    test("projects dispatches its arguments and ends with the command's status", async () => {
+        const h = dependencies();
+        expect(await dispatchCli(["projects", "--json"], h.deps)).toBe(1);
+        expect(h.projectsArgs).toEqual([["--json"]]);
+        expect(h.stdout).toEqual([]);
     });
 
     test("help lists all daemon actions and --json", async () => {

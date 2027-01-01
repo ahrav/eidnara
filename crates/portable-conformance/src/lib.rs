@@ -5,8 +5,8 @@
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
-//! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
-//! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
+//! fails or is not served, and the [`Report`] names the contract version, the build identity and the program the provider
+//! supplied, the case files and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
 //! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
 //! against a build of the product started as child processes.
 //!
@@ -15,12 +15,15 @@
 //! refused, or a call joined to it forces that source `denied`, and `write` or `capture` where a binding allows one, and each
 //! operation that a Bind expects under `unsupported`
 //! ([`Case::capability`]). The first accepted Bind
-//! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
-//! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
+//! answer of the case classes it: the case is not served when that answer's capabilities lack one it
+//! needs. A case that fails at a step on a build which serves none of the versions that the case needs is not served, with
+//! that version in the capability's place. The run's own answers tell it: a failed case whose versions no answer told of
+//! stays failed. A run fails when one of its Bind answers lists a capability that a case not
+//! served lacked under the same version. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
 //! does not list it is sent neither statement: three files of the release set hold a hidden record (`hide.json`,
 //! `host-records-beside-hidden.json` and `shared-case-3-fresh-run-behind-a-hide.json`), and the release 1 build serves
-//! none of them. No case holds what a merged or folded key answers, since no statement merges or
+//! none of them in a [`run`]; [`run_with_marks`] leaves that need out, for a provider that states both itself. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
@@ -39,13 +42,14 @@
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
-//! `write`. [`ScriptedProvider::both_versions`] and the gateway of the same commit, which lists no `write`, serve those
+//! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them, and no `host_references`; a case of these words holds what Bind's answer names
-//! under `unsupported`
-//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. Each
-//! that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind [`ThroughClient`], which carries
-//! version 1 alone. A case that
+//! lists for `memory` once it serves them, and no `host_references`, and the gateway of the same commit, which serves `write`
+//! of `memory`, those that need none of the four and no `host_references`; a case of these words holds what Bind's answer
+//! names under `unsupported`
+//! ([`BindExpect::Bound`]). [`ThroughProgram`] carries every case of version 2, within the limits that its page lists. No
+//! case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` passes behind [`ThroughClient`], which
+//! carries version 1 alone. A case that
 //! expects a result takes each word of its query as a term, which the contract leaves to the provider, and thirty-three of
 //! version 2's cases ask more beside. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records
 //! by their count of terms, where the contract leaves scoring to the provider. The last of these and
@@ -118,11 +122,11 @@ use std::time::Duration;
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     AgainCall, BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect,
-    Case, CaseError, CautionStatement, CloseCall, CorrectStatement, DeleteStatement, EndCall,
-    EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef, LabelWord,
-    Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect,
-    ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall, WriteCallForm,
-    WriteExpect, WriteStep, load_cases,
+    Case, CaseError, CaseSet, CautionStatement, CloseCall, CorrectStatement, DeleteStatement,
+    EndCall, EndExpect, EraseStatement, FindCall, FindExpect, HideStatement, HostPair, KeyRef,
+    LabelWord, Needed, PutStatement, Quotation, ReachCall, ReachEntry, ReachExpect, ReadCall,
+    ReadExpect, ReadWord, RetireStatement, Speaker, Step, WorkspaceStatement, WriteCall,
+    WriteCallForm, WriteExpect, WriteStep, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
@@ -130,8 +134,8 @@ pub use provider::{
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
-    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision, run,
-    run_dir,
+    CaseReport, CaseResult, Lacked, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, ahead_revision,
+    run, run_dir, run_with_marks,
 };
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,
@@ -157,7 +161,7 @@ pub fn fixtures_dir() -> PathBuf {
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
 /// [`ScriptedProvider::optional_operations`] serves them in the mode of [`ScriptedProvider::with_write`], and the gateway
-/// of the same commit those whose capabilities it lists, which leaves out each whose `write` a binding allows. A
+/// of the same commit those that need none of `capture`, `select`, `summarize` and `edit` and no `host_references`. A
 /// repository that takes
 /// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
 /// names the cases that ask more than the contract.

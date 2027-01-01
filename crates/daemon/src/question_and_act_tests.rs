@@ -1,0 +1,1079 @@
+//! What a request does whose lineage question another person's first accepted pass follows, ahead of the act. The session
+//! `ses` is made by a route that names nobody, so it holds no mark and serves alice and bob alike, until alice's first
+//! accepted pass marks it as hers. Each order is held by a hook of the code under test and by no time.
+
+use super::*;
+
+/// The steps of a request at which a hook of its handler runs, once: behind the answer of the lineage question about `ses`,
+/// behind the whole of a method's question and of a facade tool's, behind the look for the authority of the project that a
+/// note names, behind the reads that an answer or a write is made of, behind the answer that a status has built, between
+/// what a wrap-up answers early and its work, and ahead of each run of the transform for `fork`, which holds the copy. The
+/// last is a step of the transform's own, behind its projection and ahead of what it reads for the copy: its hooks are of the
+/// process, so the session is named by one test alone.
+const ASKED: &str = "lineage_asked:ses";
+const BOUND: &str = "session_bound:ses";
+const FACADE_ASKED: &str = "facade_asked:ses";
+const AUTHORITY_LOOKED: &str = "authority_looked:ses";
+const SEARCHED: &str = "searched:ses";
+const NOTES_READ: &str = "notes_read:ses";
+const TAGS_READ: &str = "tags_read:ses";
+const BOUNDARY_READ: &str = "boundary_read:ses";
+const RECOMP_READ: &str = "recomp_read:ses";
+const WRAPUP_READ: &str = "wrapup_read:ses";
+const STATUS_ANSWERED: &str = "status_answered";
+const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
+const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
+const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
+
+/// Leaves `hook` at `step` for the next request of `handler` that comes there. A hook can leave another.
+fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
+    let mut hooks = handler.step_hooks.lock().unwrap();
+    hooks.insert(step.to_owned(), Box::new(hook));
+}
+/// Alice's first accepted pass on `ses`, whole, on a thread and a runtime of its own, which ends with the jobs that the pass
+/// starts. It can stand in a hook.
+fn her_first_pass(handler: &Arc<Handler>) -> impl Fn() + Send + Sync + 'static {
+    her_first_pass_behind(handler, None)
+}
+
+/// `her_first_pass`, on the same thread behind the request `ahead` of its route, which is answered `ok`.
+fn her_first_pass_behind(
+    handler: &Arc<Handler>,
+    ahead: Option<(u16, Value)>,
+) -> impl Fn() + Send + Sync + 'static {
+    let handler = Arc::clone(handler);
+    move || {
+        let (handler, ahead) = (Arc::clone(&handler), ahead.clone());
+        let passed = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            if let Some((channel, request)) = ahead {
+                let answer = runtime.block_on(answer_on(&handler, channel, request));
+                assert!(answer.contains("\"ok\":true"), "{answer}");
+            }
+            let pass = call_transform_request_on_channel(&handler, HERS, stored_window());
+            runtime.block_on(pass)
+        });
+        let passed = passed.join().unwrap();
+        assert_eq!(passed["status"], "ok", "{passed}");
+    }
+}
+
+/// The first mark of alice on a session of its own, `at` telling one from the next. It moves the store's count, and
+/// `ses` keeps none.
+fn mark_another_session(store: &MemoryStore, root: &Path, at: usize) {
+    let another = format!("another-{at}");
+    let (core, meta) = (cache_stability::CoreState::empty(), ModuleMeta::default());
+    store.commit(&another, None, &core, &meta).unwrap();
+    let root = canonical_root(root);
+    let marked =
+        store.mark_transform_session_root(&another, root.to_str().unwrap(), ALICES_TERM, 1);
+    assert!(marked.unwrap());
+}
+
+/// A session that nobody's route made, with a tag that a drop can name, and a project's authority over its notes.
+async fn session_of_nobody() -> (Arc<Handler>, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let (handler, store, dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+    mint_drop_tag(&store, "m1#0");
+    raise_a_project_of_no_root(&store);
+    (Arc::new(handler), store, dir, root)
+}
+
+/// Raises the notes authority of [`MEMORY_PROJECT`] and leaves no root bound to it, so a note that names it binds its route.
+fn raise_a_project_of_no_root(store: &MemoryStore) {
+    activate_module_authority(store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+    let unbind = "DELETE FROM authority_route_bindings WHERE route_project_root = '/elsewhere'";
+    store.execute_tag_sql_for_test(unbind).unwrap();
+}
+
+fn facade_call(name: &str, arguments: Value) -> Value {
+    json!({ "name": name, "arguments": arguments })
+}
+
+/// A project whose notes authority the store holds, bound to no route of the tests: a note that names it binds the route.
+const MEMORY_PROJECT: &str = "git:a";
+
+fn note_of_the_memory_project() -> Value {
+    json!({ "action": "write", "content": "a note", "memory_project": MEMORY_PROJECT })
+}
+
+fn search_by_words() -> Value {
+    facade_call(
+        "eidnara_search",
+        json!({ "query": "segment", "match": "words" }),
+    )
+}
+
+fn delivery(method: &str) -> Value {
+    json!({ "method": method, "session_id": "ses", "transform_pass_id": "pass" })
+}
+
+/// A conditional note of the root's project that stands ready and was delivered with the pass `pass` of `ses`, for the two
+/// methods that settle a delivery.
+fn deliver_a_note(store: &MemoryStore, root: &Path) {
+    let project = root.to_str().unwrap();
+    let note = store.insert_project_note(NoteWriteInput {
+        project_path: project,
+        route_project_root: Some(project),
+        session_id: Some("ses"),
+        content: "a conditional note",
+        surface_condition: Some("when ready"),
+        anchor_block_id: None,
+        anchor_ordinal: None,
+        compiled_provider: None,
+        compiled_config: None,
+        compiled_at: None,
+        compile_status: None,
+        now_ms: 1,
+    });
+    let note = note.unwrap();
+    let ready = store.write_note_evaluation(NoteEvaluationInput {
+        project_path: project,
+        note_id: note.id,
+        source_revision: note.status_version,
+        verdict: true,
+        compiled_check: None,
+        manifest_json: None,
+        check_hash: None,
+        next_due_at: None,
+        now_ms: 2,
+    });
+    assert!(matches!(ready.unwrap(), NoteCasOutcome::Applied(_)));
+    let delivered = store.claim_note_delivery(project, "ses", "fingerprint", "pass", now_ms());
+    assert_eq!(delivered.unwrap().len(), 1);
+}
+
+fn read_of_the_notes() -> Value {
+    facade_call("eidnara_note", json!({ "action": "read" }))
+}
+
+fn update_of_note(id: i64) -> Value {
+    let update = json!({ "action": "update", "note_id": id, "content": "another" });
+    facade_call("eidnara_note", update)
+}
+
+/// A write, an update and a dismissal of notes that name a project with no authority over them, so that nothing is bound.
+fn notes_of_an_unmanaged_project() -> Vec<Value> {
+    let acts = [
+        note_write(),
+        json!({ "action": "update", "note_id": 1, "content": "another" }),
+        json!({ "action": "dismiss", "note_id": 1 }),
+    ];
+    let named = acts.map(|mut act| {
+        act["memory_project"] = json!("git:unmanaged");
+        facade_call("eidnara_note", act)
+    });
+    named.to_vec()
+}
+
+fn reduce(drop: &str) -> Value {
+    facade_call("eidnara_reduce", json!({ "drop": drop }))
+}
+
+/// A request of each act that asks through the scope of a facade tool.
+fn facade_acts() -> Vec<Value> {
+    let note = |arguments| facade_call("eidnara_note", arguments);
+    vec![
+        search_by_words(),
+        reduce("1"),
+        reduce("99"),
+        read_of_the_notes(),
+        note(note_write()),
+        note(note_of_the_memory_project()),
+        update_of_note(1),
+        update_of_note(99),
+        note(json!({ "action": "dismiss", "note_id": 1 })),
+        delivery("transform.ack"),
+        delivery("transform.nack"),
+    ]
+}
+
+/// A request of each other act that stands behind the lineage question, the passes apart.
+fn method_acts() -> Vec<Value> {
+    let mut unknown_drop = drop_of_ses();
+    unknown_drop["drop"] = json!("99");
+    let [classify, status, ..] = further_requests_of_the_session();
+    let rest = [
+        classify,
+        status,
+        status_with_segments(),
+        unknown_drop,
+        delete_ses(),
+    ];
+    let methods = requests_of_the_session().into_iter();
+    methods.chain(rest).collect()
+}
+
+/// Alice's first accepted pass stands between bob's question and his act, at each step of his request that a hook marks.
+/// Each act is refused as one that asks behind her pass, and leaves each row and what the process holds as her pass left
+/// them. It rejects the build ahead of #2454, which serves each of them, a compare that the status alone makes, one compare
+/// for all at the end of the question, one ahead of the reads that an act answers or writes by, a wrap-up that compares ahead
+/// of its early answers alone, and a note that counts as settled by a bind of its project's authority that bound nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn an_act_is_refused_where_her_first_pass_stands_behind_its_question() {
+    let statuses = STATUS_NAMES.map(|name| status_of(name, json!("ses")));
+    let bound = [todo_of_ses(), flush_ses(), wrapup_ses(), recomp_ses()];
+    let bound = bound.into_iter().chain([status_with_segments()]);
+    let steps = [
+        (
+            ASKED,
+            [method_acts(), facade_acts(), vec![boundary_of_ses()]].concat(),
+        ),
+        (BOUND, bound.chain(statuses.clone()).collect()),
+        (FACADE_ASKED, facade_acts()),
+        (SEARCHED, vec![search_by_words()]),
+        (NOTES_READ, vec![read_of_the_notes(), update_of_note(1)]),
+        (TAGS_READ, vec![drop_of_ses(), reduce("1")]),
+        (BOUNDARY_READ, vec![boundary_of_ses()]),
+        (RECOMP_READ, vec![recomp_ses()]),
+        (AUTHORITY_LOOKED, notes_of_an_unmanaged_project()),
+        (STATUS_ANSWERED, statuses.to_vec()),
+        (WRAPUP_ADMITTED, vec![wrapup_ses()]),
+    ];
+    let steps = steps.into_iter();
+    for (step, act) in steps.flat_map(|(step, acts)| acts.into_iter().map(move |act| (step, act))) {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let note = facade_call("eidnara_note", note_write());
+        let noted = answer_on(&handler, NOBODYS, note).await;
+        assert!(noted.contains("Saved session note #1."), "{noted}");
+        deliver_a_note(&store, &root);
+        passes_settled(&handler).await;
+        let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+        let (looked, saw) = (Arc::clone(&handler), Arc::clone(&behind));
+        let stored = Arc::clone(&store);
+        leave_at(&handler, step, move || {
+            pass();
+            *saw.lock().unwrap() = Some(held(&looked, &stored));
+        });
+        let answer = answer_on(&handler, HIS, act.clone()).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{step} {act}");
+        assert!(held(&handler, &store) == behind, "{step} {act}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        assert_eq!(answer_on(&handler, HIS, act).await, ANOTHER_ROOTS_SESSION);
+    }
+}
+
+/// What a wrap-up and a recomp answer ahead of any write tells of the session as well: the stored outcome of a command, a
+/// run under way with its rounds, and who folds the session. Each such answer is refused behind her pass. The control:
+/// nobody's route is given it. It rejects a compare that stands ahead of the write alone.
+#[tokio::test(flavor = "current_thread")]
+async fn an_early_answer_of_a_wrapup_and_a_recomp_is_refused_too() {
+    let replayed = |handler: &Arc<Handler>, act: &Value| {
+        let (handler, act) = (Arc::clone(handler), act.clone());
+        async move { answer_on(&handler, NOBODYS, act).await }
+    };
+    for (act, is_under_way) in [
+        (recomp_ses(), false),
+        (recomp_ses(), true),
+        (wrapup_ses(), false),
+        (wrapup_ses(), true),
+    ] {
+        let (handler, store, _dir, _root) = session_of_nobody().await;
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let first = replayed(&handler, &act).await;
+        assert!(first.contains("\"ok\":true"), "{act}: {first}");
+        let mut act = act;
+        let (recomps, wrapups) = (
+            handler.recomp_sessions.lock(),
+            handler.wrapup_sessions.lock(),
+        );
+        if is_under_way {
+            act["command_id"] = json!("another");
+            recomps.unwrap().insert("ses".to_owned());
+            let run = LiveWrapupSession {
+                token: Arc::new(()),
+                rounds: 3,
+            };
+            wrapups.unwrap().insert("ses".to_owned(), run);
+        } else {
+            drop((recomps, wrapups));
+        }
+        let told = replayed(&handler, &act).await;
+        assert_eq!(told.contains("already_in_progress"), is_under_way, "{told}");
+        assert!(told.contains("\"ok\":true"), "{act}: {told}");
+        passes_settled(&handler).await;
+        leave_at(&handler, BOUND, her_first_pass(&handler));
+        assert_eq!(
+            answer_on(&handler, HIS, act.clone()).await,
+            ANOTHER_ROOTS_SESSION,
+            "{act}"
+        );
+        assert_eq!(store.first_marks(), 1, "the hook ran");
+    }
+
+    let harness_folds = DaemonConfig {
+        compaction_enabled: false,
+        ..default_test_config()
+    };
+    let (handler, store, _dir, _root) = session_made_by(NOBODYS, harness_folds).await;
+    let handler = Arc::new(handler);
+    let told = answer_on(&handler, NOBODYS, wrapup_ses()).await;
+    assert!(told.contains(NATIVE_AUTHORITY), "{told}");
+    leave_at(&handler, WRAPUP_READ, her_first_pass(&handler));
+    let refused = answer_on(&handler, HIS, wrapup_ses()).await;
+    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// Her pass stands behind the status's read of the session, and the answer is compared behind it. It rejects a compare
+/// ahead of the read. The control: a route that names nobody is served her session, as ahead of the compare.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_is_compared_behind_its_read() {
+    for (channel, is_served) in [(HIS, false), (NOBODYS, true)] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(her_first_pass(&handler)));
+        let answer = answer_on(&handler, channel, status_with_segments()).await;
+        assert_eq!(answer.contains("the first segment"), is_served, "{answer}");
+        assert_eq!(answer == ANOTHER_ROOTS_SESSION, !is_served, "{answer}");
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+    }
+}
+
+/// A first mark on another session moves the one count of the store, and each act is served: the second question settles
+/// it. A note that names a project with an authority that no root is bound to binds the route to it. A discovery at a root
+/// with no lineage is served as well, since its second question goes by the person alone. It rejects a refusal wherever the
+/// count has moved, and one of a new root's discovery by the root.
+#[tokio::test(flavor = "current_thread")]
+async fn a_first_mark_on_another_session_refuses_no_act() {
+    let acts = [
+        status_with_segments(),
+        status_of("health", json!("ses")),
+        todo_of_ses(),
+        flush_ses(),
+        light_surface_of_ses("manifest.get"),
+        search_by_words(),
+        facade_call("eidnara_note", note_write()),
+        facade_call("eidnara_note", note_of_the_memory_project()),
+        delete_ses(),
+    ];
+    for act in acts {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let bound = || {
+            let bound = store.authority_project_for_route(root.to_str().unwrap(), "notes");
+            bound.unwrap()
+        };
+        assert_eq!(bound(), None);
+        let marks = store.first_marks();
+        let (marked, at) = (Arc::clone(&store), root.clone());
+        leave_at(&handler, ASKED, move || {
+            mark_another_session(&marked, &at, 0)
+        });
+        let answer = answer_on(&handler, HIS, act.clone()).await;
+        let is_served = answer.contains("\"ok\":true") || answer.contains("\"isError\":false");
+        assert!(is_served, "{act}: {answer}");
+        assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+        let names_the_project = act["arguments"].get("memory_project").is_some();
+        let project = names_the_project.then(|| MEMORY_PROJECT.to_owned());
+        assert_eq!(bound(), project, "{act}");
+    }
+    let (handler, store, dir, root) = session_of_nobody().await;
+    bind_elsewhere(&handler, dir.path(), &default_test_config());
+    let (marks, marked) = (store.first_marks(), Arc::clone(&store));
+    leave_at(&handler, BOUNDARY_READ, move || {
+        mark_another_session(&marked, &root, 0)
+    });
+    let answer = answer_on(&handler, HIS_ELSEWHERE, boundary_of_ses()).await;
+    assert_eq!((answer.as_str(), store.first_marks()), (ANCHORS, marks + 1));
+}
+
+/// Alice's first mark lands on the session at its first root behind the page of bob's discovery, which he asks for at that
+/// root and at a second one that has no lineage: he is refused and given no page. Her mark comes by her pass, which this
+/// process holds too, and to the store alone, as another process leaves it. It rejects a discovery that asks again where
+/// the root is proven alone, and one whose second question goes by what the process holds.
+#[tokio::test(flavor = "current_thread")]
+async fn a_discovery_is_refused_where_her_first_mark_lands_behind_its_page() {
+    for (route, by_her_pass) in [
+        (HIS, true),
+        (HIS, false),
+        (HIS_ELSEWHERE, true),
+        (HIS_ELSEWHERE, false),
+    ] {
+        let case = format!("route {route}, by her pass: {by_her_pass}");
+        let (handler, store, dir, root) = session_of_nobody().await;
+        bind_elsewhere(&handler, dir.path(), &default_test_config());
+        passes_settled(&handler).await;
+        let marks = store.first_marks();
+        let (pass, marked) = (her_first_pass(&handler), Arc::clone(&store));
+        let at = canonical_root(&root).to_str().unwrap().to_owned();
+        let looked = Arc::clone(&handler);
+        leave_at(&handler, BOUNDARY_READ, move || {
+            if by_her_pass {
+                return pass();
+            }
+            let marked = marked.mark_transform_session_root("ses", &at, ALICES_TERM, 1);
+            assert!(marked.unwrap() && looked.process_marks("ses").is_empty());
+        });
+        let answer = answer_on(&handler, route, boundary_of_ses()).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{case}");
+        assert_eq!(store.first_marks(), marks + 1, "{case}: the hook ran");
+    }
+}
+
+/// Alice's first pass makes the session hers behind the question of bob's discovery, and her delete takes it behind the
+/// page that was read of it. Nothing refuses bob by then, and he is given the page of what stands: none. It rejects a
+/// discovery that asks again and answers what it had read ahead of that.
+#[tokio::test(flavor = "current_thread")]
+async fn a_discovery_gives_no_page_of_a_session_that_was_hers_and_is_deleted() {
+    let (handler, store, _dir, _root) = session_of_nobody().await;
+    passes_settled(&handler).await;
+    leave_at(&handler, ASKED, her_first_pass(&handler));
+    let core = Arc::clone(&handler.core);
+    leave_at(&handler, BOUNDARY_READ, move || {
+        let deleted = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let delete = delete_ses();
+            runtime.block_on(core.handle_session_delete_value(test_route(HERS), &delete))
+        });
+        assert_eq!(tool_body(deleted.join().unwrap())["ok"], json!(true));
+    });
+    let answer = answer_on(&handler, HIS, boundary_of_ses()).await;
+    assert_eq!(answer, r#"{"anchors":[]}"#);
+    assert_eq!(rows_of(&store, "ses"), (None, 0, Vec::new()));
+}
+
+/// Bob's pass at a second root, whose window shows the messages of a session that nobody marked, waits for its turn in the
+/// session's lane, and alice's first pass marks the session at the first root meanwhile: his is refused and leaves her rows
+/// as they are. Her pass runs in a second handler over the same store, whose lanes are its own. It rejects a second
+/// question in the lane that asks for the root and the window alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_that_waited_behind_her_first_pass_elsewhere_is_refused_in_its_lane() {
+    let (hers, store, dir, root) = session_of_nobody().await;
+    let his = restarted_with_persons(&store, &root);
+    bind_elsewhere(&his, dir.path(), &default_test_config());
+    let active = his.transform_session_lanes.join("ses").unwrap();
+    let mut waiting = Box::pin(answer_on(&his, HIS_ELSEWHERE, stored_window()));
+    let waits = || his.transform_session_lanes.0.lock().unwrap()["ses"].is_some();
+    while !waits() {
+        tokio::select! {
+            biased;
+            answer = &mut waiting => panic!("answered ahead of the lane: {answer}"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    accepted_pass(&hers, HERS, stored_window()).await;
+    let rows = rows_of(&store, "ses");
+    drop(active);
+    assert_eq!(waiting.await, ANOTHER_ROOTS_SESSION);
+    passes_settled(&his).await;
+    assert_eq!(rows_of(&store, "ses"), rows);
+    assert_eq!(rows.2, root_values(&root, &[ALICES_TERM]));
+}
+
+fn descent_from_ses() -> Value {
+    fork_of("ses", json!([["ses", "fork", 3]]))
+}
+
+/// Her first pass on the prior conversation stands between the descent's questions and its copy, whether the edge names the
+/// conversation as its prior or in a constituent alone: nothing of it is copied, the pass is refused by the question that it
+/// asks again, and no table holds a row of it. In the second order bob holds a mark of the prior, and none of the
+/// constituent. It rejects a compare ahead of the transform's work on the descent, a second question about the prior alone,
+/// and a compare that the last of the questions decides.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_copies_nothing_of_a_conversation_marked_behind_its_question() {
+    let by_a_constituent = json!([["shared", "ses", 2], ["ses", "fork", 3]]);
+    let onto_its_own = |descent: Value| -> Value {
+        let named = descent.to_string().replace("\"fork\"", "\"marked-behind\"");
+        serde_json::from_str(&named).unwrap()
+    };
+    let (his, hers) = (22, 23);
+    for descent in [descent_from_ses(), fork_of("shared", by_a_constituent)] {
+        let descent = onto_its_own(descent);
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        for (channel, person) in [(his, "bob"), (hers, "alice")] {
+            let root = root.to_str().unwrap();
+            let mut binding = binding_with_harness(root, OPENCODE_HARNESS, "marked-behind");
+            binding.principal = Some(person.to_owned());
+            handler.bind_route(test_route(channel), binding);
+        }
+        bobs_pass_on_a_second_prior(&handler, &root).await;
+        let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+        let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+        transform::install_transform_attempt_hook(IN_THE_TRANSFORM, move || {
+            pass();
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+        });
+        let answer = answer_on(&handler, his, descent.clone()).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        passes_settled(&handler).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert!(rows_of_each_table(&store) == behind);
+        assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+        assert_eq!(
+            answer_on(&handler, his, descent).await,
+            ANOTHER_ROOTS_SESSION
+        );
+        let hers = accepted_pass(&handler, hers, onto_its_own(descent_from_ses())).await;
+        assert_eq!(hers["lineage_descent_disposition"], "descended");
+    }
+}
+
+/// This process holds bob's mark on the prior conversation when his descent asks. Ahead of the copy the prior is deleted and
+/// alice's first pass makes it anew: nothing of hers is copied, and he is refused. It rejects a copy that compares nothing
+/// where the person's mark stood at the question.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_copies_nothing_of_a_conversation_deleted_and_made_anew_ahead_of_the_copy() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    accepted_pass(&handler, HIS, stored_window()).await;
+    let marks = store.first_marks();
+    let deleted_and_made_anew = her_first_pass_behind(&handler, Some((HIS, delete_ses())));
+    leave_at(&handler, AHEAD_OF_THE_COPY, deleted_and_made_anew);
+    let answer = answer_on(&handler, HIS_FORK, descent_from_ses()).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), marks + 1, "the hook ran");
+    assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+}
+
+/// A delete asks its second question with no hold of the gate that other deletes and captures wait for, each on a thread of
+/// the pool that the question needs one of, and from no such thread. It rejects a second question under the gate, and one
+/// that a thread of the pool waits for.
+#[tokio::test(flavor = "current_thread")]
+async fn a_delete_asks_again_with_the_capture_gate_free() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let is_free = Arc::new(Mutex::new(None));
+    let (gate, saw) = (
+        Arc::clone(&handler.capture_commit_gate),
+        Arc::clone(&is_free),
+    );
+    let marked = Arc::clone(&store);
+    let core = Arc::clone(&handler.core);
+    let own = std::thread::current().id();
+    leave_at(&handler, ASKED, move || {
+        mark_another_session(&marked, &root, 0);
+        let (gate, saw) = (Arc::clone(&gate), Arc::clone(&saw));
+        leave_at(&core, ASKED, move || {
+            let is_own = std::thread::current().id() == own;
+            *saw.lock().unwrap() = Some((gate.try_lock().is_ok(), is_own));
+        });
+    });
+    let answer = answer_on(&handler, HIS, delete_ses()).await;
+    assert!(answer.contains("\"ok\":true"), "{answer}");
+    assert_eq!(*is_free.lock().unwrap(), Some((true, true)));
+}
+
+/// The count that the copy compares is read ahead of the first question about the prior conversations. A pass asks them
+/// twice, `ses` and then `shared`, on which bob holds a mark; her first pass stands behind the second answer about `ses`. It
+/// rejects a count that is read behind the questions or between two of them.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_compares_the_count_ahead_of_its_questions() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    bobs_pass_on_a_second_prior(&handler, &root).await;
+    let (pass, core) = (her_first_pass(&handler), Arc::clone(&handler.core));
+    leave_at(&handler, ASKED, move || leave_at(&core, ASKED, pass));
+    let descent = fork_of("shared", json!([["shared", "ses", 2], ["ses", "fork", 3]]));
+    let answer = answer_on(&handler, HIS_FORK, descent).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+    assert_eq!(rows_of(&store, "fork"), (None, 0, Vec::new()));
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+}
+
+/// Bob's accepted pass on a session `shared`, which marks it as his.
+async fn bobs_pass_on_a_second_prior(handler: &Handler, root: &Path) {
+    let mut his = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "shared");
+    his.principal = Some("bob".to_owned());
+    handler.bind_route(test_route(20), his);
+    let mut own = stored_window();
+    own["session_id"] = json!("shared");
+    accepted_pass(handler, 20, own).await;
+}
+
+/// A first mark on another session sends the copy to another attempt, which copies. Where one overtakes every attempt, the
+/// pass asks as often as a lineage lookup that deletes overtake, answers `store_unavailable` and has copied nothing. The
+/// clock stands still but for the hook, which moves it by the lookup's wait, by two fifths of it or not at all: behind an
+/// attempt that began within the wait another follows. A person who holds a mark of the prior in this process is tried again
+/// as well. A descent of nobody compares nothing and copies at the first attempt. It rejects a loop with no end, a pass that
+/// gives up behind one attempt, behind three within the wait or behind the third that ends past it, and a compare for
+/// nobody. The marks are bounded, so that a loop with no end copies and fails here.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_that_first_marks_overtake_is_tried_again_and_ends() {
+    let fork_of_nobody = 21;
+    let (two_fifths, no_end) = (LINEAGE_WAIT * 2 / 5, LINEAGE_QUESTIONS + 3);
+    for (channel, overtaken, step, attempted) in [
+        (HIS_FORK, 1, LINEAGE_WAIT, 1),
+        (
+            HIS_FORK,
+            LINEAGE_QUESTIONS + 1,
+            Duration::ZERO,
+            LINEAGE_QUESTIONS + 1,
+        ),
+        (
+            HIS_FORK,
+            LINEAGE_QUESTIONS + 2,
+            LINEAGE_WAIT,
+            LINEAGE_QUESTIONS,
+        ),
+        (HIS_FORK, no_end, two_fifths, LINEAGE_QUESTIONS + 1),
+        (fork_of_nobody, 2, LINEAGE_WAIT, 1),
+        (HER_FORK, 2, LINEAGE_WAIT, 2),
+    ] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+        handler.bind_route(test_route(fork_of_nobody), fork);
+        if channel == HER_FORK {
+            accepted_pass(&handler, HERS, stored_window()).await;
+        }
+        passes_settled(&handler).await;
+        tokio::time::pause();
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let core = Arc::clone(&handler.core);
+        overtake_the_copy(core, &store, &root, &attempts, overtaken, step);
+        let answer = answer_on(&handler, channel, descent_from_ses()).await;
+        tokio::time::resume();
+        let copied = rows_of(&store, "fork");
+        assert_eq!(attempts.load(Ordering::SeqCst), attempted, "{answer}");
+        if attempted < overtaken && channel == HIS_FORK {
+            assert!(answer.starts_with("store_unavailable: "), "{answer}");
+            assert_eq!(copied, (None, 0, Vec::new()));
+        } else {
+            assert!(answer.contains("\"lineage_descent_disposition\":\"descended\""));
+            assert_eq!(copied.1, 3);
+        }
+    }
+}
+
+/// Marks a further session ahead of each of the first `overtaken` copies onto `fork`, and moves the clock by `step`.
+fn overtake_the_copy(
+    core: Arc<HandlerCore>,
+    store: &Arc<MemoryStore>,
+    root: &Path,
+    attempts: &Arc<AtomicUsize>,
+    overtaken: usize,
+    step: Duration,
+) {
+    let (store, root, attempts) = (Arc::clone(store), root.to_owned(), Arc::clone(attempts));
+    let handler = Arc::clone(&core);
+    leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        let attempt = attempts.fetch_add(1, Ordering::SeqCst);
+        mark_another_session(&store, &root, attempt);
+        let advance = tokio::time::advance(step);
+        tokio::runtime::Handle::current().block_on(advance);
+        if attempt + 1 < overtaken {
+            overtake_the_copy(core, &store, &root, &attempts, overtaken, step);
+        }
+    });
+}
+
+/// The store opens behind a facade call's question, with alice's session in it. The call was let in by no answer of that
+/// store, so it acts on none: `store_unavailable`, with each row as it was, the binding of the route's authority among them.
+/// It rejects a handler that takes the store behind its question, and a scope that binds the authority in it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_facade_call_acts_on_no_store_that_opened_behind_its_question() {
+    let note = |arguments| facade_call("eidnara_note", arguments);
+    for call in [
+        search_by_words(),
+        reduce("1"),
+        note(json!({ "action": "read" })),
+        note(note_write()),
+        note(note_of_the_memory_project()),
+        delivery("transform.ack"),
+        delivery("transform.nack"),
+    ] {
+        let (_, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+        mint_drop_tag(&store, "m1#0");
+        raise_a_project_of_no_root(&store);
+        let handler = restarted_with_persons(&store, &root);
+        *handler.store.lock().unwrap() = None;
+        let (slot, opened) = (Arc::clone(&handler.store), Arc::clone(&store));
+        leave_at(&handler, FACADE_ASKED, move || {
+            *slot.lock().unwrap() = Some(Arc::clone(&opened));
+        });
+        let before = rows_of_each_table(&store);
+        let answer = answer_on(&handler, HIS, call.clone()).await;
+        assert!(
+            answer.starts_with("store_unavailable: "),
+            "{call}: {answer}"
+        );
+        assert!(handler.store().is_some(), "the hook ran");
+        assert_eq!(rows_of_each_table(&store), before, "{call}");
+        assert_eq!(answer_on(&handler, HIS, call).await, ANOTHER_ROOTS_SESSION);
+    }
+}
+
+/// The root's row stands under a name that is a link by now. Where the link has changed ahead of bob's question, the route
+/// at the directory that it left is given no proof, her own there too, and the one at the directory that it names serves
+/// her. Alice's mark refuses bob at both, also the discovery, which no root refuses. It rejects a read that goes by the
+/// link's spelling, and one that gives the marks of the route's root alone.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_link_changed_ahead_of_the_question_takes_the_proof_and_leaves_the_mark() {
+    let (_, store, dir, old) = session_made_by(HERS, default_test_config()).await;
+    let [left, named] = ["left", "named"].map(|name| dir.path().join(name));
+    std::fs::rename(&old, &left).unwrap();
+    std::fs::create_dir(&named).unwrap();
+    std::os::unix::fs::symlink(&named, &old).unwrap();
+    for root in [&left, &named] {
+        for request in [boundary_of_ses(), status_with_segments()] {
+            let handler = restarted_with_persons(&store, root);
+            assert_refused_to(&handler, &store, HIS, request).await;
+        }
+    }
+    let at_the_left = restarted_with_persons(&store, &left);
+    assert_refused_to(&at_the_left, &store, HERS, status_with_segments()).await;
+    assert_served_both_segments(&restarted_with_persons(&store, &named), HERS).await;
+}
+
+/// Under a harness whose conversation the resolver names, a facade tool asks no lineage question of the route's own
+/// session, so none is asked behind a moved count either: the call is served as ahead of #2454, also where alice's first
+/// pass on a session of the token's name moves it. It rejects a second question where there was no first.
+#[tokio::test(flavor = "current_thread")]
+async fn a_facade_call_whose_session_the_resolver_names_compares_nothing() {
+    let conversation = FakeResolve::Hit("conversation".to_owned());
+    let resolver = FakeSessionResolver::with(&[("ses", conversation)]);
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, root) =
+        handler_with_store_and_resolver(producer, default_test_config(), resolver);
+    bind_persons(&handler, &root, &default_test_config());
+    accepted_pass(&handler, NOBODYS, request(vec![ck("m1", 1, "a")])).await;
+    let mut binding = binding_with_harness(root.to_str().unwrap(), "claude-code", "ses");
+    binding.principal = Some("bob".to_owned());
+    handler.bind_route(test_route(20), binding);
+    let handler = Arc::new(handler);
+    leave_at(&handler, FACADE_ASKED, her_first_pass(&handler));
+    let answer = answer_on(&handler, 20, facade_call("eidnara_note", note_write())).await;
+    assert!(answer.contains("Saved session note"), "{answer}");
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}
+
+/// A first mark on another session stands behind each of the two questions of a status. The status is served by the second
+/// answer and asks no third time. It rejects a status that asks until the count stands still.
+#[tokio::test(flavor = "current_thread")]
+async fn a_status_asks_twice_and_takes_the_second_answer() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let asked = Arc::new(AtomicUsize::new(0));
+    count_and_mark(Arc::clone(&handler.core), &store, &root, &asked);
+    let marks = store.first_marks();
+    assert_served_both_segments(&handler, HIS).await;
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert_eq!(store.first_marks(), marks + 2);
+}
+
+/// Counts each question about `ses`, of five at the most, and marks a session of its own behind it.
+fn count_and_mark(
+    core: Arc<HandlerCore>,
+    store: &Arc<MemoryStore>,
+    root: &Path,
+    asked: &Arc<AtomicUsize>,
+) {
+    let (store, root, asked) = (Arc::clone(store), root.to_owned(), Arc::clone(asked));
+    let handler = Arc::clone(&core);
+    leave_at(&handler, ASKED, move || {
+        let at = asked.fetch_add(1, Ordering::SeqCst);
+        mark_another_session(&store, &root, at);
+        if at < 4 {
+            count_and_mark(core, &store, &root, &asked);
+        }
+    });
+}
+
+/// The bind of the route's authority is the first write of a note that names the project, so her first pass behind it
+/// refuses the request no more: a refused request has written nothing. It rejects a refusal behind the bind.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_that_bound_its_routes_authority_is_refused_no_more() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    leave_at(&handler, AUTHORITY_LOOKED, her_first_pass(&handler));
+    let note = facade_call("eidnara_note", note_of_the_memory_project());
+    let answer = answer_on(&handler, HIS, note).await;
+    assert!(answer.contains("Saved session note"), "{answer}");
+    assert_eq!(rows_of(&store, "ses").2, root_values(&root, &[ALICES_TERM]));
+}
+
+/// `manifest.get` needs no store, so with none open it is served by what the process holds. Where the store opens behind its
+/// question and her first pass commits, it is refused and leaves the session's selection as her pass froze it. The control:
+/// with the store still closed it is served. It rejects a count that reads "no store" as nothing to compare.
+#[tokio::test(flavor = "current_thread")]
+async fn a_manifest_asks_again_where_the_store_opened_behind_its_question() {
+    for opens in [false, true] {
+        let (_, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let handler = Arc::new(restarted_with_persons(&store, &root));
+        *handler.store.lock().unwrap() = None;
+        let (slot, opened) = (Arc::clone(&handler.store), Arc::clone(&store));
+        let pass = her_first_pass(&handler);
+        if opens {
+            leave_at(&handler, ASKED, move || {
+                *slot.lock().unwrap() = Some(opened);
+                pass();
+            });
+        }
+        let answer = answer_on(&handler, HIS, light_surface_of_ses("manifest.get")).await;
+        assert_eq!(answer == ANOTHER_ROOTS_SESSION, opens, "{answer}");
+        let held = handler.prompt_surface_epochs.lock().unwrap();
+        let held = format!("{:?}", held.get("ses"));
+        assert_eq!(held.to_lowercase().contains("light"), !opens, "{held}");
+    }
+}
+
+/// Her pass has committed and is held ahead of what the process learns of it, so the store alone holds her mark. Bob's
+/// second question finds it there. It rejects a second question that goes by what the process holds.
+#[tokio::test(flavor = "current_thread")]
+async fn an_act_is_refused_by_a_mark_that_the_store_alone_holds() {
+    for act in [status_with_segments(), todo_of_ses()] {
+        let (handler, store, _dir, root) = session_of_nobody().await;
+        let (committed, is_committed) = std::sync::mpsc::channel::<()>();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        *handler.after_transform_commit.lock().unwrap() = Some(Box::new(move || {
+            committed.send(()).unwrap();
+            let _ = released.recv();
+        }));
+        let (pass, running) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+        let (started, core) = (Arc::clone(&running), Arc::clone(&handler.core));
+        let of_ses = |core: &HandlerCore| {
+            let roots = core.transform_session_roots.lock().unwrap();
+            let held = roots.get("ses").cloned().unwrap_or_default();
+            held.iter()
+                .filter(|root| root.to_string_lossy().contains('\0'))
+                .count()
+        };
+        let marks_held = Arc::new(Mutex::new(None));
+        let saw = Arc::clone(&marks_held);
+        leave_at(&handler, BOUND, move || {
+            *started.lock().unwrap() = Some(std::thread::spawn(pass));
+            is_committed.recv().unwrap();
+            *saw.lock().unwrap() = Some(of_ses(&core));
+        });
+        let answer = answer_on(&handler, HIS, act.clone()).await;
+        let rows = rows_of(&store, "ses");
+        let todo = store.load("ses").unwrap().meta.last_todo_state;
+        drop(release);
+        let pass = running.lock().unwrap().take().expect("the hook ran");
+        pass.join().unwrap();
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{act}");
+        assert_eq!(*marks_held.lock().unwrap(), Some(0));
+        assert_eq!(rows.2, root_values(&root, &[ALICES_TERM]));
+        assert!(!format!("{todo:?}").contains("in_progress"), "{todo:?}");
+    }
+}
+
+/// What the process holds of any session's lineage goes, as at a restart.
+fn forget_lineage(handler: &HandlerCore) {
+    handler.transform_session_roots.lock().unwrap().clear();
+    handler.transform_route_channels.lock().unwrap().clear();
+}
+
+/// A seed of the session is pending. Bob's batch that does not decode, or whose envelope lacks a member, would discard it:
+/// behind her first pass it is refused, also where the store opens behind his question, and the last batch applies with what
+/// the first one held. It rejects a compare behind the discard, and a count that reads "no store" as nothing to compare.
+#[tokio::test(flavor = "current_thread")]
+async fn an_overtaken_state_sync_discards_no_pending_seed() {
+    let mut broken = seed_batch(1, 2, 0, 0);
+    broken["shadow_generation"] = json!("no number");
+    let mut partial = seed_batch(1, 2, 0, 0);
+    partial.as_object_mut().unwrap().remove("seed_id");
+    for (request, opens) in [(broken.clone(), false), (partial, false), (broken, true)] {
+        let (handler, store, _dir, _root) = session_of_nobody().await;
+        let mut first = seed_batch(0, 2, 0, 0);
+        first["user_profile"] = json!(["from the first batch"]);
+        let staged = answer_on(&handler, NOBODYS, first).await;
+        assert!(staged.contains("\"staged\":true"), "{staged}");
+        let (slot, opened) = (Arc::clone(&handler.store), Arc::clone(&store));
+        if opens {
+            *slot.lock().unwrap() = None;
+            forget_lineage(&handler);
+        }
+        let pass = her_first_pass(&handler);
+        leave_at(&handler, ASKED, move || {
+            *slot.lock().unwrap() = Some(opened);
+            pass();
+        });
+        let answer = answer_on(&handler, HIS, request).await;
+        assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+        assert_eq!(store.first_marks(), 1, "the hook ran");
+        let last = answer_on(&handler, HERS, seed_batch(1, 2, 0, 0)).await;
+        assert!(last.contains("\"shadow_seq\":1"), "{last}");
+        let profile = store.load_active_user_memories().unwrap();
+        assert_eq!(profile, ["from the first batch"]);
+    }
+}
+
+/// The rule asked again behind an overtaken copy stands behind the pass's checkpoints. With capture on, the refused
+/// descent has handed the new assistant message of its own window to capture, and its route stays registered as a live
+/// transform route of its session until it closes: until then a route of that session at another root is refused, and
+/// behind it served, but where the message that was handed in has given the session its route's lineage. Nothing of the prior
+/// is written, and the descent gives the target no lineage row. It rejects a refusal that copies,
+/// and holds what the wire document says of the last check. On a route with a transient tool nothing is handed to capture
+/// until a pass has committed, so there the refused descent has handed none.
+#[tokio::test(flavor = "current_thread")]
+async fn a_descent_refused_at_its_copy_has_handed_its_window_to_capture() {
+    for (transient_tools, pending) in [(&[][..], 1), (&["vault_read"][..], 0)] {
+        refuse_a_descent_that_captures(transient_tests::listed(transient_tools), pending).await;
+    }
+}
+
+async fn refuse_a_descent_that_captures(transient_tools: transient::TransientTools, pending: i64) {
+    let captures = DaemonConfig {
+        memory_auto_capture: true,
+        transient_tools,
+        ..default_test_config()
+    };
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, root) = handler_with_store(producer, captures.clone());
+    bind_persons(&handler, &root, &captures);
+    accepted_pass(&handler, NOBODYS, request(vec![ck("m1", 1, "a")])).await;
+    let segments = [stored_comp(1, 1, 2, "m2", "the first segment")];
+    store.append_history_segments("ses", &segments).unwrap();
+    let handler = Arc::new(handler);
+    let mut his = binding_with_harness(root.to_str().unwrap(), PI_HARNESS, "fork");
+    his.principal = Some("bob".to_owned());
+    his.config = captures;
+    let queue = his.reader().reader_key();
+    let given = [
+        canonical_root(&root).display().to_string(),
+        memory_store::marked_root(
+            canonical_root(&root),
+            his.reader().principal_term().unwrap(),
+        )
+        .display()
+        .to_string(),
+    ];
+    let given = if pending == 1 {
+        given.to_vec()
+    } else {
+        Vec::new()
+    };
+    handler.bind_route(test_route(20), his);
+    let elsewhere = dir.path().join("other-project");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let beside = binding_with_harness(elsewhere.to_str().unwrap(), PI_HARNESS, "fork");
+    handler.bind_route(test_route(21), beside);
+
+    let said = |id: &str, role: &str, text: &str| {
+        let content = json!([{ "type": "text", "text": text }]);
+        json!({ "id": id, "message": { "role": role, "content": content } })
+    };
+    let window = [
+        said("u1", "user", "go on"),
+        said("a1", "assistant", "Use port 4321 for staging."),
+    ];
+    let mut descent = source_capture_tests::pi_request(&window, "test-base");
+    let of_the_edge = descent_from_ses();
+    for (member, value) in of_the_edge.as_object().unwrap() {
+        if !["messages", "serializer_profile"].contains(&member.as_str()) {
+            descent[member] = value.clone();
+        }
+    }
+    let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+    let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+    leave_at(&handler, AHEAD_OF_THE_COPY, move || {
+        pass();
+        *saw.lock().unwrap() = Some((rows_of(&stored, "ses"), stored.load("ses").unwrap().meta));
+    });
+    let answer = answer_on(&handler, 20, descent).await;
+    assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+    passes_settled(&handler).await;
+    let (rows, meta) = behind.lock().unwrap().take().expect("the hook ran");
+    assert_eq!(rows_of(&store, "ses"), rows);
+    assert_eq!(store.load("ses").unwrap().meta, meta);
+    assert_eq!(rows_of(&store, "fork"), (None, 0, given));
+    assert_eq!(
+        store.memory_capture_status(&queue).unwrap().pending,
+        pending
+    );
+
+    let mut status = status_with_segments();
+    status["session_id"] = json!("fork");
+    let refused = answer_on(&handler, 21, status.clone()).await;
+    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+    handler.unbind_route(test_route(20));
+    let behind = answer_on(&handler, 21, status).await;
+    if pending == 1 {
+        assert_eq!(behind, ANOTHER_ROOTS_SESSION);
+    } else {
+        assert!(behind.contains("\"ok\":true"), "{behind}");
+    }
+}
+
+/// A route that names nobody asks nothing again, whatever first marks move the count. Behind its status's read the session's
+/// lineage moves to another root and the process forgets it, so a second question would refuse the route; the status is
+/// served as ahead of the compare. The control: the next status, which asks its own first question, is refused.
+#[tokio::test(flavor = "current_thread")]
+async fn a_route_that_names_nobody_asks_nothing_again() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let (core, moved) = (Arc::clone(&handler.core), Arc::clone(&store));
+    *handler.status_snapshot_hook.lock().unwrap() = Some(Box::new(move || {
+        mark_another_session(&moved, &root, 0);
+        let elsewhere = "UPDATE transform_session_roots SET project_root = '/elsewhere'
+                         WHERE session_id = 'ses'";
+        let rows = moved.with_fenced_conn_for_test(|conn| conn.execute(elsewhere, []));
+        assert_eq!(rows.unwrap(), 1);
+        forget_lineage(&core);
+    }));
+    assert_served_both_segments(&handler, NOBODYS).await;
+    let next = answer_on(&handler, NOBODYS, status_with_segments()).await;
+    assert_eq!(next, ANOTHER_ROOTS_SESSION);
+}
+
+/// A route is bound to the project's authority already, through the project's memories, and each note that names the project
+/// binds it again. Where nothing is left under the route's root, that changes no row: her first pass behind the bind refuses
+/// the note, and each row is as her pass left it. Where an earlier note still stands under the root, the bind moves it to the
+/// project, so the request has written, and it is served. It rejects a request that counts as settled by a bind that changed
+/// no row, and a refusal behind one that did.
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_on_a_bound_route_is_refused_only_where_the_bind_changed_nothing() {
+    for is_left_under_the_root in [false, true] {
+        let (handler, store, _dir, root) = session_made_by(NOBODYS, default_test_config()).await;
+        let handler = Arc::new(handler);
+        let root = root.to_str().unwrap();
+        activate_module_authority(&store, "context", MEMORY_PROJECT, root, "memories");
+        if is_left_under_the_root {
+            let earlier = json!({ "action": "write", "content": "an earlier note" });
+            let noted = answer_on(&handler, NOBODYS, facade_call("eidnara_note", earlier)).await;
+            assert!(noted.contains("Saved session note"), "{noted}");
+        }
+        activate_module_authority(&store, "context", MEMORY_PROJECT, "/elsewhere", "notes");
+        passes_settled(&handler).await;
+        let under_the_root = || {
+            let count = "SELECT count(*) FROM notes WHERE project_path = ?1";
+            let rows =
+                store.with_conn_for_test(|conn| conn.query_row(count, [root], |row| row.get(0)));
+            let rows: i64 = rows.unwrap();
+            rows
+        };
+        assert_eq!(under_the_root(), i64::from(is_left_under_the_root));
+        let (pass, behind) = (her_first_pass(&handler), Arc::new(Mutex::new(None)));
+        let (stored, saw) = (Arc::clone(&store), Arc::clone(&behind));
+        let bindings = |store: &MemoryStore| {
+            let tables = rows_of_each_table(store).into_iter();
+            let bindings = tables.filter(|(name, _)| name == "authority_route_bindings");
+            bindings.collect::<Vec<_>>()
+        };
+        let bound = bindings(&store);
+        leave_at(&handler, AUTHORITY_LOOKED, move || {
+            pass();
+            *saw.lock().unwrap() = Some(rows_of_each_table(&stored));
+        });
+        let note = facade_call("eidnara_note", note_of_the_memory_project());
+        let answer = answer_on(&handler, HIS, note).await;
+        let behind = behind.lock().unwrap().take().expect("the hook ran");
+        assert_eq!(store.first_marks(), 1);
+        assert_eq!(bindings(&store), bound);
+        assert_eq!(under_the_root(), 0);
+        if is_left_under_the_root {
+            assert!(answer.contains("Saved session note"), "{answer}");
+        } else {
+            assert_eq!(answer, ANOTHER_ROOTS_SESSION);
+            assert!(rows_of_each_table(&store) == behind);
+        }
+    }
+}
+
+/// On a route with a transient tool `todo_state.set` stores nothing and answers `ok`. Behind her first pass it is refused
+/// there as on each other route. The control: ahead of her pass it is answered `ok`. It rejects a compare behind that answer.
+#[tokio::test(flavor = "current_thread")]
+async fn a_todo_list_on_a_route_with_a_transient_tool_is_refused_too() {
+    let (handler, store, _dir, root) = session_of_nobody().await;
+    let mut his = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+    his.principal = Some("bob".to_owned());
+    his.config.transient_tools = transient_tests::listed(&["vault_read"]);
+    handler.bind_route(test_route(20), his);
+    let served = answer_on(&handler, 20, todo_of_ses()).await;
+    assert!(served.contains("\"ok\":true"), "{served}");
+    leave_at(&handler, BOUND, her_first_pass(&handler));
+    let refused = answer_on(&handler, 20, todo_of_ses()).await;
+    assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+    assert_eq!(store.first_marks(), 1, "the hook ran");
+}

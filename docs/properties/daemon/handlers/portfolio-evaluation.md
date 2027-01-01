@@ -1,5 +1,13 @@
 # Part 4c portfolio evaluation
 
+> Dated note, 2026-12-31, #2562: `authority.status`, `authority.seed` and the eleven
+> `authority.drain` arms left the dispatch, so what G3, bias 1 and the verdict say of
+> them asks for no work in the daemon; the store keeps the functions behind the seed
+> and the drain. G3 stays open for `authority.prepare`: its legal transitions, one
+> generation advance for each accepted one, and the refusal of a phase out of order
+> have tests of some paths and no record in the catalog. The evaluation below stands
+> as it was written.
+
 Run by an independent evaluator with fresh context that had not seen the discovery
 reasoning, against `catalog.md`, `existing-checks.md`, and `fault-map.md`. Its
 charter was to expose systematic gaps rather than to agree. It produced 19

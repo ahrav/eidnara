@@ -11,6 +11,7 @@ import {
     WAITING_MESSAGES_EXPIRE,
 } from "../src/shared/memory-capture";
 import { youngCheckoutSentence } from "../src/testing/checkout-tree";
+import { memoryReadsAs } from "../src/testing/named-person";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const WIDTH = 80;
@@ -361,6 +362,9 @@ for (const row of [/^Count of +worktrees\//, /^Block of +he-first-/]) {
 }
 
 const PERSON = "Name: alice (from /home/a/.config/eidnara/eidnara.jsonc, read at noon)";
+const READS_AS = memoryReadsAs("bob");
+const REFUSED =
+    "Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, start a new session and type it again there.";
 const YOUNG_CHECKOUT = youngCheckoutSentence("2d ago");
 for (const [name, columns] of [
     ["80 columns", WIDTH],
@@ -370,13 +374,23 @@ for (const [name, columns] of [
         // The server sends the notice for a session of one root alone.
         blockRoot: undefined,
         checkoutNotice: YOUNG_CHECKOUT,
-        personLine: PERSON,
+        personLine: `${PERSON}\n${READS_AS}`,
+        captureStatus: REFUSED,
     });
     const isNamed = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(PERSON)));
     check(`${name}: the status says whose name the session has`, isNamed, printed(screens));
+    const second = squeezed(READS_AS);
+    const isBehind = screens.some((rows) =>
+        squeezed(rows.join("")).includes(squeezed(PERSON) + second),
+    );
+    check(`${name}: and behind it whom its memory commands read as`, isBehind, printed(screens));
+    const begins = screens.some((rows) => rows.some((row) => /^\W*The memory/.test(row)));
+    check(`${name}: on a line of its own`, begins, printed(screens));
     const notice = squeezed(YOUNG_CHECKOUT);
     const drawn = screens.some((rows) => squeezed(rows.join("")).includes(notice));
     check(`${name}: the notice on a young checkout stands whole`, drawn, printed(screens));
+    const refusal = screens.some((rows) => squeezed(rows.join("")).includes(squeezed(REFUSED)));
+    check(`${name}: a refused session's status says so whole`, refusal, printed(screens));
 }
 
 finish("smoke-result-dialog");
