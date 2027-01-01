@@ -40,6 +40,8 @@ mod held;
 mod host_records;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/leases.rs"]
+mod leases;
 #[path = "portable_gateway/live_question.rs"]
 mod live_question;
 #[path = "portable_gateway/masked.rs"]
@@ -84,6 +86,8 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_gateway/tool_writes.rs"]
+mod tool_writes;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
 #[path = "portable_gateway/version_2.rs"]
@@ -691,21 +695,22 @@ async fn bind_answers_the_common_version_or_refuses_an_unknown_one() {
 }
 
 /// The text of what the build lists at each Bind of version 1, whatever the request allowed: no retention class, which that
-/// version does not define, and `write`, which a client of the release leaves out as a word it does not know and a
-/// binding of version 1 is denied.
-const SERVED: &str = r#"[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
+/// version does not define, `capture`, which no binding of version 1 has, and `write`, which a client of the release leaves
+/// out as a word it does not know and a binding of version 1 is denied.
+const SERVED: &str = r#"[{"source":"memory","operations":["find","read","capture","write"]},{"source":"host_records","operations":["find"],"candidates":true}]"#;
 
 /// What the build lists at each Bind of version 2: the same, each with its retention class.
 fn served_under_version_2() -> Value {
     json!([
-        {"source": "memory", "operations": ["find", "read", "write"], "retention": "durable"},
+        {"source": "memory", "operations": ["find", "read", "capture", "write"], "retention": "durable"},
         {"source": "host_records", "operations": ["find"], "candidates": true, "retention": "transient"},
     ])
 }
 
 /// What a launch of the tool mode lists under `version`: `memory` alone, whatever sources the launch names.
 fn served_to_tools(version: u32) -> Value {
-    let mut memory = json!({"source": "memory", "operations": ["find", "read", "write"]});
+    let mut memory =
+        json!({"source": "memory", "operations": ["find", "read", "capture", "write"]});
     if version == 2 {
         memory["retention"] = json!("durable");
     }
