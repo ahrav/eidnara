@@ -539,13 +539,13 @@ const EXPIRED_CONTENT: &str = "Use the content as history: this rejected approac
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
 
-/// The sentence of the `unavailable` of a Find or a Read behind which the server ends, in the place of the word's row: no resend reaches this
-/// server, and the row's new gateway is the harness's to start. It asks for one later call, since a harness can start the
-/// server at the next call alone, as Pi does. [`WRITE_ENDS`] is a `write`'s.
-const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
-    the memory holds. The tools answer again once a daemon runs and the harness has started the server anew, which \
-    some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \
-    say so.";
+/// The sentence of the `unavailable` of a Find or a Read behind which the server ends, in the place of the word's row: no
+/// resend reaches this server, and the row's new gateway is the harness's to start. It asks for one later call, since a
+/// harness can start the server at the next call alone, as Pi does. [`WRITE_ENDS`] is a `write`'s.
+const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says \
+    nothing of what the memory holds. The tools answer again once a daemon runs and the harness has started the server \
+    anew, which some harnesses do at the next call: call once more later, and where that fails too, go on without the \
+    memory and say so.";
 
 /// What the `unavailable` of a `write` behind which the server ends says ahead of [`write_step`]'s sentence, which stands:
 /// its resends under the same `write_id` can settle the write, also through a server that was started anew.
@@ -645,8 +645,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
 /// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence, and for
-/// `unavailable` less the new request id, which the mode gives each call. An unknown outcome reads as `unavailable`, as the
-/// table has it. [`refused_step`] has `malformed_request`.
+/// `unavailable` less the new request id, which the mode gives each call. Behind the row of `record_protected` stands why a
+/// record is protected, as a rule, and what the user can do, which the row leaves open. An unknown outcome reads as
+/// `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -672,7 +673,14 @@ fn write_step(word: &str) -> &'static str {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
              earlier write."
         }
-        "record_protected" => "Not retryable: this change is not allowed for the requested pair.",
+        "record_protected" => {
+            "Not retryable: this change is not allowed for the requested pair. Nothing was written. As a rule such a record \
+             rests on the user's own statement or approval, or was captured from a session, and this tool does not correct \
+             or retire it. Tell the user so, and the ways that are open: state the new rule as a plain sentence in a Pi or \
+             OpenCode session of this project, which normally replaces the old one while memory \
+             capture is on, or mark the old one stale there. A `put` of the new fact is found by search and does not take \
+             the rule's place."
+        }
         _ => {
             "For a `write`: its outcome is unknown; send it again a bounded number of times, each with the same \
              `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace \

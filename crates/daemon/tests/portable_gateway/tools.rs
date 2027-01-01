@@ -1316,10 +1316,10 @@ const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding m
     that is searched. This server reads the one workspace that its launch named.";
 
 /// The sentence of a Find's or a Read's `unavailable` behind which the server ends: the mode's own, where the row asks for a resend.
-const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says nothing of what \
-    the memory holds. The tools answer again once a daemon runs and the harness has started the server anew, which \
-    some harnesses do at the next call: call once more later, and where that fails too, go on without the memory and \
-    say so.";
+const SERVER_ENDS: &str = "This server's daemon is lost, and the server has ended with this answer, which says \
+    nothing of what the memory holds. The tools answer again once a daemon runs and the harness has started the server \
+    anew, which some harnesses do at the next call: call once more later, and where that fails too, go on without the \
+    memory and say so.";
 
 /// The sentence of a `partial` Find that stopped at the scan bound, with a result or with none, and the gap's line behind
 /// it: written by hand here and held to the words that it keeps of the gap's row.
