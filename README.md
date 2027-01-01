@@ -2470,8 +2470,7 @@ text is, and it can go into a summary or a memory. That holds also for a call th
 whose result repeats what the call was given, but not for a to-do list or a tool named `question`. A script that keeps
 such a text with `store()` and prints it from a later script, which calls no listed tool, is one of these: list
 `codemode` too where your scripts do that, the name under which every script runs: Eidnara then keeps no script's
-output. A summary that Pi or
-OpenCode makes itself, as behind `/compact`, can repeat a result, and Eidnara keeps that summary.
+output.
 But it keeps out what the agent reads from the file to which your harness saved such a result, where the call names that file by its full path, as the harness gave it, and the shortened result still stands in the conversation, and, in OpenCode, a subagent's answer where it comes straight behind such a result.
 What the subagent itself reads from such a file is kept in the subagent's own session.
 Where OpenCode runs a subagent in the background (its switch `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS`), the report comes back later as a text in your place. Eidnara does not keep that text, but it keeps the model's answer to it.
@@ -2481,6 +2480,13 @@ While a tool is listed, Eidnara stores no to-do list from the request that carri
 stores nothing). Where Eidnara summarizes the session, a later request that goes to the end of the conversation, and for
 which it renders the history anew, brings the newest list that the agent wrote with the to-do tool itself and not from a
 script, from the messages that no summary covers, unless that list was written in an answer that is withheld.
+
+What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
+a later step is kept. In OpenCode 1.19.6 a subagent's later answer comes to its parent as the result of `task`: list
+`task` too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
+summarized the first session. The list keeps out what a result says and not how long it is, also of a record that a
+listed tool fetched from elsewhere.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

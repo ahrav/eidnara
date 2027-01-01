@@ -247,7 +247,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line or a harness's own summary that is withheld.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
     withheld_results: Box<[String]>,
@@ -5748,7 +5748,9 @@ fn apply_once(
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone, and a list can let
     // go of the tool of a result that no other pass has shown. Where an edit is held, the row stays the one that shows it.
+    // A harness's own summary is known by its native row.
     if let Some(mid) = provisional_tail_mid.filter(|mid| !held_edits.contains(mid))
+        && !req.transient_answers.is_a_summary(mid)
         && let Some(vector) = projection.identity_by_mid.get(mid)
         && (vector.iter()).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST)
     {
@@ -5762,9 +5764,10 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
-            // A shell line of the user's needs no row to be known again, as an answer does.
+            // A shell line of the user's and a harness's own summary need no row to be known again, as an answer does.
             if message.ordinal <= newest_end
                 && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || req.transient_answers.is_a_summary(&message.mid)
                     || !req.transient_answers.is_an_answer(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
@@ -7755,7 +7758,8 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
 /// their results, and each result that brought what a transient one held once it has taken what told of that, and those of its
-/// transient shell lines, by which none is told. A pass of a session that the harness folds writes no other.
+/// transient shell lines and of the harness's own summaries, by which none is told. A pass of a session that the harness
+/// folds writes no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7766,7 +7770,10 @@ fn new_answer_identities(
     if req.transient_answers.is_empty() {
         return Ok(rows);
     }
-    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let mids = req.transient_answers.mids();
+    let mids: Vec<&str> = mids
+        .filter(|mid| projection.identity_by_mid.contains_key(*mid))
+        .collect();
     let stored = match clears {
         true => BTreeMap::new(),
         false => store.load_block_identities(&req.session_id, &mids)?,
