@@ -2385,7 +2385,9 @@ serve versions 1 and 2 already.
 
 ### D100. A gateway serves Find and Read as two tools by a mode of its own, written by hand
 
-- State: in force from 2026-12-26, in a build from source. The pinned build of release 1 lacks the mode.
+- State: in force from 2026-12-26, in a build from source; its words on how many tools the mode lists, and on a tool
+  that writes waiting for the contract's writes, have given way to D138 since #2680. The pinned build of release 1 lacks
+  the mode.
 - Choice: `eidnara-host gateway --tools '<bind>'` binds once from its launch and serves `memory_find` and `memory_read`
   over standard input and output. It speaks one revision of the Model Context Protocol, `2025-11-25`, and answers an
   `initialize` with that one whatever a client offers. Its methods are `initialize`, `ping`, `tools/list` and
@@ -2402,12 +2404,10 @@ serve versions 1 and 2 already.
   call's `arguments` as the text that the caller wrote, so that the contract's decoder judges a number and a repeated
   member as it does on a plain gateway's line.
 - What tool access alone gets in this release: retrieval. A harness that can only call tools finds and reads memories of
-  the one workspace its launch binds. Explicit memory, a tool that writes, came with #2680: where the launch's binding
-  takes a `write` of `memory`, the mode lists a third tool, `memory_write`, which records, corrects or retires one memory
-  a call (D138). No tool binds, names a workspace or seeds.
-- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The tools, `memory_write` among them where it
-  is listed, are no boundary against a harness that also runs commands as the daemon's user (D138). The launch stands in
-  the process's arguments, so another local
+  the one workspace its launch binds. Explicit memory, a tool that writes, waits for the writes of the contract. No tool
+  binds, names a workspace or seeds.
+- Known limits: the default of `--deadline-ms`, 5,000, is a working value. The two tools are no boundary against a
+  harness that also runs commands as the daemon's user. The launch stands in the process's arguments, so another local
   user can read the workspace, the principal, the session and the directory from the process list, unless the host hides
   one user's processes from another. The handle, the daemon's key and the memory's text are not there. A server whose
   daemon is gone stays up until a Find or a Read asks something of the daemon. It answers that one `unavailable` and
@@ -3066,7 +3066,7 @@ serve versions 1 and 2 already.
     answers with the fold on and with it off: fresh with memory 39 and 39, aged with memory 39 and 39, fresh without
     memory 28 and 27, aged without memory 27 and 27. The one answer more came from Pi's own session file, so the fold
     has no measured gain in answers. It has one in input tokens. The history's requests held 19.0, 13.2, 19.4 and 18.5
-    percent fewer with the fold than with Pi's own compaction in its place, in the four pairs of arms. With the 42 tasks
+    percent fewer with the fold than with Pi's own compaction in its place, in the same order of arms. With the 42 tasks
     and Eidnara's own calls counted in, each arm took 6.2 to 9.1 million input tokens fewer. The history's figure is an
     estimate by the bytes of the requests, and the share that a provider's cache serves is not counted, so it is no
     figure of money. Not measured: OpenCode, another model, and a history shorter than the window.
@@ -3081,9 +3081,9 @@ serve versions 1 and 2 already.
     reference whose fields were overwritten since the state that the Find reads, the source reports `partial` and not
     `complete`.
   - **The tool that writes, `memory_write`, is listed only under a launch whose binding takes a `write` of `memory`.**
-    Under any other launch the list holds the two tools that find and read, and the name is an unknown tool. Two
-    sentences of D100 are set right with this entry: the one by which a tool that writes waits for the contract's
-    writes, and the one that counts two tools where it says that they are no boundary.
+    Under any other launch the list holds the two tools that find and read, and the name is an unknown tool. D100's
+    words on how many tools the mode lists, and on a tool that writes waiting for the contract's writes, give way to
+    this choice.
   - **A person's mark on a session holds in every folder.** A session holds a mark for each person in whose name a pass
     of it was accepted or a call made its stored state. A route that names a person is refused a session that has marks,
     none of them that person's, also from another folder and with the session's own messages in the request. Before #2653
