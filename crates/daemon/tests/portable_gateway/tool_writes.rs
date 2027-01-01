@@ -266,16 +266,18 @@ async fn the_schema_of_each_form_is_the_contracts() {
 
 /// A caller names no authority and no second binding, gives no member twice, and sends one form of the three: each other call
 /// is `malformed_request`, as an error of the result, with the rule in its sentence and in the log, and commits nothing. The
-/// call beside them, with none of that, is written. Rejects a mode in which the caller's `handle`, `request_id` or
-/// `write_id` wins or is dropped, one that hands a `refer` on, which the tool does not define, and one that tells a call of
-/// two forms that a value is out of its range.
+/// call beside them, with none of that, is written. A member that the tool does not take is told also that the tool writes
+/// nothing for one user alone, and no other refused call is. Rejects a mode in which the caller's `handle`, `request_id` or
+/// `write_id` wins or is dropped, one that hands a `refer` on, which the tool does not define, one that tells a call of
+/// two forms that a value is out of its range, and one that says of one user's writes at no refusal or at each.
 #[tokio::test]
 async fn a_call_that_names_an_authority_or_no_one_form_is_refused_and_writes_nothing() {
     let daemon = Daemon::start().await;
     let mut server = started(&daemon, &["--tools", &writing_launch(WORKSPACE)]).await;
     let takes = "it takes `source`, `write_id` and exactly one of `put`, `correct` and `retire`.";
     let unknown = format!(
-        "The call holds an argument or a member of one that `memory_write` does not take; {takes}"
+        "The call holds an argument or a member of one that `memory_write` does not take; {takes} This tool writes nothing \
+         for one user alone."
     );
     let no_form = "The call holds no form or more than one; `memory_write` takes `source`, `write_id` and exactly one of \
                    `put`, `correct` and `retire`.";
@@ -434,12 +436,21 @@ pub(super) fn sentence(word: &str) -> String {
     }
 }
 
+/// What the mode says behind the row's sentence of a `put` that was `written`: for whom the record is, which no answer names.
+const OF_A_PUT: &str = "What this `put` recorded is for every user of the workspace; this tool writes nothing for one user alone.";
+
+/// What it says there of a `correct` and a `retire`, whose record's scope the mode does not know.
+const OF_A_CHANGE: &str =
+    "Where the record's `scope` is `workspace`, the change holds for every user of the workspace.";
+
 /// Each of the eight words of a `write`: the result holds the line that a plain gateway answers to the same `write`, byte
 /// for byte, the word's own sentence, and nothing else but `isError`, which stands for `malformed_request` alone,
 /// as [`compared`] has it. The pair of `record_protected` is of a record that stands on the user's own statement, for a
-/// `correct` and a `retire`. The last call finds the daemon lost: what it says of the server's end stands ahead of its
-/// sentence, which still asks for the same `write_id`.
-/// Rejects a mode that gives a word the sentence of a Read, also there, that of `unavailable` or none.
+/// `correct` and a `retire`. Behind the sentence of `written` stands [`OF_A_PUT`] for a `put`, also for one sent again,
+/// and [`OF_A_CHANGE`] for a `correct` and a `retire`; no other word has a sentence more. The last call finds the daemon
+/// lost: what it says of the server's end stands ahead of its sentence, which still asks for the same `write_id`. Rejects
+/// a mode that gives a word the sentence of a Read, also there, that of `unavailable` or none, one that tells a `correct`
+/// or a `retire` what a `put` is told or nothing, and one that tells a `put` so at its first send alone.
 #[tokio::test]
 async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sentence() {
     let mut daemon = Daemon::start().await;
@@ -483,6 +494,7 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
         ("record_protected", ask("a-chair", retire(&stated))),
         ("malformed_request", nameless),
         ("written", ask("a-table-gone", retire(&next(&current)))),
+        ("written", ask("a-bench", put("a woollen kite"))),
         ("unavailable", ask("a-chair", put("a paper boat"))),
     ];
     let ends = "This server's daemon is lost, and the server has ended with this answer; the tools answer again once a \
@@ -498,6 +510,11 @@ async fn each_word_of_a_write_carries_the_plain_gateways_answer_and_its_rows_sen
             format!("{ends} {}", sentence(word))
         } else {
             sentence(word)
+        };
+        let says = match asked["write"].get("put") {
+            _ if word != "written" => says,
+            Some(_) => format!("{says} {OF_A_PUT}"),
+            None => format!("{says} {OF_A_CHANGE}"),
         };
         let line = compared(&mut plain, &mut server, id, asked, &[says]);
         assert!(line.contains(&format!(r#""{word}""#)), "{word}: {line}");

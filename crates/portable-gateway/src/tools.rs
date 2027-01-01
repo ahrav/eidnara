@@ -133,9 +133,9 @@ pub async fn serve_tools<D: Daemon>(
                                 answer(gateway, line.as_bytes(), arrival.at, waited, received)
                                     .await?
                             };
-                            let answered = worked.insert(answered);
+                            let (answered, at) = (worked.insert(answered), received.unix_ms);
                             let ends = gateway.lost();
-                            Ok(result(answered, call.tool, received.unix_ms, ends)?)
+                            Ok(result(answered, call.tool, call.puts(), at, ends)?)
                         }
                         Err(error) => Err(error),
                     },
@@ -461,14 +461,20 @@ impl<'a> Call<'a> {
             _ => None,
         }
     }
+
+    /// Whether the call holds a `put`, which is its one form where the answer is `written`.
+    fn puts(&self) -> bool {
+        serde_json::from_str::<Value>(self.arguments).is_ok_and(|held| held.get("put").is_some())
+    }
 }
 
-/// The result of a call of `tool` received at `unix_ms`, text blocks alone, since a client can hand on one form of a
-/// result and drop the other: the contract's answer as it is, what its word, its results, its content's expiry or its
-/// fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block where the answer
-/// carries a label, a line for each of its labels, in the order of [`label_step`], with what the label asks.
-/// `ends` is whether the call found the daemon lost, so that the server ends behind this result.
-fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Result<Value> {
+/// The result of a call of `tool` received `at` that Unix time in milliseconds, text blocks alone, since a client can hand
+/// on one form of a result and drop the other: the contract's answer as it is, what its word, its results, its content's
+/// expiry or its fault ask of the caller, with a line behind it for the gap of a `partial` Find, and, in a last block
+/// where the answer carries a label, a line for each of its labels, in the order of [`label_step`], with what the label
+/// asks. A `written` is told for whom the change is, by whether the call `puts`. `ends` is whether the call found the
+/// daemon lost, so that the server ends behind this result.
+fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> io::Result<Value> {
     let answer: Value = serde_json::from_slice(&answered.line)?;
     let text = String::from_utf8_lossy(&answered.line);
     // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
@@ -482,10 +488,17 @@ fn result(answered: &Answered, tool: &Tool, unix_ms: u64, ends: bool) -> io::Res
     let of_content = |member| answer["content"][member].as_str().unwrap_or_default();
     let next = if is_malformed {
         refused_step(&serde_json::to_value(answered.fault)?, tool)
-    } else if expired(of_content("category"), of_content("summary"), unix_ms) {
+    } else if expired(of_content("category"), of_content("summary"), at) {
         EXPIRED_CONTENT.to_owned()
     } else if of_read == "outdated" {
         OUTDATED_CONTENT.to_owned()
+    } else if answered.outcome == "written" {
+        let readers = if puts {
+            "What this `put` recorded is for every user of the workspace; this tool writes nothing for one user alone."
+        } else {
+            "Where the record's `scope` is `workspace`, the change holds for every user of the workspace."
+        };
+        format!("{} {readers}", write_step(&answered.outcome))
     } else if tool.operation == Operation::Write {
         let step = write_step(&answered.outcome);
         match answered.outcome.as_str() {
@@ -719,6 +732,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     } else {
         " or a member of one"
     };
+    let alone = if forms.is_empty() { "" } else { NOT_FOR_ONE };
     let argument = |is: &str| match member {
         // A value at fault inside a form names the form, and a member that a form repeats names none.
         Some(member) if forms.contains(&member) && rule != "repeated_member" => {
@@ -730,7 +744,7 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     let broken = match rule {
         "unknown_member" => {
             format!(
-                "The call holds an argument{or_within} that `{name}` does not take; it takes {takes}."
+                "The call holds an argument{or_within} that `{name}` does not take; it takes {takes}.{alone}"
             )
         }
         "not_one_form" => {
@@ -748,6 +762,9 @@ fn refused_step(fault: &Value, tool: &Tool) -> String {
     };
     format!("{broken} Fix the call; the same call is refused again.")
 }
+
+/// What a call of `memory_write` is told behind a member that the tool does not take, which can ask for such a write.
+const NOT_FOR_ONE: &str = " This tool writes nothing for one user alone.";
 
 /// `bytes` as the listing writes a count of thousands.
 fn grouped(bytes: usize) -> String {
@@ -975,7 +992,7 @@ mod tests {
                     .to_string()
                     .into();
                 (answered.outcome, answered.fault) = ("partial".to_owned(), None);
-                let found = result(&answered, &FIND, 0, false).expect("a result");
+                let found = result(&answered, &FIND, false, 0, false).expect("a result");
                 assert_eq!(
                     found["content"][1]["text"],
                     format!("{sentence}\n{gap}: {act}")
@@ -1009,7 +1026,7 @@ mod tests {
         assert_eq!(said, expected);
         let mut answered = refused(Some("call-1".to_owned()), Fault::UNREAD).expect("a refusal");
         answered.fault = None;
-        let refused = result(&answered, &FIND, 0, false).expect("a result");
+        let refused = result(&answered, &FIND, false, 0, false).expect("a result");
         assert_eq!(refused["content"][1]["text"], expected);
         assert_eq!(refused["isError"], true);
     }
@@ -1030,7 +1047,7 @@ mod tests {
             (4_999, "Use the content; it is current"),
             (5_000, "Use the content as history: "),
         ] {
-            let read = result(&answered, &READ, unix_ms, false).expect("a result");
+            let read = result(&answered, &READ, false, unix_ms, false).expect("a result");
             let blocks = read["content"].as_array().expect("blocks");
             let [line, said] = blocks.as_slice() else {
                 panic!("at {unix_ms}: {read}")
