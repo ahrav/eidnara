@@ -436,7 +436,7 @@ const NOT_COMPARED =
 
 /** The answer to a create for a person whose route came to name another person while the call ran. This delivery sent no commit. */
 const MOVED_ROUTE =
-    "Error: The name of this session's route changed while the call ran, so nothing was written. Send the call again.";
+    "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
 
 /** What the answer to an applied archive says that the act did. */
 const ARCHIVE_NOTE =

@@ -3668,7 +3668,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     });
 
     const MOVED =
-        "Error: The name of this session's route changed while the call ran, so nothing was written. Send the call again.";
+        "Error: The name of this session's route changed while the call ran, so this call wrote nothing. Send the call again.";
     /**
      * Whom a create is kept for, by the name that its route gives at the call's start, behind the look's read and behind
      * the marks: `n` for no name, `a` for alice, `b` for bob. The last column is written by hand from three rules and
