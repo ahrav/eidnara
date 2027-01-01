@@ -1,0 +1,4 @@
+> {"read":{"request_id":"read-2562","handle":"be2a078a73dfb3389931741b67ee1629b54ddee91703883b543a443910a28de4","source":"memory","key":"mem_2dae510b3276c89116322343eef79a20","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2562","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 26010.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}
+> {"read":{"request_id":"read-2563","handle":"be2a078a73dfb3389931741b67ee1629b54ddee91703883b543a443910a28de4","source":"memory","key":"mem_a6c4a18effaec2e32425d040cc5f8d04","revision":1,"deadline_ms":5000}}
+< {"request_id":"read-2563","outcome":"content","revision":1,"content":{"category":"FACT","summary":"Set the billing service port to 24146.","rationale":""},"provenance":{"source_kind":"assistant","lineage":"eidnara_memory","label":"inferred","scope":"workspace","author":"p-1"}}

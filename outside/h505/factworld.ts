@@ -3,6 +3,7 @@
 // Find in five wordings. No model is called.
 //
 //   bun factworld.ts seed <eidnara-host> <root> <world.json> <workspace> <keys.json>
+//   bun factworld.ts seed-correct <eidnara-host> <root> <world.json> <workspace> <keys.json>
 //   bun factworld.ts ask  <eidnara-host> <root> <world.json> <workspace> <keys.json> <out-dir> <label>
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Gateway, median, quantile } from "./gateway";
@@ -38,30 +39,37 @@ const bindMembers = {
     operations: ["find", "read", "write"],
 };
 
-if (mode === "seed") {
+if (mode === "seed" || mode === "seed-correct") {
+    // `seed-correct` is the control: each restatement is a `correct` of its subject's first statement, by the pair that
+    // the first `put` answered, in the place of a `put` of its own.
     const gateway = new Gateway(program, root);
     const bound = await gateway.bind(bindMembers);
     console.log(bound.line);
     const keys: Key[] = [];
+    let corrections = 0;
     for (const [index, turn] of world.turns.entries()) {
+        const content = { category: "FACT", summary: turn.user, rationale: "" };
+        const corrected = mode === "seed-correct" ? world.pairs.find((pair) => pair.restating_turn === index) : undefined;
+        const form = corrected ? { correct: { ...keys[corrected.stale_turn], content } } : { put: { content } };
         const written = await gateway.send("write", {
             source: "memory",
             write_id: `h505-${workspace}-turn-${index}`,
             deadline_ms: 5000,
-            put: { content: { category: "FACT", summary: turn.user, rationale: "" } },
+            ...form,
         });
         if (written.body.outcome !== "written") {
             console.error(`turn ${index}: ${written.line}`);
             process.exit(1);
         }
+        if (corrected) corrections += 1;
         keys.push({ key: written.body.key, revision: written.body.revision });
-        if (index === 0 || index === world.turns.length - 1) {
+        if (index === 0 || index === world.turns.length - 1 || (corrected && corrections === 1)) {
             console.log(`> ${written.sent}`);
             console.log(`< ${written.line}`);
         }
     }
     writeFileSync(keysFile, JSON.stringify(keys));
-    console.log(`wrote ${keys.length} records, one put a turn, in the order of the turns`);
+    console.log(`wrote ${keys.length} turns in their order: ${keys.length - corrections} by put, ${corrections} by correct`);
     await gateway.close();
 } else if (mode === "ask") {
     const keys: Key[] = JSON.parse(readFileSync(keysFile, "utf8"));

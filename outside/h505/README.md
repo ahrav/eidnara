@@ -26,6 +26,7 @@ tests and `docs/portable-contract.md`.
 | `twins.ts` | Two workspaces that a reader sees alike and that differ in what it may not see (another principal's own notes, and another workspace's records written between the turns), asked the same 2,560 Finds and compared answer by answer. |
 | `mutants/` | Four wrong builds of `place_by_writing`, the script that ran each against the three gateway tests of the branch, its lines (`result.txt`) and the logs. |
 | `world.json` | `fact_world(0x5EED_B000_0000_0002, 128)` of `crates/eval-core/src/stale.rs`, printed by `crates/eval-core/examples/fact_world_json.rs` on this branch. |
+| `world-seed-3.json` | The same world under the seed `0x5EED_B000_0000_0003`. |
 | `keys-fw-1.json` | The key and the revision that each of the 384 `put`s answered, in the order of the turns. |
 | `keys-tidy-<cell>.json` | The same for the workspace of each tidying. |
 | `runs/tidy-<cell>-tidy-*` | One tidying: a row a pair (what was kept, what was retired), the counts, and the first pair's lines. |
@@ -48,6 +49,10 @@ README says of an import that names no person).
 The tidyings: `oq` (by the list's order, the world's own question), `os` (by the list's order, the question of a
 caller that holds the earlier value), `rq` and `rs` (the same two wordings by `recency`), all four on the prototype's
 build; `os-tip` and `rs-tip` on the tip's build, where `rs-tip` is the control that decides nothing.
+
+Two runs more on the prototype's build: `proto-seed-3` (the world of the second seed, workspace `fw-s3`), and
+`proto-corrected` (the control: the first world with each restatement sent as a `correct` of its subject's first
+statement, `factworld.ts seed-correct`, workspace `fw-corrected`).
 
 ## To run it again
 
