@@ -474,8 +474,12 @@ Outside a container too the path is what counts. A project that is moved or rena
 name on a new machine, begins without its statements; they stay in the store, and
 [an export and an import](#handing-one-workspaces-memory-to-another-data-root) bring them to the new folder, for a search and
 not for the `<project-memory>` block (the export needs a directory at the old path: an empty one is enough, or, where a
-directory above it holds a `.git`, one that holds an empty `.git` of its own), and a link at the old path does not bring
-them back. Give the folder its old name again and they are there again, with no command.
+directory above it holds a `.git`, one that holds an empty `.git` of its own; and it needs that path archived first, by
+`workspace archive`; where you may not make it, as under another person's home, write the file on the old machine),
+and a link at the old path does not bring them back. Once `workspace import` says `done`, run `workspace restore` for
+the old path: while it is archived a folder at that path has memory off, and what is typed there is as a rule not
+read for memory later. Give the folder its old name again and they are there again, with no command unless that path
+is archived or `workspace delete-memory` ended the memory there.
 
 To take the memory to another machine:
 
