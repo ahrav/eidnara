@@ -1,0 +1,22 @@
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+    Finished `release` profile [optimized] target(s) in 1.75s
+     Running tests/h543_ends_in_the_file.rs (target/release/deps/h543_ends_in_the_file-2edc3e91652abf41)
+
+running 1 test
+| rows at the end | arm | the ended row is the family's | main file hits behind the cleanup: text/lone word/vector | windows until the text stands 0 times | windows until the lone word stands 0 times | hits at the last look: text/lone word/vector |
+| --- | --- | --- | --- | --- | --- | --- |
+test how_long_the_bytes_of_a_cleaned_message_stand_in_the_tips_file has been running for over 60 seconds
+| 300 | tip | oldest | 2/4/1 | more than 3000 | more than 3000 | 1/1/1 |
+| 300 | tip | newest | 1/3/1 | 50 (to within 50) | 300 (to within 50) | 0/0/0 |
+| 300 | secure_delete, cleanup of every class | oldest | 0/2/0 | 0 | 250 (to within 50) | 0/0/0 |
+| 5000 | tip | oldest | 2/4/1 | more than 3000 | more than 3000 | 1/3/1 |
+| 5000 | tip | newest | 2/4/1 | 250 (to within 50) | more than 3000 | 0/1/0 |
+| 5000 | secure_delete, cleanup of every class | oldest | 0/2/0 | 0 | more than 3000 | 0/2/0 |
+| 20000 | tip | oldest | 2/4/1 | more than 3000 | more than 3000 | 2/4/1 |
+| 20000 | tip | newest | 2/4/1 | 250 (to within 50) | more than 3000 | 0/1/0 |
+| 20000 | secure_delete, cleanup of every class | oldest | 0/2/0 | 0 | more than 3000 | 0/2/0 |
+test how_long_the_bytes_of_a_cleaned_message_stand_in_the_tips_file ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 274.11s
+
+exit 0

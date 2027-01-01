@@ -1366,3 +1366,132 @@ fn the_file_alone_names_the_ended_row_and_gives_its_words_back() {
     let rowid = *found.iter().next().unwrap();
     assert_eq!(read_back(&store, rowid, 0), ended_text());
 }
+
+/// How long the tip's file keeps the bytes of a message that the cleanup took, where the family goes on being
+/// written: a family of `base` message rows, one ended and cleaned, then windows of one new row each; every fifty
+/// windows the log is truncated and the main file searched for the text and for the lone word. Run by name:
+/// `cargo test --release --locked -p retrieval --test h543_ends_in_the_file -- --ignored --nocapture how_long_the_bytes`.
+#[test]
+#[ignore = "a measurement of the outside seat h543; it prints a table"]
+fn how_long_the_bytes_of_a_cleaned_message_stand_in_the_tips_file() {
+    let cap = list("H543_WINDOWS", &[3_000])[0];
+    println!(
+        "| rows at the end | arm | the ended row is the family's | main file hits behind the cleanup: text/lone word/vector | windows until the text stands 0 times | windows until the lone word stands 0 times | hits at the last look: text/lone word/vector |\n| --- | --- | --- | --- | --- | --- | --- |"
+    );
+    for base in list("H543_BASES", &[300, 5_000, 20_000]) {
+        for (arm, oldest) in [(Arm::Tip, true), (Arm::Tip, false), (Arm::Zeroing, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = arm.open(dir.path());
+            let mut rows = filler("messages", base, 0x5eed);
+            let ended = Row::new("messages", "ended", ended_text());
+            if oldest {
+                rows.insert(0, ended.clone());
+            } else {
+                rows.push(ended.clone());
+            }
+            let mut through = apply_rows(&store, &rows, 2, true) + 1;
+            end_rows(&store, &[&ended], through, TombstoneReason::Retired);
+            assert_eq!(arm.cleanup(&store, through), 1);
+            truncate_log(&store);
+            let needles = needles(&ended);
+            let hits = |dir: &Path| -> [usize; 3] {
+                let main = file_bytes(&db_path(dir));
+                [
+                    count_in(&main, &needles[0]),
+                    count_in(&main, &needles[2]),
+                    count_in(&main, &needles[5]),
+                ]
+            };
+            let behind = hits(dir.path());
+            let mut lcg = Lcg(0xfeed);
+            let (mut windows, mut last) = (0, behind);
+            let (mut text_gone, mut word_gone) =
+                ((behind[0] == 0).then_some(0), (behind[1] == 0).then_some(0));
+            while windows < cap && (text_gone.is_none() || word_gone.is_none()) {
+                let later = Row::new("messages", &format!("later-{windows:05}"), lcg.sentence(12));
+                through = apply_rows(&store, &[later], through + 1, true);
+                windows += 1;
+                if windows % 50 == 0 || windows == cap {
+                    truncate_log(&store);
+                    last = hits(dir.path());
+                    if text_gone.is_none() && last[0] == 0 {
+                        text_gone = Some(windows);
+                    }
+                    if word_gone.is_none() && last[1] == 0 {
+                        word_gone = Some(windows);
+                    }
+                }
+            }
+            let at = |found: Option<usize>| {
+                found.map_or(format!("more than {windows}"), |at| {
+                    if at == 0 {
+                        "0".to_string()
+                    } else {
+                        format!("{at} (to within 50)")
+                    }
+                })
+            };
+            println!(
+                "| {base} | {} | {} | {}/{}/{} | {} | {} | {}/{}/{} |",
+                arm.name(),
+                if oldest { "oldest" } else { "newest" },
+                behind[0],
+                behind[1],
+                behind[2],
+                at(text_gone),
+                at(word_gone),
+                last[0],
+                last[1],
+                last[2],
+            );
+        }
+    }
+}
+
+/// FTS5's option changes no answer: one family under the tip's arm and under the option gives, for each of forty
+/// probe words, the same rows with the same ranks to the last bit, ahead of two hundred ends and behind them.
+#[test]
+fn fts5s_option_changes_no_match_and_no_rank() {
+    let answers = |arm: Arm| -> Vec<Vec<(i64, u64)>> {
+        let dir = tempfile::tempdir().unwrap();
+        let store = arm.open(dir.path());
+        let rows = filler("canonical_claims", 2_000, 0x5eed);
+        let through = apply_rows(&store, &rows, 2, true) + 1;
+        let probes: Vec<String> = rows
+            .iter()
+            .step_by(37)
+            .take(40)
+            .map(|row| format!("\"{}\"", row.text.split(' ').next().unwrap()))
+            .collect();
+        let ask = |store: &SqliteStore| -> Vec<Vec<(i64, u64)>> {
+            probes
+                .iter()
+                .map(|probe| {
+                    store
+                        .with_conn(|conn| {
+                            conn.prepare(
+                                "SELECT rowid, rank FROM lexical WHERE lexical MATCH ?1 ORDER BY rowid",
+                            )?
+                            .query_map([probe], |row| {
+                                Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?.to_bits()))
+                            })?
+                            .collect::<rusqlite::Result<Vec<_>>>()
+                        })
+                        .unwrap()
+                })
+                .collect()
+        };
+        let mut all = ask(&store);
+        assert!(
+            all.iter().all(|rows| !rows.is_empty()),
+            "every probe finds a row"
+        );
+        let ending: Vec<&Row> = rows.iter().step_by(7).take(200).collect();
+        end_rows(&store, &ending, through, TombstoneReason::Retired);
+        let behind = ask(&store);
+        assert_ne!(all, behind, "the ends change some answer");
+        all.extend(behind);
+        all
+    };
+    assert_eq!(answers(Arm::Tip), answers(Arm::ZeroingAndTerms));
+}
