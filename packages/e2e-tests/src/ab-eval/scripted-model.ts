@@ -4,16 +4,14 @@
  */
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { answer, callerOf, type ScriptedCapture } from "../bedrock-peer/answers";
+import { type AnswerEvents, textEvents, toolUseEvents } from "../bedrock-peer/eventstream";
 import { keyedToolName } from "./arms";
 import {
-    type AnswerEvents,
     type ConverseBody,
     classify,
     converseRequest,
     estimateTokens,
     requestText,
-    textEvents,
-    toolUseEvents,
     turnExchanges,
     turnStart,
     type Upstream,

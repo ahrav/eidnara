@@ -573,9 +573,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
 }
 
 /// What the caller does at an answer word of a `write` of `memory`: what the word's row of "The caller's action for each
-/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence, and for
-/// `unavailable` less the new request id, which the mode gives each call. An unknown outcome reads as `unavailable`, as the
-/// table has it. [`refused_step`] has `malformed_request`.
+/// word" in `docs/portable-contract.md` says of one, for `denied` behind the row's first sentence and with what is owed in
+/// the caller's terms, and for `unavailable` less the members of a reference and the new request id, which the mode gives
+/// each call. An unknown outcome reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`.
 fn write_step(word: &str) -> &'static str {
     match word {
         "written" => {
@@ -594,8 +594,13 @@ fn write_step(word: &str) -> &'static str {
         "denied" => {
             "Do not resend; the binding does not allow the request. For a `write`: the binding does \
              not allow this write of this source, was made while memory was off, or its workspace is archived; no `reach` \
-             makes the write allowed, and a new binding does not lift an archive. Where the same write was sent before \
-             and answered `unavailable`, this `denied` leaves open whether that send took effect."
+             makes the write allowed, and a new binding does not lift an archive. Against these first words, the last \
+             `correct` or `retire` of a key that is still wanted and that is `denied` because memory was off or the \
+             workspace was archived is still owed. No answer names that cause or tells that it has ended, so tell the \
+             person, and send it again with the same `write_id`, form, pair and content, on a binding of the same store, \
+             workspace identity and principal, once the workspace is restored or, where memory was off, once memory is \
+             on and this server is launched anew. Where the same write was sent before and answered `unavailable`, this \
+             `denied` leaves open whether that send took effect."
         }
         "write_id_reused" => {
             "Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the \
@@ -835,17 +840,17 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
 
 const WRITE_DESCRIPTION: &str = "Write to the memory of the workspace bound when this server started. This tool is not \
     read-only: a call records one memory, corrects one or retires one. Pass `source`, a `write_id` that you choose and \
-    exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record); leave \
-    the other two out. `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, \
-    `memory_read` or an earlier call of this tool gave. A `put` is for the whole workspace: write nothing there that \
-    is for one user alone. The store keeps what is written, also behind a correction or a retirement: write no secret. \
-    A call repeated under its `write_id` has no further effect. The portable JSON answer has `request_id` and either \
-    `outcome` or `refusal`; a refusal may omit `request_id`. For `written`, keep the `key` and `revision` it names; \
-    behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and use a \
-    new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
-    operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand all the \
-    same: repeat the call with the same `write_id` and arguments a limited number of times, on the same store, \
-    workspace and principal alone (elsewhere it is a new write), or report that its outcome is unknown. For \
+    exactly one of `put` (a new record), `correct` (new text for a record) and `retire` (the end of a record). \
+    `correct` and `retire` name the record by the `key` and `revision` that `memory_find`, `memory_read` or an earlier \
+    call of this tool gave. A `put` is for the whole workspace: nothing for one user alone. The store keeps what is \
+    written, also behind a correction or a retirement: write no secret. A call repeated under its `write_id` has no \
+    further effect. The JSON answer has an `outcome` or a `refusal`. For `written`, keep the `key` and `revision` it \
+    names; behind a `retire`, drop them. For `changed`, nothing was written: read the pair it names, decide again and \
+    use a new `write_id`. For `missing`, nothing was written: drop the saved key. For `denied`, do not resend; ask the \
+    operator to check the binding. For `unavailable`, or where a call ends with no answer, the write may stand: repeat \
+    the call with the same `write_id` and arguments a limited number of times, on the same store, workspace and \
+    principal alone (elsewhere it is a new write), or report that its outcome is unknown. Repeat so too a denied \
+    `correct` or `retire` still wanted, once an archive ends or, on a new launch, once memory is on. For \
     `write_id_reused`, this call wrote nothing, since an earlier write holds the `write_id`: take a new one only for a \
     write you never sent; for `record_protected`, nothing was written either: do not resend. For `malformed_request`, \
     fix the arguments. A record written with this tool is found by a search of memory; Pi and OpenCode give it no line \

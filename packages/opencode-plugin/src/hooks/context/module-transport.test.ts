@@ -165,7 +165,7 @@ const sourceOf = (values: readonly unknown[]): TransformPassSource => ({
 });
 
 describe("HostModuleTransport forgetRoute", () => {
-    test("closes the cached route on the host as it evicts the handle, without waiting on the close", () => {
+    test("closes the cached route on the host as it evicts the handle, and waits no longer than a moment for the close", async () => {
         const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
         const state = internals(transport);
         const closed: RouteHandle[] = [];
@@ -176,10 +176,35 @@ describe("HostModuleTransport forgetRoute", () => {
         const route = new RouteHandle(7, 1);
         state.routes.set("session-a\0/repo/missing-project", { route, generation: 0 });
 
-        transport.forgetRoute("session-a", "/repo/missing-project");
+        const settled = transport.forgetRoute("session-a", "/repo/missing-project");
 
         expect(closed).toEqual([route]);
         expect(state.routes.size).toBe(0);
+        await settled;
+    });
+
+    test("settles behind the close, and is open to the client that both harnesses are given", async () => {
+        const forget = spyOn(HostModuleTransport.prototype, "forgetRoute");
+        const { promise, resolve } = Promise.withResolvers<void>();
+        try {
+            const given = createHostModuleClient("/tmp/unused-eidnara-host.json");
+            await given.forgetRoute("session-a", "/repo/missing-project");
+            const state = internals(forget.mock.contexts[0] as HostModuleTransport);
+            state.client = closeRouteOnlyClient(() => promise);
+            const route = new RouteHandle(7, 1);
+            state.routes.set("session-a\0/repo/missing-project", { route, generation: 0 });
+            let isSettled = false;
+            const settled = given.forgetRoute("session-a", "/repo/missing-project");
+            void settled.then(() => {
+                isSettled = true;
+            });
+            await Bun.sleep(0);
+            expect(isSettled).toBe(false);
+            resolve();
+            await settled;
+        } finally {
+            forget.mockRestore();
+        }
     });
 
     test("a route absent from the cache sends no close", () => {

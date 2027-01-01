@@ -1029,7 +1029,7 @@ impl<D: Daemon> Gateway<D> {
     /// field, or whose principal's name, the store would mask answers `denied`, and so does one whose key holds a mark of the
     /// store's, which no Find could tell from a masked key. The daemon can work on behind a commit that
     /// overwrote an earlier text, past the deadline too: the answer is then `unavailable`, and the same `write` sent again
-    /// tells what stands. A `retire` sent again takes out a later hand-in of its revision too.
+    /// tells what stands.
     ///
     /// The one budget is `deadline_ms` from `received`, and what is left of it bounds the daemon's wait to begin the
     /// commit too. The gateway keeps
