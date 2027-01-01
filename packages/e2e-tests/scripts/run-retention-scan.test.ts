@@ -19,16 +19,26 @@ import { requireNothingAbove } from "../src/rust-runner/data-root";
 /** What a session's data root adds to `TMPDIR`: `/rs-` and 6, `/opencode-e2e-` and 12, `/data`. */
 const ADDED = 41;
 
-/** Why `dir` is none for the cases below, which want what a run would take and short enough for a data root of 82 bytes. */
+/**
+ * Why `dir` is none for the cases below, which want what a run would take, short enough for a data root of 82 bytes, and
+ * start their stand-ins for the run's programs there.
+ */
 function unfit(dir: string): string | undefined {
+    let own: string | undefined;
     try {
         const real = realpathSync(dir);
         requireTrustedAncestors(real, false);
         requireNothingAbove(real);
         if (`${real}/`.startsWith("/tmp/")) return `${real} lies below /tmp`;
-        return real.length > 30 ? `${real} has more than 30 bytes` : undefined;
+        if (real.length > 30) return `${real} has more than 30 bytes`;
+        own = mkdtempSync(join(real, "r-"));
+        const standIn = join(own, "stand-in");
+        writeFileSync(standIn, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+        return Bun.spawnSync([standIn]).exitCode === 0 ? undefined : `${real} starts no program`;
     } catch (error) {
         return (error as Error).message;
+    } finally {
+        if (own) rmSync(own, { recursive: true, force: true });
     }
 }
 
@@ -39,10 +49,11 @@ function unfit(dir: string): string | undefined {
 const ROOMS = [tmpdir(), process.env.RUNNER_TEMP, process.env.XDG_RUNTIME_DIR].filter(
     (dir, at, all): dir is string => Boolean(dir) && all.indexOf(dir) === at,
 );
-/** Not below `/tmp`, closed to other users, and short enough for a data root of 82 bytes. */
-const FOUND = ROOMS.find((dir) => unfit(dir) === undefined);
+/** Why each of them is none, or `undefined` for one that is not below `/tmp`, closed to other users, short, and starts a program. */
+const FAULTS = ROOMS.map(unfit);
+const FOUND = ROOMS[FAULTS.indexOf(undefined)];
 const OUTSIDE = FOUND === undefined ? "" : realpathSync(FOUND);
-const CAUSE = ROOMS.map(unfit).join("; ");
+const CAUSE = FAULTS.join("; ");
 
 describe.skipIf(OUTSIDE !== "")("the retention scan's refusals: skip visibility", () => {
     it("prints why it skips, and fails where the run is a gate's own", () => {
