@@ -205,6 +205,7 @@ const DENIED: &str = r#""outcome":"denied""#;
 const REUSED: &str = r#""refusal":"write_id_reused""#;
 const UNKNOWN: &str = "reference_writer: the write's outcome is unknown: it may stand";
 const UNREADABLE: &str = "reference_writer: an answer holds a word this client does not know";
+const CHANGED_AT_EVERY_READ: &str = "reference_writer: the record changed at every Read";
 
 /// A Read's content at revision 1, of the scope `scope`.
 fn content(scope: &str) -> String {
@@ -331,9 +332,10 @@ fn the_reference_writer_sends_an_act_only_where_the_binding_serves_it() {
 }
 
 /// A Read that is answered `changed` at each send is followed three times, each time by both members of the pair that the
-/// answer names, and ends with 1; content behind a follow ends with 0. One that gets no answer, or content that has no line
-/// since it holds a word of a later build, is said, and ends with 1. Rejects a follow with no bound, one that takes the key or
-/// the revision alone, and one that ends with 0 behind content that it did not print.
+/// answer names, and ends with 1 and a line that says that the record changed at every Read; content behind a follow ends
+/// with 0. One that gets no answer, or content that has no line since it holds a word of a later build, is said, and ends
+/// with 1. Rejects a follow with no bound, one that takes the key or the revision alone, one that ends with 0 behind
+/// content that it did not print, and one that stops at the bound with no word of its own.
 #[test]
 fn the_reference_writer_follows_changed_three_times_and_no_more() {
     let program = example("reference_writer");
@@ -360,6 +362,7 @@ fn the_reference_writer_follows_changed_three_times_and_no_more() {
     let followed = played(&program, &read, binds.clone(), &changed);
     assert_eq!((followed.code, followed.printed.len()), (1, 4));
     assert_eq!(asked(&followed), named(4));
+    assert_eq!(followed.said, [CHANGED_AT_EVERY_READ]);
 
     let answers = [changed[0], &content("workspace")];
     let found = played(&program, &read, binds.clone(), &answers);

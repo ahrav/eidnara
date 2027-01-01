@@ -35,9 +35,10 @@
 //! holds what that Find gave, which a memory written in between can change.
 //!
 //! The status is 0 behind a printed line, 2 for a usage error, and 1 otherwise, also where a memory changes at every
-//! Read. But for the usage, each line of the example's on standard error, beside the gateway's log, is `live_question: `
-//! and a phrase that holds no text, key, query or handle. The log is the host's alone, since it tells of each Find. It
-//! says nothing of a value that the client refuses itself.
+//! Read, which the example says in those words and not as a Read that was not served. But for the usage, each line of
+//! the example's on standard error, beside the gateway's log, is `live_question: ` and a phrase that holds no text, key,
+//! query or handle. The log is the host's alone, since it tells of each Find. It says nothing of a value that the client
+//! refuses itself.
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -57,6 +58,9 @@ use serde_json::{Value, json};
 
 /// How long one request of the service may take, from the connect to the end of its answer's line.
 const SERVICE_WAIT: Duration = Duration::from_millis(DEADLINE_MS.1 as u64);
+
+/// What the example says where a Read answered neither `content`, `changed` nor `missing`, or got no answer.
+const NOT_SERVED: &str = "the Read was not served; see the gateway's log";
 
 /// The longest answer that is read of the service. A Find that carries its records stays under the contract's bound of
 /// 16 MiB for a line, since a candidate is longer than its record by a source and the names of members alone.
@@ -314,7 +318,7 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
     };
     for follow in 0..=MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {
-            break;
+            return Err(NOT_SERVED);
         };
         match answer.body {
             ReadBody::Answered(ReadOutcome::Content {
@@ -335,8 +339,8 @@ fn read(client: &mut Client, handle: &str, ranked: FindResult) -> Result<Option<
                 (read.key, read.revision) = (key, revision);
             }
             ReadBody::Answered(ReadOutcome::Missing) => return Ok(None),
-            _ => break,
+            _ => return Err(NOT_SERVED),
         }
     }
-    Err("the Read was not served; see the gateway's log")
+    Err("the record changed at every Read")
 }

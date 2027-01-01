@@ -7,7 +7,8 @@
 //! - `put <write_id> <category> <summary> <rationale>` records a memory;
 //! - `correct <write_id> <key> <revision> <category> <summary> <rationale>` gives the record of a pair a new text;
 //! - `retire <write_id> <key> <revision>` retires the record of a pair;
-//! - `read <key> <revision>` reads a pair and follows `changed` up to three times.
+//! - `read <key> <revision>` reads a pair and follows `changed` up to three times; where the Read behind the third follow
+//!   answers `changed` as well, it says on standard error that the record changed at every Read.
 //!
 //! With `--existing-project` the Bind maps the workspace to the existing project at the absolute path `<directory>`. The
 //! binding's principal is `reference-writer`, whoever starts the example.
@@ -294,5 +295,6 @@ fn read(client: &mut Client, handle: String, key: String, revision: u64) -> bool
             _ => return false,
         }
     }
+    say("the record changed at every Read");
     false
 }
