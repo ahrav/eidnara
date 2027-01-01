@@ -3329,15 +3329,15 @@ user runs with `!` names no tool; unless `excludeFromContext` is `true`, the dae
 `bash` when applying the route's transient-tool list.
 What was read of a file that the user gave with a message is taken for a result of `read` in the same way. In a `user`
 message of OpenCode that is the `synthetic` text part directly behind one whose text begins
-`Called the Read tool with the following input: `, and each file part behind either, with no other part between, whose `url`
-begins with `data:`. In a `user` message of Pi whose first text begins with `<file name="/`, it is what stands between that
-opening line's `">` and the `</file>` that closes the block, with each further block of this form that directly follows,
-and the message's images. A line that is `</file>` alone closes a block whose opening line ends with `">`, and the first
-`</file>` at the end of a line closes any other; a text without one holds no given file. The daemon puts
-`[output withheld; bytes=N]` in the place of these N bytes in the row, for the History Summarizer, in what source capture
-retains and in what `memory.capture` queues, and keeps the rest of the message. For a fragment it reads `lead`, `text` and
-`tail` as one text, in which a block that nothing closes runs to the end where `tail` is within three bytes of its bound, and it
-queues no fragment that lies wholly within the place.
+`Called the Read tool with the following input: `, and each file part behind either, with no other part between, whose
+`url` begins with `data:`. In a `user` message of Pi whose first text begins with `<file name="/`, it is what stands
+between the `">` of that opening and the `</file>` that closes the block, without the line breaks next to the two, with each
+further block of this form that directly follows, and the message's images. A line that is `</file>` alone closes a block
+whose opening line ends with `">`, and the first `</file>` at the end of a line closes any other; a text without one holds
+no given file. The daemon puts `[output withheld; bytes=N]` in the place of these N bytes in the row, for the History
+Summarizer, in what source capture retains and in what `memory.capture` queues, and keeps the rest of the message. For a
+fragment it reads `lead`, `text` and `tail` as one text, in which a block that nothing closes runs to the end where
+`tail` is within three bytes of its bound, and it queues no fragment that lies wholly within the place.
 If the value is invalid or the user's file cannot be read
 whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
