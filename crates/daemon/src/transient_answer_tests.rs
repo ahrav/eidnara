@@ -2638,7 +2638,7 @@ async fn a_reference_is_kept_and_none_is_handed_in_beside_a_transient_result() {
             "intent": { "producer": "host", "operation_key": key, "request_digest": sha256_hex(key.as_bytes()),
                 "actor": "host", "cause": "made" },
             "tokens": [], "operations": [operation], "source_kind": "assistant" });
-        tool_body(Box::pin(handler.dispatch_value(test_route(7), request)).await)
+        tool_body(handler.dispatch_value(test_route(7), request).await)
     };
     let refer = |order: i64| json!({ "op": "refer_reference", "key": "k", "revision": 1, "order": order, "fields": ["one"] });
     let retire = json!({ "op": "retire_reference", "key": "k", "revision": 1 });
