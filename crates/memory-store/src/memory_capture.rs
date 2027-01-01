@@ -171,7 +171,7 @@ fn pending_window_sql(window: PendingWindow) -> String {
         _ => QUEUED_ROWIDS_SQL,
     };
     let ripe = ripe_rows_sql(
-        "job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid,created_at_ms",
+        "job_id,project,harness,session_id,message_id,role,text,prepared_json,attempts,failures,rowid,created_at_ms,retry_at_ms",
         listed,
         kind,
     );
@@ -517,6 +517,9 @@ pub struct CaptureJob {
     /// The time that the harness gave the message, no later than `created_at_ms`. `None` where it gave none, for a
     /// further row of a message, behind an end of the source that was rolled back, and where the store was opened since.
     pub said_at_ms: Option<i64>,
+    /// The end of the wait behind its last dispatch, also once it is over, or `0` where none is stored. A damaged one reads
+    /// as the latest time.
+    pub retry_at_ms: i64,
 }
 
 /// How the dispatches of a source have ended that awaits its extraction and is ripe, without its text.
@@ -1679,6 +1682,7 @@ impl MemoryStore {
                             failures: row.get(9)?,
                             rowid: row.get(10)?,
                             created_at_ms: row.get(11)?,
+                            retry_at_ms: row.get_ref(12)?.as_i64().unwrap_or(i64::MAX),
                         })
                     })?;
                     let mut bytes = 0;

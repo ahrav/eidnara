@@ -34,6 +34,10 @@ import {
     withReadOnlySessionDb,
 } from "../hooks/context/read-session-db";
 import {
+    answeredSessionRoot,
+    askRootAgain,
+    FOLDER_ASK_BRIEFLY_MS,
+    folderUse,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "../hooks/context/session-directory";
@@ -82,7 +86,12 @@ import {
     unreadCommandLinesText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
-import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import {
+    folderNotice,
+    memoryRoots,
+    shownRootEnd,
+    youngCheckoutNotice,
+} from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
 import { getSdkWindowUnderFloor } from "../shared/models-dev-cache";
 import { type NamedPerson, sessionNameLines } from "../shared/named-person";
@@ -140,11 +149,13 @@ let registrations = 0;
 
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
+    /** The root that the session is held to: that of its block, capture and list. The memory below can be of the root around it. */
+    root: string;
     memory: KernelMemorySnapshot;
     queue?: CaptureQueue | undefined;
     /** The person whose name the session's route was opened with, for a user who asks. */
     person: NamedPerson | undefined;
-    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the session's own directory, and the agent's memory tools under the root of its checkout. */
+    /** What the session's memory commands go over where this instance runs it, for a user who asks. They read under the root that the session is held to, which is its folder where that is in use, and the agent's memory tools under the root of its checkout. */
     memoryClient: KernelClient | undefined;
 }
 
@@ -938,7 +949,10 @@ export function registerRpcHandlers(
         async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
             // The status surface reports what an explicit search would see, lag included,
             // so the sidebar shows `stale` when the projector is behind.
-            const projectRoot = resolveProjectRootDirectory(dir);
+            // Another instance can ask ahead of the session's own hooks, and which root it has takes a question.
+            await resolveSessionDirectory(sessionDirectoryDeps, sessionId, dir);
+            const root = answeredSessionRoot(sessionDirectoryDeps, sessionId, dir);
+            const projectRoot = resolveProjectRootDirectory(root);
             const readMemory = async (): Promise<KernelMemorySnapshot> => {
                 if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
                 return memorySnapshotCache.getOrLoad(
@@ -953,7 +967,7 @@ export function registerRpcHandlers(
                 );
             };
             const readStatus = () =>
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks);
+                loadRustSessionStatus(rustModeModuleClient, sessionId, root, registration, looks);
             const load = () => Promise.all([readStatus(), readMemory()]);
             const latest = performance.now() + QUEUE_DEADLINE_MS;
             const first = await load();
@@ -969,10 +983,11 @@ export function registerRpcHandlers(
             const isWhole = second.state.kind === "available" || leavesCanonicalRows(second.state);
             const memory = isWhole ? second : first[1];
             // The sidebar shows no name.
-            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
-            const memoryClient = looks ? kernelClient({ sessionId, projectRoot: dir }) : undefined;
+            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, root) : undefined;
+            const memoryClient = looks ? kernelClient({ sessionId, projectRoot: root }) : undefined;
             return {
                 moduleStatus,
+                root,
                 memory: { ...memory, projectRoot },
                 person,
                 memoryClient,
@@ -1019,6 +1034,11 @@ export function registerRpcHandlers(
     const sessionDirectoryDeps: Omit<SessionDirectoryDeps, "directory"> = {
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
+        projectRootBySession: liveSessionState.projectRootBySession,
+        withHome: config.allow_home_project,
+        isFolderUsed: rustModeModuleClient && folderUse(rustModeModuleClient),
+        // A poll waits a second for the question, in each of its resolutions.
+        waitsFor: FOLDER_ASK_BRIEFLY_MS,
         namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
@@ -1027,15 +1047,17 @@ export function registerRpcHandlers(
         deletedSessions: liveSessionState.deletedSessions,
     };
     /**
-     * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
-     * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
-     * OpenCode's database know, and none of this terminal's own settings but the no of the files that count for it. Whether a
-     * summary can come goes by the daemon that this instance speaks with, which answers for the session.
+     * Who runs the session, and its directory, from which the root follows that its hooks write to the daemon under, which
+     * keys its state by session and root. Only a directory that OpenCode named picks an owner. Without one the poll shows
+     * what the daemon and OpenCode's database know, and none of this terminal's own settings but the no of the files that
+     * count for it. Whether a summary can come goes by the daemon that this instance speaks with, which answers for the
+     * session.
      */
     const locate = async (
         sessionId: string,
         requested: unknown,
     ): Promise<{ dir: string; owner: SessionOwner | undefined; named?: string }> => {
+        askRootAgain(sessionDirectoryDeps, sessionId, FOLDER_ASK_BRIEFLY_MS);
         const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
@@ -1053,6 +1075,8 @@ export function registerRpcHandlers(
         const at = realDirectory(named);
         const owner = at === home ? own : ownersByDirectory.get(at);
         if (!owner) return { dir: pinned, owner, named };
+        // The question that failed in the session's own instance is asked again there too, as this one's was above.
+        if (owner !== own) askRootAgain(owner.liveSessionState, sessionId, FOLDER_ASK_BRIEFLY_MS);
         return {
             dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
             owner,
@@ -1099,7 +1123,7 @@ export function registerRpcHandlers(
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
-            dir,
+            inputs.root,
             owner?.liveSessionState,
             inputs.memory,
             owner?.config,
@@ -1144,7 +1168,7 @@ export function registerRpcHandlers(
                 : inputs.ownership;
         const detail = buildStatusDetail(
             sessionId,
-            dir,
+            inputs.root,
             modelKey,
             owner?.config,
             owner?.liveSessionState,
@@ -1156,6 +1180,8 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff && foldAuthority?.edits_alone === undefined)
             detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        const folder = inputs.memory.blockRootUnknown ? undefined : folderNotice(dir, inputs.root);
+        if (folder) detail.checkoutNotice = [folder, detail.checkoutNotice ?? []].flat().join("\n");
         // What is said in a subagent's session is never taken, whatever a file says. Nor is what is said in a session
         // that its own instance has seen deleted, while that instance still remembers the deletion.
         const offersNothing =

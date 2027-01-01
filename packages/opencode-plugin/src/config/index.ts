@@ -24,6 +24,7 @@ import {
     withoutAuthorityBlocks,
 } from "./fold-authority";
 import type { LoadOutcome } from "./load-outcome";
+import { takeNameWarnings } from "./name-not-in-force";
 import {
     constrainProjectMemorySwitches,
     constrainProjectTextCompression,
@@ -596,15 +597,16 @@ export function sessionOwnFile(directory: string, root: string): string | undefi
 /**
  * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
  * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
- * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
- * where it is refused the plugin withdraws its fold authority, as the daemon does. The next names an unread `eidnara.json` beside it.
+ * `directory` itself where it is in use as a project of its own, so a file there that is not the root's still counts for
+ * them then. The first warning names it, and where it is refused the plugin withdraws its fold authority, as the daemon
+ * does on such a route. The next names an unread `eidnara.json` beside it.
  */
 export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
     const root = sessionConfigRoot(directory);
     const loaded = loadPluginConfigDetailed(root);
     const left = sessionOwnFile(directory, root);
     if (left !== undefined) {
-        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Where the folder keeps a memory of its own, or this file turns memory or capture off, Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block, the capture and the review of a session that starts there. While the daemon would refuse the file, no new session there takes Eidnara's folding.`;
         const admission = loadProjectTierAdmission(directory);
         const unreadBeside = loadConfigFileDetailed(left, "project")?.unreadBeside;
         if (loaded.admission.status === "admitted") loaded.admission = admission;
@@ -739,6 +741,8 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         if (file?.unreadBeside) allWarnings.unshift(`[${file.source} config] ${file.unreadBeside}`);
     const unread = userLoaded?.unreadTransientTools;
     if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
+    const person = userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined;
+    takeNameWarnings(allWarnings, person, projectLoaded?.path, userLoaded);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -769,7 +773,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userLoaded?.config.allow_home_project === false,
-        person: userLoaded ? namedPerson(config.principal, userLoaded.path) : undefined,
+        person,
         withholdsResults: !!unread || !!config.retention?.transient_tools?.length,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,

@@ -53,6 +53,7 @@ describe("test selection arguments", () => {
             "tests/installed-start.test.ts",
             "tests/payload-fused-search.test.ts",
             "tests/payload-gateway-memory.test.ts",
+            "tests/retention-scan-admission.test.ts",
         ]);
     });
 

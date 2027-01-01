@@ -38,7 +38,7 @@ import {
     memoryStatusText,
 } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
-import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { sessionProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { type NamedPerson, personLine } from "@eidnara/opencode/shared/named-person";
@@ -714,7 +714,7 @@ export function buildPiStatusDetail(
         history_segmentCount,
         ...memoryCounts(memory, deps, now),
         ...(deps.projectIdentity
-            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            ? { memoryProject: { root, notes: sessionProjectLines(ctx.cwd, root, blockMemories) } }
             : {}),
         personLine: personLine(person) + changed,
         pendingOpsCount,

@@ -6484,7 +6484,7 @@ fn checked_capture_target(
 }
 
 /// The fields of a capture decision's rationale that later captures and the
-/// block renderer read.
+/// block renderer read. `anew` of the gateway's `import.rs` changes each that holds a memory's id.
 #[derive(Default, Deserialize)]
 pub(crate) struct CaptureRationale {
     /// The memory this user statement was recorded beside.
@@ -9257,6 +9257,7 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
+            retry_at_ms: 0,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -16705,6 +16706,7 @@ mod tests {
             rowid: 1,
             created_at_ms: 0,
             said_at_ms: None,
+            retry_at_ms: 0,
         }
     }
 

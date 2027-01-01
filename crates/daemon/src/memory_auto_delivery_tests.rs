@@ -6650,6 +6650,42 @@ async fn a_message_that_no_model_answers_rests_and_is_never_given_up() {
     }
 }
 
+/// Two messages go behind the others, as an earlier daemon left them, and the provider refuses the older one for ever. The
+/// one whose last try is longest ago leads, so the younger one is asked alone in between and is read. Rejects the order of
+/// arrival among them, by which the older one leads each time. Where both were tried at once it does lead.
+///
+/// A try that a later clock dated, ahead of a step back, counts as none, and so does a damaged time. Rejects an order by
+/// which the younger one waits until the clock is there again, and a claim that such a value fails.
+#[tokio::test]
+async fn of_two_messages_behind_the_others_the_one_tried_longest_ago_leads() {
+    let both = &[THURSDAY, PNPM][..];
+    for (younger_at, order) in [
+        ("retry_at_ms-200000", [both, &[THURSDAY], &[PNPM]]),
+        ("retry_at_ms+1000000000", [both, &[PNPM], &[THURSDAY]]),
+        ("'damaged'", [both, &[PNPM], &[THURSDAY]]),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        enqueue(&handler, FIRST, "s1", &[("bad", "user", THURSDAY)]).await;
+        enqueue(&handler, FIRST, "s1", &[("m1", "user", PNPM)]).await;
+        let run = |sql: &str| store.execute_tag_sql_for_test(sql).unwrap();
+        run("UPDATE memory_capture_jobs SET attempts=12,last_error='provider_unavailable'");
+        for held in order {
+            let (work, prompt) = issue(&handler, FIRST, "s1").await;
+            assert_eq!(prompt_texts(&prompt), held, "{younger_at}");
+            if held == [PNPM] {
+                answer_with_nothing(&handler, &work, &prompt).await;
+                continue;
+            }
+            end_without_answer(&handler, FIRST, "s1", &work, "provider_unavailable").await;
+            // Time passes for both, past each backoff.
+            run(&format!(
+                "UPDATE memory_capture_jobs SET retry_at_ms=iif(message_id='m1',{younger_at},retry_at_ms-200000)"
+            ));
+        }
+        assert_eq!(ripe_now(&store, &project), [("bad".to_owned(), 14, 0)]);
+    }
+}
+
 /// A rest that an outage can have brought ends where another message is answered. An answer that nothing can be read from
 /// is none. And it is that rest alone which ends: a pause that a recorded failure has written since goes on.
 #[tokio::test]

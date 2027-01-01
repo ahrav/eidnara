@@ -18,6 +18,18 @@ export const AWS_ENV: Record<string, string> = {
 };
 export const REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 
+/** What a talk's caller can set in the user's own file. The rest of it is the talk's, its host and principal among them. */
+export interface SessionSettings {
+    readonly source_capture?: { readonly enabled: boolean };
+    readonly retention?: { readonly transient_tools: readonly string[] };
+}
+
+/** Those settings alone, whatever else the object holds. A file leaves out one that is not given. */
+export const chosen = ({ source_capture, retention }: SessionSettings = {}) => ({
+    source_capture,
+    retention,
+});
+
 /** `live` answers the harness session, `closure` answers ModelExecution runs, and `sentinel` stands where an Anthropic request would go. */
 export interface Peers {
     live: BedrockPeer;

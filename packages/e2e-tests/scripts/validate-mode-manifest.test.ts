@@ -56,6 +56,8 @@ describe("mode manifest validator", () => {
             "tests/pi-rust-folding.test.ts",
             "tests/pi-smoke.test.ts",
             "tests/pi-todowrite-name.test.ts",
+            "tests/retention-scan-admission.test.ts",
+            "tests/retention-scan.test.ts",
             "tests/source-capture-pi.test.ts",
             "tests/standing-rules-older-store.test.ts",
             "tests/named-session-pi.test.ts",

@@ -2735,7 +2735,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             return file;
         }
 
-        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. The session goes by `route`, and OpenCode has named `named` for it. */
+        /** The registered tool over the rules of `refusing`: every request of the process to a daemon goes to the harness's fake kernel. The session is held to `route`, its tool goes by the root of the checkout around that, as in the plugin, and OpenCode has named `named` for it. */
         function registered(
             given: Partial<EidnaraPluginConfig> = {},
             route = join(root, "project"),
@@ -2754,7 +2754,8 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
                 pluginConfig,
                 rustToolBackends: {},
                 named: new Map(named === "" ? [] : [[SESSION, named]]),
-                resolveSessionDirectory: async () => route,
+                pinned: new Map([[SESSION, route]]),
+                resolveSessionDirectory: async () => resolveProjectRootDirectory(route),
             });
             const execute = (args: Record<string, unknown>, callID = "call-refused") =>
                 eidnara_memory?.execute(
