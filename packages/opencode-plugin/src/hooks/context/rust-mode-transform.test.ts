@@ -5231,6 +5231,33 @@ describe("fail-open after an applied pass", () => {
         }
     });
 
+    it("leaves a retained project-memory block out where memory is off and the daemon refuses the discovery", async () => {
+        const answers = [ahead(`${HISTORY}\n\n${BLOCK}`)];
+        const refused = (code: string, kind: "not_sent" | "terminal" = "terminal") =>
+            Promise.reject(new HostCallError(kind, "refused", code));
+        const { client, discoveries } = recordingClient(
+            (request, index) =>
+                index
+                    ? refused("frame_body_too_large", "not_sent")
+                    : recipeResponse(request, answers),
+            undefined,
+            (_, index) => (index ? refused("session_unresolved") : { anchors: [] }),
+        );
+        const transform = createRustModeTransform(
+            { ...makeDeps(), memoryEnabled: false },
+            { moduleClient: client },
+        );
+        const own = rowMessages("ses-refused-discovery", rawRows(5));
+        const output = { messages: [] as unknown[] };
+        for (const end of [3, 4, 5])
+            await transform.run(
+                "ses-refused-discovery",
+                Object.assign(output, { messages: own.slice(0, end) }),
+            );
+        expect(discoveries).toHaveLength(2);
+        expect(output.messages).toEqual([ahead(HISTORY), own[3], own[4]]);
+    });
+
     it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
         const [SUMMARY, RULE, LATER] = [
             "Tags ship.",
