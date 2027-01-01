@@ -258,25 +258,23 @@ async fn a_hand_in_whose_answer_is_lost_is_settled_by_the_same_send() {
 async fn a_retire_sent_again_behind_a_newer_hand_in_takes_nothing_out() {
     let daemon = Daemon::start().await;
     let other = Host::bound(&daemon, "s-1").await;
-    let (sent, standing) = (retire("doc-1", 7, 1), pair("doc-1", 7));
-    let first = other
-        .write("a-lamp", refer("doc-1", 7, 1, &["delta"]))
-        .await;
-    assert_eq!(first, named("written", &standing));
+    other.hand_in(&["doc-1"], "delta").await;
+    let (sent, standing) = (retire("doc-1", 1, 1), pair("doc-1", 1));
     let seam = Paged::of(&daemon, usize::MAX, Loss::Commit);
     let gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(start);
     let host = Host::of(gateway, "s-2").await;
     let lost = host.write("a-lamp", sent.clone()).await;
     assert_eq!(lost, said("unavailable"));
     assert_eq!(other.found("delta", 8).await, (vec![], complete()));
-    let newer = other
-        .write("a-lamp", refer("doc-1", 7, 2, &["delta"]))
-        .await;
-    assert_eq!(newer, named("written", &standing));
-    let again = other.write("a-lamp", sent).await;
-    assert_eq!(again, named("changed", &standing));
-    let found = (vec!["doc-1".to_owned()], complete());
-    assert_eq!(other.found("delta", 8).await, found);
+    for (form, outcome) in [
+        (refer("doc-1", 1, 2, &["delta"]), "written"),
+        (sent, "changed"),
+    ] {
+        let answer = other.write("a-lamp", form).await;
+        assert_eq!(answer, named(outcome, &standing));
+        let found = (vec!["doc-1".to_owned()], complete());
+        assert_eq!(other.found("delta", 8).await, found);
+    }
 }
 
 /// I4: a `refer` waits on its way to the daemon, an archive has its resend `denied`, and behind the restore the `retire` finds
@@ -955,6 +953,7 @@ async fn an_answer_that_is_not_of_the_hand_in_leaves_its_outcome_open() {
         ),
         (&hands_in, tokens, &said("unavailable")),
         (&retires, stands(7, 3), &said("unavailable")),
+        (&retires, stands(8, 2), &said("unavailable")),
         (&retires, stands(8, 3), &said("unavailable")),
         (&retires, stands(8, 4), &named("changed", &pair("doc-1", 8))),
         (&retires, stands(7, 4), &named("changed", &pair("doc-1", 7))),

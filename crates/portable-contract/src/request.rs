@@ -277,15 +277,15 @@ pub struct CorrectForm {
     pub content: MemoryContent,
 }
 
-/// The retirement of the record of the pair the caller read, or of the reference that the host handed in under the pair.
+/// The retirement of the record of the pair the caller read, or of the reference that the host handed in under the
+/// key, at any revision, up to `order`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireForm {
     pub key: String,
     pub revision: u64,
-    /// The order up to which a reference is retired: that of the host's newest hand-in of the key when it decides to retire
-    /// it, in the range of a revision, and one sent again keeps it. `None`, the absent member, for `memory`. A request of
-    /// `host_references` without it is malformed, and so is one of any other source with it.
+    /// Of `host_references` alone, where it is required: the order of the host's newest hand-in of the key when it decides
+    /// to retire it, in the range of a revision. One sent again keeps it.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -994,20 +994,10 @@ impl WriteRequest {
             Some("write_id")
         } else if !(DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms) {
             Some("deadline_ms")
-        } else if !self.form.in_range() || !self.orders_its_retire() {
+        } else if !self.form.in_range(&self.source) {
             Some(self.form.word())
         } else {
             None
-        }
-    }
-
-    /// Whether a `retire` holds an `order` exactly where its source is `host_references`.
-    fn orders_its_retire(&self) -> bool {
-        match &self.form {
-            WriteForm::Retire(retire) => {
-                retire.order.is_some() == (self.source == HOST_REFERENCES_SOURCE)
-            }
-            _ => true,
         }
     }
 }
@@ -1023,7 +1013,7 @@ impl WriteForm {
         }
     }
 
-    fn in_range(&self) -> bool {
+    fn in_range(&self, source: &str) -> bool {
         let pair_ok =
             |key: &str, revision: u64| bytes_within(key, KEY_BYTES) && revision <= MAX_REVISION;
         match self {
@@ -1033,6 +1023,7 @@ impl WriteForm {
             }
             Self::Retire(retire) => {
                 pair_ok(&retire.key, retire.revision)
+                    && retire.order.is_some() == (source == HOST_REFERENCES_SOURCE)
                     && retire.order.is_none_or(|order| order <= MAX_REVISION)
             }
             Self::Refer(refer) => {

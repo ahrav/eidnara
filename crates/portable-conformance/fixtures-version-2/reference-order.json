@@ -33,6 +33,7 @@
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": []}}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-seventeenth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 1, "order": 3, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "an-eighteenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-3", "revision": 1}}, "order": 5}}, "expect": "written_reference"}},
+    {"write": {"gateway": "g", "source": "host_references", "write_id": "an-eighteenth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-3", "revision": 1}}, "order": 5}}, "expect": "written_reference"}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-nineteenth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-3", "revision": 1, "order": 4, "fields": ["delta"]}}, "expect": "written_reference"}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-3", "revision": 1}]}}},
     {"write": {"gateway": "g", "source": "host_references", "write_id": "a-twentieth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-4", "revision": 1}}, "order": 5}}, "expect": {"missing": {}}}},

@@ -1,5 +1,5 @@
 {
-  "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, a binding serves no form and no Find that its Bind did not list, and an end closes the source on its gateway to every form and retires no pointer",
+  "name": "host_references takes no put and no correct, no other source takes a refer, none of them leaves a record, a binding serves no form and no Find that its Bind did not list, and an end closes the source on its gateway to every form and retires no pointer, and a retire names its order there and for no other source",
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},
@@ -25,6 +25,8 @@
     {"find": {"gateway": "h", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "host_references", "outcome": "denied"}]}}},
     {"bind": {"gateway": "j", "workspace": "a", "principal": "p", "host_session": "v", "versions": [2], "sources": ["host_references"], "operations": ["find"], "expect": {"bound": {}}}},
     {"write": {"gateway": "j", "source": "host_references", "write_id": "a-tenth-lamp", "deadline_ms": 5000, "form": {"refer": {"key": "doc-5", "revision": 7, "order": 1, "fields": ["delta"]}}, "expect": "denied"}},
-    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}}
+    {"find": {"gateway": "i", "query": "delta", "sources": ["host_references"], "limit": 5, "deadline_ms": 1000, "expect": {"references": [{"key": "doc-1", "revision": 7}]}}},
+    {"write": {"gateway": "i", "source": "host_references", "write_id": "an-eleventh-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}}}, "expect": {"refused": "malformed_request"}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-twelfth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"host": {"key": "doc-1", "revision": 7}}, "order": 1}}, "expect": {"refused": "malformed_request"}}}
   ]
 }

@@ -348,9 +348,8 @@ async fn a_newer_reference_leaves_no_word_of_the_earlier_fields() {
 
 /// Each answer of the two operations on one key, in order, with what the operation wrote: a hand-in takes effect above
 /// the row's order alone, one sent again is answered as the first, a retirement takes out what was handed in at or below
-/// its order at any revision, and every other answer says what stands. The row keeps its own order behind each
-/// retirement, and a key with no row gets none. Rejects an order that is compared with the host's revision or not at all,
-/// a retirement that compares the revision, alone or beside the order, and one that raises the row's order.
+/// its order at any revision and raises no row's order, and every other answer says what stands. Rejects an order that is
+/// compared with the host's revision or not at all, and a retirement that compares the revision or raises the order.
 #[tokio::test]
 async fn each_operation_is_answered_by_what_stands() {
     let daemon = KernelDaemon::start().await;
@@ -371,7 +370,6 @@ async fn each_operation_is_answered_by_what_stands() {
         (retire("lanternquay", 1, 5), stands(1, 6), false),
         (retire("lanternquay", 2, 5), stands(1, 6), false),
         (retire("lanternquay", 1, 6), gone(6), true),
-        // Of a retired row, at, below and above its order.
         (retire("lanternquay", 1, 6), gone(6), false),
         (retire("lanternquay", 1, 5), gone(6), false),
         (retire("lanternquay", 9, 9), gone(6), false),
@@ -910,12 +908,14 @@ async fn an_operation_of_another_shape_does_not_parse() {
     };
     let mut fewer = whole.clone();
     fewer.as_object_mut().unwrap().remove("fields");
-    let mut unordered = retire("lanternquay", 3, 8);
+    let end = retire("lanternquay", 3, 8);
+    let mut unordered = end.clone();
     unordered.as_object_mut().unwrap().remove("order");
     let tip = daemon.tip();
     for (what, operation) in [
         ("a further member", with(&whole, "label", json!(8))),
         ("a retirement with no order", unordered),
+        ("a label of a retirement", with(&end, "label", json!(8))),
         ("no fields", fewer),
         ("a string", with(&whole, "order", json!("8"))),
         ("2^63", with(&whole, "order", json!(1_u64 << 63))),

@@ -26,6 +26,7 @@ enum By {
     Revision,
     OrderAndRevision,
     EqualOrder,
+    OrderAsText,
 }
 
 /// One planted fault of the provider.
@@ -48,7 +49,7 @@ enum Fault {
     ResolvesTheDirectoryFirst,
     /// Bind's answer lists this capability, in the place of its own of the source.
     Lists(&'static str, &'static [Operation], bool, Option<Retention>),
-    /// The revision stands in the place of the `order`, or the count of the `write`s sent so far.
+    /// The revision stands in the place of each `order`, or the count of the `write`s sent so far.
     OrdersByRevision,
     OrdersByArrival,
     /// A Bind of a workspace that names an existing project binds the workspace by its own name, or a `retire` of a key that
@@ -104,19 +105,21 @@ enum Fault {
     RetiresEveryKey,
     MissesARetired,
     /// A `retire` that is `changed` or `missing` is answered `written`.
-    RetiresAtAnyRevision,
+    AcknowledgesAChangedRetire,
     RetiresAnUnknownKey,
     /// A `retire` of a key never handed in is `missing` once and keeps the key as a retired one, or a `retire` is `written` at
     /// each revision below the one that stands.
     KeepsAnUnknownRetired,
     RetiresBelow,
-    /// A `retire` takes out what stands by another comparison, and says so or is answered by the rule.
+    /// A `retire` takes out what stands by another comparison. Where `true` it is answered so, else as the rule has it.
     Judges(By, bool),
-    /// A `retire` whose own answer is `written`, or `missing` where the second word is `true`, takes out a later hand-in at
-    /// or below its order too, which is then `missing`, or `written` where the first word is `false`.
+    /// A later hand-in at or below the order of a `retire` is taken out too, and told `missing` where the first word is
+    /// `true`, else `written`. The `retire` was `missing` where the second is `true`, and found a reference where it is not.
     RaisesTheOrder(bool, bool),
     /// A `retire` that is `written` names the pair that stood in the place of the one sent.
     NamesWhatStood,
+    /// A `retire` of this source is taken though it lacks its `order`, or holds one that the source does not take.
+    TakesAMisplacedOrder(&'static str),
     /// A `retire` takes the pair out of another workspace of its principal.
     RetiresAcrossWorkspaces,
     /// A `refer` past the bound of its fields' bytes, or of their count, is taken.
@@ -491,6 +494,11 @@ impl Provider for Faulty {
                 _ => {}
             }
         }
+        if let WriteForm::Retire(form) = &mut told.request.form
+            && self.fault == Fault::OrdersByRevision
+        {
+            form.order = Some(form.revision);
+        }
         if let Fault::Judges(by, _) = self.fault
             && let WriteForm::Retire(form) = &mut told.request.form
             && let Some((revision, order)) = self.standing(&form.key)
@@ -500,6 +508,7 @@ impl Provider for Faulty {
                 By::Revision => form.revision == revision,
                 By::OrderAndRevision => form.revision == revision && sent >= order,
                 By::EqualOrder => sent == order,
+                By::OrderAsText => sent.to_string() >= order.to_string(),
             };
             form.order = Some(if takes { MAX_REVISION } else { 0 });
         }
@@ -593,13 +602,14 @@ impl Provider for Faulty {
                 if let WriteForm::Retire(form) = &request.form
                     && let Some((revision, order)) = self.standing(&key)
                 {
-                    let changed = WriteOutcome::Changed { key, revision };
+                    let changed = WriteBody::Answered(WriteOutcome::Changed { key, revision });
                     let is_taken = form.order >= Some(order);
-                    answer.body = if is_taken {
-                        written
-                    } else {
-                        WriteBody::Answered(changed)
-                    };
+                    answer.body = if is_taken { written } else { changed };
+                }
+            }
+            Fault::TakesAMisplacedOrder(source) if is_retire && request.source == source => {
+                if matches!(answer.body, WriteBody::Refused { .. }) {
+                    answer.body = written;
                 }
             }
             Fault::NamesWhatStood if is_retire && is_written => {
@@ -680,7 +690,7 @@ impl Provider for Faulty {
                 answer.body = missing;
             }
             Fault::MissesARetired if is_retire && is_again && is_written => answer.body = missing,
-            Fault::RetiresAtAnyRevision if is_retire && is_changed => answer.body = written,
+            Fault::AcknowledgesAChangedRetire if is_retire && is_changed => answer.body = written,
             Fault::RetiresByTheName
                 if is_retire && is_written && !shares(|bind| &bind.workspace) =>
             {
@@ -855,18 +865,14 @@ impl Provider for Faulty {
                 _ => report.coverage,
             };
         }
-        let finds_the_first = match self.fault {
-            Fault::FindsTheFirstRevision => true,
-            Fault::FindsTheFirstRevisionAtARestart => is_behind_a_restart,
-            _ => false,
-        };
         for result in results.iter_mut().filter(|result| result.source == SOURCE) {
             match self.fault {
                 Fault::SendsALabel => result.label = Some(Label::Inferred),
                 Fault::SendsAProvenance => result.provenance = Some(Attribution::WORKSPACE),
                 Fault::TrimsAKey => result.key = result.key.trim().to_owned(),
                 Fault::EndsARevisionEarly => result.revision -= 1,
-                _ if finds_the_first => {
+                Fault::FindsTheFirstRevisionAtARestart if !is_behind_a_restart => {}
+                Fault::FindsTheFirstRevision | Fault::FindsTheFirstRevisionAtARestart => {
                     let first = self
                         .writes
                         .iter()
@@ -941,7 +947,7 @@ impl Provider for Faulty {
 }
 
 /// Each fault with the case it fails and the step.
-const ROWS: [(Fault, &str, usize); 104] = {
+const ROWS: [(Fault, &str, usize); 107] = {
     use Operation::{Find, Write};
     let malformed = Refusal::MalformedRequest;
     let name = "reach-of-a-host-name";
@@ -982,7 +988,7 @@ const ROWS: [(Fault, &str, usize); 104] = {
         (Fault::EndsARevisionEarly, capability, 3),
         (Fault::WritesAnotherPair(None, 1), again, 2),
         (Fault::WritesAnotherPair(Some("doc-3"), 0), again, 2),
-        (Fault::OrdersByRevision, again, 5),
+        (Fault::OrdersByRevision, again, 7),
         (Fault::KeepsARetired, again, 6),
         (Fault::RetiresEveryKey, again, 6),
         (Fault::TellsByWriteId, again, 9),
@@ -1003,14 +1009,13 @@ const ROWS: [(Fault, &str, usize); 104] = {
         (Fault::NamesAnotherKey, order, 3),
         (Fault::ComparesTheWriteId, order, 7),
         (Fault::TellsByWriteId, order, 9),
-        (Fault::RetiresAtAnyRevision, order, 12),
+        (Fault::AcknowledgesAChangedRetire, order, 12),
         (Fault::RetiresAnUnknownKey, order, 13),
         (Fault::MissesARetired, order, 16),
         (Fault::ForgetsTheOrder, order, 18),
         (Fault::KeepsAnUnknownRetired, order, 21),
         (Fault::PassesOverTheOrder, order, 23),
         (Fault::RetiresBelow, order, 24),
-        (Fault::Judges(By::Revision, true), again, 9),
         (Fault::Judges(By::Revision, false), again, 10),
         (Fault::Judges(By::Revision, true), order, 26),
         (Fault::Judges(By::Revision, false), order, 27),
@@ -1018,10 +1023,12 @@ const ROWS: [(Fault, &str, usize); 104] = {
         (Fault::Judges(By::OrderAndRevision, false), order, 29),
         (Fault::Judges(By::EqualOrder, true), order, 31),
         (Fault::NamesWhatStood, order, 28),
-        (Fault::RaisesTheOrder(true, false), order, 32),
-        (Fault::RaisesTheOrder(false, false), order, 33),
-        (Fault::RaisesTheOrder(true, true), order, 35),
-        (Fault::RaisesTheOrder(false, true), order, 36),
+        (Fault::RaisesTheOrder(true, false), order, 33),
+        (Fault::RaisesTheOrder(false, false), order, 34),
+        (Fault::RaisesTheOrder(true, true), order, 36),
+        (Fault::RaisesTheOrder(false, true), order, 37),
+        (Fault::Judges(By::OrderAsText, true), order, 41),
+        (Fault::Judges(By::EqualOrder, false), order, 42),
         (Fault::SendsALabel, order, 8),
         (Fault::TakesACandidatesBytes, bound, 3),
         (Fault::TakesASeventeenthField, bound, 4),
@@ -1036,6 +1043,8 @@ const ROWS: [(Fault, &str, usize); 104] = {
         (Fault::TakesADenied("retire", "the source"), forms, 24),
         (Fault::TakesADenied("retire", "an end"), forms, 24),
         (Fault::TakesADenied("refer", "the operation"), forms, 24),
+        (Fault::TakesAMisplacedOrder(SOURCE), forms, 25),
+        (Fault::TakesAMisplacedOrder("memory"), forms, 26),
         (Fault::SaysCurrent, stale, 3),
         (Fault::SaysStaleWithNoTerm, stale, 6),
         (Fault::FindsADenied("the operation"), stale, 8),

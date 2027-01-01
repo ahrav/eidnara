@@ -450,14 +450,11 @@ fn a_write_of_a_reference_names_its_write_id_and_a_retire_its_order() {
         faults(&line, "out_of_range", Some("retire"));
     }
     for source in ["memory", "host_references"] {
-        for order in ["null", r#""1""#, "1.5", "-1"] {
+        for order in ["null", r#""1""#, "1.5", "-1", "9007199254740992"] {
             refused_with_id(&of(source, &ordered(order)));
         }
     }
-    for (order, is_inside) in [("9007199254740991", true), ("9007199254740992", false)] {
-        let line = of("host_references", &ordered(order));
-        assert_eq!(decode_request(line.as_bytes()).is_ok(), is_inside, "{line}");
-    }
+    decoded(&of("host_references", &ordered("9007199254740991")));
 }
 
 /// No member of a `write`, of a form or of its content names an authority: each of these, in each of the three objects,
