@@ -303,16 +303,17 @@ export async function deleteDaemonSession(
 }
 
 /** Notes the deletion of a session at each of `roots` for a plugin that asks no daemon, being off or without a hook: as a client
- * of `store` does whose daemon does not answer, so that the next one sends the notes. None is written where neither the
- * directory of that store's connection file stands nor the store's own beside it, as the release lays them: the default
- * store of a machine on which Eidnara has stored nothing gets no directory, and a named file's directory counts whatever
- * else it holds. A lookup that is refused counts as standing, and a data root that is refused goes by the directory that
- * the notes lie in. A note that cannot be written is lost, and the log says so. */
+ * of `store` does whose daemon does not answer, so that the next one of this data home sends the notes. A store that the
+ * user's file names is noted always: its directories can be away in that minute. For the default store none is written
+ * where neither the directory of its connection file stands nor the store's own beside it, as the release lays them, so
+ * that a machine on which Eidnara has stored nothing gets no directory. A lookup that is refused counts as standing, and
+ * a data root that is refused has no such file and goes by the directory that the notes lie in. A note that cannot be
+ * written is lost, and the log says so. */
 export function noteDeletion(store: string | undefined, sessionId: string, roots: Set<string>) {
-    const file = namedFile(store);
-    const run = file ? dirname(file) : getEidnaraStorageDir();
-    const signs = [run, join(dirname(run), STORAGE_SUBDIRECTORY)];
-    if (signs.every((at) => touchedAt(at) === undefined)) return;
+    const file = defaultConnectionFilePath(getDataDir);
+    const run = file && dirname(file);
+    const signs = run ? [run, join(dirname(run), STORAGE_SUBDIRECTORY)] : [getEidnaraStorageDir()];
+    if (store === "managed-default" && signs.every((at) => touchedAt(at) === undefined)) return;
     const off = { store, deleteSession: () => Promise.reject(new Error("no daemon is asked")) };
     const lost = "and it is lost, since this plugin asks no daemon";
     for (const root of roots)

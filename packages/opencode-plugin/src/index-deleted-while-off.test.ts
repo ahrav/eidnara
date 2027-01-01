@@ -34,7 +34,7 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
     /** The connection file of a daemon whose data root is `other`, and the user's file that names it. */
     const file = () => at("other", "eidnara", "run", "connection.json");
     const named = () => ({ host: { connection_file: file() } });
-    /** A directory that a daemon leaves: its store's under `data`, or that of its connection file under `other`. */
+    /** A directory that a daemon leaves under `data`: its store's, or that of its connection file. */
     const lay = (path: string) => fs.mkdirSync(at(path), { recursive: true });
     const configure = (user: object, project?: object) => {
         fs.writeFileSync(at("config", "eidnara", "eidnara.jsonc"), JSON.stringify(user));
@@ -42,14 +42,14 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         else fs.rmSync(at("checkout", "opencode.json"), { force: true });
     };
     /** Loads the plugin for `directory`, hands it a session of `lies` that is made and changed, then the deletions of
-     * two there, and ends it. */
+     * two there and one that names no session, and ends it. */
     async function hear(directory = at("checkout"), lies = folder()): Promise<void> {
         const hooks = await (await plugin.freshPluginServer())({ directory, client });
         const send = hooks.event as (input: unknown) => Promise<void>;
         const record = (session: object) => ({ info: { ...session, directory: lies } });
         for (const type of ["session.created", "session.updated"])
             await send({ event: { type, properties: record({ id: "ses_kept" }) } });
-        for (const session of DELETED)
+        for (const session of [...DELETED, { id: "" }])
             await send({ event: { type: "session.deleted", properties: record(session) } });
         await plugin.disposeInstance(hooks, directory);
     }
@@ -93,13 +93,14 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
     });
 
     // Rejects a plugin that hears of no deletion while it is off by either cause, one that notes a session which is
-    // only made or changed, the root of its launch directory alone, the user's own session alone or another store than
-    // its configuration names, one that takes the store's directory alone for a sign of a named daemon, one that
-    // leaves a home directory out which the user's file allows, and one that asks or starts a daemon for it.
+    // only made or changed or an event that names none, the root of its launch directory alone, the user's own session
+    // alone or another store than its configuration names, one that takes the default store's directory alone for its
+    // sign, one that looks on the disk for a store which the user's file names, one that leaves a home directory out
+    // which the user's file allows, and one that asks or starts a daemon for it.
     test.each<[string, string, { host?: true; home?: true; conflict?: true }]>([
         ["the user's file", STORE, {}],
-        ["a conflict that it found at its start", STORE, { conflict: true }],
-        ["the user's file, for the daemon that it names", "other/eidnara/run", { host: true }],
+        ["a conflict that it found at its start", "data/eidnara/run", { conflict: true }],
+        ["the user's file, for a named daemon of which nothing stands", "", { host: true }],
         ["the user's file, in a home directory that it allows", STORE, { home: true }],
     ])("is noted as with Eidnara on, and no daemon is asked: off by %s", async (_, laid, its) => {
         const user = { ...(its.host && named()), ...(its.home && { allow_home_project: true }) };
@@ -118,16 +119,15 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(takeNotes()).toEqual(noted);
     });
 
-    // Rejects a plugin that notes wherever it is loaded, one that looks for the store in the data home alone, and one
-    // that notes a home directory's session in that home's instance where the home is no project.
+    // Rejects a plugin that notes wherever it is loaded, and one that takes a data root which is refused for a store
+    // that stands.
     test.each([
-        ["no store stands in the data home", [], {}, false],
-        ["none stands beside the connection file that it names", ["data"], { host: true }, false],
-        ["its directory and the session's lie in a home that is no project", ["data"], {}, true],
-    ])("writes no file, makes no directory and asks no daemon where %s", async (_, laid, its, isHome) => {
-        for (const root of laid) lay(`${root}/eidnara/context`);
-        configure({ enabled: false, ...("host" in its ? named() : {}) });
-        if (isHome) identity.__setProjectIdentityTestHooks({ homeDirectory: () => at("checkout") });
+        ["no store stands in the data home", false],
+        ["none stands under a data root that is refused", true],
+    ])("writes no file, makes no directory and asks no daemon where %s", async (_, isRefused) => {
+        configure({ enabled: false });
+        if (isRefused) process.env.XDG_DATA_HOME = `${at("data")}/up/..`;
+        expect(defaultConnectionFilePath(getDataDir) === null).toBe(isRefused);
         const tree = () => fs.readdirSync(home, { recursive: true }).sort();
         const before = tree();
         await hear();
@@ -135,16 +135,19 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(asked()).toEqual([0, 0, 0]);
     });
 
-    // Rejects a guard that goes by the launch directory alone, and a plugin with Eidnara on that hears nothing where it
-    // has no hook: Eidnara keeps a checkout's session wherever it is deleted.
+    // Rejects a guard that goes by the launch directory alone, a plugin with Eidnara on that hears nothing where it has
+    // no hook, and a guard or roots that go by what the user's file says of the home today: Eidnara keeps a checkout's
+    // session wherever it is deleted, and can have stored a home's under the home's root while the file allowed it.
     test.each([
-        ["off", { enabled: false }],
-        ["on", {}],
-    ])("is noted from an instance in a home directory that is no project, for a session of a checkout, with Eidnara %s", async (_, user) => {
+        ["off, from a home that is no project", { enabled: false }, "home"],
+        ["on, from a home that is no project", {}, "home"],
+        ["off, in a home that is a checkout and is not allowed", { enabled: false }, "checkout"],
+        ["on, in a home that is a checkout and is not allowed", {}, "checkout"],
+    ])("is noted at its folder and at its checkout's root with Eidnara %s", async (_, user, homeAt) => {
         for (const made of ["home", STORE]) lay(made);
-        identity.__setProjectIdentityTestHooks({ homeDirectory: () => at("home") });
+        identity.__setProjectIdentityTestHooks({ homeDirectory: () => at(homeAt) });
         configure(user);
-        await hear(at("home"));
+        await hear(at(homeAt));
         expect([said(takeNotes()), asked()]).toEqual([own("managed-default"), [0, 0, 0]]);
     });
 
@@ -158,15 +161,6 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(takeNotes().map((note) => note.projectRoot)).toEqual([at("home"), at("home")]);
     });
 
-    // Rejects a look that takes a refused lookup for a store that is absent. Root passes every lookup, so it cannot run it.
-    test.skipIf(isRoot)("is noted where the look for a named store is refused", async () => {
-        lay("other/eidnara/run");
-        configure({ enabled: false, ...named() });
-        fs.chmodSync(at("other"), 0);
-        await hear().finally(() => fs.chmodSync(at("other"), 0o700));
-        expect(said(takeNotes())).toEqual(own(file()));
-    });
-
     // Rejects a look that finds no store where the data root is refused and names no connection file.
     test("is noted in the notes' own directory where the data root is refused", async () => {
         lay(STORE);
@@ -177,13 +171,14 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(said(takeNotes())).toEqual(own("managed-default"));
     });
 
-    // Rejects a line of the log that says of a lost deletion that it is sent. Root passes every lookup, so it cannot run it.
+    // Rejects a look that takes a refused lookup for a store that is absent, and a line of the log that says of a lost
+    // deletion that it is sent. Root passes every lookup, so it cannot run it.
     test.skipIf(isRoot)("says that a deletion is lost whose note cannot be written", async () => {
         lay(STORE);
         configure({ enabled: false });
         const warned = spyOn(logger.sessionLog, "warn");
-        fs.chmodSync(at(STORE), 0o500);
-        await hear().finally(() => fs.chmodSync(at(STORE), 0o700));
+        fs.chmodSync(at("data"), 0);
+        await hear().finally(() => fs.chmodSync(at("data"), 0o700));
         const lines = warned.mock.calls.map(([session, words]) => `${session}: ${words}`);
         warned.mockRestore();
         expect([takeNotes(), asked()]).toEqual([[], [0, 0, 0]]);
@@ -191,18 +186,16 @@ describe("a session deleted in OpenCode while the plugin is off", () => {
         expect(lines.filter((line) => line.includes("sent"))).toEqual([]);
     });
 
-    // Rejects a second deletion of a session that leaves its older note at another root with its old date, which a
-    // refusal of thirty days gives up by.
-    test("dates the older note of a session anew where it is deleted again in another directory", async () => {
-        for (const made of [STORE, "elsewhere"]) lay(made);
+    // Rejects a plugin that reads the notes while it asks no daemon: the reader removes what it takes for a damaged
+    // note, and a file that is none of Eidnara's can stand there.
+    test.each([
+        ["among the notes", "deletions/hers.json"],
+        ["in the place of their directory", "deletions"],
+    ])("leaves a file of hers %s as it is", async (_, path) => {
+        lay(join(STORE, path, ".."));
+        fs.writeFileSync(at(STORE, path), "hers");
         configure({ enabled: false });
-        await hear(at("checkout"), at("checkout"));
-        const notes = at(STORE, "deletions");
-        const read = (name: string) => JSON.parse(fs.readFileSync(join(notes, name), "utf8"));
-        for (const name of fs.readdirSync(notes))
-            fs.writeFileSync(join(notes, name), JSON.stringify({ ...read(name), notedAt: 1 }));
-        await hear(at("checkout"), at("elsewhere"));
-        const dated = fs.readdirSync(notes).map((name) => read(name).notedAt > 1);
-        expect(dated).toEqual([true, true, true, true]);
+        await hear();
+        expect([fs.readFileSync(at(STORE, path), "utf8"), asked()]).toEqual(["hers", [0, 0, 0]]);
     });
 });

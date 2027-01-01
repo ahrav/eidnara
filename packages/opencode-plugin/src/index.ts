@@ -14,7 +14,6 @@ import { logConfiguration } from "./config/log-configuration";
 import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
-import { goesByHome } from "./features/context/project-identity";
 import { stopHandledCommand } from "./hooks/context/command-handler";
 import { getEventSession } from "./hooks/context/event-payloads";
 import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
@@ -80,7 +79,7 @@ import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
 import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
-import { noteDeletion, openDeletionOf, settleDeletions } from "./shared/session-deletions";
+import { noteDeletion, settleDeletions } from "./shared/session-deletions";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
 const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
@@ -570,23 +569,18 @@ const server: Plugin = async (ctx) => {
     liveInstances += 1;
     /** A plugin that is off, by the user's file or by a conflict, notes a session's deletion as one whose daemon did not
      * answer, for the store and at the roots that it names with Eidnara on: the next start with Eidnara on sends the note
-     * ahead of any drain. It starts, asks and shows nothing. So does a plugin with Eidnara on that has no hook, since its
-     * directory is a home that is no project. Nothing is noted where this directory and the session's own both lie in
-     * such a home. An older note of the session for this store is dated anew, as with a hook. */
+     * ahead of any drain, over the same data home, where the notes lie. It starts, asks and shows nothing, and reads no
+     * note. So does a plugin with Eidnara on that has no hook, since its directory is a home that is no project. A home's
+     * session is noted as any other, whatever the user's file says of the home now, and at the home's own root where that
+     * is a checkout: it can have been stored while the file allowed it. */
     const noteDeleted = ({ type, properties }: { type: string; properties?: unknown }): void => {
         const session = type === "session.deleted" ? getEventSession(properties) : null;
-        if (!session) return;
-        const withHome = pluginConfig.allow_home_project;
+        // The hook hears no deletion that names no session.
+        if (!session?.id) return;
         const named = new Map<string, string>();
-        const deps = { directory: ctx.directory, withHome, namedDirectoryBySession: named };
+        const deps = { directory: ctx.directory, withHome: true, namedDirectoryBySession: named };
         recordSession(deps, session.id, session);
-        const own = named.get(session.id) ?? ctx.directory;
-        if (!withHome && [ctx.directory, own].every(goesByHome)) return;
-        const older = openDeletionOf(moduleClient, session.id);
-        const pinned = new Map<string, string>();
-        if (older && older.store === moduleClient.store) pinned.set(session.id, older.projectRoot);
-        const roots = deletionRoots({ ...deps, sessionDirectoryBySession: pinned }, session.id);
-        noteDeletion(moduleClient.store, session.id, roots);
+        noteDeletion(moduleClient.store, session.id, deletionRoots(deps, session.id));
     };
     return {
         tool: tools,
