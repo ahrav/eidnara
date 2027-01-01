@@ -48323,8 +48323,9 @@ mod tests {
     }
 
     /// A body with the user's profile is served as one without it, also where neither member has the type that an earlier
-    /// build took: the rest is applied, a row that such a build stored stays as it is, and the stored versions stay. Rejects
-    /// a refusal, and a kept write of either member.
+    /// build took: the rest is applied, a row that such a build stored stays as it is, the stored versions stay, and no
+    /// statement of the call names the table of such rows. Rejects a refusal, a kept write of either member, and a read
+    /// of the rows that is left in the call.
     #[tokio::test(flavor = "current_thread")]
     async fn a_state_sync_with_a_profile_is_served_as_one_without_it() {
         for (profile, version) in [
@@ -48369,8 +48370,13 @@ mod tests {
             assert_eq!(expected["ok"], json!(true), "{case}: {expected}");
             body["user_profile"] = profile;
             body["user_profile_version"] = version;
+            store.start_statement_work_ledger();
             let answer = call_dispatch_request(&handler, body).await;
+            let statements = store.take_statement_work();
             assert_eq!(answer, expected, "{case}");
+            let names = |table: &str| statements.iter().any(|run| run.sql.contains(table));
+            assert!(names("history_segments"), "{case}: {statements:?}");
+            assert!(!names("user_memories"), "{case}: {statements:?}");
             let segments = store.load_history_segments("ses").unwrap();
             let segments: Vec<&str> = segments.iter().map(|segment| &*segment.content).collect();
             assert_eq!(segments, ["Built the walls."], "{case}");
@@ -48389,7 +48395,9 @@ mod tests {
     }
 
     /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
-    /// stored. `workspace` stays required on the last batch and refused ahead of it.
+    /// stored. Each other name that the last batch alone may hold is refused ahead of it, `workspace` among them, and the
+    /// last batch is refused without each name that it must carry. Rejects lists left as they are, and lists that lost a
+    /// name beside the profile's version.
     #[tokio::test(flavor = "current_thread")]
     async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
         let versioned = |index: usize, holds: bool| {
@@ -48434,16 +48442,52 @@ mod tests {
 
         let (handler, _store, _dir, _project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-        let mut early = seed_batch(0, 2, 0, 0);
-        early["workspace"] = Value::Null;
-        let refused = handler.dispatch_value(test_route(7), early).await;
-        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
-        let first = call_dispatch_request(&handler, seed_batch(0, 2, 0, 0)).await;
-        assert_eq!(first["staged"], json!(true));
-        let mut last = seed_batch(1, 2, 0, 0);
-        last.as_object_mut().unwrap().remove("workspace");
-        let refused = handler.dispatch_value(test_route(7), last).await;
-        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
+        let count = json!(0);
+        for (name, value) in [
+            ("seed_boundary_id", &Value::Null),
+            ("workspace", &Value::Null),
+            ("last_todo_state", &Value::Null),
+            ("project_memory_epoch", &Value::Null),
+            ("acked_watermarks", &Value::Null),
+            ("drop_seed_skipped", &count),
+            ("pending_agent_drops_skipped", &count),
+            ("auto_search_hint_skipped", &count),
+            ("user_hints_replace_session", &json!(false)),
+            ("todo_synthetic_anchor", &Value::Null),
+            ("emergency_latches", &Value::Null),
+            ("pending_compaction_marker", &Value::Null),
+            ("deferred_execute_state", &Value::Null),
+            ("channel2_nudge_state", &Value::Null),
+            ("strip_seed_skipped", &count),
+            ("reasoning_cleared_through_tag", &Value::Null),
+        ] {
+            let mut early = seed_batch(0, 2, 0, 0);
+            early[name] = value.clone();
+            let refused = handler.dispatch_value(test_route(7), early).await;
+            assert_eq!(
+                error_code(refused),
+                "state_sync_seed_protocol_mismatch",
+                "{name}"
+            );
+        }
+        for name in [
+            "seed_boundary_id",
+            "workspace",
+            "last_todo_state",
+            "project_memory_epoch",
+            "acked_watermarks",
+        ] {
+            let first = call_dispatch_request(&handler, seed_batch(0, 2, 0, 0)).await;
+            assert_eq!(first["staged"], json!(true), "{name}: {first}");
+            let mut last = seed_batch(1, 2, 0, 0);
+            last.as_object_mut().unwrap().remove(name);
+            let refused = handler.dispatch_value(test_route(7), last).await;
+            assert_eq!(
+                error_code(refused),
+                "state_sync_seed_protocol_mismatch",
+                "{name}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]
