@@ -263,8 +263,8 @@ sessions, and a long session keeps working inside its context window where the h
   that shares words with one of the newest 100, Eidnara can put up to three short pieces of them.
   Repeat in a message what must still hold. A summary can be wrong, and you cannot change one: say in a message what is
   right. The model that writes a summary is told which text beside your words a record of the harness shows as added, such
-  as the output of a `!` command in Pi or a file attached in OpenCode. An answer that you typed when the agent asked you
-  something in OpenCode it is shown as your words, on a line of yours behind the question, and an option that you chose
+  as the output of a `!` command in Pi or a file attached in OpenCode. It is shown an answer that you typed when the agent
+  asked you something in OpenCode as your words, on a line of yours behind the agent's question, and an option that you chose
   as the output of the agent's tool. The agent is told that the later statement holds, beside the history and in the
   tool's answer.
   Where the next request would pass the model's limit while a summary is being made, it waits for that summary, for 90
