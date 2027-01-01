@@ -35,8 +35,9 @@ pub(crate) struct Look<'w> {
     pub(crate) found: Looked,
     /// The listed results so far.
     pub(crate) ahead: Vec<&'w WireBlock>,
-    /// The lines of so many of them. They are taken apart for the first block that is new.
-    lines: (usize, Lines<'w>),
+    /// Their lines, in batches of results that stand beside each other. They are taken apart for the first block that is
+    /// new, and a batch takes in the one before where it holds as many, so that none is taken apart at each later result.
+    batches: Vec<(Range<usize>, Lines<'w>)>,
 }
 
 impl<'w> Look<'w> {
@@ -46,7 +47,7 @@ impl<'w> Look<'w> {
             is_whole,
             found: Looked::new(),
             ahead: Vec::new(),
-            lines: (0, Lines::of(std::iter::empty())),
+            batches: Vec::new(),
         }
     }
 
@@ -94,17 +95,25 @@ impl<'w> Look<'w> {
     }
 
     fn search(&mut self, texts: &[&str]) -> Vec<(usize, Range<usize>)> {
-        if self.lines.0 < self.ahead.len() {
-            let lines = self.ahead.iter().flat_map(|result| texts_of(result));
+        let (newest, end) = (self.batches.last(), self.ahead.len());
+        let mut from = newest.map_or(0, |(of, _)| of.end);
+        if from < end {
+            while let Some((of, _)) = self.batches.pop_if(|(of, _)| end - from >= of.len()) {
+                from = of.start;
+            }
+            let lines = self.ahead[from..].iter();
+            let lines = lines.flat_map(|result| texts_of(result));
             let lines = lines.flat_map(str::lines).map(str::trim);
             let lines = lines.filter(|line| line.len() >= LEAST_BYTES).map(|line| {
                 let beginning = &line[..line.floor_char_boundary(MOST_BYTES)];
                 (beginning, beginning.len() < line.len())
             });
-            self.lines = (self.ahead.len(), Lines::of(lines));
+            self.batches.push((from..end, Lines::of(lines)));
         }
         let found = texts.iter().enumerate().flat_map(|(number, text)| {
-            let places = self.lines.1.places_in(text).into_iter();
+            let batches = self.batches.iter();
+            let places = batches.flat_map(|(_, lines)| lines.places_in(text));
+            let places = joined(places.collect()).into_iter();
             places.map(move |place| (number, place))
         });
         found.collect()
@@ -119,6 +128,17 @@ pub(crate) struct Lines<'l> {
     heads: HashMap<&'l [u8], Range<usize>>,
     /// By [`mark_of`], whether a line begins so. It spares most places of a text the look into `heads`.
     marks: Vec<bool>,
+}
+
+/// `places` in their order, those that overlap as one.
+fn joined(mut places: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    places.sort_by_key(|place| place.start);
+    places.dedup_by(|next, last| {
+        let joins = next.start < last.end;
+        last.end = last.end.max(if joins { next.end } else { 0 });
+        joins
+    });
+    places
 }
 
 /// A hash of the first bytes of `text`, which has [`LEAST_BYTES`] or more.
@@ -159,11 +179,12 @@ impl<'l> Lines<'l> {
         Self::of(words.iter().map(|word| (word.as_str(), false)))
     }
 
-    /// The places in `text` where a line stands, in their order, those that overlap as one.
+    /// The places in `text` where a line stands. Within one that is longer than a listed line is known by, and so a place
+    /// that a look has joined before, no other is looked for.
     fn places_in(&self, text: &str) -> Vec<Range<usize>> {
-        let (mut places, mut line_end) = (Vec::<Range<usize>>::new(), 0);
+        let (mut places, mut line_end, mut from) = (Vec::new(), 0, 0);
         for (at, head) in text.as_bytes().windows(LEAST_BYTES).enumerate() {
-            let is_marked = self.marks[mark_of(head)];
+            let is_marked = at >= from && self.marks[mark_of(head)];
             let Some(alike) = is_marked.then(|| self.heads.get(head)).flatten() else {
                 continue;
             };
@@ -174,10 +195,8 @@ impl<'l> Lines<'l> {
                 line_end = text[at..].find('\n').map_or(text.len(), |end| at + end);
             }
             let end = if goes_on { line_end } else { at + line };
-            match places.last_mut().filter(|place| at < place.end) {
-                Some(place) => place.end = place.end.max(end),
-                None => places.push(at..end),
-            }
+            from = if line > MOST_BYTES { end } else { from };
+            places.push(at..end);
         }
         places
     }
@@ -206,7 +225,7 @@ impl<'l> Lines<'l> {
     /// The part `at` of `text` as a reader keeps it, with [`CUT_LINE`] in the place of each line, or of its part there.
     pub(crate) fn cut(&self, text: &str, at: Range<usize>) -> String {
         let (mut kept, mut behind) = (String::new(), at.start);
-        for place in self.places_in(text) {
+        for place in joined(self.places_in(text)) {
             let (from, to) = (place.start.max(at.start), place.end.min(at.end));
             if from < to {
                 kept += &text[behind..from];

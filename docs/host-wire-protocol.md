@@ -3365,7 +3365,8 @@ byte, also within a longer line, and the transient result stands ahead of that b
 summarizes, publishes and queues `[line withheld]` in the place of the line and keeps the words around it. It writes no
 digest and no size of the line or of the block as it came, but for the places that the ids of a long message's parts name
 (Section 7.9), which count the message as it came. What a source or the queue holds of a message loses these words
-wherever they stand in it, and a part that still waits for the queue when its message has left the window is not queued.
+wherever they stand in it. A part that still waits for the queue when its message has left the window is not queued, and
+neither is a part of a message that a plugin offers where more than 64 KiB are withheld of it in one piece.
 An assistant message of Pi's whose content is a bare text is withheld whole where it repeats a line, and a failed command
 that repeats one leaves no failed-command fact. A line of more than 256 bytes is known by its first 256, less
 the bytes of a character that they would split: where a later text contains these, they are withheld together with
@@ -3376,7 +3377,7 @@ one in other words, in part or broken over two lines, and so is one that first r
 longer holds the result. The messages of the window that the daemon answers a pass with hold the line as it came. While
 the route lists any tool, a block that a pass has stored as one that repeats a line does not get the line back at a later
 pass: where the daemon still knows the place of the line, or the window still holds the result and begins with the message
-with which it began at the last pass, it withholds that line alone, and otherwise, as behind a restart, it withholds each text of the block of 24 bytes
+with which it began at the last pass, and that is no summary of the harness's own, it withholds that line alone, and otherwise, as behind a restart, it withholds each text of the block of 24 bytes
 or more as a whole, the words around the line with it, from what it writes, summarizes, publishes and queues from then
 on. A block that is withheld for such a line, in part or whole, makes no answer behind it a transient answer and
 withholds no other block of its message. An answer that first reaches the
