@@ -164,7 +164,11 @@ projection identity's `analysis_identity` records the contract the rows were
 built under. Each project's rows fill one rowid range: the first 32 bits of the
 project's digest over all low 31 bits (`retrieval::lexical::project_rowids`),
 and the lexical lane reads the asker's range alone. Two projects whose digests
-share their first 32 bits share a range. The rowid is that range's start plus
+share their first 32 bits share a range. Neither the digest's bits nor an
+identifier's are secret, so both can be chosen: such a project takes places and
+adds to counts, while the Kernel still refuses its rows, and rows that fill all
+four places of another one have its batch refused with `LexicalRowidCollision`.
+The rowid is that range's start plus
 the low 31 bits of one of the four 64-bit words of the occurrence
 identifier (`retrieval::lexical::rowids`): the first
 word whose place no other occurrence holds. A row with no project sits at a word

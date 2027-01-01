@@ -211,7 +211,7 @@ fn rows(path: &Path) -> Rows {
 }
 
 fn assert_lexical_rows_match_live_occurrences(conn: &Connection) {
-    let live: BTreeMap<String, Option<String>> = conn
+    let mut live: BTreeMap<String, Option<String>> = conn
         .prepare(
             "SELECT occurrence_id, project_digest FROM occurrences o
              WHERE NOT EXISTS(SELECT 1 FROM occurrence_tombstones t WHERE t.occurrence_id=o.occurrence_id)",
@@ -235,7 +235,7 @@ fn assert_lexical_rows_match_live_occurrences(conn: &Connection) {
     );
     for (rowid, occurrence_id) in &lexical {
         let project = live
-            .get(occurrence_id)
+            .remove(occurrence_id)
             .unwrap_or_else(|| panic!("lexical row for {occurrence_id} names a live occurrence"));
         assert!(
             retrieval::lexical::rowids(project.as_deref(), occurrence_id)

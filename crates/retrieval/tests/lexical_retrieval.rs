@@ -461,7 +461,7 @@ impl Fixture {
         self.store
             .with_conn(|conn| {
                 let budget = EvalBudget::unbounded();
-                Ok(scan(conn, probes, &self.project, bounds, &budget)
+                Ok(scan(conn, probes, self.authority(), bounds, &budget)
                     .unwrap()
                     .hit_ids(&budget)
                     .unwrap())
@@ -671,19 +671,14 @@ fn scan_then_admit_under_one_connection_equals_retrieve_and_carries_the_judged_c
             let scanned = scan(
                 conn,
                 &request,
-                &fixture.project,
+                fixture.authority(),
                 bounds(),
                 &EvalBudget::unbounded(),
             )
             .unwrap();
             assert_eq!(scanned.hits(), 6);
             // Admission reads each candidate's occurrence row under the connection the scan used.
-            Ok(admit(
-                scanned,
-                &fixture.kernel,
-                fixture.authority(),
-                &EvalBudget::unbounded(),
-            ))
+            Ok(admit(scanned, &fixture.kernel, &EvalBudget::unbounded()))
         })
         .unwrap()
         .unwrap();
@@ -3234,14 +3229,9 @@ fn hit_ids_before_admission_charges_the_identifier_reads_to_sql_steps() {
         .store
         .with_conn(|conn| {
             let budget = EvalBudget::unbounded();
-            let mut scanned = scan(conn, &request, &fixture.project, bounds(), &budget).unwrap();
+            let mut scanned = scan(conn, &request, fixture.authority(), bounds(), &budget).unwrap();
             assert_eq!(scanned.hit_ids(&budget).unwrap().len(), 6);
-            Ok(admit(
-                scanned,
-                &fixture.kernel,
-                fixture.authority(),
-                &budget,
-            ))
+            Ok(admit(scanned, &fixture.kernel, &budget))
         })
         .unwrap()
         .unwrap();

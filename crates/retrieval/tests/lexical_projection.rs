@@ -1238,8 +1238,8 @@ fn rowids_are_the_four_words_of_the_identifier_under_the_projects_bits() {
             0x4000_0001_09ab_cdef,
         ])
     );
-    assert_eq!(rowids(Some("8000000"), id), None, "seven digits");
-    assert_eq!(rowids(Some("8000000g"), id), None);
+    assert_eq!(rowids(Some("80000002"), id), None, "a digest's start");
+    assert_eq!(rowids(Some(&format!("+{}", "9".repeat(63))), id), None);
     assert_eq!(
         rowids(None, id),
         Some([

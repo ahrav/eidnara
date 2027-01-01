@@ -2,7 +2,6 @@
 
 mod support;
 
-use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
@@ -14,6 +13,7 @@ use kernel::{ArtifactDestination, ProjectScope};
 use retrieval::eligibility::Authority;
 use retrieval::fusion::Lane;
 use retrieval::install_identity;
+use retrieval::lexical::project_rowids;
 use serde_json::json;
 use support::kernel_daemon::commit_request;
 use support::query_route::{
@@ -181,6 +181,10 @@ async fn revalidation_excludes_retired_and_foreign_occurrences() {
     // Its digest shares the asker's first thirty-two bits, so the lexical lane finds the rows and the Kernel alone refuses them.
     let foreign = fixture.project.digest()[..8].to_string() + &FOREIGN[8..];
     let foreign = ProjectScope::new(&foreign).unwrap();
+    assert_eq!(
+        project_rowids(foreign.digest()),
+        project_rowids(fixture.project.digest())
+    );
     let outcome = fixture.run_with_scope(&foreign, budget.shared()).unwrap();
     assert_eq!(outcome.body["kind"], "fused");
     assert!(entry_ids(&outcome.body).is_empty(), "{}", outcome.body);
@@ -1121,7 +1125,7 @@ async fn another_projects_rows_take_no_place_at_the_scan_bound() {
     let done = fixture.daemon.commit("own", own).await;
     assert_eq!(done["state"]["kind"], "available", "{done}");
     fixture.rebuild_projection();
-    let answers_both_own = |fixture: &Fixture, scan_rows: usize, stored: i64| {
+    let answers_own = |fixture: &Fixture, scan_rows: usize, stored: i64, own: &[&str]| {
         let matching = fixture.projection.read(|conn| {
             let count = "SELECT count(*) FROM lexical WHERE lexical MATCH 'zeta'";
             Ok(conn.query_row(count, [], |row| row.get::<_, i64>(0))?)
@@ -1136,18 +1140,20 @@ async fn another_projects_rows_take_no_place_at_the_scan_bound() {
             .run(&bounds, budget.shared(), "zeta", |_| {})
             .unwrap();
         let entries = outcome.body["entries"].as_array().unwrap();
-        let served: BTreeSet<&str> = entries
+        let mut served: Vec<&str> = entries
             .iter()
             .map(|entry| entry["canonical"]["decision_object_id"].as_str().unwrap())
             .collect();
+        served.sort_unstable();
         assert_eq!(
-            (served, &outcome.statuses[1]),
-            (BTreeSet::from(["own-1", "own-2"]), &LaneStatus::Complete),
+            (&served[..], &outcome.statuses[1]),
+            (own, &LaneStatus::Complete),
             "{stored} matching rows, bound {scan_rows}: {}",
             outcome.body
         );
     };
-    answers_both_own(&fixture, 8, 2);
+    let own = ["own-1", "own-2"];
+    answers_own(&fixture, 8, 2, &own);
 
     let other = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(other.path()).unwrap();
@@ -1160,7 +1166,12 @@ async fn another_projects_rows_take_no_place_at_the_scan_bound() {
     assert_eq!(done["state"]["kind"], "available", "{done}");
     fixture.rebuild_projection();
     for scan_rows in [8, 9, 10] {
-        answers_both_own(&fixture, scan_rows, 10);
+        answers_own(&fixture, scan_rows, 10, &own);
     }
+    let digest = fixture.daemon.handler().project_digest_for_test(route);
+    fixture.project = ProjectScope::new(&digest.unwrap()).unwrap();
+    let theirs: Vec<String> = (0..8).map(|n| format!("foreign-{n}")).collect();
+    let theirs: Vec<&str> = theirs.iter().map(String::as_str).collect();
+    answers_own(&fixture, 8, 10, &theirs);
     fixture.daemon.shutdown().await;
 }

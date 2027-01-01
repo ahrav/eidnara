@@ -19,22 +19,24 @@ pub const ROWID_WORDS: usize = 4;
 const PLACE_BITS: u32 = 31;
 
 /// Every rowid the lexical rows of the project `project_digest` may take: the digest's first thirty-two bits over all low thirty-one bits. Two projects whose digests share those bits share the range.
-/// `None` for a digest whose first eight characters are not one hex number.
+/// `None` for anything but sixty-four hex digits.
 #[must_use]
 pub fn project_rowids(project_digest: &str) -> Option<RangeInclusive<i64>> {
-    let project = u32::from_str_radix(project_digest.get(..8)?, 16).ok()?;
-    let first = i64::from(project) << PLACE_BITS;
+    let prefix = is_digest(project_digest).then(|| &project_digest[..8])?;
+    let first = i64::from(u32::from_str_radix(prefix, 16).ok()?) << PLACE_BITS;
     Some(first..=first | ((1 << PLACE_BITS) - 1))
+}
+
+fn is_digest(value: &str) -> bool {
+    value.len() == 16 * ROWID_WORDS && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// The rowids the lexical row of a hex occurrence identifier may take, one for each of its four sixty-four-bit words in identifier order: the word's low bits inside [`project_rowids`], or for a row with no project the word with the sign bit set, below every project's range.
 /// The first unheld one determines the rowid, so placement depends on the project, the identifier, and which other live occurrences hold one of the same rowids.
-/// `None` for anything but sixty-four hex digits, and for a project digest [`project_rowids`] refuses.
+/// `None` where either is anything but sixty-four hex digits.
 #[must_use]
 pub fn rowids(project_digest: Option<&str>, occurrence_id: &str) -> Option<[i64; ROWID_WORDS]> {
-    if occurrence_id.len() != 16 * ROWID_WORDS
-        || !occurrence_id.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
+    if !is_digest(occurrence_id) {
         return None;
     }
     let range = match project_digest {

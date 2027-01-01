@@ -15,7 +15,7 @@ use kernel::source_identity::OCCURRENCE_ENCODING_VERSION;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     ArtifactDestination, ClaimFactBounds, CommitReadIncarnation, EgressSnapshot, KernelError,
-    KernelStore, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, Surface, SurfaceVisibility,
+    KernelStore, MAX_ELIGIBILITY_CANDIDATES, Surface, SurfaceVisibility,
 };
 use retrieval::ProjectionError;
 use retrieval::batch::VectorGeneration;
@@ -1487,7 +1487,7 @@ fn lexical_read<'c>(
     conn: &'c GuardedConn<'c>,
     intent: &Intent,
     query: &str,
-    project: &ProjectScope,
+    authority: Authority<'c>,
     limits: &QueryRouteLimits,
     budget: &SharedBudget,
 ) -> Result<LaneRead<Scan<'c>>, QueryFailure> {
@@ -1510,7 +1510,7 @@ fn lexical_read<'c>(
     match scan(
         conn,
         &probes,
-        project,
+        authority,
         limits.lexical_retrieval_bounds(),
         budget.eval(),
     ) {
@@ -1699,7 +1699,6 @@ fn admit_resolved(
 
 fn admit_lexical(
     kernel: &KernelStore,
-    authority: Authority<'_>,
     budget: &SharedBudget,
     read: LaneRead<Scan<'_>>,
     terms: &mut BTreeMap<OccurrenceId, OccurrenceCandidate>,
@@ -1713,7 +1712,7 @@ fn admit_lexical(
             });
         }
     };
-    let retrieval = match admit(scanned, kernel, authority, budget.eval()) {
+    let retrieval = match admit(scanned, kernel, budget.eval()) {
         Ok(retrieval) => retrieval,
         Err(refusal) => {
             return match retrieval_refusal(&refusal) {
@@ -1854,9 +1853,9 @@ pub fn admit_lanes<'a>(
             }
             before_phase(Phase::Lexical);
             check(budget)?;
-            let lexical = lexical_read(conn, &intent, query, authority.project, limits, budget)?;
+            let lexical = lexical_read(conn, &intent, query, authority, limits, budget)?;
             let mut lexical_terms = BTreeMap::new();
-            let lexical = admit_lexical(kernel, authority, budget, lexical, &mut lexical_terms)?;
+            let lexical = admit_lexical(kernel, budget, lexical, &mut lexical_terms)?;
             before_phase(Phase::Dense);
             check(budget)?;
             let dense = if has_prose(&intent, query, limits) {

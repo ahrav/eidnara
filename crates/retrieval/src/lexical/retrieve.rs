@@ -24,8 +24,9 @@
 //!
 //! Every statement matches inside the asker's project's rowids ([`project_rowids`]), so the counts, the kept matches, and
 //! the reasons above are of that project's rows, and of any project whose digest shares its first thirty-two bits. The
-//! engine's rank reads the whole index: other projects' rows move its statistics, and it walks a ranked probe's rows in
-//! every project to gather them, which [`RetrievalBounds::rank_budget`] does not bound and [`Consumed`] does not count.
+//! engine's rank reads the whole index: other projects' rows move its statistics, and so the order, and where the kernel
+//! refuses some own rows whether a full accepted set is told [`IncompleteReason::AcceptedBound`]. It walks a ranked probe's
+//! rows in every project, which [`RetrievalBounds::rank_budget`] does not bound and [`Consumed`] does not count.
 
 use rusqlite::StatementStatus;
 use std::cmp::Ordering;
@@ -37,7 +38,7 @@ use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
     CommitReadIncarnation, EgressSnapshot, EligibilityCandidate, EligibilityVerdict, KernelError,
-    KernelStore, MAX_ELIGIBILITY_CANDIDATES, ProjectScope,
+    KernelStore, MAX_ELIGIBILITY_CANDIDATES,
 };
 use storage::GuardedConn;
 
@@ -320,10 +321,11 @@ const UNRANKED: f64 = 0.0;
 
 /// The kept matches in comparator order, not yet resolved to occurrence rows or judged by the kernel.
 ///
-/// Retains the projection connection it was read under and its `RetrievalBounds`, so admission reads identifiers and occurrence rows from the same read transaction and uses the bounds that produced its hits.
+/// Retains the projection connection it was read under, the `Authority` it was read for, and its `RetrievalBounds`, so admission reads identifiers and occurrence rows from the same read transaction, judges for the project whose rows it holds, and uses the bounds that produced its hits.
 #[derive(Clone)]
 pub struct Scan<'c> {
     conn: &'c GuardedConn<'c>,
+    authority: Authority<'c>,
     kept: Kept,
     retrieval: Retrieval,
     bounds: RetrievalBounds,
@@ -368,8 +370,8 @@ pub fn retrieve(
     bounds: RetrievalBounds,
     budget: &EvalBudget,
 ) -> Result<Retrieval, RetrievalRefusal> {
-    let scanned = scan(conn, probes, authority.project, bounds, budget)?;
-    admit_inner(scanned, kernel, authority, budget, |_| {})
+    let scanned = scan(conn, probes, authority, bounds, budget)?;
+    admit_inner(scanned, kernel, budget, |_| {})
 }
 
 /// `hook` runs after every admission batch and once before the final re-judgment, so a test can change the kernel or the budget in those windows.
@@ -383,11 +385,11 @@ pub fn retrieve_with_hook_for_test(
     budget: &EvalBudget,
     hook: impl FnMut(Window),
 ) -> Result<Retrieval, RetrievalRefusal> {
-    let scanned = scan(conn, probes, authority.project, bounds, budget)?;
-    admit_inner(scanned, kernel, authority, budget, hook)
+    let scanned = scan(conn, probes, authority, bounds, budget)?;
+    admit_inner(scanned, kernel, budget, hook)
 }
 
-/// Runs every probe against the rows of `project` in the projection and keeps each occurrence's best hit.
+/// Runs every probe against the rows of `authority`'s project in the projection and keeps each occurrence's best hit.
 ///
 /// # Errors
 ///
@@ -395,7 +397,7 @@ pub fn retrieve_with_hook_for_test(
 pub fn scan<'c>(
     conn: &'c GuardedConn<'c>,
     probes: &[Probe],
-    project: &ProjectScope,
+    authority: Authority<'c>,
     bounds: RetrievalBounds,
     budget: &EvalBudget,
 ) -> Result<Scan<'c>, RetrievalRefusal> {
@@ -416,7 +418,7 @@ pub fn scan<'c>(
             bound: bounds.max_probes.get(),
         });
     }
-    let own = &project_rowids(project.digest()).ok_or(ProjectionError::CorruptRow)?;
+    let own = &project_rowids(authority.project.digest()).ok_or(ProjectionError::CorruptRow)?;
     let mut retrieval = Retrieval {
         contributions: Vec::new(),
         completion: if probes.is_empty() {
@@ -435,7 +437,7 @@ pub fn scan<'c>(
     let mut distinct: Vec<(usize, &Probe, usize)> = Vec::new();
     for (ordinal, probe) in probes.iter().enumerate() {
         if budget.is_exhausted() {
-            return exhausted_scan(conn, retrieval, bounds);
+            return exhausted_scan(conn, authority, retrieval, bounds);
         }
         if !counted.contains(probe) {
             match count_probe(conn, probe, own, bounds.qualifying_matches, budget) {
@@ -445,7 +447,7 @@ pub fn scan<'c>(
                     counted.insert(probe);
                     distinct.push((ordinal, probe, count));
                 }
-                Err(ScanStop::Budget) => return exhausted_scan(conn, retrieval, bounds),
+                Err(ScanStop::Budget) => return exhausted_scan(conn, authority, retrieval, bounds),
                 Err(ScanStop::Projection(error)) => return Err(error.into()),
             }
         }
@@ -486,19 +488,20 @@ pub fn scan<'c>(
                 incomplete(&mut retrieval, IncompleteReason::ScanBound);
             }
         }
-        Err(ScanStop::Budget) => return exhausted_scan(conn, retrieval, bounds),
+        Err(ScanStop::Budget) => return exhausted_scan(conn, authority, retrieval, bounds),
         Err(ScanStop::Projection(error)) => return Err(error.into()),
     }
     retrieval.consumed.scanned_rows = kept.len();
     Ok(Scan {
         conn,
+        authority,
         kept,
         retrieval,
         bounds,
     })
 }
 
-/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning. `authority` names the project `scanned` was read for.
+/// Reads each kept match's occurrence row as admission reaches it, through the projection connection and read transaction `scanned` was read under, judges the live ones in bounded kernel batches, accepts eligible ones until `max_accepted` fills, and re-judges the accepted set once before returning.
 ///
 /// # Errors
 ///
@@ -506,21 +509,20 @@ pub fn scan<'c>(
 pub fn admit(
     scanned: Scan<'_>,
     kernel: &KernelStore,
-    authority: Authority<'_>,
     budget: &EvalBudget,
 ) -> Result<Retrieval, RetrievalRefusal> {
-    admit_inner(scanned, kernel, authority, budget, |_| {})
+    admit_inner(scanned, kernel, budget, |_| {})
 }
 
 fn admit_inner(
     scanned: Scan<'_>,
     kernel: &KernelStore,
-    authority: Authority<'_>,
     budget: &EvalBudget,
     mut hook: impl FnMut(Window),
 ) -> Result<Retrieval, RetrievalRefusal> {
     let Scan {
         conn,
+        authority,
         mut kept,
         mut retrieval,
         bounds,
@@ -575,11 +577,13 @@ impl From<ScanStop> for AdmitStop {
 /// A budget-exhausted scan retains no hits; admission returns its recorded completion unchanged.
 fn exhausted_scan<'c>(
     conn: &'c GuardedConn<'c>,
+    authority: Authority<'c>,
     retrieval: Retrieval,
     bounds: RetrievalBounds,
 ) -> Result<Scan<'c>, RetrievalRefusal> {
     Ok(Scan {
         conn,
+        authority,
         kept: Kept::default(),
         retrieval: exhausted(retrieval)?,
         bounds,
