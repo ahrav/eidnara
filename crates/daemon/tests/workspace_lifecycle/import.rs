@@ -108,10 +108,18 @@ fn exported(root: &Path, named: &[&str], to: &Path) -> String {
     std::fs::read_to_string(to).unwrap()
 }
 
-/// The file of an export whose revisions are `lines`, with a last line that holds.
+/// The file of an export of the subject whose revisions are `lines`, with a last line that holds.
 fn whole(lines: &[String]) -> String {
-    let head = "{\"form\":\"eidnara-workspace-memory\",\"version\":1}".to_owned();
-    let ahead = [&[head], lines].concat().join("\n") + "\n";
+    whole_of(SUBJECT, lines)
+}
+
+/// [`whole`] with the first line of the workspace `id`.
+fn whole_of(id: &str, lines: &[String]) -> String {
+    headed(&head(&term_of(&unmapped_root(id))), lines)
+}
+
+fn headed(head: &str, lines: &[String]) -> String {
+    let ahead = [&[head.to_owned()], lines].concat().join("\n") + "\n";
     let digest = sha256_hex(ahead.as_bytes());
     let count = lines.len();
     format!("{ahead}{{\"lines\":{count},\"sha256\":\"{digest}\"}}\n")
@@ -414,10 +422,46 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
     let (cut, form) = ("the file is not whole", "the file is of another form");
     let another = "the workspace holds a memory of the file with another text";
     let history = "the workspace holds a memory of the file with another history";
+    let own_term = term_of(&unmapped_root(SUBJECT));
+    let termed = |term: &str| headed(&head(term), lines);
     let before = stored(&roots.to);
     for (named, bytes, reason) in [
         ("nothing", String::new(), cut),
         ("a part of the head", file[..9].to_owned(), cut),
+        ("a part of the term", file[..99].to_owned(), cut),
+        (
+            "a changed term",
+            changed(&own_term, &term_of(&unmapped_root(RECEIVER))),
+            cut,
+        ),
+        (
+            "no term",
+            headed(
+                "{\"form\":\"eidnara-workspace-memory\",\"version\":1}",
+                lines,
+            ),
+            form,
+        ),
+        (
+            "a term that is cut",
+            termed(&own_term[..own_term.len() - 1]),
+            form,
+        ),
+        (
+            "a term that is too long",
+            termed(&format!("{own_term}0")),
+            form,
+        ),
+        (
+            "a term of other digits",
+            termed(&own_term.to_uppercase().replacen("PROJECT", "project", 1)),
+            form,
+        ),
+        (
+            "a person in the place of the workspace",
+            termed(ALICE),
+            form,
+        ),
         (
             "the head alone",
             file[..file.find('\n').unwrap() + 1].to_owned(),
@@ -732,7 +776,8 @@ fn held(number: usize, stored: usize) -> Ended {
     (1, String::new(), line)
 }
 
-/// Under the file's own data root another workspace is given nothing. Where another workspace of the second root holds
+/// Under the file's own data root another workspace is given the whole file, a memory that is kept for one person alone
+/// among it, and the file's own workspace holds what it held. Where another workspace of the second root holds
 /// the id of the scene's one live correction, the import stops there with the 15 lines ahead of it stored, and a second
 /// run says the same and changes no row. A memory that was erased since stays erased, and the lines that stand are
 /// counted, those behind it among them. An id that the daemon keeps for its own rows ends the import by the daemon's word,
@@ -746,21 +791,14 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
     let daemons = [start(&roots.from), opened(start(&roots.to)).await];
     lay_fifteen(&daemons[0]).await;
     let file = exported(&roots.from, &NAMED, &roots.file);
-    let before = stored(&roots.from);
-    let beside = import_of(
-        &roots.from,
-        &["--workspace", "workspace-b"],
-        &roots.file,
-        &BOTH,
-    );
-    assert_eq!(beside, held(2, 0));
-    assert_eq!(stored(&roots.from), before);
-    // One that is kept for her stops there in the same words.
-    std::fs::write(&roots.file, whole(&[line("hers0", 1, "", "live", ALICE)])).unwrap();
     let beside = ["--workspace", "workspace-b"];
-    let own = import_of(&roots.from, &beside, &roots.file, &BOTH);
-    assert_eq!(own, held(2, 0));
-    std::fs::write(&roots.file, file).unwrap();
+    let import = || import_of(&roots.from, &beside, &roots.file, &BOTH);
+    std::fs::write(&roots.file, whole(&[line("hers0", 1, "", "live", ALICE)])).unwrap();
+    assert_eq!(import(), done([1, 1, 1], 0));
+    std::fs::write(&roots.file, &file).unwrap();
+    assert_eq!(import(), done([15, 17, 8], 0));
+    let unmoved = roots.state.path().join("unmoved");
+    assert_eq!(exported(&roots.from, &NAMED, &unmoved), file);
 
     let elsewhere = unmapped_root("workspace-b");
     put(
@@ -779,7 +817,7 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
 
     let third = ["--workspace", "workspace-c"];
     let lines = ["one", "two", "three"].map(|id| line(id, 1, "", "live", ""));
-    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    std::fs::write(&roots.file, whole_of(third[1], &lines)).unwrap();
     assert_eq!(
         import_of(&roots.to, &third, &roots.file, &[]),
         done([3, 3, 0], 0)
@@ -802,7 +840,7 @@ async fn an_import_stops_at_an_id_that_it_cannot_store() {
         line("domain:zebrine", 1, "", "live", ""),
         line("five", 1, "", "live", ""),
     ];
-    std::fs::write(&roots.file, whole(&kept)).unwrap();
+    std::fs::write(&roots.file, whole_of(third[1], &kept)).unwrap();
     let ended = import_of(&roots.to, &third, &roots.file, &[]);
     let line = "eidnara-host workspace: import stopped at line 4: the daemon refused it (invalid: invalid_input); 1 lines are stored\n";
     assert_eq!(ended, (1, String::new(), line.to_owned()));
@@ -1005,8 +1043,8 @@ async fn an_import_takes_every_source_kind_and_an_expired_memory() {
 /// The subject is exported and deleted, and the file is imported under the same data root and the same id. While the
 /// archive stands the import is refused; behind a restore it stops at its first memory. Each text stays erased.
 ///
-/// Rejects a copy under new keys, which would make the file a way back from a delete, and an import that writes a memory
-/// to an archived workspace.
+/// Rejects a copy under new keys in the workspace that the file came from, which would make the file a way back from a
+/// delete there, and an import that writes a memory to an archived workspace.
 #[tokio::test]
 async fn an_import_is_no_way_back_from_a_delete() {
     let roots = roots();
@@ -1259,10 +1297,7 @@ async fn a_file_with_a_longer_key_than_the_store_takes_is_refused_whole() {
 
     daemon.shutdown();
     let store = kernel::KernelStore::open(roots.to.join("eidnara/context/kernel")).unwrap();
-    let scope = format!(
-        "project:{}",
-        sha256_hex(unmapped_root(SUBJECT).as_os_str().as_encoded_bytes())
-    );
+    let scope = term_of(&unmapped_root(SUBJECT));
     let write = |envelope: &mut kernel::Envelope<'_>| {
         let id = "i".repeat(513);
         let mut spec = memory_decision_spec(&id, &scope, "DECISION", &prose("id", 12));
@@ -1379,11 +1414,12 @@ async fn an_imported_record_reads_as_a_seeded_statement_does() {
 }
 
 /// A project is exported by its directory and imported by that of a clone at another path, where a session of the clone
-/// reads its memories. A project that was moved is exported once an empty directory stands at its old path. A directory
-/// below the clone's root is refused.
+/// reads its memories under keys of the clone. A project that was moved is exported once an empty directory stands at its
+/// old path, and read in at that path it has its own keys, whatever id stands beside the directory. A directory below the
+/// clone's root is refused.
 ///
-/// Rejects an import that stores a project's memories under the workspace's id, where no session of the project looks, and
-/// one that opens a person's route at another root than the project's.
+/// Rejects an import that stores a project's memories under the workspace's id, where no session of the project looks, one
+/// that opens a person's route at another root than the project's, and one that tells a project by the id beside it.
 #[tokio::test]
 async fn a_project_is_imported_by_the_directory_of_a_clone() {
     let roots = roots();
@@ -1419,9 +1455,21 @@ async fn a_project_is_imported_by_the_directory_of_a_clone() {
         (&json!(2), &json!(1))
     );
     assert_eq!(shown(&there[..2])["memories"], 0);
-    let keys = ["note", "hers"].map(|key| (key.to_owned(), 1));
-    let mapped = json!({"directory": clone, "existing_project": true});
-    assert_eq!(served(&read_as(&roots.to, &mapped, "ada", &keys)), [0, 1]);
+    let old = ["note", "hers"].map(|key| (key.to_owned(), 1));
+    let new = ["note", "hers"].map(|key| (new_id("mem", &term_of(&clone), key), 1));
+    let read = |directory: &Path| {
+        let mapped = json!({"directory": directory, "existing_project": true});
+        served(&read_as(
+            &roots.to,
+            &mapped,
+            "ada",
+            &[&old[..], &new].concat(),
+        ))
+    };
+    assert_eq!(read(&clone), [2, 3]);
+    let same = ["--workspace", "another-desk", "--directory", project[3]];
+    assert_eq!(import(&same), done([2, 2, 1], 0));
+    assert_eq!(read(Path::new(project[3])), [0, 1]);
     for daemon in daemons {
         daemon.shutdown();
     }
@@ -1467,9 +1515,10 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
     assert_eq!(import, done([2, 2, 1], 0));
     assert!(!roots.to.join("eidnara/portable-seeding.marker").exists());
     let mapped = json!({"directory": project, "existing_project": true});
+    let keys = ["note", "hers"].map(|key| new_id("mem", &term_of(&project), key));
     let look = || {
         let asked = ask_as(&roots.to, &mapped, "ada", |handle| {
-            let reads = ["note", "hers"].map(|key| read(key, handle, key, 1));
+            let reads = [0, 1].map(|at| read(&format!("r-{at}"), handle, &keys[at], 1));
             [&[find("f-1", handle, "lantern0001")], &reads[..]].concat()
         });
         let answers = parsed(&asked);
@@ -1484,7 +1533,7 @@ async fn an_import_writes_into_a_project_whose_memory_is_off() {
     };
     assert_eq!(look(), (vec![], ["missing", "missing"].map(str::to_owned)));
     memory(true);
-    let note = vec![json!(["note", 1])];
+    let note = vec![json!([keys[0], 1])];
     assert_eq!(look(), (note, ["content", "content"].map(str::to_owned)));
     for daemon in daemons {
         daemon.shutdown();
@@ -1575,6 +1624,281 @@ async fn an_import_tells_a_line_whose_outcome_is_unknown_from_a_refused_one() {
     assert_eq!(methods(taken()), [read]);
     stop.cancel();
     running.await.unwrap().expect("the host ends");
+}
+
+/// The workspace under the second root that a file is read in under another id by, which held nothing.
+const RECEIVER: &str = "workspace-in";
+const INTO: [&str; 2] = ["--workspace", RECEIVER];
+
+/// What the seeding mode says to a statement with no author, which puts a memory of `words` under `name` in the subject.
+fn seeded(root: &Path, name: &str, words: &str) -> Ended {
+    let statement =
+        json!({"workspace": SUBJECT, "write": {"put": {"name": name, "memory": text(words)}}});
+    ended(gateway_command(root, &["--seed", &statement.to_string()]))
+}
+
+/// [`roots`] with a daemon on each that takes the seeding mode's statements.
+async fn seeding_roots() -> (Roots, [FixtureProcess; 2]) {
+    let roots = roots();
+    let daemons = [
+        opened(start(&roots.from)).await,
+        opened(start(&roots.to)).await,
+    ];
+    for root in [&roots.from, &roots.to] {
+        std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
+    }
+    (roots, daemons)
+}
+
+/// The number of live memories that the workspace of `named` holds under `root`.
+fn live(root: &Path, named: &[&str]) -> Value {
+    printed(&ended(show_command(root, named)).1)["memories"].clone()
+}
+
+/// Four memories that the seeding mode wrote with no author and four that `ada` wrote by the contract's `write` go to
+/// another data root under another id. The subject's namesake there then writes each of the eight names itself, and each
+/// answer is the one that the first root gave, where no import had been. Each of the two workspaces holds its own eight.
+///
+/// Rejects an import that stores the file's keys under another workspace, which takes every name of the file from the
+/// workspace whose names they are: there a seeded statement is then refused and a `write` answers `unavailable`.
+#[tokio::test]
+async fn an_import_under_another_id_takes_no_name_from_the_files_own_workspace() {
+    let (roots, daemons) = seeding_roots().await;
+    let names = ["lamp", "rope", "sail", "tide"];
+    let written = |root: &Path| {
+        let seeds = names.map(|name| (name, seeded(root, name, &format!("a seeded {name}"))));
+        let members = json!({"operations": ["read", "write"]});
+        let writes = ask_as(root, &members, "ada", |handle| {
+            let write = |name: &&str| {
+                let summary = format!("a written {name}");
+                let content = json!({"category": "FACT", "summary": summary, "rationale": ""});
+                json!({"write": {"request_id": format!("w-{name}"), "handle": handle, "source": "memory",
+                    "write_id": name, "deadline_ms": 5000, "put": {"content": content}}})
+            };
+            names.iter().map(write).collect()
+        });
+        (seeds, writes)
+    };
+    let first = written(&roots.from);
+    let (seeds, writes) = &first;
+    assert!(
+        seeds.iter().all(|(_, (status, ..))| *status == 0)
+            && (parsed(writes).iter()).all(|answer| answer["outcome"] == "written"),
+        "{first:?}"
+    );
+    exported(&roots.from, &NAMED, &roots.file);
+    let imported = import_of(&roots.to, &INTO, &roots.file, &["ada=ada"]);
+    assert_eq!(imported, done([8, 8, 0], 0));
+    assert_eq!(written(&roots.to), first);
+    assert_eq!([NAMED, INTO].map(|named| live(&roots.to, &named)), [8, 8]);
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// The subject's namesake under the second root wrote a name of the file first, with another text. The file is read in
+/// whole under another id, and each of the two workspaces holds its own text.
+///
+/// Rejects an import that stops, under every id but one, at a name that the file's id has used under this data root.
+#[tokio::test]
+async fn a_file_is_read_in_whole_where_another_workspace_wrote_its_names_first() {
+    let (roots, daemons) = seeding_roots().await;
+    for (root, name, words) in [
+        (&roots.from, "lamp", "a lamp of the file"),
+        (&roots.from, "rope", "a rope of the file"),
+        (&roots.to, "rope", "a rope of the neighbour"),
+    ] {
+        let (status, _, stderr) = seeded(root, name, words);
+        assert_eq!(status, 0, "{stderr}");
+    }
+    exported(&roots.from, &NAMED, &roots.file);
+    let imported = import_of(&roots.to, &INTO, &roots.file, &[]);
+    assert_eq!(imported, done([2, 2, 0], 0));
+    let texts = |named: &[&str]| -> Vec<String> {
+        let to = roots.state.path().join(named[1]);
+        let rows = revisions(&exported(&roots.to, named, &to));
+        let texts = rows.iter().map(|row| row["summary"].as_str().unwrap());
+        texts.map(str::to_owned).collect()
+    };
+    assert_eq!(texts(&INTO), ["a lamp of the file", "a rope of the file"]);
+    assert_eq!(texts(&NAMED), ["a rope of the neighbour"]);
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// The id of the kind `mem` or `dec` that the id `old` of a file becomes in the workspace of the term `here`, which is not
+/// the file's: the kind and 32 digits of the SHA-256 over the rule's tag and the two words, each behind its length as eight
+/// big-endian bytes.
+pub fn new_id(kind: &str, here: &str, old: &str) -> String {
+    let mut hashed = b"eidnara.import.key.v1".to_vec();
+    for word in [here, old] {
+        hashed.extend((word.len() as u64).to_be_bytes());
+        hashed.extend(word.as_bytes());
+    }
+    format!("{kind}_{}", &sha256_hex(&hashed)[..32])
+}
+
+/// The two ids of each revision of `file`, in its order.
+fn ids_of(file: &str) -> Vec<[String; 2]> {
+    let rows = revisions(file);
+    let ids = rows.iter().map(|row| {
+        ["object_id", "decision_id"].map(|member| row[member].as_str().unwrap().to_owned())
+    });
+    ids.collect()
+}
+
+/// The revisions of `file` without their ids, and with the place of the revision that each replaces for that one's id. Two
+/// files hold the same records where these are equal.
+fn placed(file: &str) -> Vec<Value> {
+    let ids = ids_of(file);
+    let mut rows = revisions(file);
+    for row in &mut rows {
+        let members = row.as_object_mut().unwrap();
+        for id in ["object_id", "decision_id"] {
+            members.remove(id);
+        }
+        if let Some(before) = members.get_mut("replaces") {
+            let at = ids.iter().position(|[key, _]| *before == **key);
+            *before = json!(at.expect("the revision that a correction replaces"));
+        }
+    }
+    rows
+}
+
+/// The scene's memories go to another data root under another id. A second and a third run change no row of either store.
+/// An export of that workspace names it in its first line and has the file's records one for one, each id anew by the
+/// rule: the ids of the first line are worked by `sha256sum`, and all of them here. A search there shows the new key, by
+/// which the memory is erased; behind that the same import stops at its line, and the text stays erased.
+///
+/// Rejects an import that keeps the file's keys, one whose rule takes in what differs from run to run, which stores each
+/// memory again, and a build that changes the rule, which stores a file again that an earlier build has stored.
+#[tokio::test]
+async fn an_import_under_another_id_gives_each_memory_a_key_of_that_workspace() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    lay_fifteen(&daemons[0]).await;
+    let file = exported(&roots.from, &NAMED, &roots.file);
+    let import = || import_of(&roots.to, &INTO, &roots.file, &BOTH);
+    assert_eq!(import(), done([15, 17, 8], 0));
+    let behind = stored(&roots.to);
+    for _ in 0..2 {
+        assert_eq!(import(), done([15, 17, 8], 0));
+        assert_eq!(stored(&roots.to), behind);
+    }
+    let moved = exported(&roots.to, &INTO, &roots.state.path().join("moved"));
+    assert_eq!(placed(&moved), placed(&file));
+    let here = term_of(&unmapped_root(RECEIVER));
+    assert_eq!(moved.lines().next(), Some(&*head(&here)));
+    let anew =
+        |[key, second]: [String; 2]| [new_id("mem", &here, &key), new_id("dec", &here, &second)];
+    let ids: Vec<_> = ids_of(&file).into_iter().map(anew).collect();
+    assert_eq!(ids_of(&moved), ids);
+    let shared0 = [
+        "mem_4dfd2ffa0a3821c2b2029b751fc57c8f",
+        "dec_ca35145ca6e2b079552ffcab89958bba",
+    ];
+    assert_eq!(ids[0], shared0);
+
+    let key = new_id("mem", &here, "shared2");
+    let members = json!({"workspace": RECEIVER});
+    let found = ask_as(&roots.to, &members, "alice", |handle| {
+        vec![find("f-1", handle, "shared20003")]
+    });
+    let results = parsed(&found)[0]["results"].clone();
+    assert_eq!(
+        (&results[0]["key"], &results[1]),
+        (&json!(key), &Value::Null)
+    );
+    let args = [&INTO[..], &["--key", &key, "--operator", OPERATOR]].concat();
+    let (status, _, stderr) = ended(workspace_command(&roots.to, "erase-record", &args));
+    assert_eq!(status, 0, "{stderr}");
+    assert_eq!(import(), held(4, 16));
+    assert_eq!(payload(&roots.to, &key), marker());
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// The file goes to another data root under another id, and the one that is written there comes back under the old id,
+/// behind a delete: it is stored whole, and no memory has the key that it had. Where the memories stand, a file that comes
+/// back so brings each a second time. The first file, which the old workspace refuses behind the delete, is stored under a
+/// third id beside it, with the texts that the delete took.
+///
+/// Rejects an import that gives a file its first keys back or stops at them, and one that stops in one workspace at what
+/// another has deleted.
+#[tokio::test]
+async fn a_file_that_comes_back_under_the_old_id_brings_each_memory_as_a_new_record() {
+    let roots = roots();
+    let daemons = [start(&roots.from), opened(start(&roots.to)).await];
+    lay_fifteen(&daemons[0]).await;
+    let file = exported(&roots.from, &NAMED, &roots.file);
+    let whole = done([15, 17, 8], 0);
+    let there = |from: &Path| import_of(&roots.to, &INTO, from, &BOTH);
+    assert_eq!(there(&roots.file), whole);
+    let back = roots.state.path().join("back");
+    exported(&roots.to, &INTO, &back);
+    for act in ["archive", "delete-memory", "restore"] {
+        set(&roots.from, act, &NAMED);
+    }
+    assert_eq!(import_in(&roots.from, &roots.file, &BOTH), held(2, 0));
+    assert_eq!(import_in(&roots.from, &back, &BOTH), whole);
+    let again = roots.state.path().join("again");
+    let returned = exported(&roots.from, &NAMED, &again);
+    assert_eq!(placed(&returned), placed(&file));
+    let old = ids_of(&file).concat();
+    let new = ids_of(&returned).concat();
+    assert!(!new.iter().any(|id| old.contains(id)), "{new:?}");
+
+    assert_eq!(live(&roots.to, &INTO), 14);
+    assert_eq!(there(&again), whole);
+    assert_eq!(live(&roots.to, &INTO), 28);
+
+    let third = ["--workspace", "workspace-c"];
+    let beside = import_of(&roots.from, &third, &roots.file, &BOTH);
+    assert_eq!(beside, whole);
+    assert_eq!(payload(&roots.from, "shared2"), marker());
+    let key = new_id("mem", &term_of(&unmapped_root(third[1])), "shared2");
+    assert_eq!(payload(&roots.from, &key)["summary"], prose("shared2", 12));
+    for daemon in daemons {
+        daemon.shutdown();
+    }
+}
+
+/// A memory that was corrected twice, a retired one and a live one go to another id. A later file of the same workspace has
+/// one more correction of the first and the retirement of the live one, and its import finds both. Each export of the
+/// target has the records of the file that was read in last, and a Read of the first one's new key answers its newest text.
+///
+/// Rejects an import that gives a line's own ids anew and keeps the one that it replaces, and one that retires by the
+/// file's id.
+#[tokio::test]
+async fn a_later_file_finds_the_records_that_stand_under_new_keys() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let first = [
+        line("first", 1, "", "corrected", ""),
+        line("gone", 1, "", "retired", ""),
+        line("later", 1, "", "live", ""),
+        line("second", 2, "first", "corrected", ""),
+        line("third", 3, "second", "live", ""),
+    ];
+    let mut further = first.to_vec();
+    further[2] = line("later", 1, "", "retired", "");
+    further[4] = line("third", 3, "second", "corrected", "");
+    further.push(line("fourth", 4, "third", "live", ""));
+    for (lines, name) in [(&first[..], "one"), (&further, "two")] {
+        let file = whole(lines);
+        std::fs::write(&roots.file, &file).unwrap();
+        let ended = import_of(&roots.to, &INTO, &roots.file, &[]);
+        assert_eq!(ended, done([3, lines.len(), 0], 0));
+        let moved = exported(&roots.to, &INTO, &roots.state.path().join(name));
+        assert_eq!(placed(&moved), placed(&file));
+    }
+    let key = new_id("mem", &term_of(&unmapped_root(RECEIVER)), "first");
+    let members = json!({"workspace": RECEIVER});
+    let read = &parsed(&read_as(&roots.to, &members, "ada", &[(key, 4)]))[0];
+    assert_eq!(read["content"]["summary"], prose("fourth", 12), "{read}");
+    daemon.shutdown();
 }
 
 /// A wrong argument is a usage error with status 2 that repeats no value, and each value at its bound passes the parser. A

@@ -1740,7 +1740,9 @@ beside it is not reached and keeps its text until it is erased by its own id; th
 wrote with the memory tool and that a correction replaced. No list shows such a row today; where the key may stand
 in one, [delete the project's memory](#deleting-one-projects-memory). A file that `workspace export` wrote before the
 erase can still hold the value; delete it yourself. Where that file was imported under another data root, erase the
-memory there too, by the same key. Then set `memory.auto_capture` to `true` again
+memory there too: by the same key where it was read in under the workspace that it came from, and otherwise by the key
+that it has there, which a search for its name or its text in that workspace shows. Then set `memory.auto_capture` to
+`true` again
 and, in a new session, state the rule that you keep, without the value.
 
 For a rule that you stated in a project of yours, with its id from the list and the daemon running, from the directory in
@@ -1878,15 +1880,22 @@ guesses the name can confirm it. The command leaves out, and counts in its line,
 marked as stale or disputed, by you, by an agent or by Eidnara, or that an earlier version's rules admitted, whose text
 was erased, that was merged into another, that an accepted proposal of Eidnara's review made or revised, or that records
 a command that failed. A sentence of yours that the review recorded is your memory and stands in the file. The file is
-JSON lines: one line for each revision, between a first line that names the form and its version and a last line with
-the number of revisions and a digest. The digest is the SHA-256 of every line ahead of the last. A reader of another
+JSON lines: one line for each revision, between a first line that names the form, its version and the workspace that the
+file was written from, and a last line with the number of revisions and a digest. The first line names the workspace by a
+digest of its id, or of the project's path, by which someone who guesses either can confirm it. The digest is the SHA-256
+of every line ahead of the last. A reader of another
 version refuses the file. Keep the file
 as you keep the data root: it holds the memories' text as this build gives it out. An erase or a delete does not reach
 this file.
 
 Under the other data root, store the file: `eidnara-host workspace import --workspace <id> --operator <id> --from
 <file>`. For a project that a harness works in, give the import `--directory` with the project's root, which then names
-the project in the id's place. Each memory keeps its key and its revisions. A memory kept for one person follows only
+the project in the id's place. Each memory keeps its revisions. It keeps its key where the file is read in under the
+workspace that it was written from: the same id, or with `--directory` the project at the same path. Under any other
+workspace, a clone of the project at another path among them, each memory gets a key of the workspace that receives it,
+the same at every run, and a key that a host saved for it ends there. A file that is written under the new id and read in
+under the old one brings each memory as a new record: read it into a workspace whose memory was deleted, or it holds each
+memory twice. A memory kept for one person follows only
 where you name the new person for the old one with `--principal <old>=<new>`; the others are left behind and counted,
 since the same name under two data roots can be two people. `<old>` ends at the first `=`. A memory of the workspace
 keeps its author only where the import that stores it names that person. A live memory that the import stored stands in
@@ -1898,8 +1907,10 @@ mark, it stops at that memory. A later import names each person that an earlier 
 name. Where the line says that the daemon refused a memory, restore the workspace in the old place, mark that memory as
 stale or erase it there, and archive the workspace and export it again to a new file, which leaves the memory out. A
 correction does not help, since the file holds every revision. An earlier text of it that the import stored stands in
-the new place until you erase it there. The file is no way back from a delete or an erase under the data root that it
-came from: the keys are still taken there, so an import stops and stores nothing of what was erased.
+the new place until you erase it there. The file is no way back from a delete or an erase in the workspace that it came
+from, or in one that an import of it wrote to: the keys are still taken there, so an import under that workspace stops
+and stores nothing of what was erased. Under any other workspace the import gives new keys and stores what the file
+holds, a text among it that was erased in the old place.
 
 When the file is stored and checked under the other data root, end the memory here with `workspace delete-memory` and
 then `workspace restore`; until the restore a write under the id is refused with `admission_policy`.
