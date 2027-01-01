@@ -13,10 +13,13 @@ import { type ConfigKeySource, parseWrittenConfig, shownFilePath } from "./schem
 /** A name that has the form of a token: `${NAME}` or `%NAME%` anywhere in it, `$NAME` at its start, `<name>` as the whole of it, or `{env…}` and `{file…}` in a spelling that no loader replaces. */
 const TOKEN_FORM = /^\$|\$\{|%[A-Za-z_][A-Za-z0-9_]*%|^<[^<>@]*>$|\{\s*(?:env|file)\b/i;
 
-/** Whether the file at `path`, of which no setting is taken, holds a `principal` at its top; also `false` where it cannot be read or parsed. */
+/**
+ * Whether the file at `path`, of which no setting is taken, holds a `principal` at its top; also `false` where it cannot be read or
+ * parsed, or is a symbolic link: the target of one can be on a disk that does not answer, and no file that is not read holds a load.
+ */
 function writesName(path: string): boolean {
     try {
-        const text = readRegularFileSync(path, MAX_CONFIG_TIER_BYTES);
+        const text = readRegularFileSync(path, MAX_CONFIG_TIER_BYTES, { noFollow: true });
         checkNesting(text);
         return parseWrittenConfig(text)?.principal !== undefined;
     } catch {
@@ -65,8 +68,8 @@ export function takeNameWarnings(
     const beside = user?.unreadBeside && user.path.slice(0, -1);
     if (beside && writesName(beside))
         tell("user", unread(beside), `[user config] ${user.unreadBeside}`);
-    // A file at the same path is the one that is read. One that a link gives a second name is read once more here, and has no
-    // name either: one that it had would be in force.
+    // A file at the same path is the one that is read. Where the file that is read is a link to this one, or a second name of
+    // it, this one is read once more here, and has no name either: one that it had would be in force.
     const own = fileUnderOwnHome();
     if (own && own !== place && writesName(own)) tell("user", unread(own));
     return told;
