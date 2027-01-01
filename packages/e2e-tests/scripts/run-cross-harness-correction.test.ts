@@ -24,7 +24,7 @@ const DECISION = "The qilvane exporter writes its frames to the queue marrow-one
 const REVISION = "The qilvane exporter writes its frames to the queue tindle-two.";
 const CORRECTION = "The qilvane exporter writes its frames to the queue brack-three.";
 const README = readFileSync(join(import.meta.dir, "../../../README.md"), "utf8");
-const VERSION = /run once, headless, on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
+const VERSION = /run headless on `(\d+\.\d+\.\d+)`/.exec(README)?.[1] ?? "no version";
 
 /** A call of the tool mode, as a fault reads it. */
 interface Call {
