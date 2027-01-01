@@ -1333,7 +1333,8 @@ terminal on
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#failOpenPrefix`).
 No new acknowledgment basis is promoted. Otherwise serve raw. Where
 `answersLater` reads the failed call as `failed`, or the daemon answers
-`transform_failed`, or `store_load_failed` to the look for the boundary, with a
+`transform_failed` or `authority_project_resolution_failed`, or
+`store_load_failed` to the look for the boundary, with a
 sentence of SQLite for a store that cannot be written or is damaged
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#STORE_FAULT`),
 the first history message of the reused values goes out as a copy that ends with

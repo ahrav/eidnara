@@ -1245,9 +1245,11 @@ const STORE_FAULT = saidByStore(
     `${UNWRITTEN_SENTENCES}|database disk image is malformed|malformed database schema [^]*|file is not a database`,
 );
 
-/** Whether the daemon answered `code` for a {@link STORE_FAULT}. */
-const isStoreFault = (error: unknown, code: string): boolean =>
-    isHostCallError(error) && error.code === code && STORE_FAULT.test(error.message);
+/** Whether the daemon answered one of `codes` for a {@link STORE_FAULT}. */
+const isStoreFault = (error: unknown, ...codes: string[]): boolean =>
+    isHostCallError(error) && codes.includes(error.code ?? "") && STORE_FAULT.test(error.message);
+/** The daemon's code for a pass whose read of the project that it goes by failed, with the words of its store. */
+const PROJECT_UNREAD = "authority_project_resolution_failed";
 
 /** Why a request was refused, where the next one of its session can be refused for the same. */
 function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined {
@@ -1265,6 +1267,8 @@ function refusalCause(error: unknown): Exclude<RefusalCause, "half"> | undefined
         // The store or the daemon can fail for another cause as well, and pass by.
         case "transform_failed":
             return STORE_UNWRITTEN.test(error.message) ? "unwritten" : "failed";
+        case PROJECT_UNREAD:
+            return STORE_UNWRITTEN.test(error.message) ? "unwritten" : undefined;
         case "invalid_params":
         case "internal_error":
             return "failed";
@@ -3378,7 +3382,7 @@ export function createTransformSessionClient(
                 later === "failed" ||
                 (caught instanceof PassDeclined
                     ? caught.isStoreFault
-                    : isStoreFault(caught, "transform_failed"));
+                    : isStoreFault(caught, "transform_failed", PROJECT_UNREAD));
             if (hasBegun && hasTold !== "without" && !isOver) tellWait("without");
             if (error instanceof PassDeclined || signal.aborted) {
                 decision = error instanceof PassDeclined ? `declined:${error.reason}` : "cancelled";

@@ -13836,6 +13836,13 @@ describe("eidnara hook", () => {
                     ["store: storage backend: disk I/O error", UNWRITTEN, HISTORY],
                     [`${FULL}; storage backend: interrupted`, UNWRITTEN, HISTORY],
                     [`${engine} interrupted; storage backend: disk I/O error`, UNWRITTEN, HISTORY],
+                    // A read ahead of the pass has a code of its own.
+                    [
+                        "store: storage backend: disk I/O error",
+                        UNWRITTEN,
+                        HISTORY,
+                        "authority_project_resolution_failed",
+                    ],
                     [LOST, failed(KEPT), whole],
                     // Every word that stands ahead of the engine's, and another sentence of it.
                     [`${engine} no such table: cache_state`, failed(KEPT), whole],

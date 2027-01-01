@@ -179,6 +179,13 @@ async fn a_pass_whose_store_write_fails_answers_with_the_engines_sentence() {
     let look = || daemon.outcome(json!({"method": "transform.boundary", "session_id": SESSION}));
     assert!(matches!(look().await, PreparedOutcome::Response(_)));
     let store = daemon.memory_store().unwrap();
+    // The read of the pass's project, ahead of its work, has a code of its own and the store's words.
+    store.fail_next_authority_route_read_for_test();
+    let PreparedOutcome::Error { code, message } = pass().await else {
+        panic!("the pass was served without its project");
+    };
+    assert_eq!(code, "authority_project_resolution_failed");
+    assert!(message.starts_with("store: storage backend: "), "{message}");
     // The first page of the file is overwritten and then dropped from the cache, so the next read of it meets the damage.
     // In that order: what a served pass leaves to a thread behind it can read the page into the cache again.
     store
