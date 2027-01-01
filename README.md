@@ -176,7 +176,13 @@ sessions, and a long session keeps working inside its context window where the h
   it holds neither a memory, a message, a conditional note
   nor a note of that session has the checkout's, unless its own settings file turns memory or capture off. `git init` in a folder begins a
   project of its own: what you stated there under the checkout stays with the checkout, and what is kept for the folder
-  itself goes with the new project. A new project at the path of an earlier one is given the earlier one's statements.
+  itself goes with the new project. Each message goes to the project that its session was in as you typed it, also where
+  it is handed in only behind the `git init` or a new start of the harness. A session that is open in OpenCode stays
+  with the checkout until OpenCode starts again. Where the folder of an earlier project is no project of its own any
+  more, or a link to another one, by the time a message is handed in, that message is stored nowhere, unless the project
+  is back within 48 hours; OpenCode then looks again at its next start. The same holds for a message that the daemon
+  refuses for an earlier project, since it takes the messages of a session for one project alone. A new project at the
+  path of an earlier one is given the earlier one's statements.
   Marking one stale by its id, or erasing it by its object id as [Erasing one memory](#erasing-one-memory) says, takes
   it out of the block. A session that began in another folder can be refused in this one: its messages are then not
   queued for new memory. Eidnara says so. So can a
@@ -395,7 +401,8 @@ sessions, and a long session keeps working inside its context window where the h
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. In either harness a notice says once in each outage that a request went out without the project's memory, or
-  in OpenCode on the form sent last, because the daemon was not up yet or gave no answer, and once more when it is back:
+  in OpenCode on the form sent last, because the daemon was not up yet or gave no answer. Where the memory goes behind
+  that form in the same outage, OpenCode says that too. Another notice says when the daemon is back:
   behind a daemon that gave no answer at the first request that it serves, and behind one that was not up at the first
   request that carries the memory again.
   A fold that an earlier version of Eidnara wrote holds the project memory of that day as well: while it is the

@@ -2571,7 +2571,8 @@ serve versions 1 and 2 already.
 
 ### D115. While the daemon is not up, the plugins say so by what a failed call says of it
 
-- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105.
+- State: in force with the pull request that adds this entry. It adds to D41, D84 and D105. Since #2344 its limit of one
+  notice a session holds no longer: an outage is told anew once the end of the one before it was told.
 - Choice: *not up* is a failed call that the transport reads as `starting`, or as `absent` where no route of the
   session stands. Pi's footer, OpenCode's toast, a notice on the first request without the project's memory, one on the
   first that has it again, and `/eidnara-status` go by that. Neither plugin keeps a state of the daemon's start. A call
