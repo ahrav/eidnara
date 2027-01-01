@@ -677,6 +677,8 @@ async function walk(
             throw new Error(`${point} the daemon ${isUp ? "runs" : "does not run"}`);
         let queue: CaptureJob[] = [];
         let given: (readonly [name: string, text: string])[] = [];
+        // Pi's session only grows, so a record of the plugin's that stands ahead of the search stands in what it reads.
+        const ahead = harness === "Pi" ? (session.recordsNow().split("\n")[0] ?? "") : "";
         const found = await scanEach(
             root,
             [
@@ -702,14 +704,15 @@ async function walk(
             },
         );
         if (host.hasLostOutput()) throw new Error("a part of the daemon's output reached no log");
-        // Each text came from its source: it holds what that is known to hold by now. Pi's session only grows, so its first
-        // record of the plugin's stood at the search. OpenCode's store has the plugin's held reading behind one turn, until
-        // the plugin ends it: where the store still has it now, the search's own reading of the store had it too.
-        const stands = session.recordsNow();
-        const isHeld = point === "behind one turn" && stands.includes(CAPTURED_FACT);
+        // Each text came from its source: it holds what that is known to hold by now. OpenCode's store has the plugin's
+        // held reading behind one turn, from ahead of this search until the plugin ends it: where the store still has it
+        // behind the search, the search's own reading of the store had it too.
+        const isHeld =
+            harness === "OpenCode" &&
+            point === "behind one turn" &&
+            session.recordsNow().includes(CAPTURED_FACT);
         requireSources(point, given, {
-            [RECORDS]:
-                harness === "Pi" ? (stands.split("\n")[0] ?? "") : isHeld ? CAPTURED_FACT : "",
+            [RECORDS]: isHeld ? CAPTURED_FACT : ahead,
             [ASKED]: CAPTURED_FACT,
             [PRINTED]: session.prints,
             [DAEMON]: "daemon: ",
