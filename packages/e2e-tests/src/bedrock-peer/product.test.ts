@@ -75,7 +75,11 @@ describe("the start of a Bedrock product", () => {
                 return {} as HermeticHostStack;
             },
         );
-        const given = { daemonConfig: { source_capture: {} }, dataDir: "/elsewhere" };
+        const given = {
+            daemonConfig: { source_capture: {} },
+            productionSearchManifest: "/a/payload-manifest.json",
+            dataDir: "/elsewhere",
+        };
         try {
             await product.startHost("/data", "/fixture");
             await product.startHost("/data", "/fixture", { daemonConfig: undefined });
@@ -84,10 +88,15 @@ describe("the start of a Bedrock product", () => {
             await product.stop();
         }
         const model = { history_summarizer: { module_model: MODEL_REF } };
-        expect(started.map(({ dataDir, daemonConfig }) => [dataDir, daemonConfig])).toEqual([
-            ["/data", model],
-            ["/data", model],
-            ["/data", { ...model, ...given.daemonConfig }],
+        const taken = started.map((options) => [
+            options.dataDir,
+            options.daemonConfig,
+            options.productionSearchManifest,
+        ]);
+        expect(taken).toEqual([
+            ["/data", model, undefined],
+            ["/data", model, undefined],
+            ["/data", { ...model, ...given.daemonConfig }, given.productionSearchManifest],
         ]);
     });
 
