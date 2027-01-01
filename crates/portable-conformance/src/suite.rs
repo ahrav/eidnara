@@ -82,7 +82,7 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory, `write` on its source or `capture` on `memory` where a binding allows one
+    /// where it states a caution or hides a memory in another run than [`run_with_marks`], `write` on its source or `capture` on `memory` where a binding allows one
     /// and Read on `memory` where a Find states `user_stated`, else the first that its Finds and then its Reads need. The case may
     /// lack others, and `listed_but_not_served` weighs each. A case that failed at a step is listed with a version where the run's
     /// answers show that the build serves none of the versions of which the case needs one, also where it serves another
@@ -162,6 +162,14 @@ pub fn run_dir(
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
     report(provider, cases, host_revision, Case::needs)
+}
+
+/// Runs the cases that [`Case::check`] takes as [`run`] does, for a provider whose `seed` applies a caution and a hide, the two marks, though its Bind
+/// lists no Find on [`CAUTIONED_SOURCE`](crate::CAUTIONED_SOURCE): what it must list leaves out a mark's need of that Find, which the check still weighs,
+/// and not a Find's own. A case fails at a mark that `seed` refuses, and at a Find, or a Read of `memory` or a mapped alias, that returns a hidden memory
+/// all the same. The report does not name the function, so a caller that keeps one notes it beside.
+pub fn run_with_marks(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs_without_marks)
 }
 
 /// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case

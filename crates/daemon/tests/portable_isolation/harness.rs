@@ -398,6 +398,33 @@ const IS_MARK: &str = "(message_id = '' AND text = '' AND typeof(abandoned_at_ms
 /// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
 pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 
+/// The refusal of a route by the lineage rule: the session has none on the route's project root while it has some on
+/// another, or it is another person's.
+pub const UNRESOLVED: &str = "host.session_unresolved";
+
+/// The body of a `state_sync` that imports `segments`, each over the next two of the messages `m-1`, `m-2` and on, and sets
+/// the boundary behind the last.
+pub fn import(segments: &[&str]) -> Value {
+    let written = segments.iter().enumerate().map(|(index, text)| {
+        let end = 2 * (index + 1);
+        json!({
+            "sequence": index + 1,
+            "start_message": end - 1,
+            "end_message": end,
+            "start_message_id": format!("m-{}#0", end - 1),
+            "end_message_id": format!("m-{end}#0"),
+            "content": text,
+            "p1": text,
+        })
+    });
+    json!({
+        "shadow_generation": 0,
+        "expected_shadow_seq": 0,
+        "seed_boundary_id": format!("m-{}#0", 2 * segments.len()),
+        "history_segments": written.collect::<Vec<_>>(),
+    })
+}
+
 /// The session that a plugin's calls name where a probe has none of its own.
 const PLUGIN_SESSION: &str = "plugin-session";
 

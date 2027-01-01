@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
 use super::harness::{
-    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, Who, content, ended, found, real_build,
-    replies, set,
+    ALIKE, BEACON, KERNEL_STORE, Session, Site, Table, UNRESOLVED, Who, content, ended, found,
+    import, real_build, replies, set,
 };
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
@@ -304,9 +304,6 @@ async fn ids_that_read_alike(site: &Site, table: &mut Table) {
     }
 }
 
-/// The refusal of a route on whose project root the session has no lineage while it has some on another.
-const UNRESOLVED: &str = "host.session_unresolved";
-
 /// The two harness names under the profile `owned-llmrunner`, and under the profiles that the plugins send.
 const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned-llmrunner")];
 const PLUGINS: [(&str, &str); 2] = [("pi", "pi"), ("opencode", "opencode-aisdk")];
@@ -373,7 +370,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             let first = Session::open(site, &acme, plugin, &id, None).await;
             first.say(&SAID).await;
             if folded {
-                fold(&first).await;
+                fold(&first, &SAID, &[SEGMENT]).await;
             }
             let before = first.rows();
             assert!(before.contains_key("cache_state"), "{id}: {before:?}");
@@ -442,39 +439,22 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
     ]
 }
 
-/// Gives a session that said [`SAID`] the segment [`SEGMENT`], which its next pass serves in place of two messages. No
-/// model writes it: `state_sync` imports it. The first import leaves the boundary as the session's pass made it, and
-/// gives `session.recomp` a segment to reset; the second then sets the boundary.
-async fn fold(session: &Session<'_>) {
+/// Gives a session that said `said`, under the ids `m-1`, `m-2` and on, the `segments`, each of which its next pass
+/// serves in place of two messages. No model writes them: `state_sync` imports them. The first import leaves the boundary
+/// as the session's pass made it, and gives `session.recomp` segments to reset; the second then sets the boundary.
+async fn fold(session: &Session<'_>, said: &[(&str, &str)], segments: &[&str]) {
     for (method, body) in [
-        ("state_sync", import()),
+        ("state_sync", import(segments)),
         ("session.recomp", json!({"command_id": "c-0"})),
-        ("state_sync", import()),
+        ("state_sync", import(segments)),
     ] {
         let answer = session.call(method, body).await.expect("an answer");
         assert_eq!(answer["ok"], true, "{answer}");
     }
-    let served = session.say(&SAID).await;
-    assert!(served.to_string().contains(SEGMENT), "{served}");
-}
-
-/// The body of a `state_sync` that imports [`SEGMENT`] over the messages `m-1` and `m-2` and sets the boundary there.
-fn import() -> Value {
-    let segment = json!({
-        "sequence": 1,
-        "start_message": 1,
-        "end_message": 2,
-        "start_message_id": "m-1#0",
-        "end_message_id": "m-2#0",
-        "content": SEGMENT,
-        "p1": SEGMENT,
-    });
-    json!({
-        "shadow_generation": 0,
-        "expected_shadow_seq": 0,
-        "seed_boundary_id": "m-2#0",
-        "history_segments": [segment],
-    })
+    let served = session.say(said).await.to_string();
+    for text in segments {
+        assert!(served.contains(text), "{served}");
+    }
 }
 
 /// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its
@@ -996,7 +976,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it, but for
     // the list on a real build's daemon, which has no model and leaves the session to its harness's own folds.
     let listed = ("todo_state.set", list, "heron");
-    let imported = ("state_sync", import(), "falcon");
+    let imported = ("state_sync", import(&[SEGMENT]), "falcon");
     for (name, (method, body, word)) in [("6.30", &imported), ("6.31", &listed)] {
         for plugin in PLUGINS {
             let id = &format!("{name}-{}", plugin.0);

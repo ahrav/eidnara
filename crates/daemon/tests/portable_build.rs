@@ -38,6 +38,8 @@ mod sequences;
 mod shared_cases;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
+#[path = "portable_build/stating.rs"]
+mod stating;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 
@@ -60,7 +62,7 @@ use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseReport, CaseResult, Caution, Lacked,
     Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
     Statement, Step, StoreState, Stored, ThroughClient, ThroughProgram, comparison, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run, run_dir,
+    fixtures_version_2_dir, load_cases, run, run_dir, run_with_marks,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
@@ -313,6 +315,145 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         after.filter(|case| case.result == CaseResult::Pass).count() > 0,
         "a case behind the outage"
     );
+}
+
+/// One run of a real build over nine files through a provider that states a caution and a hide by the product's own
+/// events, by the suite's function for such a provider. Seven pass, the cautions file, the host's own records beside a
+/// hidden memory and shared case 3 behind a hide among them, which a `run` reports as not served. Two are not served:
+/// `hide.json` for its own Find on the cautioned source, and shared case 2's delayed search for Find on the derived one.
+///
+/// So a scripted provider and a real build both run ten of the eleven shared files: the five here and the five of version
+/// 2, which `every_case_of_version_2_that_a_real_build_serves_passes_on_it` runs. The delayed search is the one named
+/// exception: this build searches the records themselves, so no derived state of it can lag, and by the contract no
+/// build of release 1 reaches `stale`.
+///
+/// Rejects a build that returns a hidden memory to a Find or a Read, or a memory under a caution without its label; a
+/// suite that drops the need of a Find's own source; and a count of the files here that leaves the exception out.
+#[test]
+fn a_real_build_that_is_stated_a_caution_and_a_hide_passes_seven_of_nine_files() {
+    let passing = [
+        "label-cautioned",
+        "host-records-beside-hidden",
+        "shared-case-2-in-a-repository-shared-record",
+        "shared-case-2-outside-a-repository",
+        "shared-case-3-fresh-run-behind-a-hide",
+        "shared-case-3-fresh-run-behind-a-retirement",
+        "shared-case-3-replay-and-fresh-work",
+    ];
+    let not_served = [
+        ("hide", Lacked::Capability(cautioned_find())),
+        (
+            "shared-case-2-delayed-search",
+            Lacked::Capability(derived_find()),
+        ),
+    ];
+    let mut expected: Vec<(&str, CaseResult)> = passing.map(|file| (file, CaseResult::Pass)).into();
+    expected
+        .extend(not_served.map(|(file, capability)| (file, CaseResult::NotServed { capability })));
+    let files: Vec<&str> = expected.iter().map(|(file, _)| *file).collect();
+    let names = case_names(&files);
+    let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
+    cases.retain(|case| names.contains(&case.name));
+    let build = Build::new();
+    let mut provider = stating::Stating::new(&build);
+    let report = run_with_marks(&mut provider, &cases, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert_eq!(report.cases.len(), expected.len());
+    for ((file, expected), name) in expected.iter().zip(&names) {
+        let mut cases = report.cases.iter();
+        let case = cases.find(|case| case.name == *name).expect(file);
+        assert_eq!(case.result, *expected, "{file}");
+    }
+    assert!(report.passed);
+}
+
+/// The test provider marks the pair that a statement names, on this run's daemon alone. It refuses, each ahead of a
+/// connect, a caution and a hide of the pair ahead of a correction, a hide of an existing project's memory, of a
+/// principal's own and behind its own stop, and it dials no socket that a publication names outside the root; the control
+/// is a hide of the corrected pair, which is filed. Rejects a provider that marks by the key alone, one that asks no
+/// guard, whose error behind the stop is a failed connect's, one that sends such a memory to another root or principal,
+/// whose error is the daemon's, and one that dials where a copied publication leads.
+#[test]
+fn a_mark_is_filed_on_the_pair_it_names_and_on_this_runs_daemon_alone() {
+    let build = Build::new();
+    let mut provider = stating::Stating::new(&build);
+    let opened = provider.open(None).expect("the build starts");
+    let mapped = Statement::Workspace {
+        workspace: "mapped".to_owned(),
+        directory: Some(format!("{}/p", opened.root)),
+        existing_project: true,
+        resolves: true,
+        has_repository: true,
+    };
+    for workspace in [Statement::workspace("plain"), mapped] {
+        provider.seed(&workspace).expect("a workspace");
+    }
+    let mut put = |workspace: &str| {
+        let stored = provider.seed(&recorded_put(workspace));
+        stored.expect("a put").expect("a pair")
+    };
+    let [first, of_a_project] = ["plain", "mapped"].map(&mut put);
+    let mut own = recorded_put("plain");
+    if let Statement::Put { memory, .. } = &mut own {
+        (memory.author, memory.own) = (Some("alice".to_owned()), true);
+    }
+    let own = provider.seed(&own).expect("a principal's own put");
+    let own = own.expect("a pair");
+    let correct = Statement::Correct {
+        key: first.key.clone(),
+        revision: first.revision,
+        summary: "kilo".to_owned(),
+        rationale: "corrected".to_owned(),
+    };
+    let latest = provider.seed(&correct).expect("a correction");
+    let latest = latest.expect("a pair");
+    let hide = |Stored { key, revision }: &Stored| Statement::Hide {
+        key: key.clone(),
+        revision: *revision,
+    };
+    let caution = |caution| Statement::Caution {
+        key: first.key.clone(),
+        revision: first.revision,
+        caution,
+    };
+    let of_no_pair = "no memory is stored under that pair";
+    for (refused, words) in [
+        (caution(Caution::Outdated), of_no_pair),
+        (caution(Caution::Disputed), of_no_pair),
+        (hide(&first), of_no_pair),
+        (hide(&of_a_project), "an existing project's memory"),
+        (hide(&own), "a principal's own"),
+    ] {
+        let said = provider.seed(&refused).expect_err(words).0;
+        assert!(said.contains(words), "{refused:?}: {said}");
+    }
+    // Another root's publication in the place of this root's own, which names the socket of its own directory.
+    let runtime_dir = host_runtime::runtime_dir_path(Some(&build.data_root()));
+    let publication = (runtime_dir.expect("the runtime directory")).join("connection.json");
+    let kept = build.scratch.path().join("kept.json");
+    let mut copied: Value =
+        serde_json::from_slice(&std::fs::read(&publication).expect("the publication"))
+            .expect("its JSON");
+    copied["setup_socket"] = "/made-up/run/setup.sock".into();
+    std::fs::rename(&publication, &kept).expect("the publication is kept");
+    let mut file = (std::fs::OpenOptions::new().write(true).create_new(true))
+        .mode(0o600)
+        .open(&publication)
+        .expect("another publication");
+    file.write_all(copied.to_string().as_bytes())
+        .expect("its text");
+    let dialed = provider.seed(&hide(&latest));
+    // Back ahead of the assertion, so that a failure leaves a daemon that the provider can stop.
+    std::fs::rename(&kept, &publication).expect("the publication is back");
+    let said = dialed.expect_err("another root").0;
+    assert!(said.contains("discovery_rejected"), "{said}");
+    assert_eq!(provider.seed(&hide(&latest)), Ok(None));
+    provider.stop().expect("the daemon stops");
+    let said = provider.seed(&hide(&latest)).expect_err("a stop").0;
+    assert!(said.contains("no daemon of this run"), "{said}");
 }
 
 /// The lane of generated sequences on a real build: the sequence of each seed of `0..SEQUENCES` runs on the scripted
@@ -2349,10 +2490,16 @@ fn an_operators_act_reaches_no_other_runs_daemon_and_no_workspace_of_another_cas
     for act in [&recorded_erase("o-2"), &delete("plain")] {
         assert!(provider.seed(act).is_err(), "on another root: {act:?}");
     }
+    assert!(
+        provider.head_object_id("o-2", 1).is_err(),
+        "on another root"
+    );
     assert!(!root.join("calls").exists());
     std::fs::remove_dir(&root).expect("the other root goes");
     std::fs::rename(&kept, &root).expect("the root is back");
     assert_eq!(acts(), 0);
+    let head = provider.head_object_id("o-2", 1);
+    assert_eq!(head.expect("the root is back"), "o-2");
     provider
         .set_store(&StoreState::Restarted)
         .expect("a restart");

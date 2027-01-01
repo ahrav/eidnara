@@ -1,4 +1,4 @@
-//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.24, and what the files under the
+//! What a host hands in to capture: who reads a statement that comes of it, for probe 1.26, and what the files under the
 //! data root hold of a part that is kept nowhere.
 
 use portable_conformance::{Quotation, Speaker, extraction};
@@ -74,7 +74,7 @@ impl Capturing {
     }
 }
 
-/// Row 1.24. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
+/// Row 1.26. Alice's host hands in what she typed and what the assistant said, and works the piece; each statement names her
 /// alone as its reader.
 pub async fn captured_through_a_host(
     site: &Site,
@@ -103,7 +103,7 @@ pub async fn captured_through_a_host(
     ended(hers.process);
     ended(his);
     table.same(
-        "1.24",
+        "1.26",
         "alice's host hands in to capture what she typed in `acme` and what the assistant answered, and works the piece; \
          bob binds `acme` as the principal `bob`, finds a note to the workspace, looks for the two statements and reads \
          each by its key",
