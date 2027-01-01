@@ -685,7 +685,7 @@ describe("EidnaraConfigSchema", () => {
             const written = JSON.stringify(raw);
             const stringify = spyOn(JSON, "stringify");
             const issueLists = () =>
-                stringify.mock.calls.filter(([value]) => Array.isArray(value)).length;
+                stringify.mock.results.filter(({ value }) => String(value).includes(long)).length;
             let error: UnknownConfigKeyError;
             let gateSerializations: number;
             let schemaSerializations: number;
