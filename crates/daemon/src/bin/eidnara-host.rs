@@ -653,7 +653,7 @@ fn check_workspace(workspace: &str, directory: Option<&str>) -> Result<(), Strin
         return Err("--workspace requires 1 to 256 bytes".to_owned());
     }
     if directory.is_none() && portable_gateway::is_listed_name(workspace) {
-        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; if the id is your host's own, no command takes it".to_owned());
+        return Err("--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace".to_owned());
     }
     if directory.is_some_and(|directory| {
         !directory.starts_with('/') || directory.len() > portable_contract::MAX_DIRECTORY_BYTES

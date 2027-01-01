@@ -605,7 +605,7 @@ fn a_wrong_argument_of_show_is_a_usage_error() {
 }
 
 /// What each act says to a name that `eidnara projects` prints, given as `--workspace` with no directory.
-const LISTED: &str = "--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; if the id is your host's own, no command takes it";
+const LISTED: &str = "--workspace holds a name that `eidnara projects` prints, which is no workspace's id: for a project add --directory with its folder, and for a workspace that a host keeps give the id that the host binds; an id of this spelling that is your host's own is refused alone by every `workspace` command, and beside a folder `show` takes it and prints the folder's project, not that workspace";
 
 /// Two projects that a route of no harness wrote to, one with six memories and one with two, stand under the digests of
 /// their roots alone, which the list of projects reads from the store and prints behind `project:`. Given as
@@ -713,15 +713,17 @@ async fn each_act_refuses_the_listed_name_and_the_six_memories_stand() {
         let command = workspace_command(&root, act, &[&beside(another), &further[..]].concat());
         let act = act.split('-').next().unwrap();
         let line = format!(
-            "eidnara-host workspace: {act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; give the folder of the project that you mean; if the id is your host's own, no command takes it: give another one beside this folder; nothing was written\n"
+            "eidnara-host workspace: {act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written\n"
         );
         assert_eq!(ended_under(&root, command), (1, String::new(), line));
     }
     assert_eq!(show_in(&root, &beside(another)), line(6, &checkout, listed));
     unwritten();
     counted(6);
-    // The folder's own name goes on: an erase takes one of the six, and through a link to the folder the delete takes
-    // the rest. The name is held to the root that the route serves, and not to the path as it was given.
+    // The folder's own name goes on: `show` prints the six under it, an erase takes one of them, and through a link to
+    // the folder the delete takes the rest. The name is held to the root that the route serves, and not to the path as
+    // it was given.
+    assert_eq!(show_in(&root, &beside(listed)), line(6, &checkout, listed));
     let erase = [&beside(listed)[..], &["--operator", "o", "--key", "rule0"]].concat();
     let (status, _, stderr) = run("erase-record", &erase);
     assert_eq!(status, 0, "{stderr}");

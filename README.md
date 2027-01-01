@@ -965,7 +965,9 @@ What a fresh install does:
   given it alone as `--workspace` refuses it. For a project, add its folder with `--directory`: `show` then prints the
   folder's own name as `project`, and every other command goes on only where the name given is that one. A row can
   also be a workspace that a host keeps under an id of its own: it has no folder, the list does not tell the two apart,
-  and the id that its host binds alone reaches it. The digest without `project:` is taken as such an id, and what a
+  and the id that its host binds alone reaches it. Where a host spelled its id as the list prints a project, every
+  `workspace` command refuses it alone, beside a folder `show` takes it and counts the folder's project, and none
+  reaches that workspace. The digest without `project:` is taken as an id of a host's, and what a
   command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the digest of a root
   that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
   written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a

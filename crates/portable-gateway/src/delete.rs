@@ -218,7 +218,7 @@ pub(crate) fn names_another(workspace: &str, root: &Path) -> bool {
 pub(crate) fn refused_another(act: &str, root: &Path) -> String {
     let listed = shared_scope(root);
     format!(
-        "{act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; give the folder of the project that you mean; if the id is your host's own, no command takes it: give another one beside this folder; nothing was written"
+        "{act} refused: the list of projects names that folder's project {listed}, and --workspace holds another name of the list; nothing was written"
     )
 }
 
