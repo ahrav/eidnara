@@ -238,7 +238,7 @@ describe("a session whose requests are refused", () => {
         [
             "where the last output goes out once more",
             [foldReply(null), shape, away, shape],
-            ["applied", undefined, undefined, "form"],
+            ["applied", undefined, "not up", "form"],
         ],
         [
             "under a code that refuses too",
@@ -1015,7 +1015,7 @@ describe("transform session client over plain data", () => {
         [
             "silence",
             new HostCallError("outcome_unknown", "no answer", "request_deadline"),
-            { gotNoAnswer: true },
+            { noAnswer: "silent" },
         ],
     ] as const)("tells of the daemon's %s where the look at what was served last fails or begins anew", async (_what, error, member) => {
         const refusal: Reply = () => {
@@ -2183,7 +2183,7 @@ describe("a request that would pass the model's limit", () => {
             expect(await send()).toEqual({
                 kind: "declined",
                 servedLastApplied: false,
-                gotNoAnswer: true,
+                noAnswer: "silent",
             });
             expect(told).toEqual(["begins", "without"]);
         });
@@ -4221,7 +4221,7 @@ describe("a request that the daemon does not answer", () => {
             looks.push(() => {
                 throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
             });
-            expect(await send()).toEqual(bare);
+            expect(await send()).toEqual({ ...bare, noAnswer: "lost" });
             expect(told).toHaveLength(2);
             // A last try that is under way when the wait ends says what the try ahead of it said.
             const cut = lone(longHost(11), { forMs: 40, everyMs: 0, lastMs: 0 }, isServed);
@@ -4234,7 +4234,7 @@ describe("a request that the daemon does not answer", () => {
         warm.looks.push(page);
         warm.passes.push(foldReply(null), lost);
         expect((await warm.send()).kind).toBe("applied");
-        expect(await warm.send()).toEqual({ kind: "declined", servedLastApplied: true });
+        expect(await warm.send()).toEqual({ ...bare, servedLastApplied: true, isNotUp: true });
     });
 
     const unanswered: Reply = () => {
@@ -4246,7 +4246,7 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a mark that a run leaves for the ones behind it, and one that the last form takes away.
     it("says that the daemon gave no answer by the last run of the pass alone, whatever went out", async () => {
-        const said = { kind: "declined", servedLastApplied: false, gotNoAnswer: true } as const;
+        const said = { kind: "declined", servedLastApplied: false, noAnswer: "silent" } as const;
         const bare = { kind: "declined", servedLastApplied: false } as const;
         for (const [last, outcome] of [
             [foldReply({ mid: "m8", sequence: 1 }), undefined],
@@ -4258,7 +4258,7 @@ describe("a request that the daemon does not answer", () => {
             const { kind, ...rest } = await send();
             expect(passes).toEqual([]);
             if (outcome) expect({ kind, ...rest }).toEqual(outcome);
-            else expect([kind, "gotNoAnswer" in rest]).toEqual(["applied", false]);
+            else expect([kind, "noAnswer" in rest]).toEqual(["applied", false]);
         }
         // The walk of the anchors is asked of the daemon as well, and the harness's own summary is no request of the session.
         const { send, looks } = lone(longHost(1), NOW, true);
@@ -4277,23 +4277,28 @@ describe("a request that the daemon does not answer", () => {
 
     // Rejects a mark for every wait that ends, and none for a call that the daemon has.
     it.each([
-        ["that the daemon has", new HostCallError("outcome_unknown", "cut", "aborted"), true],
+        ["that the daemon has", new HostCallError("outcome_unknown", "cut", "aborted"), "silent"],
         [
             "whose time ran out with it",
             new HostCallError("outcome_unknown", "late", "request_deadline"),
-            true,
+            "silent",
         ],
         [
             "whose connection was lost",
             new HostCallError("outcome_unknown", "lost", "generation_retired"),
-            false,
+            "lost",
         ],
-        ["that was not sent yet", new HostCallError("not_sent", "cut", "aborted"), false],
-    ])("the end of a wait cuts off a call %s", async (_call, why, isUnanswered) => {
+        [
+            "whose route the daemon closed",
+            new HostCallError("outcome_unknown", "closed", "route_gone"),
+            undefined,
+        ],
+        ["that was not sent yet", new HostCallError("not_sent", "cut", "aborted"), undefined],
+    ] as const)("the end of a wait cuts off a call %s", async (_call, why, noAnswer) => {
         const said = {
             kind: "declined",
             servedLastApplied: false,
-            ...(isUnanswered ? { gotNoAnswer: true } : {}),
+            ...(noAnswer ? { noAnswer } : {}),
         } as const;
         await onStoppedClock({ jest, spyOn }, async (advance) => {
             const cutOff: Reply = () => {

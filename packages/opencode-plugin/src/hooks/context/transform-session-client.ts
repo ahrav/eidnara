@@ -41,10 +41,11 @@ import {
 } from "./invocation-budget";
 import {
     answersLater,
-    gotNoAnswer,
     isModuleTransportGenerationChangedResult,
     isNotUp,
     type Later,
+    type NoAnswer,
+    noAnswerOf,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
     wasSent,
@@ -919,8 +920,8 @@ export class PassDeclined extends Error {
     later: Later | "unasked" | undefined;
     /** Whether the daemon had the call that failed. */
     wasSent = false;
-    /** What {@link gotNoAnswer} says of the call that failed, or that the end of a wait cut off a call that was sent. */
-    gotNoAnswer = false;
+    /** What {@link noAnswerOf} says of the call that failed, or that the end of a wait cut off a call that was sent. */
+    noAnswer: NoAnswer | undefined;
     constructor(
         sessionId: string,
         readonly reason: PassDeclineReason,
@@ -1268,11 +1269,11 @@ function refusedOnceMore(
 export const NOT_UP_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon is not up yet.";
 
-/** Shown once behind {@link NOT_UP_NOTICE}, at the session's first request that has the memory block. */
+/** Shown once behind {@link NOT_UP_NOTICE} or its form for the last output, at the first request that has the memory block. */
 export const UP_AGAIN_NOTICE =
     "Eidnara's daemon is up: this request carries the project's memory again.";
 
-/** Shown once in a session whose pass was declined with `gotNoAnswer`, where the harness's own messages went out. */
+/** Shown once in a session whose pass was declined with `noAnswer`, where the harness's own messages went out. */
 export const NO_ANSWER_NOTICE =
     "This request went out without the project's memory: Eidnara's daemon gave no answer.";
 
@@ -1283,6 +1284,10 @@ export const NO_ANSWER_LAST_FORM_NOTICE =
 /** Shown once behind either of them, at the first request that the daemon serves, with a memory block or without one. */
 export const ANSWERS_AGAIN_NOTICE =
     "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
+
+/** {@link NOT_UP_NOTICE} where the last output went out once more. */
+export const NOT_UP_LAST_FORM_NOTICE =
+    "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
 
 /** What the gate read of a request that it declined, for {@link overLimitNotice}. */
 export interface OverLimit {
@@ -1328,21 +1333,21 @@ export type TransformPassOutcome =
           readonly sessionUnresolved?: string;
           /**
            * The harness's own messages were left as they are a second time in a row in a session that is
-           * known to have a summary, and nothing was said of it but `isNotUp` or `gotNoAnswer`.
+           * known to have a summary, and nothing was said of it but `isNotUp` or `noAnswer`.
            */
           readonly isBareAgain?: true;
           /** The session's requests are refused for this, and the next one will be as well. */
           readonly refusedFor?: RefusalCause;
           /**
-           * The harness's own messages were left as they are, since the daemon is not up yet. A plugin that says so says
-           * neither `overLimit` nor `isBareAgain` of the pass.
+           * The daemon is not up yet, whatever went out. A plugin that says so says neither `overLimit` nor `isBareAgain`
+           * of the pass.
            */
           readonly isNotUp?: true;
           /**
-           * The daemon is there and gave the last run of the pass no answer, whatever went out. It stands in the place of
-           * `isNotUp`, and a plugin that says so says nothing else of what the request lacks.
+           * The last run of the pass got no answer, whatever went out. It stands in the place of `isNotUp`, and a plugin that
+           * says so says nothing else of what the request lacks.
            */
-          readonly gotNoAnswer?: true;
+          readonly noAnswer?: NoAnswer;
       };
 
 export interface TransformSessionClient {
@@ -1832,7 +1837,7 @@ export function createTransformSessionClient(
                 source.turn?.aborted ? "stopped" : rerun?.ahead ? "summary_late" : "answer_late",
             );
             const isCut = isHostCallError(cut) && cut.code === "aborted" && wasSent(cut);
-            end.gotNoAnswer = isCut || gotNoAnswer(cut);
+            end.noAnswer = isCut ? "silent" : noAnswerOf(cut);
             return end;
         };
         // Clearing a session replaces its state object; supersession, clearing, and ordinal invalidation abort the capture lease.
@@ -2492,7 +2497,7 @@ export function createTransformSessionClient(
                     );
                     failed.later = answersLater(error);
                     failed.wasSent = wasSent(error);
-                    failed.gotNoAnswer = gotNoAnswer(error);
+                    failed.noAnswer = noAnswerOf(error);
                     throw failed;
                 }
                 assertCurrentPass();
@@ -3492,9 +3497,10 @@ export function createTransformSessionClient(
                 const wasMet = error instanceof PassDeclined ? error.wasSent : wasSent(error);
                 // A try that the end of the wait cut off says what a daemon without an answer says, where the wait told of one.
                 const said = reason === "answer_late" && rerun?.absent?.isTold ? "absent" : later;
-                if (refusal instanceof PassDeclined ? refusal.gotNoAnswer : gotNoAnswer(refusal))
-                    deliveries.outcome = { ...deliveries.outcome, gotNoAnswer: true };
-                else if (isWhole && !wasMet && isNotUp(options.moduleClient, sessionId, said))
+                const noAnswer =
+                    refusal instanceof PassDeclined ? refusal.noAnswer : noAnswerOf(refusal);
+                if (noAnswer) deliveries.outcome = { ...deliveries.outcome, noAnswer };
+                else if (!wasMet && isNotUp(options.moduleClient, sessionId, said))
                     deliveries.outcome = { ...deliveries.outcome, isNotUp: true };
                 const isQuiet =
                     !isTooLong &&

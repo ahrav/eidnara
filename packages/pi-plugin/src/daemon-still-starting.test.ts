@@ -376,7 +376,7 @@ it("a_daemon_that_gave_no_answer_is_told_once_as_the_cause_and_once_at_the_first
         { kind: "declined", servedLastApplied: false, refusedFor: "form" },
         "pi",
     ) as string;
-    type Answer = "no answer" | "not up" | "refuses" | "no block" | "served" | "a summary";
+    type Answer = "no answer" | "lost" | "not up" | "refuses" | "no block" | "served" | "a summary";
     const FOLDS = { history_summarizer: { model: "fixture/deterministic" } };
     const untold: [Answer, string[]][] = [
         ["a summary", []],
@@ -419,6 +419,16 @@ it("a_daemon_that_gave_no_answer_is_told_once_as_the_cause_and_once_at_the_first
             ],
         ],
         [
+            "a daemon that was lost behind the request",
+            FOLDS,
+            [
+                ["a summary", []],
+                ["lost", [SILENT]],
+                ["no answer", []],
+                ["a summary", [ANSWERS]],
+            ],
+        ],
+        [
             "a session that is refused as well",
             {},
             [
@@ -442,6 +452,7 @@ it("a_daemon_that_gave_no_answer_is_told_once_as_the_cause_and_once_at_the_first
                 if (!input.method.startsWith("transform")) return passes(input);
                 if (answer === "no answer")
                     return new HostCallError("outcome_unknown", "no answer", "request_deadline");
+                if (answer === "lost") return isLost();
                 if (answer === "not up") return waitsForTheStart();
                 if (input.method === "transform.boundary") return passes(input);
                 if (answer === "refuses")

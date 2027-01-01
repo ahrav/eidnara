@@ -3466,7 +3466,7 @@ grep -q '"ok":true' answer.json`,
             "running",
             "startup_timeout",
             "startup_timeout",
-            { gotNoAnswer: true },
+            { noAnswer: "silent" },
         ],
         [
             "that was cut ahead of any look at the running daemon",

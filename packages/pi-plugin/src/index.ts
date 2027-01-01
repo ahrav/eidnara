@@ -1529,7 +1529,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { outcome } = result;
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
-            if (declined?.gotNoAnswer) unansweredSessions.add(sessionId);
+            if (declined?.noAnswer === "silent") unansweredSessions.add(sessionId);
             const refused = outcome && refusedNotice(outcome, "pi");
             const overLimit = declined?.overLimit && overLimitNotice(declined.overLimit);
             // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
@@ -1552,8 +1552,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     m.summary.includes("\n</project-memory>"),
             );
             const hasMemory = deps.projectIdentity && enabled && auto_inject.enabled;
-            const isSilent = declined?.gotNoAnswer;
-            const lacksMemory = (isSilent || declined?.isNotUp) && hasMemory && !hasOldMemory;
+            const noAnswer = declined?.noAnswer;
+            const lacksMemory = (noAnswer || declined?.isNotUp) && hasMemory && !hasOldMemory;
             const unresolved = declined?.sessionUnresolved;
             const statedWindow = windowUnderFloor(model?.contextWindow);
             const noWindow =
@@ -1562,9 +1562,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [!lacksMemory && overLimit, overLimitNoticed, overLimit ?? ""],
                 [refused, refusedNoticed, refused ?? ""],
                 [!lacksMemory && declined?.isBareAgain && !refused, bareNoticed, BARE_NOTICE],
-                [lacksMemory && !isSilent, notUpNoticed, NOT_UP_NOTICE],
+                [lacksMemory && !noAnswer, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
-                [lacksMemory && isSilent, noAnswerNoticed, NO_ANSWER_NOTICE],
+                [lacksMemory && noAnswer, noAnswerNoticed, NO_ANSWER_NOTICE],
                 [answersAgain, answersAgainNoticed, ANSWERS_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
                 [unresolved, unresolvedNoticed, `${SESSION_UNRESOLVED_NOTICE} ${unresolved}`],
@@ -2518,8 +2518,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // starts, and one that gave the turn's pass no answer can keep the route. The checkpoint can then
         // take the time limits of two calls, for which Pi would hold what the user types, so it goes on
         // behind the turn.
-        const gotNoAnswer = unansweredSessions.delete(sessionId);
-        const isAwaited = !gotNoAnswer && moduleClient.hasSessionRoute?.(sessionId) !== false;
+        const isSilent = unansweredSessions.delete(sessionId);
+        const isAwaited = !isSilent && moduleClient.hasSessionRoute?.(sessionId) !== false;
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {

@@ -9084,6 +9084,8 @@ describe("eidnara hook", () => {
             "This request went out without the project's memory: Eidnara's daemon gave no answer.";
         const SILENT_LAST_FORM =
             "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon gave no answer.";
+        const WITHOUT_LAST_FORM =
+            "This request went out on the form that Eidnara prepared last, with the project's memory as it was then: Eidnara's daemon is not up yet.";
         const ANSWERS =
             "Eidnara's daemon answers again: this request went out as Eidnara prepared it now.";
         const refusal = (servedLastApplied: boolean) =>
@@ -9095,6 +9097,7 @@ describe("eidnara hook", () => {
         const REFUSED_LAST_FORM = refusal(true);
         const kept = [
             WITHOUT,
+            WITHOUT_LAST_FORM,
             AGAIN,
             SILENT,
             SILENT_LAST_FORM,
@@ -9164,8 +9167,11 @@ describe("eidnara hook", () => {
                 "what the daemon served last",
                 [
                     ["served", []],
+                    ["not up", [WITHOUT_LAST_FORM]],
                     ["not up", []],
-                    ["served", []],
+                    ["no memories", []],
+                    ["served", [AGAIN]],
+                    ["not up", []],
                 ],
                 {},
             ],
@@ -9187,9 +9193,18 @@ describe("eidnara hook", () => {
                 "a daemon that was lost behind the request",
                 [
                     ["served with a summary", []],
+                    ["not up", [SILENT]],
                     ["not up", []],
-                    ["not up", [BARE_NOTICE]],
-                    ["served with a summary", []],
+                    ["served with a summary", [ANSWERS]],
+                ],
+                { isSent: true },
+            ],
+            [
+                "a daemon that was lost behind the request in a session that has a last form",
+                [
+                    ["served", []],
+                    ["not up", [SILENT_LAST_FORM]],
+                    ["no memories", [ANSWERS]],
                 ],
                 { isSent: true },
             ],
@@ -9219,6 +9234,7 @@ describe("eidnara hook", () => {
                     ["not up", []],
                     ["not up", []],
                     ["served", []],
+                    ["not up", []],
                 ],
                 { isChild: true },
             ],
@@ -9229,6 +9245,8 @@ describe("eidnara hook", () => {
                     ["not up", []],
                     ["not up", [BARE_NOTICE]],
                     ["served with a summary", []],
+                    ["served", []],
+                    ["not up", []],
                 ],
                 { memory: { enabled: false } },
             ],
@@ -9313,8 +9331,8 @@ describe("eidnara hook", () => {
                 name,
                 [
                     ["served", []],
-                    ["not up", []],
-                    ["served", []],
+                    ["not up", failure instanceof WaiterDetachedError ? [WITHOUT_LAST_FORM] : []],
+                    ["served", failure instanceof WaiterDetachedError ? [AGAIN] : []],
                 ],
                 { isServed: true, failure },
             ]),
