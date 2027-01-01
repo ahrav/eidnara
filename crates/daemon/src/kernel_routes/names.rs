@@ -127,6 +127,18 @@ fn repeats(commits: &[LoggedCommit], name: &str, known_as: &str) -> bool {
     }
 }
 
+/// The identity that an act names `name` for, by the names that stand, and the name that it retires: `known_as`, unless
+/// the act is a link or names a root for itself.
+fn act_on<'a>(
+    names: &'a Names,
+    name: &str,
+    known_as: &'a str,
+    link: bool,
+) -> (&'a str, Option<&'a str>) {
+    let retired = (!link && known_as != name).then_some(known_as);
+    (identity_of(names, known_as), retired)
+}
+
 /// Names the root of `project` for the identity that the root with the digest `known_as` reaches, and answers the
 /// reply's `name`. Unless `link` is set, `known_as` is retired: whatever stands at that root later is a project of its
 /// own. A root that reaches that identity already gets no commit. The routes that are bound keep what they were bound
@@ -152,7 +164,8 @@ pub(super) fn set(
         bindings.lock().expect("bindings mutex").set_names(before);
         return Ok(json!({"state": "named", "identity": reaches, "retired": false}));
     }
-    let identity = identity_of(&before, known_as).to_owned();
+    let (identity, retired) = act_on(&before, &name, known_as, link);
+    let identity = identity.to_owned();
     // The route reads what its root reached at the bind. Rows under another identity than the one it is named for would
     // stand under no name behind the act, so the act is refused while the root holds memories of its own.
     if project.digest() != identity {
@@ -165,7 +178,6 @@ pub(super) fn set(
             return Ok(json!({"state": "holds_memories", "memories": held.live}));
         }
     }
-    let retired = (!link && known_as != name).then_some(known_as);
     // Under a key of a call alone, so that no receipt answers for another call's change.
     let mut nonce = [0u8; 16];
     getrandom::getrandom(&mut nonce).map_err(|_| KernelError::Io)?;
@@ -294,5 +306,77 @@ mod tests {
         let commits: Vec<_> = commits.map(|(seq, key)| commit(seq as i64, key)).collect();
         let names = read(&commits);
         assert!(names.is_empty());
+    }
+
+    /// The reader and the act's plan against a model of their own, a directory: each name holds an inode, a rename gives
+    /// the new name the old name's inode and the old name a fresh one, and a link gives the new name the old name's
+    /// inode and leaves the old name. A rename sent again while no act has touched either name since changes nothing.
+    /// Every sequence of one to four acts over three names is played through both (22,620 sequences). Behind each act
+    /// two names reach one identity exactly where they hold one inode, the name that was given reaches what the other
+    /// reached before, and a name that a rename left reaches an identity that no name reached before.
+    #[test]
+    fn every_short_sequence_of_acts_reads_as_a_directory_of_inodes() {
+        let roots = [digit('a'), digit('b'), digit('c')];
+        let mut acts = Vec::new();
+        for to in 0..3 {
+            for from in (0..3).filter(|from| *from != to) {
+                acts.extend([(to, from, false), (to, from, true)]);
+            }
+        }
+        let mut played = 0;
+        for length in 1..=4u32 {
+            for code in 0..acts.len().pow(length) {
+                let sequence = (0..length).map(|at| acts[code / acts.len().pow(at) % acts.len()]);
+                // The model: the inode of each name, the acts that were applied, and the last of them to touch each name.
+                let (mut inodes, mut next) = ([0, 1, 2], 3);
+                let mut applied: Vec<(usize, usize, bool)> = Vec::new();
+                let mut touched: [Option<usize>; 3] = [None; 3];
+                // The log, as `set` writes it.
+                let mut commits: Vec<LoggedCommit> = Vec::new();
+                let mut reached: std::collections::HashSet<String> =
+                    roots.iter().cloned().collect();
+                for (to, from, link) in sequence {
+                    let before = read(&commits);
+                    let (name, known_as) = (&roots[to], &roots[from]);
+                    let (identity, retired) = act_on(&before, name, known_as, link);
+                    let identity = identity.to_owned();
+                    let repeated = !link && repeats(&commits, name, known_as);
+                    let writes = !repeated && identity_of(&before, name) != identity;
+
+                    let is_again = touched[to].is_some()
+                        && touched[to] == touched[from]
+                        && touched[to].map(|at| applied[at]) == Some((to, from, false));
+                    let moves = !(is_again && !link) && inodes[to] != inodes[from];
+                    assert_eq!(writes, moves, "{applied:?} then {:?}", (to, from, link));
+                    if moves {
+                        let seq = 10 + commits.len() as i64;
+                        let operation_key = format!("{}{seq:02}", key(&identity, name, retired));
+                        commits.push(commit(seq, operation_key));
+                        inodes[to] = inodes[from];
+                        touched[to] = Some(applied.len());
+                        if !link {
+                            inodes[from] = next;
+                            next += 1;
+                            touched[from] = Some(applied.len());
+                        }
+                        applied.push((to, from, link));
+                    }
+                    let after = read(&commits);
+                    for (x, left) in roots.iter().enumerate() {
+                        for (y, right) in roots.iter().enumerate() {
+                            let is_one = identity_of(&after, left) == identity_of(&after, right);
+                            assert_eq!(is_one, inodes[x] == inodes[y], "{applied:?}: {x} and {y}");
+                        }
+                    }
+                    if moves {
+                        assert_eq!(identity_of(&after, name), identity, "{applied:?}");
+                        let left = identity_of(&after, known_as).to_owned();
+                        assert_eq!(reached.insert(left), !link, "{applied:?}");
+                    }
+                }
+                played += 1;
+            }
+        }
+        assert_eq!(played, 12 + 144 + 1_728 + 20_736);
     }
 }
