@@ -15,8 +15,9 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
+use regex::Regex;
 use serde_json::{Value, json};
 
 use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, synth_tool_id};
@@ -295,6 +296,9 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
     match role {
         PiRole::User | PiRole::Custom => {
             decode_user_message(message, &mut content, &mut block_metas);
+            if role == PiRole::User {
+                mark_given_files(&mut content);
+            }
         }
         PiRole::Assistant => {
             decode_assistant_message(message, ordinal, &mut content, &mut block_metas);
@@ -306,7 +310,7 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
             if message.get("excludeFromContext").and_then(Value::as_bool) != Some(true) {
                 let (text, output) = bash_execution(message);
                 push_message_text(&mut content, &mut block_metas, text);
-                content[0].shell_output = Some(output);
+                content[0].shell_output = Some(Box::new(output));
             }
         }
         PiRole::BranchSummary => push_message_text(
@@ -1091,6 +1095,57 @@ fn decode_user_message(
         }
         _ => {}
     }
+}
+
+/// Where in `text`, a user's message, what was read of the files stands that the user gave with it. Pi 1.10.0 writes one
+/// block for each ahead of what was typed (`pi @notes.md "question"`, `file-processor.js`): `<file name="PATH">`, its text
+/// and a line `</file>`, or on the opening line a picture's hints, or none, and `</file>`. Nothing is escaped, so a block
+/// ends at the first line that can end it, and what a file holds behind such a line counts as typed. The place runs from
+/// behind the first opening to the closing of the last block that directly follows another, without the breaks that Pi
+/// writes around a text. Of a text that `goes_on` behind its end, a block without a closing takes the rest.
+pub(crate) fn given_files_place(text: &str, goes_on: bool) -> Option<Range<usize>> {
+    static BLOCKS: LazyLock<Regex> = LazyLock::new(|| {
+        let block =
+            r#"<file name="/[^\n]*">(?:\n(?:[^\n]*\n)*?|(?:[^\n](?s:.)*?)??)</file>(?:\n|\z)"#;
+        Regex::new(&format!(r"\A(?:{block})+")).expect("a regex")
+    });
+    let closed = BLOCKS.find(text).map_or(0, |blocks| blocks.end());
+    let is_open = goes_on && text[closed..].starts_with("<file name=\"/");
+    let end = if is_open {
+        text.len()
+    } else {
+        let closing = text[..closed].rfind("</file>")?;
+        closing - usize::from(text[..closing].ends_with('\n'))
+    };
+    let opened = text.find("\">")? + 2;
+    Some((opened + usize::from(text[opened..].starts_with('\n'))).min(end)..end)
+}
+
+/// Marks what was read of the files that the user gave with a message: its place in the first text, and each picture.
+fn mark_given_files(content: &mut [WireBlock]) {
+    let place = match content.first().map(WireBlock::kind) {
+        Some(BlockKind::Text { text }) => given_files_place(text, false),
+        _ => None,
+    };
+    if place.is_some() {
+        let pictures = content
+            .iter_mut()
+            .filter(|block| matches!(block.kind(), BlockKind::Media(_)));
+        pictures.for_each(|picture| picture.given_file = Some(Box::new(0..0)));
+        content[0].given_file = place.map(Box::new);
+    }
+}
+
+/// `row`, a native row of the user's, with the size of what was read of the files given with it in its place, or `None`
+/// where it holds none.
+pub(crate) fn without_given_files(row: &Value) -> Option<Value> {
+    let (at, text) = ["/message/content", "/message/content/0/text"]
+        .into_iter()
+        .find_map(|at| Some((at, row.pointer(at)?.as_str()?)))?;
+    let cut = crate::wire::with_its_size(text, &given_files_place(text, false)?);
+    let mut row = row.clone();
+    *row.pointer_mut(at)? = Value::String(cut);
+    Some(row)
 }
 
 fn decode_assistant_message(

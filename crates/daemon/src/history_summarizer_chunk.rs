@@ -5,6 +5,7 @@ use crate::chunk_text::{
     format_block_line, is_system_directive, is_typed_text, merge_commit_hashes, normalize_text,
     shown_text, user_text_ranges,
 };
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use chrono::{Local, TimeZone};
@@ -1447,7 +1448,10 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, usize)>)> {
+/// The text that a part's user ranges are read from, and the count of typed bytes at its start.
+type Typed<'a> = (Cow<'a, str>, usize);
+
+fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<Typed<'a>>)> {
     message
         .blocks
         .iter()
@@ -1463,14 +1467,21 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
                 };
                 let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
+                // Beside a given file that is withheld the words are the user's as ever, in the text that is shown.
+                let cut = block.transient.then(|| block.line_without_output());
+                let native = (cut.flatten()).map_or(Cow::Borrowed(text.as_str()), Cow::Owned);
                 let typed_bytes = match block.wire.not_typed {
                     true => block.wire.typed_line_bytes,
                     false => text.len(),
                 };
-                let typed = text
-                    .get(..typed_bytes)
-                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
-                    .map(|_| (text.as_str(), typed_bytes));
+                // The typed line begins with the files, so it is as much shorter as the text is.
+                let typed_bytes = match typed_bytes {
+                    0 => 0,
+                    bytes => (bytes + native.len()).saturating_sub(text.len()),
+                };
+                let is_typed = (native.get(..typed_bytes))
+                    .is_some_and(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed));
+                let typed = is_typed.then_some((native, typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), None)),

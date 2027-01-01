@@ -247,7 +247,8 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a transient shell line, or
+    /// holds a transient given file, whose mark an edit of the text takes away.
     holds_an_answer: bool,
     /// The ids of the calls whose results are withheld in it.
     withheld_results: Box<[String]>,
@@ -8708,15 +8709,23 @@ fn message_to_carry(
         let earlier = (meta.carried_message.as_ref()).filter(|earlier| earlier.ordinal < head)?;
         return fits(&stored_texts(tag_rows, &earlier.message_id)).then(|| earlier.clone());
     };
+    let stored = stored_texts(tag_rows, &message.mid);
+    let kept = |text: &&str| Some(served_text::served_or_none(text)?.into_owned());
     let content = message.ck.content().iter().enumerate();
     let texts = content.filter_map(|(index, block)| match block.kind() {
-        wire::BlockKind::Text { text } if !text.trim().is_empty() => Some((index, text.as_str())),
+        wire::BlockKind::Text { text } if !text.trim().is_empty() => {
+            // Behind the summary the row is served, which can hold the size of a given file in the file's place.
+            let place = (block.given_file.as_ref()).filter(|_| message.ordinal < coverage);
+            let cut = place.map(|place| wire::with_its_size(text, place));
+            let is_the_row = |cut: &String| stored.get(&index).map(kept) == Some(kept(&&**cut));
+            let cut = cut.filter(is_the_row).map(Cow::Owned);
+            Some((index, cut.unwrap_or(Cow::Borrowed(text.as_str()))))
+        }
         _ => None,
     });
-    let texts: BTreeMap<_, _> = texts.collect();
+    let texts = Vec::from_iter(texts);
+    let texts: BTreeMap<_, _> = (texts.iter()).map(|(at, text)| (*at, &**text)).collect();
     let is_stored = || {
-        let stored = stored_texts(tag_rows, &message.mid);
-        let kept = |text: &&str| Some(served_text::served_or_none(text)?.into_owned());
         let has_room = |text: &&str| crate::m0_compose::has_room_in_the_store(text);
         texts.values().all(|t| has_room(t) && kept(t).is_some())
             && texts.keys().eq(stored.keys())
@@ -10785,7 +10794,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
-            && !block.transient
+            && (!block.transient || block.wire.given_file.is_some())
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));
@@ -10799,7 +10808,14 @@ fn maybe_decide_live_user_hint(
 
     // Suppression must inspect raw user text before sanitization removes markers identifying an existing augmentation.
     // Search and length admission use the full sanitized prompt so ranking sees terms late in a long authored request.
-    let message_text = user_hint_message_text(message);
+    // A hint is stored, so what was read of a transient given file chooses none.
+    let own = (projection.blocks.iter()).filter(|block| block.mid == message.mid);
+    let texts = own.flat_map(|block| {
+        let place = block.wire.given_file.clone().filter(|_| block.transient);
+        let place = place.unwrap_or_default();
+        [&block.text()[..place.start], &block.text()[place.end..]]
+    });
+    let message_text = texts.collect::<Vec<_>>().join("\n");
     let raw_prompt = sanitize_user_hint_query(&message_text);
     let mut trace = UserHintTrace {
         suppression: !has_stacked_user_hint_augmentation(&message_text),
@@ -13001,10 +13017,11 @@ fn new_frozen_strip_units(
                     let target = format!("{}#{block_index}", message.mid);
                     let key = format!("strip:system_injected_block:{target}");
                     // What an editor attached is the user's own file.
-                    // The cut of a transient answer would store what is left of it.
+                    // The cut of a transient answer, or of a given file, would store what is left of it.
                     if existing_keys.contains(key.as_str())
                         || crate::chunk_text::is_attached_by_an_editor(block)
                         || req.transient_answers.hold(&message.mid, block_index)
+                        || req.transient_tools.marks(block)
                     {
                         continue;
                     }

@@ -10,7 +10,9 @@
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
 //! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
-//! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none.
+//! row and the summarizer have the line with its output's size in the output's place, or whole where it gave none. What was
+//! read of a file that the user gave with a message, which a codec marks by [`WireBlock::given_file`], is a result of
+//! [`FILE_TOOL`] in the same way. The message is the user's all the same and no answer, so what they typed in it is kept.
 //!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]). So is a result that brings
 //! what a transient one held: that of a later call whose arguments name the file that the harness's row of a transient result
@@ -43,6 +45,8 @@ pub(crate) const IS_WITHHELD: &str = "eidnara-withheld";
 pub(crate) const UNNAMED_TOOL: &str = "tool";
 /// The tool whose result the output of a shell line is that the user ran.
 const SHELL_TOOL: &str = "bash";
+/// The tool whose result what was read of a file is that the user gave.
+pub(crate) const FILE_TOOL: &str = "read";
 
 /// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
@@ -111,12 +115,14 @@ impl TransientTools {
     }
 
     /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or of a
-    /// tool that called one, or a shell line of the user's where [`SHELL_TOOL`] is listed.
+    /// tool that called one, a shell line of the user's where [`SHELL_TOOL`] is listed, or a file that they gave where
+    /// [`FILE_TOOL`] is.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
         match block.kind() {
             BlockKind::ToolResult { tool_name, .. } => {
                 self.match_a_result(tool_name, &block.called_tools)
             }
+            _ if block.given_file.is_some() => self.matches(FILE_TOOL),
             _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
         }
     }
@@ -139,7 +145,7 @@ impl TransientTools {
     }
 
     /// `record`, a native row of OpenCode or Pi, without what it holds of the results of these tools, or `None` where it
-    /// holds none. What stays of a call is its ids, its name, its input, its state and its times.
+    /// holds none, or holds a given file of OpenCode, of which no source is made. What stays of a call is its ids, its name, its input, its state and its times.
     pub(crate) fn without_results(&self, record: &Value) -> Option<Value> {
         // The last is of a call that the tool made: a script can hand a result on in it.
         const OF_A_RESULT: [&str; 7] = [
@@ -184,6 +190,9 @@ impl TransientTools {
             let cut =
                 fields.map(|(key, value)| (key.clone(), without(self, value, key == "message")));
             return Some(Value::Object(cut.collect()));
+        }
+        if is_pis && role == Some("user") && self.matches(FILE_TOOL) {
+            return codec::pi::without_given_files(record);
         }
         let parts = record
             .get("parts")
@@ -292,10 +301,10 @@ impl TransientAnswers {
             let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
             let content = message.ck.content();
             let row = rows.get(&*message.mid).copied();
-            // The word is read of each message but a shell line, which goes by the list: an answer is known by it under any
-            // role.
-            let is_line = content.iter().any(|block| block.shell_output.is_some());
-            let said = if is_line { &[] } else { stored };
+            // The word is read of each message but a shell line and one with a given file, which go by the list: an answer is
+            // known by it under any role.
+            let goes_by_the_list = content.iter().any(|block| block.result_place().is_some());
+            let said = if goes_by_the_list { &[] } else { stored };
             let mut withheld = withheld_before(content, said);
             let mut is_withheld = is_the_models && is_awaited;
             // Whether a call of the step itself has brought a transient result, which the next step answers.
@@ -309,6 +318,8 @@ impl TransientAnswers {
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
+                // The message of a given file is the user's own, so it waits for an answer and is none.
+                is_awaited |= block.given_file.is_some() && tools.marks(block);
                 if block.shell_output.is_some() && tools.marks(block) {
                     is_awaited = true;
                     withheld.insert(index);

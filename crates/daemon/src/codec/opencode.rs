@@ -9,6 +9,7 @@ use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, s
 use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
+use std::mem;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -30,6 +31,9 @@ use super::sidecar::{
 pub type MessageV2Json = Value;
 
 pub(crate) const HARNESS: &str = "opencode";
+/// How the line begins that OpenCode 1.19.6 writes ahead of what it read of a file which the user gave: one named with `@`
+/// in a prompt or in a command's text, or given with `opencode run -f`.
+const READ_OF_A_GIVEN_FILE: &str = "Called the Read tool with the following input: ";
 
 #[cfg(test)]
 pub(crate) fn decode_opencode(messages: &[MessageV2Json]) -> DecodedHarnessMessages {
@@ -296,8 +300,11 @@ fn decode_rows<'a, E>(
 
         let mut blocks = Blocks::new(retain_sidecar, parts.len());
         let not_typed = crate::harness_sources::opencode_not_typed(&role, parts);
+        // Whether the part ahead is OpenCode's line that it read a file which the user gave, and whether it is what it read.
+        let (mut is_line, mut is_read) = (false, false);
 
         for (part_index, part) in parts.iter().enumerate() {
+            let (behind_a_line, behind_a_read) = (mem::take(&mut is_line), mem::take(&mut is_read));
             let part_type = part
                 .get("type")
                 .and_then(Value::as_str)
@@ -308,8 +315,15 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
+                    let whole = 0..text.len();
                     let mut block = block_with_extras(BlockKind::Text { text }, part);
                     block.not_typed = not_typed || !crate::harness_sources::own_text(part);
+                    if role == "user" && part["synthetic"] == true {
+                        is_read = behind_a_line;
+                        is_line = !is_read
+                            && matches!(part["text"].as_str(), Some(text) if text.starts_with(READ_OF_A_GIVEN_FILE));
+                        block.given_file = is_read.then(|| Box::new(whole));
+                    }
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -345,7 +359,12 @@ fn decode_rows<'a, E>(
                 }
                 "file" | "image" => {
                     let media = media_from_part(part);
-                    let block = WireBlock::bare(BlockKind::Media(media));
+                    let mut block = WireBlock::bare(BlockKind::Media(media));
+                    // A picture, and a file given to `opencode run --attach`, stand whole in the address.
+                    let holds_it =
+                        matches!(part["url"].as_str(), Some(url) if url.starts_with("data:"));
+                    let is_given = (behind_a_line || behind_a_read) && holds_it;
+                    block.given_file = is_given.then(|| Box::new(0..0));
                     blocks.push(block, part_index, part, "file");
                 }
                 "step-start" | "step-finish" | "subtask" => {

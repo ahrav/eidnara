@@ -2979,6 +2979,7 @@ impl HandlerCore {
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
             if !tools.is_empty() {
+                offered.retain_mut(|offered| offered.cut_given_files(&tools));
                 offered = lock_hold(&hold).sort(channel, &tools, &budget, offered);
             }
             let mut accepted = Vec::new();

@@ -13,8 +13,10 @@
 use host_runtime::wire::ByteBudget;
 
 use super::*;
+use crate::codec::pi::given_files_place;
 use crate::harness_sources::QUESTION_ANSWER_ID;
 use crate::tool_vocabulary::QUESTION_TOOL;
+use crate::transient::{FILE_TOOL, TransientTools};
 
 /// The most that one route holds, in fragments and in the bytes of their texts and of what stands beside them.
 const MAX_FRAGMENTS: usize = 64;
@@ -61,6 +63,27 @@ impl Offered {
             self.beside.said_at_ms,
             now_ms(),
         )
+    }
+
+    /// Takes what was read of the files that the user gave with a message of Pi out of its text, where `tools` take it for a
+    /// result, and answers whether words are left. A part has its own share taken out: the files begin where the whole does,
+    /// which is in sight for the parts of the first 80 KiB, and a file that no closing in sight ends goes on behind them.
+    pub(super) fn cut_given_files(&mut self, tools: &TransientTools) -> bool {
+        let is_a_persons = self.queue.harness == "pi" && self.message.role == CaptureRole::User;
+        if !is_a_persons || !tools.matches(FILE_TOOL) {
+            return true;
+        }
+        let (lead, text, tail) = (&self.beside.lead, &mut self.message.text, &self.beside.tail);
+        // The plugin cuts the tail at the beginning of a character, so a full one can lack up to three bytes.
+        let goes_on = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
+        let Some(place) = given_files_place(&[lead, &**text, tail].concat(), goes_on) else {
+            return true;
+        };
+        let share = |at: usize| at.saturating_sub(lead.len()).min(text.len());
+        let share = share(place.start)..share(place.end);
+        let is_left = share.len() < text.len();
+        *text = crate::wire::with_its_size(text, &share);
+        is_left
     }
 
     fn bytes(&self) -> usize {

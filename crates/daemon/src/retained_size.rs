@@ -246,6 +246,7 @@ pub(crate) fn wire_block_retained_bytes(block: &WireBlock) -> usize {
         .saturating_add(kind_heap_bytes(block.kind()))
         .saturating_add(provider_extras_heap_bytes(&block.provider_extras))
         .saturating_add(called_tools)
+        .saturating_add(block.result_place().map_or(0, size_of_val))
 }
 
 /// Estimates total bytes retained by one wire message.
