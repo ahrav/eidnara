@@ -12337,6 +12337,8 @@ impl HandlerCore {
         // in the store from the descent on, also where the attempt is rejected behind it. Behind a delete that overtook the
         // pass the root stays out, as its person's mark does: the delete can have been of this session, and a proof of one
         // that is gone would open another project's session of the same id to this root.
+        #[cfg(test)]
+        self.at_step(&format!("ahead_of_proof:{}", env.binding.session));
         self.transform_session_roots
             .lock()
             .expect("transform session roots mutex")

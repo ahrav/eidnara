@@ -25,6 +25,9 @@ const STATUS_ANSWERED: &str = "status_answered";
 const WRAPUP_ADMITTED: &str = "wrapup_admitted:ses";
 const AHEAD_OF_THE_COPY: &str = "transform_run:fork";
 const IN_THE_TRANSFORM: &str = "lineage_descent:marked-behind";
+/// Behind the first transform of a pass on `ses` that is accepted, directly ahead of the hold of the process's map under
+/// which the pass looks at the count of deletes and writes its proof.
+pub(super) const AHEAD_OF_THE_PROOF: &str = "ahead_of_proof:ses";
 
 /// Leaves `hook` at `step` for the next request of `handler` that comes there. A hook can leave another.
 pub(super) fn leave_at(handler: &HandlerCore, step: &str, hook: impl FnOnce() + Send + 'static) {
