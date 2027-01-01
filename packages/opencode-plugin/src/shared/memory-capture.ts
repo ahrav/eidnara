@@ -39,7 +39,8 @@ export interface CaptureMessage {
     /**
      * When the message was said, by its harness, in epoch milliseconds. The daemon passes over what was said
      * before the last change of the user's own file and, once it has seen capture off, what was said
-     * before capture was on again and a message that names no time.
+     * before capture was on again and a message that names no time. Of a session that was deleted it passes over what was
+     * said ahead of the delete.
      */
     created_at_ms?: number;
 }
@@ -553,13 +554,18 @@ export function captureRefusalText(status: unknown, offers: boolean): string | u
  * What a status says of capture that is on, that is refused for the session, or of which nobody could tell: `capture` of
  * `session.status`. `offers` is whether this process hands in what is said in the session, which it does not for a
  * subagent, nor while a no of its load stands. `undefined` where one of the two says nothing, and where capture is off,
- * which {@link memoryStatusText} tells.
+ * which {@link memoryStatusText} tells. Capture that is on says whom it keeps things for where the session `isUnnamed`: its
+ * route names nobody, and no {@link newNameLine} stands beside this, which says so too and can name one by now.
  */
-export function captureStatusText(status: unknown, offers: boolean): string | undefined {
+export function captureStatusText(
+    status: unknown,
+    offers: boolean,
+    isUnnamed: boolean,
+): string | undefined {
     if (!offers) return undefined;
     const capture = record(status)?.capture;
     if (capture === "on")
-        return "Capture is on: Eidnara takes in what you say in this session for memory.";
+        return `Capture is on: Eidnara takes in what you say in this session for memory.${isUnnamed ? " No name is in force, so it is kept for the project, and any session of the project can be given it." : ""}`;
     if (capture === "unanswered")
         return "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     return captureRefusalText(status, offers);

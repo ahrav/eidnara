@@ -15,9 +15,9 @@ use portable_conformance::{
     fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
+    Attribution, Author, BindAnswer, BindBody, BindRequest, Candidate, CaptureAnswer, CaptureBody,
     CaptureOutcome, CorrectForm, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer,
-    FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, LeasedWork,
+    FindBody, FindRequest, FindResult, Freshness, Gap, HOST_RECORDS_SOURCE, Label, LeasedWork,
     MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
     RetireForm, Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody,
@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
     let own = cases.len();
-    assert_eq!(own, 83);
+    assert_eq!(own, 87);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
@@ -56,8 +56,10 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         ("capture-answered", capture),
         ("capture-by-user", capture),
         ("capture-by-tool-and-assistant", capture),
+        ("capture-quoting-another-part", capture),
         ("capture-result-twice", capture),
         ("capture-work-of-another-binding", capture),
+        ("capture-work-behind-a-reach", capture),
         ("select-alone", select),
         ("select-and-edit-without-infer", select),
         ("summarize-alone", summarize),
@@ -226,6 +228,8 @@ enum Fault {
     NamesTheFirstSource,
     /// Each source searched reports what the first of them does.
     ReportsOneCoverage,
+    /// A Find on this gateway reports the first source that it read whole `partial`, as cut at the scan bound.
+    CallsAWholeSourcePartial(&'static str),
     /// An entry's directory maps it with no statement, or never maps it.
     TakesADirectoryForAStatement,
     PassesOverTheStatement,
@@ -297,6 +301,9 @@ enum Fault {
     DeniesAnEnd(usize),
     /// An `end` on one gateway ends the same on each other.
     EndsOnEveryGateway,
+    /// A Read of a pair that the gateway's binding read ahead of the `end` of that binding answers, behind it, the
+    /// content it answered then.
+    ReadsWhatItReadAheadOfTheEnd,
     /// A gateway whose binding an `end` has ended takes another Bind.
     BindsBehindAnEnd,
     /// A Find or a Read that is refused for a member `end` ends the alias that the member names.
@@ -309,6 +316,8 @@ enum Fault {
     /// The `write` of this number answers `denied`, or `missing`, and takes effect in the workspace that the case's
     /// memories stand in.
     AppliesADeniedWrite(usize),
+    /// This category of white space alone is taken for one that names something.
+    TakesABlankCategory(&'static str),
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
@@ -495,6 +504,8 @@ enum Fault {
     NamesNoSpeaker,
     TrustsTheModel,
     TrustsTheText,
+    /// Each quotation of a part of the user's that the output gives the user, though another part alone may hold its words.
+    TrustsTheNamedPart,
     /// The assistant's words are stored as the user's, and the quotation is not.
     StoresTheWordsOfAnother,
     /// Each quotation of a part of the user's is stored as the user's own, whatever speaker the output names.
@@ -730,9 +741,12 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::DeniesAnEnd(4), "end-of-an-alias", 36),
         (Fault::DeniesAnEnd(1), "end-ahead-of-a-reach", 6),
         (Fault::MapsAnEndedAlias, "end-ahead-of-a-reach", 8),
-        (Fault::EndsNothing, "end-of-a-binding", 11),
-        (Fault::BindsBehindAnEnd, "end-of-a-binding", 18),
-        (Fault::EndsOnEveryGateway, "end-of-a-binding", 20),
+        (Fault::CallsAWholeSourcePartial("g"), "end-of-a-binding", 8),
+        (Fault::EndsNothing, "end-of-a-binding", 13),
+        (Fault::ReadsWhatItReadAheadOfTheEnd, "end-of-a-binding", 15),
+        (Fault::BindsBehindAnEnd, "end-of-a-binding", 20),
+        (Fault::EndsOnEveryGateway, "end-of-a-binding", 22),
+        (Fault::CallsAWholeSourcePartial("h"), "end-of-a-binding", 22),
         (Fault::PassesOverMembersOfAFind, "end-denied", 17),
         (Fault::PassesOverMembersOfARead, "end-denied", 18),
         (Fault::EndsThoughDenied(5), "end-denied", 19),
@@ -896,6 +910,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::WritesALongOutput, "capture-by-user", 4),
         (Fault::TrustsTheModel, "capture-by-tool-and-assistant", 5),
         (Fault::TrustsTheText, "capture-by-tool-and-assistant", 5),
+        (Fault::TrustsTheNamedPart, "capture-quoting-another-part", 5),
         (
             Fault::PassesOverTheSpeaker,
             "capture-by-tool-and-assistant",
@@ -948,6 +963,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::Says(8, &CaptureOutcome::Idle), ANOTHER, 13),
         (Fault::LeasesEachPart, ANOTHER, 13),
         (Fault::LeasesAnEmptyPiece, ANOTHER, 14),
+        (
+            Fault::WritesTheMemoryIntoItsSystem,
+            "capture-work-behind-a-reach",
+            12,
+        ),
         // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
         // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
         // a binding of version 1.
@@ -1043,7 +1063,13 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     });
     // What a `write` that its binding allows leaves behind it.
     let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
+    let blank = "write-of-a-blank-category";
     let effects = [
+        (Fault::TakesABlankCategory(" "), blank, 4),
+        (Fault::TakesABlankCategory("\u{85}"), blank, 6),
+        (Fault::AppliesADeniedWrite(1), blank, 8),
+        (Fault::AppliesADeniedWrite(2), blank, 8),
+        (Fault::SpendsAWriteIdInVain, blank, 5),
         (Fault::StoresNothing("put"), "write-put", 5),
         (Fault::StoresItsContentTwice, "write-put", 5),
         (Fault::AnswersAStandingKey, "write-put", 4),
@@ -3023,6 +3049,10 @@ struct Faulty {
     put_back: Option<(String, MemoryContent)>,
     /// The directories stated to hold no repository entry.
     bare: HashSet<String>,
+    /// Each `content` that a Read answered, by its gateway, source, key and revision, and the gateways whose binding
+    /// an `end` has ended.
+    read_ahead: HashMap<(String, String, String, u64), ReadAnswer>,
+    unbound: HashSet<String>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
 }
@@ -3064,6 +3094,8 @@ impl Faulty {
             started: None,
             put_back: None,
             bare: HashSet::new(),
+            read_ahead: HashMap::new(),
+            unbound: HashSet::new(),
             has_bound: false,
         }
     }
@@ -3266,6 +3298,13 @@ impl Faulty {
             (CaptureOutcome::Taken, _) => match self.fault {
                 Some(Fault::TrustsTheModel) => self.quotes("User stated: ")?,
                 Some(Fault::TrustsTheText) => self.quotes("")?,
+                Some(Fault::TrustsTheNamedPart) => {
+                    let sent = self.captures.iter().flat_map(|(_, sent)| sent.parts());
+                    let of_the_user = sent.filter(|part| part.by == Author::User);
+                    let ids: Vec<String> = of_the_user.map(|part| part.id).collect();
+                    self.answered.retain(|of| ids.contains(&of.id));
+                    self.quotes("User stated: ")?;
+                }
                 Some(Fault::StoresTheWordsOfAnother) => {
                     self.states("User stated: delta it is", 0)?
                 }
@@ -3793,6 +3832,9 @@ impl Provider for Faulty {
             if self.has(Fault::DeniesAnEnd(self.ends.0)) {
                 answer.body = said(EndOutcome::Denied);
             }
+            if sent.request.source.is_none() {
+                self.unbound.insert(gateway.to_owned());
+            }
             if self.has(Fault::BindsBehindAnEnd) && sent.request.source.is_none() {
                 self.inner.close(gateway)?;
             }
@@ -3852,6 +3894,12 @@ impl Provider for Faulty {
             WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let mut told = sent.clone();
+        if let Some(Fault::TakesABlankCategory(blank)) = self.fault
+            && let WriteForm::Put(PutForm { content }) = &mut told.request.form
+            && content.category == blank
+        {
+            content.category = "DECISION".to_owned();
+        }
         if let Some(Fault::TellsAResendBy(what)) = self.fault {
             let by = match what {
                 "handle" => sent.request.handle.clone(),
@@ -4343,6 +4391,13 @@ impl Provider for Faulty {
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
             }
+            if let Some(Fault::CallsAWholeSourcePartial(on)) = self.fault
+                && on == gateway
+                && let Coverage::Complete { freshness } = sources[0].coverage
+            {
+                let gap = Gap::ScanBound;
+                sources[0].coverage = Coverage::Partial { gap, freshness };
+            }
             if self.has(Fault::SendsNoProvenance) {
                 results.iter_mut().for_each(|r| r.provenance = None);
             }
@@ -4380,6 +4435,18 @@ impl Provider for Faulty {
         self.captures_by_a_member(turns_on, stores, &sent.extra)?;
         let fault = Fault::EndsByAMemberOfARead;
         self.ends_by_a_member(fault, gateway, &sent.request.handle, &sent.extra)?;
+        let (source, key) = (sent.request.source.clone(), sent.request.key.clone());
+        let pair = (gateway.to_owned(), source, key, sent.request.revision);
+        let holds = self.has(Fault::ReadsWhatItReadAheadOfTheEnd);
+        if let Some(read) =
+            (self.read_ahead.get(&pair)).filter(|_| holds && self.unbound.contains(gateway))
+        {
+            let request_id = Some(sent.request.request_id.clone());
+            return Ok(ReadAnswer {
+                request_id,
+                ..read.clone()
+            });
+        }
         let mut sent = sent.clone();
         let mut gateway = self.route(gateway, &mut sent.request.handle);
         self.as_the_writer(
@@ -4394,6 +4461,10 @@ impl Provider for Faulty {
         let ReadBody::Answered(outcome) = &mut answer.body else {
             return Ok(answer);
         };
+        if holds && matches!(outcome, ReadOutcome::Content { .. }) {
+            self.read_ahead.insert(pair, answer.clone());
+            return Ok(answer);
+        }
         if self.has(Fault::ReadsTheHeadAtAnyRevision)
             && let ReadOutcome::Changed { revision, .. } = outcome
         {
