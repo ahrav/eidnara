@@ -54,7 +54,7 @@ pub use answer::{
     SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
     decode_answer,
 };
-pub use client::{BindReply, Canceller, Client, Reply};
+pub use client::{BindReply, Canceller, Client, Discarded, Reply, Unanswered, UnansweredEnd};
 pub use expiry::{REJECTED_APPROACH, expired};
 pub use held::HeldContent;
 pub use rank::{

@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Canceller, Candidate, Client, CorrectForm,
-    Coverage, FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES, MemoryContent,
-    PutForm, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal, Reply, Request,
-    RetireForm, Scope, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
-    decode_answer, decode_request,
+    Coverage, Discarded, FindAnswer, FindBody, FindRequest, Freshness, Gap, MAX_LINE_BYTES,
+    MemoryContent, PutForm, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, ReferForm, Refusal,
+    Reply, Request, RetireForm, Scope, Unanswered, UnansweredEnd, WriteAnswer, WriteBody,
+    WriteForm, WriteOutcome, WriteRequest, decode_answer, decode_request,
 };
 use serde_json::Value;
 
@@ -1596,4 +1596,85 @@ fn a_write_goes_out_under_the_clients_own_id_and_ends_with_the_output() {
         let request_id = write.request_id.clone();
         assert_eq!(WriteRequest { request_id, ..sent }, write);
     }
+}
+
+/// What the client says of a Read that got no answer of the gateway's, and of the lines it threw away meanwhile
+/// (prototype of the outside seat h506). The peer sends, for one Read of revision 4 with a deadline of 50 ms: a line
+/// that is no JSON, an answer under another request id, `content` under the Read's id without the required
+/// `provenance.scope`, and `content` under the Read's id at revision 5, which decodes and does not fit the Read. The
+/// Read answers `unavailable`, and the client's account names its end and the three counts: 2 other lines, 1 under
+/// the request's id that did not decode, 1 that did not fit. The counts are the script's own. A client that counts
+/// every discarded line alike, or that counts a line under another id with the request's own, fails here. The next
+/// Read is answered, and the account is gone with it.
+#[test]
+fn a_read_with_no_answer_names_its_end_and_counts_the_lines_discarded_for_it() {
+    let content = |id: &str, revision: u64, scope: &str| {
+        format!(
+            r#"{{"request_id":"{id}","outcome":"content","revision":{revision},"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l"{scope}}}}}"#
+        )
+    };
+    let (mut client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        peer.send("this is no JSON line");
+        peer.send(&read_answer(&format!("{id}x"), "denied"));
+        peer.send(&content(&id, 4, ""));
+        peer.send(&content(&id, 5, r#","scope":"workspace""#));
+        let next = peer.request_id();
+        peer.send(&read_answer(&next, "missing"));
+        peer.remaining()
+    });
+    assert_eq!(client.unanswered(), None, "no request has ended yet");
+    assert_eq!(client.read(read_request(50)), Reply::Unavailable);
+    let expected = Unanswered {
+        end: UnansweredEnd::NoAnswerInTime,
+        discarded: Discarded {
+            own_undecodable: 1,
+            own_unfit: 1,
+            other: 2,
+        },
+    };
+    assert_eq!(client.unanswered(), Some(expected));
+    assert_eq!(
+        expected.to_string(),
+        "no answer within its deadline and the grace, or its wait; 1 line(s) under its request id did not \
+         decode as its answer and were discarded; 1 answer(s) under its request id did not fit the request and \
+         were discarded; 2 other line(s) were discarded"
+    );
+    assert_eq!(
+        outcome(client.read(read_request(5000))),
+        ReadOutcome::Missing
+    );
+    assert_eq!(
+        client.unanswered(),
+        None,
+        "an answered request leaves no account"
+    );
+    drop(client);
+    assert_eq!(peer.join().unwrap(), 0);
+}
+
+/// The three other ends, each with no line discarded: a cancelled Read, a Read pending when the gateway's output
+/// ends, and a Read taken up behind that end. A client that reports each as the deadline's end fails here.
+#[test]
+fn a_cancel_and_the_gateways_end_are_named_apart_from_the_deadline() {
+    let (mut client, peer) = connect(|mut peer, canceller| {
+        let _cancelled = peer.request_id();
+        canceller.cancel();
+        let _pending = peer.request_id();
+        // Dropping the peer ends the gateway's output while the second Read is pending.
+    });
+    let none = Discarded::default();
+    let account = |end| {
+        Some(Unanswered {
+            end,
+            discarded: none,
+        })
+    };
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    assert_eq!(client.unanswered(), account(UnansweredEnd::Cancelled));
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    assert_eq!(client.unanswered(), account(UnansweredEnd::GatewayEnded));
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    assert_eq!(client.unanswered(), account(UnansweredEnd::GatewayHadEnded));
+    peer.join().unwrap();
 }

@@ -41,6 +41,82 @@ pub enum Reply<T> {
     Unavailable,
 }
 
+/// How a request ended that the gateway's answer did not end: what [`Client::unanswered`] gives for the client's own
+/// `unavailable`, for [`BindReply::NoAnswer`] and for [`BindReply::UnofferedVersion`]. It is for the engineer who reads
+/// a host's log, and holds nothing of a record, a request or an answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unanswered {
+    /// How the request ended.
+    pub end: UnansweredEnd,
+    /// The lines the client read and discarded while the request was pending.
+    pub discarded: Discarded,
+}
+
+/// The end of a request that got no answer of the gateway's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnansweredEnd {
+    /// No answer that the client delivers came within the deadline and the grace, or within the caller's wait.
+    NoAnswerInTime,
+    /// The caller cancelled.
+    Cancelled,
+    /// The gateway's output ended, or a read or a write of the client failed, while the request was pending.
+    GatewayEnded,
+    /// The gateway had ended before the client took the request up.
+    GatewayHadEnded,
+    /// A Bind was bound to a version that it did not offer.
+    UnofferedVersion,
+}
+
+/// Counts of the answer lines that the client read while one request was pending and did not deliver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Discarded {
+    /// Lines under the request's own id that do not decode as an answer to its operation: the gateway answered, and
+    /// the line breaks the contract's shape, as one that lacks a required member does.
+    pub own_undecodable: u32,
+    /// Lines under the request's own id that decode and do not fit the request by the client rules.
+    pub own_unfit: u32,
+    /// Every other line: one under another request id or under none, and one that is no JSON object.
+    pub other: u32,
+}
+
+impl std::fmt::Display for Unanswered {
+    /// One sentence for a person: how the request ended, and what was discarded while it was pending.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.end {
+            UnansweredEnd::NoAnswerInTime => {
+                "no answer within its deadline and the grace, or its wait"
+            }
+            UnansweredEnd::Cancelled => "cancelled by the caller",
+            UnansweredEnd::GatewayEnded => "the gateway ended while it was pending",
+            UnansweredEnd::GatewayHadEnded => "the gateway had ended before it was sent",
+            UnansweredEnd::UnofferedVersion => {
+                "the gateway bound a version that the Bind did not offer"
+            }
+        })?;
+        let Discarded {
+            own_undecodable,
+            own_unfit,
+            other,
+        } = self.discarded;
+        if own_undecodable > 0 {
+            write!(
+                f,
+                "; {own_undecodable} line(s) under its request id did not decode as its answer and were discarded"
+            )?;
+        }
+        if own_unfit > 0 {
+            write!(
+                f,
+                "; {own_unfit} answer(s) under its request id did not fit the request and were discarded"
+            )?;
+        }
+        if other > 0 {
+            write!(f, "; {other} other line(s) were discarded")?;
+        }
+        Ok(())
+    }
+}
+
 /// The reply to a Bind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -171,6 +247,10 @@ pub struct Client {
     /// client empties it when it ends the gateway, to free the text: at its next request or
     /// [`Client::take_end`], where the end comes between two.
     held: Held,
+    /// The lines discarded while the request in hand is pending; [`Client::exchange`] starts it anew.
+    discarded: Discarded,
+    /// How the latest request ended, where the gateway's answer did not end it.
+    unanswered: Option<Unanswered>,
 }
 
 /// How a request ended inside the client.
@@ -229,6 +309,8 @@ impl Client {
             child: None,
             end_reported: false,
             held: Held::default(),
+            discarded: Discarded::default(),
+            unanswered: None,
         })
     }
 
@@ -440,6 +522,15 @@ impl Client {
         self.held.beside(result)
     }
 
+    /// How the latest request of this client ended, where no answer of the gateway's ended it: `None` behind a
+    /// request that the gateway answered or that the client refused itself as malformed, and before any request.
+    /// It tells the client's own `unavailable` apart by its cause, with the count of the lines that the client
+    /// discarded while the request was pending. The caller still acts on the reply as the contract's table gives;
+    /// this is what a host writes to its own log beside it.
+    pub fn unanswered(&self) -> Option<Unanswered> {
+        self.unanswered
+    }
+
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
     /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
     /// that answered [`BindReply::NoAnswer`], a binding of a version its Bind did not offer, or a [`Client::reach`]
@@ -499,6 +590,7 @@ impl Client {
         }
         self.taken += 1;
         let taken = self.taken;
+        self.discarded = Discarded::default();
         let mut outcome = if self.lines.is_none() {
             Outcome::Closed
         } else if self.is_cancelled(taken) {
@@ -515,6 +607,16 @@ impl Client {
         if self.is_cancelled(taken) && !matches!(outcome, Outcome::Late | Outcome::Closed) {
             outcome = Outcome::Cancelled;
         }
+        let end = match &outcome {
+            Outcome::Answer(_) => None,
+            Outcome::Unoffered => Some(UnansweredEnd::UnofferedVersion),
+            Outcome::Late => Some(UnansweredEnd::NoAnswerInTime),
+            Outcome::Cancelled => Some(UnansweredEnd::Cancelled),
+            Outcome::Ended => Some(UnansweredEnd::GatewayEnded),
+            Outcome::Closed => Some(UnansweredEnd::GatewayHadEnded),
+        };
+        let discarded = self.discarded;
+        self.unanswered = end.map(|end| Unanswered { end, discarded });
         outcome
     }
 
@@ -614,11 +716,21 @@ impl Client {
                 if offer.is_some_and(|offer| unoffered(&answer, request_id, offer)) {
                     return Outcome::Unoffered;
                 }
-                if let Some((answer, unsearched)) = decode_noted::<T>(&answer)
-                    && answer.request_id() == Some(request_id)
-                    && answer.fits(request, unsearched)
-                {
-                    return Outcome::Answer(answer);
+                match decode_noted::<T>(&answer) {
+                    Some((answer, _)) if answer.request_id() != Some(request_id) => {
+                        self.discarded.other = self.discarded.other.saturating_add(1);
+                    }
+                    Some((answer, unsearched)) if answer.fits(request, unsearched) => {
+                        return Outcome::Answer(answer);
+                    }
+                    Some(_) => {
+                        self.discarded.own_unfit = self.discarded.own_unfit.saturating_add(1);
+                    }
+                    None if carries(&answer, request_id) => {
+                        self.discarded.own_undecodable =
+                            self.discarded.own_undecodable.saturating_add(1);
+                    }
+                    None => self.discarded.other = self.discarded.other.saturating_add(1),
                 }
             }
         }
@@ -697,6 +809,21 @@ fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
         | Outcome::Ended
         | Outcome::Closed => Reply::Unavailable,
     }
+}
+
+/// Whether `line` is an object that holds the request id `request_id`, read under the decoder's framing and its rule on
+/// a member that appears twice; a line that is no such object carries none.
+fn carries(line: &[u8], request_id: &str) -> bool {
+    let Some(mut line) = text(line).map(Reader::new) else {
+        return false;
+    };
+    let mut id = None;
+    let read = line.object(&["request_id"], |line, _| {
+        id = line.string()?;
+        Some(())
+    });
+    let mut spelled = [0; REQUEST_ID_BYTES.1];
+    read.is_some() && line.ended() && id.is_some_and(|id| id.word(&mut spelled) == request_id)
 }
 
 /// Whether `line` binds the Bind `request_id` to a version `offer` does not list, read from the members that
@@ -1163,6 +1290,8 @@ mod tests {
             child: None,
             end_reported: false,
             held: Held::default(),
+            discarded: Discarded::default(),
+            unanswered: None,
         };
         (client, wake, queue)
     }

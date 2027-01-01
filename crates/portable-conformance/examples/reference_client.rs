@@ -5,7 +5,9 @@
 //! writes each answer as one JSON line when serialization succeeds and reports serialization errors on standard
 //! error. On `changed`, the client retries Read with the pair named in the reply, up to three times. The client
 //! exits with 0 when Bind succeeds, Find returns a result, Read returns content, and every attempted standard output
-//! write succeeds. A Find that names no result is said in one line on standard error. The client exits with 2 for a
+//! write succeeds. A Find that names no result is said in one line on standard error, and so is a Bind, a Find or a
+//! Read that got no answer of the gateway's, with how it ended and how many lines the client discarded meanwhile.
+//! The client exits with 2 for a
 //! usage error and 1 otherwise. When its round trip ends with the gateway still taken as running, the client closes
 //! the gateway's input and waits up to 2 seconds for the gateway's exit, past which it kills the gateway, so that the
 //! gateway's log on standard error can hold each answer's line. That wait is for a clean end. A gateway that binds a
@@ -90,6 +92,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     };
     let BindReply::Answer(bound) = client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT)
     else {
+        unanswered(client, "Bind");
         return false;
     };
     let (true, BindBody::Bound { handle, .. }) = (relayed(&bound), bound.body) else {
@@ -105,6 +108,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         candidates: None,
     };
     let Reply::Answer(found) = client.find(find) else {
+        unanswered(client, "Find");
         return false;
     };
     let (true, FindBody::Found { results, .. }) = (relayed(&found), found.body) else {
@@ -127,6 +131,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
     };
     for _ in 0..=portable_contract::MAX_CHANGED_FOLLOWS {
         let Reply::Answer(answer) = client.read(read.clone()) else {
+            unanswered(client, "Read");
             return false;
         };
         match (relayed(&answer), answer.body) {
@@ -138,4 +143,14 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         }
     }
     false
+}
+
+/// Says on standard error how `operation` ended where no answer of the gateway's ended it.
+fn unanswered(client: &Client, operation: &str) {
+    if let Some(unanswered) = client.unanswered() {
+        let _ = writeln!(
+            std::io::stderr(),
+            "reference_client: the {operation} got no answer: {unanswered}"
+        );
+    }
 }
