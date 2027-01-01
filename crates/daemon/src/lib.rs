@@ -1163,21 +1163,20 @@ const STATE_SYNC_SEED_MAX_ID_BYTES: usize = 128;
 const STATE_SYNC_SEED_MAX_STAGED_BYTES: usize = 32 * 1024 * 1024;
 /// The final seed batch must carry every one of these; the sender emits them unconditionally.
 /// `seed_boundary_id` and `workspace` accept `null` as an explicit clear; the rest must be typed.
-const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 6] = [
+const STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS: [&str; 5] = [
     "seed_boundary_id",
     "workspace",
     "last_todo_state",
     "project_memory_epoch",
-    "user_profile_version",
     "acked_watermarks",
 ];
-/// Assembly reads these only from the final batch; earlier values are silently dropped.
-const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 17] = [
+/// Assembly reads these from the final batch alone, so an earlier batch that holds the key of one, a `null` among them, is
+/// refused and its seed discarded.
+const STATE_SYNC_SEED_FINAL_ONLY_FIELDS: [&str; 16] = [
     "seed_boundary_id",
     "workspace",
     "last_todo_state",
     "project_memory_epoch",
-    "user_profile_version",
     "acked_watermarks",
     "drop_seed_skipped",
     "pending_agent_drops_skipped",
@@ -1260,8 +1259,6 @@ struct ModuleStateSyncWire {
     seed_boundary_id: Option<String>,
     #[serde(default)]
     history_segments: Vec<ModuleHistorySegmentWire>,
-    #[serde(default)]
-    user_profile: Option<Vec<String>>,
     /// None means omitted; Some(None) is an explicit workspace clear.
     #[serde(default, deserialize_with = "deserialize_nullable")]
     workspace: Option<Option<ModuleWorkspaceWire>>,
@@ -1269,8 +1266,6 @@ struct ModuleStateSyncWire {
     last_todo_state: Option<String>,
     #[serde(default)]
     project_memory_epoch: Option<u64>,
-    #[serde(default)]
-    user_profile_version: Option<u64>,
     #[serde(default)]
     acked_watermarks: Option<Value>,
     #[serde(default)]
@@ -11932,7 +11927,6 @@ impl HandlerCore {
             transient_tools: &binding.config.transient_tools,
             document_reads: document_reads.as_deref(),
             temporal_awareness: binding.config.temporal_awareness,
-            user_profile_budget_tokens: binding.config.user_profile_budget_tokens,
             now_ms: *pass_now,
             execute_threshold_percentage: scheduler_execute_threshold(parsed, &binding.config),
             fold_authority: FoldAuthorityIntent {
@@ -12949,7 +12943,6 @@ impl HandlerCore {
             STATE_SYNC_SEED_REQUIRED_FINAL_FIELDS.iter().all(has_field)
                 && parsed.last_todo_state.is_some()
                 && parsed.project_memory_epoch.is_some()
-                && parsed.user_profile_version.is_some()
                 && parsed
                     .acked_watermarks
                     .as_ref()
@@ -13285,8 +13278,6 @@ impl HandlerCore {
         mut parsed: ModuleStateSyncWire,
     ) -> PreparedOutcome {
         let note_evaluation_available = parsed.note_evaluation_available.unwrap_or(false);
-        let user_profile_present = parsed.user_profile.is_some();
-        let user_profile = parsed.user_profile.take().unwrap_or_default();
         let workspace_present = parsed.workspace.is_some();
         let workspace = parsed.workspace.take().flatten();
         let drop_seeds: Vec<ModuleDropSeedRow> = parsed
@@ -13451,13 +13442,10 @@ impl HandlerCore {
             strip_seed_skipped: parsed.strip_seed_skipped,
             reasoning_cleared_through_tag: parsed.reasoning_cleared_through_tag,
             history_segments: &history_segments,
-            user_profile: &user_profile,
-            user_profile_present,
             workspace: workspace.as_ref(),
             workspace_present,
             last_todo_state: parsed.last_todo_state,
             project_memory_epoch: parsed.project_memory_epoch,
-            user_profile_version: parsed.user_profile_version,
             acked_watermarks,
         };
         match store.apply_state_sync_by_route(sync, route_lineage(&binding.reader())) {
@@ -19356,7 +19344,6 @@ fn assemble_state_sync_seed(
     let mut note_nudge_anchors = Vec::new();
     let mut note_nudge_anchors_present = false;
     let mut strip_seeds = Vec::new();
-    let mut user_profile = None;
     for mut batch in batches {
         history_segments.append(&mut batch.history_segments);
         drop_seeds.append(&mut batch.drop_seeds);
@@ -19367,11 +19354,6 @@ fn assemble_state_sync_seed(
             note_nudge_anchors.extend(anchors);
         }
         strip_seeds.append(&mut batch.strip_seeds);
-        if let Some(mut profile) = batch.user_profile.take() {
-            user_profile
-                .get_or_insert_with(Vec::new)
-                .append(&mut profile);
-        }
     }
     history_segments.append(&mut final_batch.history_segments);
     drop_seeds.append(&mut final_batch.drop_seeds);
@@ -19382,9 +19364,6 @@ fn assemble_state_sync_seed(
         note_nudge_anchors.extend(anchors);
     }
     strip_seeds.append(&mut final_batch.strip_seeds);
-    if let Some(profile) = final_batch.user_profile.take() {
-        user_profile.get_or_insert_with(Vec::new).extend(profile);
-    }
     ModuleStateSyncWire {
         session_id: final_batch.session_id,
         shadow_generation: generation,
@@ -19396,11 +19375,9 @@ fn assemble_state_sync_seed(
         seed_complete: None,
         seed_boundary_id: final_batch.seed_boundary_id,
         history_segments,
-        user_profile,
         workspace: final_batch.workspace,
         last_todo_state: final_batch.last_todo_state,
         project_memory_epoch: final_batch.project_memory_epoch,
-        user_profile_version: final_batch.user_profile_version,
         acked_watermarks: final_batch.acked_watermarks,
         drop_seeds,
         drop_seed_skipped: final_batch.drop_seed_skipped,
@@ -34162,7 +34139,6 @@ mod tests {
             memory_classifier_review_user_memories_schedule: None,
             history_summarizer_context_limit_tokens: 128_000,
             memory_budget_tokens: 4_000.0,
-            user_profile_budget_tokens: 4_000.0,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths(),
             project_doc_files_refused: false,
@@ -35443,30 +35419,26 @@ mod tests {
     /// Only the completing route can replay the retained response.
     #[tokio::test(flavor = "current_thread")]
     async fn a_completed_paged_pass_is_answered_again_on_its_own_route_alone() {
-        const PROFILE: &str = "Prefers short commit subjects.";
+        const RULE: &str = "Keep commit subjects short.";
         let stated = [ck("m1", 1, "first prompt"), ck("m2", 2, "second prompt")];
         for (profile, native) in [
             ("pi", pi_native_window(&stated)),
             ("opencode-aisdk", opencode_native_window(&stated)),
         ] {
-            let (handler, store, _dir, project) =
-                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, ?1, 'active', 1)",
-                        [PROFILE],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
+            let (handler, store, _dir, project) = handler_with_store_and_kernel(
+                Arc::new(ProducerState::default()),
+                default_test_config(),
+            )
+            .await;
             let (completing, memory_off) = (test_route(7), test_route(8));
             let reconnected = RouteHandle {
                 epoch: 2,
                 ..completing
             };
             let mut off = binding(project.to_str().unwrap(), "ses");
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let rule = [("object-rule", None, RULE)];
+            kernel_routes::project::tests::lay(&kernel, &off.kernel_project, &rule);
             off.config.memory_enabled = false;
             handler.bind_route(memory_off, off);
             let whole = json!({
@@ -35491,10 +35463,7 @@ mod tests {
             };
             send(completing, &series[0]).await.unwrap();
             let first = send(completing, &series[1]).await.unwrap();
-            assert!(
-                String::from_utf8_lossy(&first).contains(PROFILE),
-                "{profile}"
-            );
+            assert!(String::from_utf8_lossy(&first).contains(RULE), "{profile}");
             let stored = store.load("ses").unwrap();
             let mismatch = || {
                 Err((
@@ -35531,7 +35500,7 @@ mod tests {
             let anew = renamed("anew");
             send(reconnected, &anew[0]).await.unwrap();
             let fresh = send(reconnected, &anew[1]).await.unwrap();
-            assert!(String::from_utf8_lossy(&fresh).contains(PROFILE));
+            assert!(String::from_utf8_lossy(&fresh).contains(RULE));
             let (fresh, first) = (body(&fresh), body(&first));
             assert_eq!(fresh["status"], "ok", "{profile}: {fresh}");
             assert!(fresh["output_revision"].is_string(), "{profile}: {fresh}");
@@ -35547,7 +35516,7 @@ mod tests {
             send(memory_off, &off[0]).await.unwrap();
             let without = send(memory_off, &off[1]).await.unwrap();
             assert_eq!(body(&without)["status"], "ok", "{profile}");
-            assert!(!String::from_utf8_lossy(&without).contains(PROFILE));
+            assert!(!String::from_utf8_lossy(&without).contains(RULE));
             let version = store.load("ses").unwrap().row_version;
             assert_eq!(send(memory_off, &off[1]).await, Ok(without), "{profile}");
             assert_eq!(store.load("ses").unwrap().row_version, version);
@@ -35617,7 +35586,7 @@ mod tests {
     /// revert of a switched session names the row that stays and tells what is stored, with memory on as well.
     #[tokio::test(flavor = "current_thread")]
     async fn a_deferred_answer_with_memory_off_tells_no_summary_behind_the_boundary_it_names() {
-        const PROFILE: &str = "Prefers short commit subjects.";
+        const RULE: &str = "Keep commit subjects short.";
         let stated: Vec<IngressMessage> = (1..=7)
             .map(|ordinal| {
                 ck(
@@ -35632,20 +35601,16 @@ mod tests {
             ("pi", pi_native_window as Native),
             ("opencode-aisdk", opencode_native_window as Native),
         ] {
-            let (handler, store, _dir, project) =
-                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, ?1, 'active', 1)",
-                        [PROFILE],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
+            let (handler, store, _dir, project) = handler_with_store_and_kernel(
+                Arc::new(ProducerState::default()),
+                default_test_config(),
+            )
+            .await;
             let (memory_on, memory_off) = (test_route(7), test_route(8));
             let mut off = binding(project.to_str().unwrap(), "ses");
+            let kernel = handler.kernel.kernel_store().unwrap();
+            let rule = [("object-rule", None, RULE)];
+            kernel_routes::project::tests::lay(&kernel, &off.kernel_project, &rule);
             off.config.memory_enabled = false;
             handler.bind_route(memory_off, off);
             // What a pass tells and names: the first and last message of each summary in the messages it puts
@@ -35701,7 +35666,7 @@ mod tests {
                 (&json!("HARD"), &rendered)
             );
             assert_eq!(told, [(3, 4)], "{profile}");
-            assert!(inserted.contains(PROFILE), "{profile}");
+            assert!(inserted.contains(RULE), "{profile}");
 
             // A summary is published and no pass has rendered it; the anchor's check fails from here on.
             store
@@ -35722,7 +35687,7 @@ mod tests {
                 assert_eq!(reason, "lineage_anchor_mismatch", "{profile}");
                 assert_eq!(deferred["boundary"], rendered, "{profile}");
                 assert_eq!(told, [(3, 4)], "{profile}");
-                assert!(!inserted.contains(PROFILE), "{profile}");
+                assert!(!inserted.contains(RULE), "{profile}");
                 assert!(!inserted.contains("Hung the door."), "{profile}");
                 // The messages of the third summary stand live behind the boundary: no gap is named for them.
                 assert!(inserted.contains(gap), "{profile}: {inserted}");
@@ -35737,7 +35702,7 @@ mod tests {
                 (&json!("HARD"), &moved)
             );
             assert_eq!(told, [(3, 4), (5, 6)], "{profile}");
-            assert!(!inserted.contains(PROFILE), "{profile}");
+            assert!(!inserted.contains(RULE), "{profile}");
         }
     }
 
@@ -44388,14 +44353,13 @@ mod tests {
         json!({ "method": method, "session_id": "ses", "preset": "light" })
     }
 
-    /// A delta that writes the row of its route's session, which it does not name, and beside it what is of no session: the user's profile, the workspace, and the note evaluation capability of the route's root.
+    /// A delta that writes the row of its route's session, which it does not name, and beside it what is of no session: the workspace, and the note evaluation capability of the route's root.
     fn state_sync_of_ses() -> Value {
         json!({
             "method": "state_sync",
             "shadow_generation": 0,
             "expected_shadow_seq": 0,
             "acked_watermarks": {},
-            "user_profile": ["prefers short answers"],
             "workspace": { "fingerprint": "shared", "members": [{ "project_path": "git:a" }] },
             "note_evaluation_available": true,
         })
@@ -44532,12 +44496,7 @@ mod tests {
             let own = answer_on(&handler, 7, request).await;
             assert!(own.starts_with(code), "{own}");
         }
-        let members = [
-            "cache_state",
-            "user_memories",
-            "workspace_members",
-            "capabilities",
-        ];
+        let members = ["cache_state", "workspace_members", "capabilities"];
         assert_refused_with_nothing_changed(&handler, &store, state_sync_of_ses(), &members).await;
     }
 
@@ -44558,7 +44517,7 @@ mod tests {
         ] {
             let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
             let mut first = seed_batch(0, 2, 0, 0);
-            first["user_profile"] = json!(["from the first batch"]);
+            first["pending_agent_drops"] = json!([{ "block_id": "m1#0", "queued_at_ms": 1 }]);
             let staged = answer_on(&handler, 7, first).await;
             assert!(staged.contains("\"staged\":true"), "{staged}");
             let answer = answer_on(&handler, sender, request.clone()).await;
@@ -44567,16 +44526,17 @@ mod tests {
                 "{sender}, {request}: {answer}"
             );
             let last = answer_on(&handler, 7, seed_batch(1, 2, 0, 0)).await;
-            let profile = store.load_active_user_memories().unwrap();
+            let drops = store.load_pending_agent_drops("ses").unwrap();
+            let drops: Vec<&str> = drops.iter().map(|drop| &*drop.target_id).collect();
             if applies {
                 let applied: Value = serde_json::from_str(&last).expect(&last);
                 assert_eq!(applied["shadow_seq"], json!(1), "{request}: {last}");
-                assert_eq!(profile, ["from the first batch"]);
+                assert_eq!(drops, ["m1#0"]);
                 let again = answer_on(&handler, 8, seed_batch(1, 2, 0, 0)).await;
                 assert_eq!(again, ANOTHER_ROOTS_SESSION, "the end's answer again");
             } else {
                 assert!(last.starts_with("state_sync_seed_not_armed: "), "{last}");
-                assert!(profile.is_empty(), "{profile:?}");
+                assert!(drops.is_empty(), "{drops:?}");
             }
         }
     }
@@ -44596,7 +44556,7 @@ mod tests {
                 "agent_drops.append" => (json!({ "queued": 1 }), "pending_agent_drops"),
                 "guidance.get" => (light(), "preset"),
                 "manifest.get" => (light(), ""),
-                "state_sync" => (json!({ "shadow_seq": 1 }), "user_memories"),
+                "state_sync" => (json!({ "shadow_seq": 1 }), "workspace_members"),
                 "session.wrapup" => (
                     json!({ "disposition": "nothing_to_compact" }),
                     "wrapup_commands",
@@ -48489,10 +48449,143 @@ mod tests {
             tail.insert("workspace".into(), Value::Null);
             tail.insert("last_todo_state".into(), json!(""));
             tail.insert("project_memory_epoch".into(), json!(0));
-            tail.insert("user_profile_version".into(), json!(0));
             tail.insert("acked_watermarks".into(), json!({}));
         }
         batch
+    }
+
+    fn profile_rows(store: &MemoryStore) -> Vec<(String, i64)> {
+        store
+            .with_fenced_conn_for_test(|tx| {
+                let mut rows = tx.prepare("SELECT content, promoted_at FROM user_memories")?;
+                let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                rows.collect::<Result<Vec<(String, i64)>, _>>()
+            })
+            .unwrap()
+    }
+
+    /// A body with the user's profile is served as one without it, also where neither member has the type that an earlier
+    /// build took: the rest is applied, a row that such a build stored stays as it is, and the stored versions stay. Rejects
+    /// a refusal, and a kept write of either member.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_state_sync_with_a_profile_is_served_as_one_without_it() {
+        for (profile, version) in [
+            (json!(["Speaks Danish."]), json!(9)),
+            (json!([]), json!(0)),
+            (json!({ "line": "Speaks Danish." }), json!("nine")),
+        ] {
+            let case = format!("{profile} {version}");
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            let meta = ModuleMeta {
+                user_profile_version: 3,
+                m1_user_profile_version: 2,
+                ..ModuleMeta::default()
+            };
+            store
+                .commit("ses", None, &CoreState::empty(), &meta)
+                .unwrap();
+            store
+                .execute_tag_sql_for_test(
+                    "INSERT INTO user_memories (content, promoted_at) VALUES ('Prefers tea.', 7)",
+                )
+                .unwrap();
+            let mut body = json!({
+                "method": "state_sync",
+                "session_id": "ses",
+                "shadow_generation": 0,
+                "expected_shadow_seq": 0,
+                "history_segments": [{
+                    "sequence": 1,
+                    "start_message": 1,
+                    "end_message": 2,
+                    "content": "Built the walls.",
+                }],
+            });
+            let (without, control, _control_dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            control
+                .commit("ses", None, &CoreState::empty(), &meta)
+                .unwrap();
+            let expected = call_dispatch_request(&without, body.clone()).await;
+            assert_eq!(expected["ok"], json!(true), "{case}: {expected}");
+            body["user_profile"] = profile;
+            body["user_profile_version"] = version;
+            let answer = call_dispatch_request(&handler, body).await;
+            assert_eq!(answer, expected, "{case}");
+            let segments = store.load_history_segments("ses").unwrap();
+            let segments: Vec<&str> = segments.iter().map(|segment| &*segment.content).collect();
+            assert_eq!(segments, ["Built the walls."], "{case}");
+            assert_eq!(
+                profile_rows(&store),
+                [("Prefers tea.".to_owned(), 7)],
+                "{case}"
+            );
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(
+                (meta.user_profile_version, meta.m1_user_profile_version),
+                (3, 2),
+                "{case}"
+            );
+        }
+    }
+
+    /// A seed's last batch needs no `user_profile_version`, and any batch may hold one and a profile, of which nothing is
+    /// stored. `workspace` stays required on the last batch and refused ahead of it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_paged_seed_is_taken_with_and_without_a_profile_version() {
+        let versioned = |index: usize, holds: bool| {
+            let mut batch = seed_batch(index, 2, 0, 0);
+            if holds {
+                batch["user_profile"] = json!(["Speaks Danish."]);
+                batch["user_profile_version"] = json!(4);
+            }
+            batch
+        };
+        let meta = ModuleMeta {
+            user_profile_version: 3,
+            m1_user_profile_version: 2,
+            ..ModuleMeta::default()
+        };
+        for (early, late) in [(false, false), (false, true), (true, false), (true, true)] {
+            let (handler, store, _dir, _project) =
+                handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+            store
+                .commit("ses", None, &CoreState::empty(), &meta)
+                .unwrap();
+            store
+                .execute_tag_sql_for_test(
+                    "INSERT INTO user_memories (content, promoted_at) VALUES ('Prefers tea.', 7)",
+                )
+                .unwrap();
+            let mut first = versioned(0, early);
+            first["pending_agent_drops"] = json!([{ "block_id": "m1#0", "queued_at_ms": 1 }]);
+            let first = call_dispatch_request(&handler, first).await;
+            assert_eq!(first["staged"], json!(true), "{early} {late}: {first}");
+            let last = call_dispatch_request(&handler, versioned(1, late)).await;
+            assert_eq!(last["shadow_seq"], json!(1), "{early} {late}: {last}");
+            assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 1);
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(
+                (meta.user_profile_version, meta.m1_user_profile_version),
+                (3, 2),
+                "{early} {late}"
+            );
+            assert_eq!(profile_rows(&store), [("Prefers tea.".to_owned(), 7)]);
+        }
+
+        let (handler, _store, _dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let mut early = seed_batch(0, 2, 0, 0);
+        early["workspace"] = Value::Null;
+        let refused = handler.dispatch_value(test_route(7), early).await;
+        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
+        let first = call_dispatch_request(&handler, seed_batch(0, 2, 0, 0)).await;
+        assert_eq!(first["staged"], json!(true));
+        let mut last = seed_batch(1, 2, 0, 0);
+        last.as_object_mut().unwrap().remove("workspace");
+        let refused = handler.dispatch_value(test_route(7), last).await;
+        assert_eq!(error_code(refused), "state_sync_seed_protocol_mismatch");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -61626,7 +61719,6 @@ mod tests {
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,
                 history_budget_tokens: memory_render::DEFAULT_HISTORY_BUDGET_TOKENS,
-                user_profile_budget_tokens: 4_000.0,
                 memory_enabled: true,
                 memory_auto_inject: true,
                 inject_docs: true,

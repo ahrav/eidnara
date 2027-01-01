@@ -4,15 +4,15 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
-//! daemon and, in 1.8 to 1.25, 1.27, 1.28, 6.11 to 6.21, 6.26 to 6.32, 6.40, 6.41 and 6.48 to 6.50, through the sessions of a plugin's route. A
-//! reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18,
-//! 1.23 to 1.25, 1.27, 1.28, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.37, 6.39, 6.40, 6.49 and 6.50 read through a route of the test's own
+//! daemon and, in 1.8 to 1.25, 1.28 to 1.30, 6.11 to 6.21, 6.26 to 6.32, 6.40 to 6.42 and 6.48 to 6.50, through the sessions of a plugin's
+//! route. A reader is an `eidnara-host gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.18,
+//! 1.23 to 1.25, 1.28 to 1.30, 5.6, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.37, 6.39, 6.40, 6.42, 6.49 and 6.50 read through a route of the test's own
 //! daemon client, as a plugin reads. Probes 1.19 to 1.22 read no message through
 //! their routes, but the answers to their own calls. Probes 5.10, 5.11, 5.13 and 5.14 read through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
-//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25, 1.27, 1.28,
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.19 to 1.25, 1.28 to 1.30,
 //! 5.3, 5.6, 5.7, 5.8, 5.9, 5.12, 5.14, 6.2, 6.3, 6.4, 6.8, 6.11 to 6.21, 6.26 to 6.29, 6.33 to 6.36, 6.39 to
-//! 6.41 and 6.48 to 6.50 also look into a store or the files under the data root, which no host is given. A writer is the gateway
+//! 6.42 and 6.48 to 6.50 also look into a store or the files under the data root, which no host is given. A writer is the gateway
 //! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
 //! the workspace or for one of its own, a route with the harness
 //! `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent
@@ -20,8 +20,8 @@
 //! harness `pi` in 1.8, 1.10, 1.11, 1.13 and 1.15 to 1.18, and with `opencode` in 1.22, or, in 1.26, a gateway process
 //! whose binding of version 2 hands in what its user typed. No probe sends a `write` of the contract, so these are the
 //! ways a host writes a memory here. The plugin's routes of 1.12, 1.14, 1.19 to 1.22,
-//! 1.24, 1.25, 1.27, 1.28, 6.11 to 6.21, 6.26 to 6.32, 6.49 and 6.50 also write, import and delete the state of sessions, and those of
-//! 1.23, 1.27, 1.28, 6.26 to 6.29, 6.49 and 6.50 hand in typed messages, which wait in capture's queue and become no memory here. Those of 6.40, 6.41
+//! 1.24, 1.25, 1.28 to 1.30, 6.11 to 6.21, 6.26 to 6.32, 6.42, 6.49 and 6.50 also write, import and delete the state of sessions, and those of
+//! 1.23, 1.29, 1.30, 6.26 to 6.29, 6.49 and 6.50 hand in typed messages, which wait in capture's queue and become no memory here. Those of 6.40, 6.41
 //! and 6.48 write notes through the note tool and send authority methods. Those of 6.33 and 6.35 to 6.39 ingest bytes as
 //! evidence, and that of 6.34 retires and erases a memory of 6.33.
 //!

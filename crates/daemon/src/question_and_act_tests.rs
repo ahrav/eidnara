@@ -898,7 +898,7 @@ async fn an_overtaken_state_sync_discards_no_pending_seed() {
     for (request, opens) in [(broken.clone(), false), (partial, false), (broken, true)] {
         let (handler, store, _dir, _root) = session_of_nobody().await;
         let mut first = seed_batch(0, 2, 0, 0);
-        first["user_profile"] = json!(["from the first batch"]);
+        first["pending_agent_drops"] = json!([{ "block_id": "m1#0", "queued_at_ms": 1 }]);
         let staged = answer_on(&handler, NOBODYS, first).await;
         assert!(staged.contains("\"staged\":true"), "{staged}");
         let (slot, opened) = (Arc::clone(&handler.store), Arc::clone(&store));
@@ -916,8 +916,9 @@ async fn an_overtaken_state_sync_discards_no_pending_seed() {
         assert_eq!(store.first_marks(), 2, "the hook ran");
         let last = answer_on(&handler, HERS, seed_batch(1, 2, 0, 0)).await;
         assert!(last.contains("\"shadow_seq\":1"), "{last}");
-        let profile = store.load_active_user_memories().unwrap();
-        assert_eq!(profile, ["from the first batch"]);
+        let drops = store.load_pending_agent_drops("ses").unwrap();
+        let drops: Vec<&str> = drops.iter().map(|drop| &*drop.target_id).collect();
+        assert_eq!(drops, ["m1#0"]);
     }
 }
 

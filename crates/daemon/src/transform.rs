@@ -30,7 +30,7 @@ use crate::injection::{
     capture_todo_state_on_bust, id_digest, injection_pending_after_capture, is_synthetic_todo_id,
     note_the_place_of_the_list,
 };
-use crate::m0_compose::{compose_m0, scannable_m0, trim_user_profile_to_budget};
+use crate::m0_compose::{compose_m0, scannable_m0};
 use crate::m1_compose::{
     M1RevisionReadTimings, M1RevisionSignal, claim_and_render_notes, compose_m1, m1_ahead_of_notes,
     m1_revision_signal_timed, note_block, settle_note_anchors,
@@ -623,10 +623,8 @@ pub struct ProducerContext<'a> {
     pub note_project_path: &'a str,
     pub project_directory: &'a str,
     pub history_budget_tokens: f64,
-    pub user_profile_budget_tokens: f64,
     pub memory_enabled: bool,
-    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory and
-    /// user-profile blocks.
+    /// `/memory/auto_inject/enabled`: whether m0 carries the project-memory block.
     pub memory_auto_inject: bool,
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
@@ -3921,22 +3919,11 @@ struct AdditiveM0Composition {
 }
 
 fn compose_additive_m0(
-    store: &MemoryStore,
     session_id: &str,
     ctx: &ProducerContext<'_>,
     estimate_tokens: impl crate::decay_render::TokenCount + Copy,
-) -> Result<AdditiveM0Composition, TransformError> {
+) -> AdditiveM0Composition {
     let (selected_memories, row_handle) = ctx.project_memory_block();
-    let user_profile = if ctx.injects_memory() {
-        store.load_active_user_memories()?
-    } else {
-        Vec::new()
-    };
-    let user_profile = trim_user_profile_to_budget(
-        user_profile,
-        ctx.user_profile_budget_tokens,
-        crate::decay_render::counting(estimate_tokens),
-    );
     let mut docs = if ctx.inject_docs {
         read_project_docs_canonical(ctx.project_directory, ctx.project_doc_files)
     } else {
@@ -3946,7 +3933,6 @@ fn compose_additive_m0(
     let mut m0_bytes = render_m0(
         &M0Inputs {
             project_docs: &docs.rendered_block,
-            user_profile: &user_profile,
             covered_system_messages: &[],
             history_segments: &[],
             names_left_out: false,
@@ -3960,9 +3946,9 @@ fn compose_additive_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
-    Ok(AdditiveM0Composition {
+    AdditiveM0Composition {
         m0_bytes: scannable_m0(m0_bytes, &docs.rendered_block, session_id),
-    })
+    }
 }
 
 fn apply_additive_only(
@@ -4268,7 +4254,7 @@ fn apply_additive_only(
     let mut note_deliveries = Vec::new();
     match plan {
         PassPlan::Hard | PassPlan::MigrateHard => {
-            let composition = compose_additive_m0(store, &req.session_id, ctx, estimate_tokens)?;
+            let composition = compose_additive_m0(&req.session_id, ctx, estimate_tokens);
             let (note_body, hard_note_deliveries) = claim_and_render_notes(
                 store,
                 ctx.note_project_path,
@@ -4347,11 +4333,8 @@ fn apply_additive_only(
                 &req.session_id,
                 &additive_meta,
                 meta.expiry_cutoff_ms,
-                ctx.injects_memory(),
-                ctx.user_profile_budget_tokens,
                 ctx.temporal_awareness,
                 m1_row_cap_for(req.geometry.as_ref()),
-                crate::token_cache::cached_estimate_tokens,
             )?;
             note_deliveries = m1.note_deliveries.clone();
             // Rows above the signal's newest sequence past the row cap landed mid-pass. The retry
@@ -4359,7 +4342,6 @@ fn apply_additive_only(
             let Some(m1_body) = m1.body.as_deref() else {
                 return Err(TransformError::HistorySegmentSetMoved);
             };
-            let profile_rendered = m1.profile_rendered;
             core.step(PassInput {
                 proposed: cache_stability::Action::Soft,
                 boundary_present: "-".to_string(),
@@ -4383,9 +4365,6 @@ fn apply_additive_only(
             meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
-            if profile_rendered {
-                meta.m1_user_profile_version = meta.user_profile_version;
-            }
             meta.m1_pending_since_ms = None;
             meta.soft_refresh_pending = false;
             commit_history_segment_max_seq = Some(applied_m1_signal.max_history_segment_seq);
@@ -5262,9 +5241,6 @@ fn apply_once(
     let mut current_m1_digest = m1_digest(&m1_signal);
     let history_segment_seq_changed_since_meta = loaded.meta.initialized
         && m1_signal.max_history_segment_seq != meta_coverage_history_segment_seq(&loaded.meta);
-    let memory_gate_digest_transition = !ctx.memory_enabled
-        && !loaded.meta.memory_disabled
-        && current_m1_digest != loaded.meta.m1_revision;
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
@@ -5988,7 +5964,6 @@ fn apply_once(
         history_budget_tokens: ctx.history_budget_tokens,
         covered_system_messages: &[],
         inject_memory: ctx.injects_memory(),
-        user_profile_budget_tokens: ctx.user_profile_budget_tokens,
         inject_docs: ctx.inject_docs,
         project_doc_files: ctx.project_doc_files,
         document_reads: ctx.document_reads,
@@ -6215,7 +6190,6 @@ fn apply_once(
                                     history_budget_tokens: ctx.history_budget_tokens,
                                     covered_system_messages: &recut_covered_system_messages,
                                     inject_memory: ctx.injects_memory(),
-                                    user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                                     inject_docs: ctx.inject_docs,
                                     project_doc_files: ctx.project_doc_files,
                                     document_reads: ctx.document_reads,
@@ -6386,12 +6360,11 @@ fn apply_once(
                     &req.session_id,
                     &meta,
                     meta.expiry_cutoff_ms,
-                    ctx.injects_memory(),
-                    ctx.user_profile_budget_tokens,
                     ctx.temporal_awareness,
                     m1_row_cap_for(req.geometry.as_ref()),
-                    crate::token_cache::cached_estimate_tokens,
                 )?;
+                #[cfg(test)]
+                run_transform_attempt_hook(&format!("m1_composed:{}", req.session_id));
                 note_deliveries = m1.note_deliveries.clone();
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
@@ -6442,7 +6415,6 @@ fn apply_once(
                             history_budget_tokens: ctx.history_budget_tokens,
                             covered_system_messages: &covered_system_messages,
                             inject_memory: ctx.injects_memory(),
-                            user_profile_budget_tokens: ctx.user_profile_budget_tokens,
                             inject_docs: ctx.inject_docs,
                             project_doc_files: ctx.project_doc_files,
                             document_reads: ctx.document_reads,
@@ -6646,13 +6618,15 @@ fn apply_once(
                         Some(&mut m1_revision_read_timings),
                         ctx,
                     )?;
-                    if m1_body != M1_PLACEHOLDER || memory_gate_digest_transition {
-                        meta.m1_revision = m1_digest(&applied_m1_signal);
-                    }
+                    // An empty m1 took no note, so it is what the pass planned with. A note that turned ready since then still
+                    // moves the next pass's digest.
+                    meta.m1_revision = if m1_body == M1_PLACEHOLDER {
+                        current_m1_digest
+                    } else {
+                        m1_digest(&applied_m1_signal)
+                    };
+                    meta.m1_user_profile_version = loaded.meta.user_profile_version;
                     meta.m1_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
-                    if m1.profile_rendered {
-                        meta.m1_user_profile_version = loaded.meta.user_profile_version;
-                    }
                     meta.m1_pending_since_ms = None;
                 }
             }
@@ -16765,7 +16739,6 @@ pub(crate) mod tests {
             note_project_path: project,
             project_directory: dir,
             history_budget_tokens: 60_000.0,
-            user_profile_budget_tokens: 4_000.0,
             memory_enabled: true,
             memory_auto_inject: true,
             inject_docs: true,
@@ -16828,23 +16801,31 @@ pub(crate) mod tests {
         serde_json::to_string(response.messages()).unwrap()
     }
 
+    /// Lays `line` in the stored m0 of `session` as the user's profile, where an earlier build put it: at the start, or right
+    /// behind the project's documents.
+    pub(crate) fn lay_profile_in_stored_m0(store: &MemoryStore, session: &str, line: &str) {
+        let loaded = store.load(session).unwrap();
+        let mut core = loaded.core.clone();
+        let mut units = core.frozen_units.iter_mut();
+        let m0 = &mut units.find(|unit| unit.key == "m0").unwrap().frozen_payload;
+        let documents = "</project-docs>\n\n";
+        let at = m0.find(documents).map_or(0, |at| at + documents.len());
+        m0.insert_str(
+            at,
+            &format!("<user-profile>\n- {line}\n</user-profile>\n\n"),
+        );
+        store
+            .commit(session, loaded.row_version, &core, &loaded.meta)
+            .unwrap();
+    }
+
     #[test]
-    fn auto_inject_off_composes_m0_without_either_memory_block() {
+    fn auto_inject_off_composes_m0_without_the_memory_block() {
         let request = req("auto-inject", "cfg", vec![item("u1", 1, "live prompt")]);
         let mut served = Vec::new();
         for auto_inject in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             ctx.memory_auto_inject = auto_inject;
             ctx.project_memory = canonical_read(
@@ -16856,49 +16837,47 @@ pub(crate) mod tests {
             let bytes = served_bytes(&response);
             served.push((
                 bytes.contains("<project-memory>"),
-                bytes.contains("Prefers short commit subjects."),
                 response.project_memory.is_some(),
             ));
         }
         assert_eq!(
             served,
-            [(true, true, true), (false, false, false)],
-            "the switch removes both blocks and records no composition for them"
+            [(true, true), (false, false)],
+            "the switch removes the block and records no composition for it"
         );
     }
 
     #[test]
-    fn switching_auto_inject_off_rebuilds_m0_without_the_profile_block() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
-        let request = req(
-            "auto-inject-toggle",
-            "cfg",
-            vec![item("u1", 1, "live prompt")],
-        );
-        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
-        ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
-            crate::kernel_routes::KernelOutcome::unavailable(
-                crate::kernel_routes::UnavailableReason::StoreStarting,
-            ),
-        ));
-        let first = transform(&store, &request, &ctx).unwrap();
-        assert!(served_bytes(&first).contains("Prefers short commit subjects."));
-        assert_ne!(transform(&store, &request, &ctx).unwrap().action, "HARD");
-        ctx.memory_auto_inject = false;
-        let off = transform(&store, &request, &ctx).unwrap();
-        assert_eq!(off.action, "HARD", "the switch alone rebuilds m0");
-        assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+    fn switching_auto_inject_off_rebuilds_m0_without_a_stored_profile_block() {
+        for folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let request = req(
+                "auto-inject-toggle",
+                "cfg",
+                vec![item("u1", 1, "live prompt")],
+            );
+            let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+            ctx.fold_authority.eidnara_folds = folds;
+            ctx.project_memory = Some(CanonicalMemoryRead::Withheld(
+                crate::kernel_routes::KernelOutcome::unavailable(
+                    crate::kernel_routes::UnavailableReason::StoreStarting,
+                ),
+            ));
+            assert_eq!(transform(&store, &request, &ctx).unwrap().action, "HARD");
+            lay_profile_in_stored_m0(
+                &store,
+                "auto-inject-toggle",
+                "Prefers short commit subjects.",
+            );
+            let on = transform(&store, &request, &ctx).unwrap();
+            assert_ne!(on.action, "HARD");
+            assert!(served_bytes(&on).contains("Prefers short commit subjects."));
+            ctx.memory_auto_inject = false;
+            let off = transform(&store, &request, &ctx).unwrap();
+            assert_eq!(off.action, "HARD", "the switch alone, folds {folds}");
+            assert!(!served_bytes(&off).contains("Prefers short commit subjects."));
+        }
     }
 
     #[test]
@@ -16963,7 +16942,7 @@ pub(crate) mod tests {
 
     /// Where Eidnara folds, a subagent's first pass puts the project-memory block at the head of
     /// its prompt, also where the scheduler defers that pass. The block is all of that message:
-    /// no document, profile, or history stands beside it and no `m1` follows. A later pass serves
+    /// no document or history stands beside it and no `m1` follows. A later pass serves
     /// the same bytes, whatever the project holds by then.
     #[test]
     fn a_folding_subagent_takes_the_memory_block_once_at_its_start() {
@@ -16974,16 +16953,6 @@ pub(crate) mod tests {
             let dir = tempfile::tempdir().unwrap();
             std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
             let store = store(dir.path());
-            store
-                .with_fenced_conn_for_test(|tx| {
-                    tx.execute(
-                        "INSERT INTO user_memories (id, content, status, promoted_at)
-                         VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                        [],
-                    )?;
-                    Ok(())
-                })
-                .unwrap();
             let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
             let rule = [(
                 "mem_rule",
@@ -17110,23 +17079,13 @@ pub(crate) mod tests {
     }
 
     /// The plugin can learn late that a session has a parent. From then on nothing of the head that
-    /// the session got as the user's own is served: no document, profile, history or `m1`. The
+    /// the session got as the user's own is served: no document, history or `m1`. The
     /// messages that the history stood for are served again, also to a window that began behind them.
     #[test]
     fn a_session_known_late_as_a_subagents_keeps_nothing_of_its_own_head() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ARCHITECTURE.md"), "# Layers\n").unwrap();
         let store = store(dir.path());
-        store
-            .with_fenced_conn_for_test(|tx| {
-                tx.execute(
-                    "INSERT INTO user_memories (id, content, status, promoted_at)
-                     VALUES (1, 'Prefers short commit subjects.', 'active', 1)",
-                    [],
-                )?;
-                Ok(())
-            })
-            .unwrap();
         store
             .replace_history_segments("late", &[comp(1, 1, 2, "u2", "What was settled.")])
             .unwrap();
@@ -17146,12 +17105,7 @@ pub(crate) mod tests {
         let own = transform(&store, &req("late", "cfg", window()), &ctx).unwrap();
         assert_eq!(own.action, "HARD");
         let head = text_of(&own.messages()[0]);
-        for text in [
-            "# Layers",
-            "Prefers short commit subjects.",
-            "What was settled.",
-            "First rule.",
-        ] {
+        for text in ["# Layers", "What was settled.", "First rule."] {
             assert!(head.contains(text), "{text}: {head}");
         }
         assert_eq!(text_of(&own.messages()[1]), M1_PLACEHOLDER);
@@ -21571,13 +21525,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: true,
             workspace: None,
             workspace_present: true,
             last_todo_state: None,
             project_memory_epoch: Some(7),
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -21654,13 +21605,10 @@ pub(crate) mod tests {
             strip_seed_skipped: 0,
             reasoning_cleared_through_tag: None,
             history_segments: &[],
-            user_profile: &[],
-            user_profile_present: false,
             workspace: None,
             workspace_present: false,
             last_todo_state: Some(state_json.to_string()),
             project_memory_epoch: None,
-            user_profile_version: None,
             pending_agent_drops: &[],
             pending_agent_drops_skipped: 0,
             user_hint_seeds: &[],
@@ -33470,10 +33418,7 @@ pub(crate) mod tests {
                             &meta,
                             0,
                             true,
-                            10_000.0,
-                            true,
                             crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                            tokenizer::estimate_tokens,
                         )
                         .unwrap();
                         tokenizer::estimate_tokens(m1.body.as_deref().unwrap()) == target
@@ -33513,10 +33458,7 @@ pub(crate) mod tests {
                         &loaded.meta,
                         0,
                         true,
-                        10_000.0,
-                        true,
                         crate::m1_compose::DEFAULT_M1_ROW_CAP,
-                        tokenizer::estimate_tokens,
                     )
                     .unwrap();
                     assert_eq!(
@@ -33605,7 +33547,6 @@ pub(crate) mod tests {
                     body: Some(body.to_string()),
                     new_coverage: None,
                     note_deliveries: Vec::new(),
-                    profile_rendered: false,
                     notes_block: String::new(),
                 };
                 let observed = std::cell::RefCell::new(Vec::new());
@@ -33883,13 +33824,10 @@ pub(crate) mod tests {
                 strip_seed_skipped: 0,
                 reasoning_cleared_through_tag: None,
                 history_segments: &[],
-                user_profile: &[],
-                user_profile_present: true,
                 workspace: None,
                 workspace_present: true,
                 last_todo_state: None,
                 project_memory_epoch: None,
-                user_profile_version: None,
                 pending_agent_drops: &[],
                 pending_agent_drops_skipped: 0,
                 user_hint_seeds: &[],

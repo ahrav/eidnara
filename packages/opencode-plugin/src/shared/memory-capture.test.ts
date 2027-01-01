@@ -1012,12 +1012,21 @@ describe("what a status says of memory", () => {
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {
-        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
-        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
-        for (const capture of ["off", undefined, true, "a later word"])
-            expect(captureStatusText({ capture }, true)).toBeUndefined();
-        for (const capture of ["on", "unanswered", "refused"])
-            expect(captureStatusText({ capture }, false)).toBeUndefined();
+        const on = "Capture is on: Eidnara takes in what you say in this session for memory.";
+        const unnamed =
+            " No name is in force, so it is kept for the project, and any session of the project can be given it.";
+        expect(captureStatusText({ capture: "on" }, true, false)).toBe(on);
+        expect(captureStatusText({ capture: "on" }, true, true)).toBe(on + unnamed);
+        for (const isUnnamed of [true, false]) {
+            const of = (capture: unknown, offers = true) =>
+                captureStatusText({ capture }, offers, isUnnamed);
+            expect(of("unanswered")).toEndWith("gave no answer in time.");
+            expect(of("refused")).not.toContain(unnamed);
+            for (const capture of ["off", undefined, true, "a later word"])
+                expect(of(capture)).toBeUndefined();
+            for (const capture of ["on", "unanswered", "refused"])
+                expect(of(capture, false)).toBeUndefined();
+        }
     });
 
     describe("in each harness", () => {
@@ -1030,7 +1039,7 @@ describe("what a status says of memory", () => {
             // Fails where a changed name is called another folder, and where a user is offered what the other harness has.
             _resetHarnessForTesting();
             setHarness(harness);
-            expect(captureStatusText({ capture: "refused" }, true)).toBe(
+            expect(captureStatusText({ capture: "refused" }, true, false)).toBe(
                 `Capture is refused for this session: Eidnara keeps it for another folder, or under another name than the one it has now, or under none. So what you type in it is not kept for new memory. To save memory here, ${remedy} and type it again there.`,
             );
         });

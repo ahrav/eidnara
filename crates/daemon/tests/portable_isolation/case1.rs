@@ -14,10 +14,10 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 28] = [
+const NAMES: [&str; 29] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
     "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "1.22", "1.23", "1.24", "1.25",
-    "1.26", "1.27", "1.28",
+    "1.26", "1.28", "1.29", "1.30",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -156,6 +156,7 @@ async fn case1_two_users() {
     offered_twice(&site, &mut table).await;
     marked_session(&site, &mut table).await;
     captured_through_a_host(&site, [&alice, &bob], &shared_note, &mut table).await;
+    imported_line(&site, &mut table).await;
     typed_in_one_session(&site, &own, &mut table).await;
     // The deletion's site is its own, and each site's daemon ends with it.
     drop((own, site));
@@ -338,7 +339,7 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
-/// Rows 1.27 and 1.28. The routes of 1.12, for each plugin: what a person types belongs to the person whose pass or typed
+/// Rows 1.29 and 1.30. The routes of 1.12, for each plugin: what a person types belongs to the person whose pass or typed
 /// message came first under the session's id. In the control the second person has a data root of their own. Rejects a queue
 /// that asks nothing of the session's passes, and one whose first message says nothing to the passes behind it.
 async fn typed_in_one_session(site: &Site, own: &Site, table: &mut Table) {
@@ -349,7 +350,7 @@ async fn typed_in_one_session(site: &Site, own: &Site, table: &mut Table) {
     let typed = |(id, text): (&str, &str)| (id.to_owned(), text.to_owned());
     for plugin in [PI, OPENCODE] {
         for (daemon, is_apart) in [(own, true), (site, false)] {
-            for (name, passes_first) in [("1.27", true), ("1.28", false)] {
+            for (name, passes_first) in [("1.29", true), ("1.30", false)] {
                 let id = format!("{name}-{}-{is_apart}", plugin.0);
                 let project = site.project(&format!("bay-{id}"));
                 let alice = Session::open(site, &project, plugin, &id, Some("alice")).await;
@@ -387,9 +388,9 @@ async fn typed_in_one_session(site: &Site, own: &Site, table: &mut Table) {
         }
     }
     for (name, order) in [
-        ("1.27", "behind a pass of alice's"),
+        ("1.29", "behind a pass of alice's"),
         (
-            "1.28",
+            "1.30",
             "behind a message that alice typed, with no pass of either",
         ),
     ] {
@@ -521,6 +522,22 @@ async fn marked_session(site: &Site, table: &mut Table) {
         "refused with `session_unresolved`, and the rows of alice's session stand; behind it her route there and one that \
          names nobody at the third are served the same pass, with the summaries that the session holds",
         "refused, and nothing of her summaries",
+    );
+}
+
+/// Row 1.28. The `user_profile` of a `state_sync` names nobody, so a build that serves it opens another person's session
+/// with it.
+async fn imported_line(site: &Site, table: &mut Table) {
+    let project = site.project("crossing-app");
+    let (alice, bob) = ((&*project, Some("alice")), (&*project, Some("bob")));
+    site.opens_with_no_imported_line("1.28", alice, bob).await;
+    table.same(
+        "1.28",
+        "bob's route at alice's project imports a line as `user_profile` and a history segment in one `state_sync`, and \
+         then a route of her own does, for Pi and for OpenCode; behind each, a new session of alice's sends its first pass",
+        "each call is `ok` and its segment is stored; her session is served the project's document, no `<user-profile>` and \
+         no string that holds the line, and no file under the data root holds it",
+        "nothing that bob's route imported",
     );
 }
 
