@@ -30,15 +30,13 @@
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
 //! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
-//! assertions show: a row of another class fails it. On a real build's daemon alone, probes
-//! 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22 report instead that they did not run there, with the reason.
+//! assertions show: a row of another class fails it.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
 //! probe's assertion, reports the probe `same` and removes its row, and one that lands a ruling keeps the
 //! assertion, cites the sentence, pairs the two in `cited::RULINGS`, reports the probe `same` and removes its row; a
-//! new probe takes its case's next free number, and no probe changes its name. Either way, where a real build's daemon
-//! does not run the probe, its flag in `NOT_RUN_ON_A_BUILD` and the test of that list turn with the row.
+//! new probe takes its case's next free number, and no probe changes its name.
 //!
 //! Run, with one table a case and the counts line in the output, beside the tables that the harness's own tests print
 //! for a case 0 that the registry does not have, and the failure reports that those tests provoke and expect:
@@ -59,7 +57,7 @@
 //!
 //! `isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>`
 //!
-//! The line counts rows and no run: it reads the same on either daemon, also with the row of a probe that did not run.
+//! The line counts rows and no run: it reads the same on either daemon.
 //!
 //! Eleven probes are siblings of a ruled probe, by the table of `portable_isolation/deployed.rs`. Each asks its probe's
 //! request again in the deployment that the contract asks of the host: a data root and a daemon for each organization,
@@ -82,19 +80,12 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows but for 1.8, 1.9, 1.10, 1.11, 1.13 and 1.19 to 1.22, which do not run on a real build's daemon: it
-//! gets no user configuration here, capture issues no lease until one names a model, and no message is captured as a
-//! source until one turns source capture on; but for 1.15 to 1.18, which leave out a plugin's sessions there for want of
-//! that lease; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. Outside case 1, nine probes differ. With no model a real
-//! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
-//! second's pass leaves out the last message, as in its control 6.14, and in the control 6.20 the
-//! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
-//! either; and in 6.32 it serves the imported segment and no to-do list. For the want of a model 1.23, 6.26 and 6.27
-//! look there at the queue's rows and ask for no capture work. A real build's daemon also publishes source
+//! the same rows, but for what 1.22 adds where it sent an erase again, and each probe runs on both: each daemon reads the
+//! user configuration that the probe writes at its site. A real build's daemon also publishes source
 //! descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
-//! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own
+//! not, serves a plugin's route the descriptors, and takes the file of an ended message, which the fixture daemon keeps. So
+//! behind the switch alone 1.22 waits for the message's file to be gone; 5.6 waits for the descriptors and expects its own
 //! note's and no other team's, and 5.8 and 5.12 see the notes' copies ahead of the erase and repeat the erase until it is
 //! `done`; a run on the fixture daemon shows nothing of the descriptors and copies of memories.
 

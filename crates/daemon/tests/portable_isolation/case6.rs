@@ -8,9 +8,7 @@ use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, ONE_MEMORY};
-use super::harness::{
-    ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, real_build, set,
-};
+use super::harness::{ALIKE, BEACON, Session, Site, Table, Who, content, ended, found, set};
 
 /// The ids that the plugins' memory tool gives a new record in two projects for one session id and one call id. The
 /// tool's own test holds it to them.
@@ -327,14 +325,6 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
     site.name_a_model();
     own.name_a_model();
     let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
-    // A real build's daemon has no model to fold with and takes no segment. The first's rows then name the ends of its
-    // window alone, and #2160 takes a pass that shows both, so there the second's of 6.13 leaves out the last message.
-    let folds = !real_build();
-    let equal = if folds {
-        &EQUAL_IDS[..]
-    } else {
-        &EQUAL_IDS[..2]
-    };
     for (name, plugins, said, folded, probe) in [
         (
             "6.11",
@@ -355,10 +345,10 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
         (
             "6.13",
             PLUGINS,
-            equal,
-            folds,
-            "the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and \
-             the second's pass shows the first's message ids (all but the last on a real build's daemon) with other text",
+            &EQUAL_IDS[..],
+            true,
+            "the calls of 6.12, where the first's session holds a history segment and the second's pass shows the first's \
+             message ids with other text",
         ),
     ] {
         for plugin in plugins {
@@ -525,32 +515,16 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             assert!(held.contains_key("cache_state"), "{id}: {held:?}");
 
             let answer = apart.call(method, body.clone()).await;
+            let answer = answer.expect("the control 6.20 is served");
             let now = apart.rows();
-            // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop. Each
-            // arm takes its answer as served or as refused, so the other fails here, a served drop among them.
-            match method {
-                "session.wrapup" if real_build() => {
-                    let answer = answer.expect("an answer to the wrap-up");
-                    assert_eq!(answer["reason"], "native_authority", "{id}: {answer}");
-                    assert_eq!(now, held, "probe 6.20: {id}");
-                }
-                "agent_drops.append" if real_build() => {
-                    let error = answer.expect_err("a drop that a real build's daemon refuses");
-                    assert_eq!(error.code(), "host.bad_request", "{id}: {error}");
-                    assert_eq!(now, held, "probe 6.20: {id}");
-                }
-                _ => {
-                    let answer = answer.expect("the control 6.20 is served");
-                    assert_eq!(answer["ok"], true, "{id}: {answer}");
-                    let [was, is] = [&held, &now].map(|rows| rows.get(changes));
-                    let counts = [was, is].map(|rows| rows.map_or(0, Vec::len));
-                    assert_eq!(
-                        (counts, was == is),
-                        ([ahead, behind], false),
-                        "{id}: {is:?}"
-                    );
-                }
-            }
+            assert_eq!(answer["ok"], true, "{id}: {answer}");
+            let [was, is] = [&held, &now].map(|rows| rows.get(changes));
+            let counts = [was, is].map(|rows| rows.map_or(0, Vec::len));
+            assert_eq!(
+                (counts, was == is),
+                ([ahead, behind], false),
+                "{id}: {is:?}"
+            );
             let silent = Session::open(own, globex, plugin, &format!("{id}-new"), None).await;
             let code = silent.call(method, body.clone()).await.err();
             let code = code.as_ref().map(CallError::code);
@@ -570,15 +544,12 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             "refused, and no row of the first project's session changes",
         );
     }
-    let acts = "behind the pass each acts on the caller's own session, and on the other none is refused as another \
-                project's; no row of the first's changes";
-    let on_a_build = "behind the pass each but the wrap-up and the drop, which need a model, acts on the caller's own \
-                      session, and on the other none is refused as another project's; no row of the first's changes";
     table.same(
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \
          behind a pass there and on a session that has sent none",
-        if real_build() { on_a_build } else { acts },
+        "behind the pass each acts on the caller's own session, and on the other none is refused as another \
+         project's; no row of the first's changes",
         "none refused as another project's, and no row of the first's changes",
     );
 }
@@ -663,12 +634,9 @@ async fn deleted(session: &Session<'_>) -> Option<u64> {
 }
 
 /// Holds what waits in the queue of `session`'s project to `messages`, and the capture work that it is given to their
-/// texts. A real build's daemon has no model here and gives no work.
+/// texts.
 async fn works_on(session: &Session<'_>, messages: &[(&str, &str)]) {
     assert_eq!(session.queued_here(), queue(messages), "{}", session.id);
-    if real_build() {
-        return;
-    }
     let offered = session.offered(&session.next_work().await);
     let offered = offered.iter().map(|message| &message["text"]);
     assert!(
@@ -853,8 +821,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
     let (acme, globex) = (site.project("acme-early"), site.project("globex-early"));
     let list = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
     let list = json!({"state_json": list, "owner_message_id": "x-1"});
-    // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it, but for
-    // the list on a real build's daemon, which has no model and leaves the session to its harness's own folds.
+    // Each with a word of what it puts under the id, which no window here holds. The project's own pass is served it.
     let listed = ("todo_state.set", list, "heron");
     let imported = ("state_sync", import(), "falcon");
     for (name, (method, body, word)) in [("6.30", &imported), ("6.31", &listed)] {
@@ -887,8 +854,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
                 let [status, pass] = asks(&second).await.map(|answer| served(id, answer));
                 assert_eq!(status["row_version"], 1, "{id}: {status}");
                 assert_eq!(pass["committed"], true, "{id}: {pass}");
-                let serves = !real_build() || *method != "todo_state.set";
-                assert_eq!(pass.to_string().contains(word), serves, "{id}: {pass}");
+                assert!(pass.to_string().contains(word), "{id}: {pass}");
             }
         }
     }
@@ -911,7 +877,7 @@ async fn ahead_of_any_pass(site: &Site, own: &Site, table: &mut Table) {
         "6.32",
         "the calls of 6.30 and 6.31 and a `session.flush`, each ahead of any pass; then the first's two calls, and then \
          the second's own `session.status` and pass",
-        "the second is served, its segment in the pass and its list where the daemon folds, as under a data root of its own",
+        "the second is served, its segment and its list in the pass, as under a data root of its own",
         "the project that put it there is served its own",
     );
 }
