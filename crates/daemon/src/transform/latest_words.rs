@@ -15,7 +15,7 @@ const NATIVE: [SerializerProfile; 2] = [SerializerProfile::OpencodeAiSdk, Serial
 const WORDS: &str = "Sort the pears by weight, caf\u{e9} first.";
 
 /// A session of `profile` over a store of its own, in a window of `limit` tokens. Tag rows stand where it `has_reduce`,
-/// the tool that names them.
+/// the tool that names them, and in a session of OpenCode also without it.
 struct Session {
     dir: tempfile::TempDir,
     store: MemoryStore,

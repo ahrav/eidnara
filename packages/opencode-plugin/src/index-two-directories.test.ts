@@ -353,6 +353,9 @@ describe("two directories of one process", () => {
             await (instances[1]?.event as Hook)(created, {});
             await call(instances[1] ?? {}, "child");
             expect(told.child).toEqual({ asked: true });
+            // A pass whose answer is not final yet takes the tool as absent too, here where no first prompt is stored.
+            expect(await call(instances[0] ?? {}, "not-stored")).toBe(refused);
+            expect(told["not-stored"]).toBeUndefined();
         } finally {
             for (const hooks of instances) await end(hooks);
             closeReadOnlySessionDb();

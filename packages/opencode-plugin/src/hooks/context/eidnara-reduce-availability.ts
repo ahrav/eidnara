@@ -206,9 +206,13 @@ export function reduceTakenAwayBy(config: unknown, hidden: readonly string[] = [
     }
 }
 
-/** Whether the session of the user's own has a final answer that takes the tool as absent: Eidnara then shows it no tag. */
+/**
+ * Whether a pass takes the tool as absent for the session of the user's own, and so shows it no tag: its answer is
+ * final and absent, or not final yet, as where the first prompt is not stored or OpenCode's database is not read.
+ */
 export function reduceAbsent(sessionId: string, takenAway: boolean): boolean {
-    return !resolveEidnaraReduceAvailability(sessionId, true, takenAway).callable;
+    const verdict = resolveEidnaraReduceAvailability(sessionId, true, takenAway);
+    return !(verdict.frozen && verdict.callable);
 }
 
 export function clearEidnaraReduceAvailability(sessionId: string): void {

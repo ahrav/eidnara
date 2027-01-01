@@ -24720,7 +24720,8 @@ pub(crate) mod tests {
         request.serializer_profile = SerializerProfile::OpencodeAiSdk.wire_id().to_string();
         request.provider_id = Some("anthropic".to_string());
         request.clear_reasoning_age = 5;
-        // A subagent's: the user's own session has rows in OpenCode without the tool as well.
+        // A subagent's, which stores no row. In the user's own session the texts that fill this window have rows without
+        // the tool as well, nine with the user's, and the age of 5 gives a cutoff of 4.
         request.is_subagent = true;
 
         let first = transform(&store, &request, &pctx("git:proj", "/nonexistent-docs", 0)).unwrap();
