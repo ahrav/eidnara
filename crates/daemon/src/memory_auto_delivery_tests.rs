@@ -12316,6 +12316,98 @@ async fn state_two_plans(handler: &Handler) {
     }
 }
 
+/// A host saved the ids of two plans, and an agent's report then contested the
+/// first, which wrote its row anew. An approved newer plan replaces both. The
+/// chain of each saved id, and of the first plan's later row, names the row that
+/// keeps the plan's words: the first plan's leads to the newer plan, and the
+/// second's ends at its own row, live no more. No chain names one for the newer
+/// plan, for a kept row, for a corrected rule, or for a plan that a remark ended,
+/// whose chain leads to its words. A daemon that finds the words by the row that
+/// was replaced alone names none for the id that was saved ahead of the contest.
+#[tokio::test]
+async fn the_chain_of_a_replaced_plan_names_the_row_of_its_words() {
+    let echo = "The retry budget of the client config was dropped last week.";
+    let newer = "Put the retry budget in the server config instead.";
+    let done = "The retry budget is in the server config now.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    state_two_plans(&handler).await;
+    let messages = [("m3", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &messages, |_, _| vec![fact(PNPM)]).await;
+    let plans = [RETRY_PLAN, IMPORTER_PLAN];
+    let [first, second] = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
+    let rule = memory_id(&handler, &project, &stated(PNPM));
+    let messages = [("m4", "assistant", echo)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[RETRY_PLAN]),
+            ..fact(echo)
+        }]
+    })
+    .await;
+    let contested = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    assert_ne!(contested, first);
+    let messages = [("m5", "user", newer), ("m6", "user", YARN)];
+    capture(&handler, SECOND, "s2", &messages, |text, existing| {
+        let (names, class): (&[&str], _) = match text == newer {
+            true => (&plans, "current_work"),
+            false => (&[PNPM], "lasting"),
+        };
+        vec![Extracted {
+            replaces: ids_of(existing, names),
+            ..classed(text, class)
+        }]
+    })
+    .await;
+    let kept = plans.map(|plan| memory_id(&handler, &project, &stated(plan)));
+    let head = memory_id(&handler, &project, &stated(newer));
+    let asked = [
+        &first, &contested, &second, &head, &kept[0], &kept[1], &rule,
+    ];
+    let chains = chain_entries_of(&handler, &project, &asked.map(String::as_str)).await;
+    let said: Vec<_> = (chains.as_array().unwrap().iter())
+        .map(|chain| {
+            let member = |name: &str| chain[name].as_str();
+            (member("head_id"), member("ended_copy"))
+        })
+        .collect();
+    let corrected = memory_id(&handler, &project, &stated(YARN));
+    let [of_first, of_second] = [&*kept[0], &*kept[1]].map(Some);
+    assert_eq!(
+        said,
+        [
+            (Some(&*head), of_first),
+            (Some(&*head), of_first),
+            (Some(&*second), of_second),
+            (Some(&*head), None),
+            (of_first, None),
+            (of_second, None),
+            (Some(&*corrected), None),
+        ],
+        "{chains}"
+    );
+
+    let messages = [("m7", "user", done)];
+    capture(&handler, SECOND, "s2", &messages, |_, existing| {
+        vec![Extracted {
+            replaces: ids_of(existing, &[&stated(newer)]),
+            ..classed(done, "status")
+        }]
+    })
+    .await;
+    let ended = memory_id(&handler, &project, &stated(newer));
+    let chains = chain_entries_of(&handler, &project, &[&head, &first]).await;
+    assert_eq!(
+        (&chains[0]["head_id"], chains[0].get("ended_copy")),
+        (&json!(ended), None),
+        "{chains}"
+    );
+    assert_eq!(
+        (&chains[1]["head_id"], &chains[1]["ended_copy"]),
+        (&json!(ended), &json!(kept[0])),
+        "{chains}"
+    );
+}
+
 /// A newer plan that also contests a rule is frozen as an instruction for
 /// one occasion, so the Kernel approves no newer plan: the statement is
 /// stored labeled with the class `request`, and the plan it names is ended.

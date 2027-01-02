@@ -81,6 +81,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_revision: revision,
         head_live: true,
         head_hidden: false,
+        ended_copy: None,
         caution: None,
     }
 }
@@ -1222,6 +1223,7 @@ fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) ->
         head_revision: revision,
         head_live: false,
         head_hidden: false,
+        ended_copy: None,
         caution: None,
     }
 }
@@ -2253,6 +2255,7 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         head_revision: 1,
         head_live: true,
         head_hidden: false,
+        ended_copy: None,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
@@ -2295,6 +2298,7 @@ fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
         head_revision: 1,
         head_live: false,
         head_hidden: false,
+        ended_copy: None,
         caution: None,
     };
     assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);

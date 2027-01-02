@@ -6815,6 +6815,23 @@ pub(crate) fn cited_block(decision: &kernel::DecisionRow, evidence: &str) -> Opt
     Some((message, blocks.get(at)?.as_u64()?))
 }
 
+/// The id of the copy that is kept of `plan` once a newer plan replaces it ([`Rewrite::Replaced`]), `None` for what is no
+/// work in progress. `created` is the commit of the plan's row. Each row of one plan gives the same id: a contest and a
+/// repeat write the row anew, and leave its words and the commit that first recorded it.
+pub(crate) fn kept_plan_id(plan: &kernel::DecisionContent, created: i64) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let text: kernel::DecisionPayload = serde_json::from_slice(&plan.stored_payload).ok()?;
+    let record: Value = serde_json::from_str(&text.rationale).ok()?;
+    let stated = [&record["contested_by"]["stated_seq"], &record["stated_seq"]];
+    let stated = stated
+        .into_iter()
+        .find_map(Value::as_i64)
+        .unwrap_or(created);
+    let seed = format!("{stated}:{}:{}:ended", plan.decision_kind, text.summary);
+    let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
+    (record["lifetime"] == "current_work").then(|| id[..36].to_owned())
+}
+
 /// Whether the row is the copy that is kept of a plan which a newer one replaced ([`Rewrite::Replaced`]). No row stands
 /// before it, as one does before each other copy of work that ended.
 fn is_kept_plan(object: &kernel::ObjectRow, decision: &kernel::DecisionRow) -> bool {
@@ -7050,7 +7067,11 @@ fn rewrite_statement(
             }
         }
     }
-    let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
+    let mut id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
+    if is_beside {
+        let plan = envelope.decision_content(&statement.object_id)?;
+        id = kept_plan_id(&plan, statement.created_commit_seq).unwrap_or(id);
+    }
     let id = &id[..36];
     refuse_occupied_successor(envelope, id)?;
     write_row(

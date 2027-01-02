@@ -32,6 +32,7 @@ use super::project::ScopeFilter;
 use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::memory_capture::kept_plan_id;
 use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.chain";
@@ -176,6 +177,10 @@ pub(crate) enum ChainEntry {
         /// head with no caution.
         #[serde(skip_serializing_if = "Option::is_none")]
         caution: Option<Caution>,
+        /// The row that keeps the words of the named id, a plan that a newer plan replaced, as ended by it
+        /// ([`Walks::ended_copy`]); left out for every other id.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ended_copy: Option<String>,
     },
 }
 
@@ -602,6 +607,17 @@ impl Walks<'_, '_> {
         }
     }
 
+    /// The row that capture wrote beside a newer plan for the words of the object `id`, where its `row` is live no more, it
+    /// is a plan of the user's, and the project holds such a row. The reads stand outside the walks' row total: one of the
+    /// named decision, and for a plan one of the row.
+    fn ended_copy(&mut self, id: &str, row: &SupersessionRow) -> Result<Option<String>, Stop> {
+        let ended = row.invalidated_commit_seq;
+        let plan = ended.and_then(|_| self.envelope.decision_content(id).ok());
+        let copy = plan.and_then(|plan| kept_plan_id(&plan, row.created_commit_seq));
+        let held = copy.as_deref().map(|copy| self.in_project(copy));
+        Ok(held.transpose()?.flatten().and(copy))
+    }
+
     /// The resolved entry of `named_id`: its head, then its own first id,
     /// then the head's, then the head's caution. The head's backward walk
     /// takes the named id's own walk where it steps onto the named id, and
@@ -610,6 +626,7 @@ impl Walks<'_, '_> {
     /// that follow.
     fn resolve(&mut self, named_id: &str, named: SupersessionRow) -> Result<ChainEntry, Stop> {
         let created = named.created_commit_seq;
+        let ended_copy = self.ended_copy(named_id, &named)?;
         let named_scope = named.scope_id.clone();
         let memo = self.memo.filter(|_| named.superseded_by.is_some());
         let known = memo.and_then(|memo| memo.back(named_id));
@@ -644,6 +661,7 @@ impl Walks<'_, '_> {
             head_live: head.row.invalidated_commit_seq.is_none(),
             head_hidden: self.asked && head_hidden,
             caution,
+            ended_copy,
         })
     }
 

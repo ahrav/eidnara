@@ -3502,10 +3502,12 @@ when it refuses. The ended
 fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and
-no `contested_by`; its statement record is retired, and it cites again the
-evidence a contested fact's successor cites (below). Where an approved newer plan
-supersedes or retires the ended fact (above), this fact is a row of its own beside
-the newer plan, at revision 1, and is no reference memory of a later extraction. Explicit search serves
+no `contested_by`, except where an approved newer plan ended it: that fact is a row of its own
+beside the newer plan, at revision 1; the newer plan is the next revision of the fact it names under `replaces`, and the head
+of its chain; and the chain's answer for each fact that it ended so names the same-text fact (`ended_copy`, Section
+7.12). Such a row is no reference memory of a later extraction. In either case the ended fact's statement record is
+retired, and the same-text fact cites again the
+evidence a contested fact's successor cites (below). Explicit search serves
 the ended fact and no automatic surface does. Work in progress the Kernel still serves on `auto_inject` is therefore
 live in a later session when its own session, and every session since,
 ended with no statement of the user ending it under this rule: a request the user reports
@@ -4710,7 +4712,7 @@ request order, so a repeated id is answered at each of its positions. For the
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true` in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution, the member `"ended_copy": string` for a plan that a newer plan replaced and, for a request whose `head_hidden` is `true`, the member `"head_hidden": true`, each in the case stated below | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The route's memory is off, as above, or the registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: on a store whose scopes and registry rows load, the reply for another project's id is, byte for byte, the reply for an id never written. On a route whose memory is on, an id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -4759,6 +4761,18 @@ to answer, as for a hidden head whose id the redactor flags. The member's
 bytes count toward the reply's byte cap as those of `caution` do. A request
 without the member, or with `false`, asks for none: no entry of its reply
 carries `head_hidden`, and none is charged a byte for it.
+
+`ended_copy` is the object id of the row that keeps the words of the named id as
+ended, beside the approved newer plan that superseded or retired it (Section
+7.9). An entry carries it where the named id is live no more, it is a row of
+such a plan, one that a contest or a repeat wrote anew later among them, and the
+bound project holds the row. Every other entry leaves it out: one of a plan that
+another statement ended, whose chain leads to the ended words, and one of a plan
+that an earlier build replaced, which kept no such row, among them. It is no head
+member: what its row is by now, and whether a surface serves it, is for
+`kernel.read` to answer. Its bytes count toward the reply's byte cap as those of
+`caution` do, and its reads, at most one of the named object and one of the row,
+stand outside the row total.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers
