@@ -3532,7 +3532,8 @@ fn report_abandoned_source(code: &str) {
 }
 
 impl CaptureWork {
-    fn judge_drained(&self) {
+    /// Starts the judging of the block order, whose calls wait by `limits`: `provider_timeouts_ms` of the `memory.capture.next` that found the queue drained.
+    fn judge_drained(&self, limits: crate::transform::ProviderTimeouts) {
         let Some(model) = self.models.first().map(String::as_str) else {
             return;
         };
@@ -3552,6 +3553,7 @@ impl CaptureWork {
             model: model.to_owned(),
             rooms: vec![crate::block_order::room(&self.binding)],
             consent: self.capture_consent.clone(),
+            limit: limits.of(model),
         });
     }
 }

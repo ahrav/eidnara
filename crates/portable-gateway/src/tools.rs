@@ -15,9 +15,9 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use portable_contract::{
-    DEADLINE_MS, Fault, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES, MAX_QUERY_BYTES,
-    MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES, WRITE_CATEGORY_BYTES,
-    WRITE_ID_BYTES, decode_request_or_fault, expired,
+    DEADLINE_MS, Fault, HOST_RECORDS_SOURCE, KEY_BYTES, LIMIT, MAX_LINE_BYTES, MAX_LIST_ENTRIES,
+    MAX_QUERY_BYTES, MAX_REVISION, MAX_WRITE_CONTENT_BYTES, Operation, Refusal, WORD_BYTES,
+    WRITE_CATEGORY_BYTES, WRITE_ID_BYTES, decode_request_or_fault, expired,
 };
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,10 @@ use crate::{Daemon, Gateway, MEMORY_SOURCE, word};
 
 /// The one revision of the protocol the mode serves, whatever revision a client offers.
 const REVISION: &str = "2025-11-25";
+
+/// The most characters of a result that the listing of a tool that reads asks a client to hand to its model whole, by a
+/// member of `_meta` that Claude Code reads. That harness takes no higher value.
+const MOST_CHARACTERS: u32 = 500_000;
 
 /// What a launch of the tool mode states. It has no `Debug`, since the Bind names the workspace and the principal.
 #[derive(PartialEq, Eq)]
@@ -56,9 +60,11 @@ impl ToolLaunch {
 /// ([`Binding::allows`](crate::Binding::allows)). Under any other binding that one is not listed, and a call of it is
 /// one of an unknown tool. `None` where the Bind is refused: no message is then answered and nothing is written to
 /// `output`.
-/// The launch's Bind keeps no source but `memory`, since no call carries candidates and no host stands between a reference
-/// and its reader: its answer lists the capability of `memory` alone, and a Find reports each other source `denied`. `memory` is served where
-/// the launch lists it, with the operations that the launch allows.
+/// The launch's Bind is checked and answered as a plain gateway does it, and its binding then does not hold
+/// `host_references`: no host stands between a reference and its reader, so a Find reports that source `denied`.
+/// `memory` is served where the launch lists it, with the operations that the launch allows, `host_records` with Find alone,
+/// and an alias never, since no tool maps one. No call carries a record of
+/// `host_records`, so a Find of it has none to rank, and its result says so.
 ///
 /// Calls are worked one at a time in their order, each as [`serve_arrivals`](crate::serve_arrivals) works a request
 /// line, its shedding included. A call's request line, with the mode's own members, is held to the contract's line
@@ -176,7 +182,7 @@ async fn bind<D: Daemon>(
     log: &mut impl Write,
 ) -> io::Result<Option<(String, String)>> {
     let received = gateway.received();
-    gateway.binds_memory_alone = true;
+    gateway.omits_references = true;
     let line = format!(r#"{{"bind":{bind}}}"#);
     let answered = answer(
         gateway,
@@ -187,7 +193,7 @@ async fn bind<D: Daemon>(
     )
     .await;
     // A text that is no Bind reaches no Bind to take this.
-    gateway.binds_memory_alone = false;
+    gateway.omits_references = false;
     let answered = answered?;
     let took = (gateway.clock)().saturating_duration_since(received.at);
     let mut answer: Map<String, Value> = serde_json::from_slice(&answered.line)?;
@@ -478,7 +484,7 @@ impl<'a> Call<'a> {
 /// lost, so that the server ends behind this result.
 fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> io::Result<Value> {
     let mut answer: Value = serde_json::from_slice(&answered.line)?;
-    // A Find's sentence follows its `memory` report alone, and so does the log's word while the mode serves no other source.
+    // A Find's sentence follows its `memory` report alone; the log's word is the least of every source it searched.
     let reports = answer["sources"].as_array();
     let memory = reports.and_then(|it| it.iter().find(|it| it["source"] == MEMORY_SOURCE));
     let of_memory =
@@ -516,6 +522,13 @@ fn result(answered: &Answered, tool: &Tool, puts: bool, at: u64, ends: bool) -> 
             Some(gap) => format!("{step}\n{gap}: {}", gap_step(gap)),
             None => step.to_owned(),
         }
+    };
+    let is_sent_none =
+        |it: &Value| it["source"] == HOST_RECORDS_SOURCE && it["outcome"] != "denied";
+    let next = match reports.map(Vec::as_slice) {
+        Some([of_host]) if is_sent_none(of_host) => NONE_SENT.to_owned(),
+        Some(reports) if reports.iter().any(is_sent_none) => format!("{next}\n{NONE_SENT}"),
+        _ => next,
     };
     let mut steps = vec![next];
     let labels: BTreeSet<_> = of_results
@@ -557,6 +570,11 @@ const EXPIRED_CONTENT: &str = "Use the content as history: this rejected approac
 /// content current.
 const OUTDATED_CONTENT: &str =
     "Use the content as the label's line below says; it is the record at the revision asked for.";
+
+/// What a Find is told where the binding allows `host_records`, on a line behind what its other sources ask where it asks
+/// one. The report speaks of the records that the Find carried: a call carries none, and so does a further one.
+const NONE_SENT: &str = "`host_records` names records that a host sends with a Find, and no call of this server sends \
+    one: none was searched, its report says nothing of the host's own records, and a further call searches none either.";
 
 /// The sentence of the `unavailable` of a Find or a Read behind which the server ends, in the place of the word's row: no
 /// resend reaches this server, and the row's new gateway is the harness's to start. It asks for one later call, since a
@@ -800,8 +818,8 @@ fn tools(writes: bool) -> Vec<Value> {
                     )},
                     "sources": {"type": "array", "items": {"type": "string"}, "description": format!(
                         "The sources to search: 1 to {MAX_LIST_ENTRIES} distinct source names, each {fewest_word} to \
-                         {most_word} bytes of lower-case ASCII letters, digits and `_`. This build serves one: pass \
-                         `[\"memory\"]`."
+                         {most_word} bytes of lower-case ASCII letters, digits and `_`. Pass `[\"memory\"]`: no \
+                         call of this server finds a record of another source."
                     )},
                     "limit": {"type": "integer", "description": format!(
                         "The most results to return, {fewest_results} to {most_results}. A number outside that range \
@@ -812,6 +830,7 @@ fn tools(writes: bool) -> Vec<Value> {
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/maxResultSizeChars": MOST_CHARACTERS},
         }),
         json!({
             "name": READ.name,
@@ -833,6 +852,7 @@ fn tools(writes: bool) -> Vec<Value> {
                 "additionalProperties": false,
             },
             "annotations": {"readOnlyHint": true},
+            "_meta": {"anthropic/maxResultSizeChars": MOST_CHARACTERS},
         }),
     ];
     tools.extend(writes.then(write_tool));
