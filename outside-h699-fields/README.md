@@ -47,3 +47,4 @@ the findings stand in the seat's requests to the lead (`OUTSIDE-explore-custody-
 | `custody-opencode-seen2-tip.json`, `custody-opencode2-tip.log` | the same test with the four source files of the plugin as the default branch has them: 0 of 3 and 0 of 1 |
 | `run-j.ts`, `run-j.log` | what a `write_id` tells one person of another's write |
 | `run-k.ts`, `run-k.log` | a typed sentence that waits, and who is handed it as work |
+| `roads-phase5.json`, `roads-phase6.json`, `roads-phase7.json` (with their logs), `run-l.ts`, `run-l.log`, `custody-pi-seen13-show.json`, `custody-pi13-show.log` | what `/eidnara-memory-mark show` says of a memory's source: a sentence that Pi captured, one that a host handed in through the gateway (as the user's, as another's words, as the assistant's), a note of the memory tool, a record that a gateway wrote or corrected, a seeded record of another lineage |

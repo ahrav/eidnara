@@ -1,0 +1,25 @@
+mirel > {"bind":{"request_id":"b-1","sources":["memory"],"versions":[1,2],"principal":"mirel","host_session":"g-m","operations":["find","read","write","capture","infer"],"workspace":"ws-roads","directory":"/data/tsw/tmp/h699.wuYfzp/proj2","existing_project":true}}
+mirel < {"request_id":"b-1","version":2,"handle":"55c3389e81219623fd3ba0a1593f8b0418e80be7561b57c296bf941b1ea633ac","capabilities":[{"source":"memory","operations":["find","read","capture","write"],"retention":"durable"},{"source":"host_records","operations":["find"],"candidates":true,"retention":"transient"},{"source":"host_references","operations":["find","write"],"retention":"reference"}],"scope":{"workspace":"ws-roads","principal":"mirel"}}
+mirel > {"capture":{"request_id":"c-2","handle":"55c3389e81219623fd3ba0a1593f8b0418e80be7561b57c296bf941b1ea633ac","deadline_ms":5000,"offer":{"parts":[{"id":"p7","by":"user","text":"Tovik wrote in the chat: never rebase a shared branch cq10."},{"id":"p8","by":"assistant","text":"The CI of this project runs on every push cq11."}]}}}
+mirel < {"request_id":"c-2","outcome":"accepted"}
+mirel > {"capture":{"request_id":"c-4","handle":"55c3389e81219623fd3ba0a1593f8b0418e80be7561b57c296bf941b1ea633ac","deadline_ms":5000,"result":{"work_id":"301f0b7753113020acb3c0434e20839f","output":"{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Tovik wrote in the chat: never rebase a shared branch cq10.\",\"quote\":\"Tovik wrote in the chat: never rebase a shared branch cq10.\",\"speaker\":\"other\",\"lifetime\":\"lasting\"}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"The CI of this project runs on every push cq11.\",\"quote\":\"The CI of this project runs on every push cq11.\"}]}]}"}}}
+mirel < {"request_id":"c-4","outcome":"taken"}
+mirel > {"find":{"request_id":"f-11","handle":"55c3389e81219623fd3ba0a1593f8b0418e80be7561b57c296bf941b1ea633ac","query":"cq10","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-11","results":[{"source":"memory","key":"mem_2c10a942e6ac3c2d5550bf8cae80e3ee","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+KEY cq10 mem_2c10a942e6ac3c2d5550bf8cae80e3ee
+mirel > {"find":{"request_id":"f-12","handle":"55c3389e81219623fd3ba0a1593f8b0418e80be7561b57c296bf941b1ea633ac","query":"cq11","sources":["memory"],"limit":8,"deadline_ms":5000}}
+mirel < {"request_id":"f-12","results":[{"source":"memory","key":"mem_151cc0f5b7c096fe73992b5ed317f833","revision":1,"label":"inferred","provenance":{"scope":"principal","author":"mirel","applies_to":"mirel"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+KEY cq11 mem_151cc0f5b7c096fe73992b5ed317f833
+mirel : exit 0; stderr: {"event":"answered","request_id":"b-1","outcome":"bound","duration_us":3671,"wait_us":21,"data_root":"/data/tsw/tmp/h699.wuYfzp/d2"}
+{"event":"answered","request_id":"c-2","outcome":"accepted","duration_us":7009,"wait_us":14}
+{"event":"answered","request_id":"c-3","outcome":"work","duration_us":3418,"wait_us":8}
+{"event":"answered","request_id":"c-4","outcome":"taken","duration_us":18371,"wait_us":12}
+{"event":"answered","request_id":"c-5","outcome":"idle","duration_us":719,"wait_us":6}
+{"event":"answered","request_id":"c-6","outcome":"idle","duration_us":1149,"wait_us":21}
+{"event":"answered","request_id":"c-7","outcome":"idle","duration_us":1139,"wait_us":23}
+{"event":"answered","request_id":"c-8","outcome":"idle","duration_us":1043,"wait_us":24}
+{"event":"answered","request_id":"c-9","outcome":"idle","duration_us":1193,"wait_us":24}
+{"event":"answered","request_id":"c-10","outcome":"idle","duration_us":1205,"wait_us":26}
+{"event":"answered","request_id":"f-11","outcome":"complete","duration_us":2295,"wait_us":36}
+{"event":"answered","request_id":"f-12","outcome":"complete","duration_us":777,"wait_us":9}
+{"event":"input_ended"}
