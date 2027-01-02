@@ -2,13 +2,21 @@
 //! and whom the daemon refuses. Each printed value is made-up text.
 
 use super::memory_off_tests::set_archive;
-use super::source_capture_tests::{pass_on, pi_request, settle, transform_with};
+use super::source_capture_tests::{pass_on, pi_request, transform_with};
 use super::*;
 use crate::kernel_routes::tool_output::OPERATION;
 use crate::memory_capture::UserConsent;
+use ::kernel::applicability::EvalBudget;
 
 const CODE: &str = "E-48213";
 const ASKED: &str = "error code of the failed harbor test";
+
+/// Waits for what was captured to be published, for as long as that takes.
+async fn settle(handler: &Handler) {
+    while !handler.source_capture.is_idle() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
 
 fn looks_up() -> DaemonConfig {
     let mut config = default_test_config();
@@ -177,7 +185,7 @@ async fn a_later_session_finds_a_printed_value_once_and_no_memory_comes_of_it() 
         );
         assert!(!request.contains("push to main"), "{harness}: {request}");
         let (_, memories) = store
-            .preview(Instant::now() + Duration::from_secs(60), |preview| {
+            .preview_within_budget(&EvalBudget::unbounded(), |preview| {
                 let project = kernel_routes::ProjectBinding::new(&project);
                 preview.count_project_decisions(project.scope(), canonical_memory::MEMORY_DOMAIN_ID)
             })
@@ -374,6 +382,8 @@ fn the_users_file_gives_the_lookup_by_its_own_key_and_whole() {
         format!(r#"{{ {on}, "memory": {{ "enabled": false }} }}"#),
         format!(r#"{{ {on}, "memroy": {{ "enabled": false }} }}"#),
         format!(r#"{{ {on}, "retention": {{ "transient_tool": ["vault"] }} }}"#),
+        format!(r#"{{ {on}, "memory_reviewer": {{ "enabld": false }} }}"#),
+        format!(r#"{{ {on}, "memory": {{ "pasted_text": {{ "enabld": false }} }} }}"#),
         format!(r#"{{ {on}, "#),
         // The daemon refuses this one, and goes by the file ahead of it in all else.
         format!(r#"{{ {on}, "compaction": {{ "enabled": "yes" }} }}"#),
