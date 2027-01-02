@@ -1,5 +1,6 @@
-//! The user's `compaction.edits` through the daemon, in sessions that Eidnara summarizes: not written and `true` leave a
-//! pass its own cuts, and `false` leaves it the eviction from a nearly full window alone.
+//! The user's `compaction.own_cuts` through the daemon, in sessions that Eidnara summarizes: not written and `true` leave
+//! a pass its own cuts, and `false` leaves it the eviction from a nearly full window alone. `compaction.edits` changes
+//! nothing of either there.
 
 use std::collections::BTreeSet;
 
@@ -68,7 +69,7 @@ fn window(profile: &str) -> Vec<IngressMessage> {
         .collect()
 }
 
-/// A daemon whose routes 7 and 8 serve the sessions `ses` and `fork` of one harness under `edits`, with a summarizer
+/// A daemon whose routes 7 and 8 serve the sessions `ses` and `fork` of one harness under the two keys, with a summarizer
 /// that is named and gives no answer while the test runs.
 struct Served {
     handler: Handler,
@@ -77,11 +78,12 @@ struct Served {
     _dir: tempfile::TempDir,
 }
 
-fn served(profile: &'static str, edits: Option<bool>) -> Served {
+fn served(profile: &'static str, own_cuts: bool, edits: bool) -> Served {
     let producer = Arc::new(ProducerState::default());
     producer.block_output.store(true, Ordering::SeqCst);
     let config = DaemonConfig {
         compaction_edits: edits,
+        compaction_own_cuts: own_cuts,
         temporal_awareness: false,
         ..default_test_config()
     };
@@ -162,10 +164,10 @@ fn named(mids: &[&str]) -> BTreeSet<String> {
     mids.iter().map(ToString::to_string).collect()
 }
 
-/// In Pi and in OpenCode, through the daemon: without the key a pass under pressure takes the answered picture with its
-/// reminder and the output of the first step, and `true` sends the same bytes. With `false` every message is sent as it
-/// came, pass for pass, until a summary covers it. Rejects a build that reads an absent key as `false`, one that reads
-/// `true` as `false`, and one that does not hand the key to the pass.
+/// In Pi and in OpenCode, through the daemon: with its own cuts a pass under pressure takes the answered picture with its
+/// reminder and the output of the first step, and `compaction.edits` at `true` sends the same bytes. With
+/// `compaction.own_cuts` at `false` every message is sent as it came, pass for pass, until a summary covers it. Rejects
+/// a build that takes the cuts where the key is not written, and one that does not hand the key to the pass.
 #[tokio::test(flavor = "current_thread")]
 async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_before() {
     for profile in ["pi", "opencode-aisdk"] {
@@ -175,8 +177,8 @@ async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_be
             "first"
         };
         let mut sent_under = Vec::new();
-        for edits in [None, Some(true)] {
-            let daemon = served(profile, edits);
+        for edits in [false, true] {
+            let daemon = served(profile, true, edits);
             let mut sent = Vec::new();
             for pass in 0..3 {
                 sent.push(daemon.pass("ses", pass, 70_000, false).await);
@@ -192,7 +194,7 @@ async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_be
         }
         assert_eq!(sent_under[0], sent_under[1], "{profile}");
 
-        let daemon = served(profile, Some(false));
+        let daemon = served(profile, false, false);
         for pass in 0..3 {
             let sent = daemon.pass("ses", pass, 70_000, false).await;
             let as_it_came = [named(&[]), named(&[])];
@@ -216,7 +218,7 @@ async fn false_keeps_a_pass_from_its_own_cuts_and_the_other_two_states_cut_as_be
 #[tokio::test(flavor = "current_thread")]
 async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subagent_and_a_fork() {
     for profile in ["pi", "opencode-aisdk"] {
-        let daemon = served(profile, Some(false));
+        let daemon = served(profile, false, false);
         daemon.pass("ses", 0, 10_000, false).await;
         let sent = daemon.pass("ses", 1, 90_000, false).await;
         let [evicted, gone] = daemon.cut_and_gone(&sent);
@@ -232,8 +234,8 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
         }
 
         for (session, is_subagent) in [("fork", false), ("ses", true)] {
-            for (edits, cuts) in [(None, true), (Some(false), false)] {
-                let daemon = served(profile, edits);
+            for cuts in [true, false] {
+                let daemon = served(profile, cuts, false);
                 if session == "fork" {
                     for pass in 0..3 {
                         daemon.pass("ses", pass, 70_000, false).await;
@@ -244,7 +246,7 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
                     sent = daemon.pass(session, pass, 70_000, is_subagent).await;
                 }
                 let [cut, gone] = daemon.cut_and_gone(&sent);
-                let told = format!("{profile} {session} {is_subagent} {edits:?}: {cut:?}");
+                let told = format!("{profile} {session} {is_subagent} {cuts}: {cut:?}");
                 assert_eq!((!cut.is_empty(), gone), (cuts, named(&[])), "{told}");
             }
         }
@@ -256,9 +258,9 @@ async fn false_leaves_the_eviction_of_a_nearly_full_window_and_holds_for_a_subag
 #[tokio::test(flavor = "current_thread")]
 async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
     for (profile, harness) in [("pi", PI_HARNESS), ("opencode-aisdk", OPENCODE_HARNESS)] {
-        for edits in [None, Some(false)] {
+        for own_cuts in [true, false] {
             let mut config = default_test_config();
-            config.compaction_edits = edits;
+            config.compaction_own_cuts = own_cuts;
             let (handler, _store, _dir, project) =
                 handler_with_store(Arc::default(), config.clone());
             let mut bound = binding_with_harness(project.to_str().unwrap(), harness, "ses");
@@ -276,7 +278,7 @@ async fn false_leaves_the_summaries_to_be_made_as_without_the_key() {
             let next = next["native_messages"].to_string();
             let texts = ["autonomous summary", "message 1 word", "message 80 word"];
             let held = texts.map(|text| next.contains(text));
-            let told = format!("{profile} {edits:?}");
+            let told = format!("{profile} {own_cuts}");
             assert_eq!((fired, held), (true, [true, false, true]), "{told}");
         }
     }

@@ -313,12 +313,10 @@ export interface EidnaraConfig {
      */
     compaction: {
         enabled: boolean;
-        /**
-         * Three states, from the user's file alone. Not written: Eidnara makes its own cuts in a session that it summarizes.
-         * `true`: the agent also keeps `eidnara_reduce` where Eidnara makes no summary. `false`: Eidnara makes none of its
-         * own cuts there but the eviction of old tool output from a nearly full window.
-         */
-        edits?: boolean;
+        /** Whether the agent keeps `eidnara_reduce` where Eidnara makes no summary. Only user configuration can set it. */
+        edits: boolean;
+        /** Whether Eidnara makes its own cuts in a session that it summarizes. Only user configuration can set it. */
+        own_cuts?: boolean;
     };
     /** Eidnara exposes its OpenCode-parity `todowrite` surface only on Pi. */
     todowrite: {
@@ -794,12 +792,18 @@ export const EidnaraConfigSchema = z
                     ),
                 edits: z
                     .boolean()
+                    .default(false)
+                    .describe(
+                        "When true, the agent keeps eidnara_reduce in a session that Eidnara does not summarize (default: false). Read from the user's file alone.",
+                    ),
+                own_cuts: z
+                    .boolean()
                     .optional()
                     .describe(
-                        "Three states, read from the user's file alone. Not written (the default): in a session that Eidnara summarizes it makes its own cuts of old tool output, large images and old reasoning. true: the same, and the agent also keeps eidnara_reduce in a session that Eidnara does not summarize. false: in a session that Eidnara summarizes it makes none of those cuts, except where the session nears the model's limit: once an answer reports 85 percent of the window or more (or two points over a higher threshold of yours) Eidnara still takes old tool output out, so that the session does not run into the limit. What the agent marks with eidnara_reduce still leaves, and in OpenCode with a model of provider anthropic a step that comes to stand directly behind another, as where a drop takes the output from between them, loses its reasoning unless it is the newest answer. A false that was written while false was the default changed nothing then and holds these cuts back now; take the key out to keep them.",
+                        "When false, Eidnara makes none of its own cuts of old tool output, large images and old reasoning in a session that it summarizes (default: true), except where the session nears the model's limit: once an answer reports 85 percent of the window or more (or two points over a higher threshold of yours) Eidnara still takes old tool output out, so that the session does not run into the limit. What the agent marks with eidnara_reduce still leaves, and in OpenCode with a model of provider anthropic a step that comes to stand directly behind another, as where a drop takes the output from between them, loses its reasoning unless it is the newest answer. Read from the user's file alone.",
                     ),
             })
-            .default({ enabled: true })
+            .default({ enabled: true, edits: false })
             .describe(
                 "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),

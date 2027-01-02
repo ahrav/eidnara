@@ -1,31 +1,29 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { checkedFields } from "../shared/log-facts";
 import * as logger from "../shared/logger";
-import { withdrawUnresolvedFoldAuthority } from "./fold-authority";
 import { logConfiguration } from "./log-configuration";
 
 describe("logConfiguration", () => {
-    // A report repeats the fact as the log holds it, so the key's `false` has to differ there from its absence, and a
-    // refused configuration, whose fold authority the plugin withdraws, has to say nothing of a `false`.
-    test("tells the three states of compaction.edits in the fact that a report repeats", () => {
+    // A report repeats the fact as the log holds it. The daemon goes by a refused file's `false` too, so the fact tells it
+    // there as well. Rejects a logger that leaves the field out, and one that tells an absent key as off.
+    test("tells in the fact that a report repeats whether Eidnara makes its own cuts", () => {
         const facts = spyOn(logger, "logFact");
         try {
-            const told = (compaction: { edits?: boolean } | undefined, refused = false) => {
-                const admission = refused
+            const told = (compaction?: { own_cuts?: boolean }, isRefused = false) => {
+                const admission = isRefused
                     ? ({ status: "unresolved", reason: "a key is unknown" } as const)
                     : ({ status: "admitted" } as const);
-                const config = { compaction };
-                withdrawUnresolvedFoldAuthority(config, admission);
                 facts.mockClear();
-                logConfiguration({ config, admission }, 0);
-                const [kind, fields] = facts.mock.calls[0] ?? [];
-                return kind === "configuration" ? checkedFields(kind, fields ?? {}).edits : kind;
+                logConfiguration({ config: { compaction }, admission }, 0);
+                const [, fields] =
+                    facts.mock.calls.find(([kind]) => kind === "configuration") ?? [];
+                return checkedFields("configuration", fields ?? {}).own_cuts;
             };
-            expect(told(undefined)).toBe("unset");
-            expect(told({})).toBe("unset");
-            expect(told({ edits: true })).toBe("true");
-            expect(told({ edits: false })).toBe("false");
-            expect(told({ edits: false }, true)).toBe("unset");
+            expect([told(), told({}), told({ own_cuts: true })]).toEqual([true, true, true]);
+            expect([told({ own_cuts: false }), told({ own_cuts: false }, true)]).toEqual([
+                false,
+                false,
+            ]);
         } finally {
             facts.mockRestore();
         }

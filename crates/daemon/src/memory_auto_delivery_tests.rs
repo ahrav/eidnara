@@ -533,7 +533,7 @@ async fn a_session_with_the_agents_drops_alone_gets_its_block_and_documents_as_a
     for edits in [false, true] {
         let config = DaemonConfig {
             compaction_enabled: false,
-            compaction_edits: Some(edits),
+            compaction_edits: edits,
             ..capture_config()
         };
         let (handler, _store, _dir, project) = delivery_handler(config.clone()).await;

@@ -137,14 +137,13 @@ const ERROR = {
 export const LOG_FACTS = {
     /**
      * A plugin that was loaded with its configuration. `unresolved` where the daemon does not go by the user's file.
-     * `edits` is `compaction.edits` as the plugin goes by it: `false` keeps Eidnara's own cuts out of a session that it
-     * summarizes. Beside `unresolved` it is `unset`: the plugin withholds the key of a refused file, whatever it says.
+     * `own_cuts` is off where the file says `compaction.own_cuts: false`, as the daemon reads it from a refused file too.
      */
     configuration: {
         state: ["admitted", "unresolved"],
         warnings: COUNT,
         enabled: "switch",
-        edits: ["unset", "true", "false"],
+        own_cuts: "switch",
     },
     fold_authority: { kind: ["eidnara", "native", "unresolved"] },
     /** A start of the daemon that was refused, or that failed often enough for a notice. */

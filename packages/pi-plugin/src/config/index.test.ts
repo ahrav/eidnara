@@ -472,12 +472,10 @@ describe("loadPiConfig", () => {
         expect(result.loadedFromPaths).toEqual([projectPath, userPath]);
     });
 
-    // The key has three states, and a loader that fills in `false` would tell the daemon's third one of every user.
-    it("takes compaction.edits from the user's file alone, unset where it is not written, and names a project's", () => {
+    it("takes compaction.edits from the user's file alone and names a project's", () => {
         for (const [user, project] of [
             [true, false],
             [false, true],
-            [undefined, true],
         ]) {
             const cwd = makeTempRoot("eidnara-pi-cwd-");
             const home = makeTempRoot("eidnara-pi-home-");
@@ -491,6 +489,20 @@ describe("loadPiConfig", () => {
             expect(result.warnings.join("\n")).toContain(
                 "Ignoring compaction.edits from project config",
             );
+        }
+    });
+
+    it("takes compaction.own_cuts from the user's file alone and names a project's", () => {
+        for (const user of [true, false]) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            const home = makeTempRoot("eidnara-pi-home-");
+            withHome(home);
+            writeUserConfig(home, JSON.stringify({ compaction: { own_cuts: user } }));
+            writeProjectConfig(cwd, JSON.stringify({ compaction: { own_cuts: !user } }));
+            const result = loadPiConfig({ cwd });
+            expect(result.config.compaction.own_cuts).toBe(user);
+            const warned = result.warnings.join("\n");
+            expect(warned).toContain("Ignoring compaction.own_cuts from project config");
         }
     });
 
@@ -509,7 +521,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false },
+            compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
         });
@@ -1642,7 +1654,7 @@ describe("loadPiConfig", () => {
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
-            compaction: { enabled: false },
+            compaction: { enabled: false, edits: false },
             memoryOffSources: unread,
             captureOffSources: unread,
             isOffByUser: true,

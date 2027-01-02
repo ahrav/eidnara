@@ -90,7 +90,7 @@ function writtenTierRejections(written: unknown): string[] {
         }
     }
     const compaction = written.compaction;
-    for (const key of ["enabled", "edits"]) {
+    for (const key of ["enabled", "edits", "own_cuts"]) {
         if (isRecord(compaction) && key in compaction && typeof compaction[key] !== "boolean") {
             rejections.push(`compaction.${key} is not a literal boolean`);
         }
@@ -368,7 +368,7 @@ export function withdrawUnresolvedFoldAuthority(
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
-    config.compaction = { ...config.compaction, enabled: false, edits: undefined };
+    config.compaction = { ...config.compaction, enabled: false, edits: false };
     return [unresolvedConfigurationWarning(admission.reason)];
 }
 

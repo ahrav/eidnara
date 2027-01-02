@@ -652,7 +652,7 @@ pub struct ProducerContext<'a> {
     /// `DaemonConfig::edits_alone`: a pass takes out what the agent named and makes no cut of its own. The
     /// handler leaves the synthetic list of tasks out by the request.
     pub agent_drops_alone: bool,
-    /// `DaemonConfig::cuts_at_the_limit_alone`: the user's `compaction.edits` at `false`. Of its own cuts a pass makes
+    /// `DaemonConfig::cuts_at_the_limit_alone`: the user's `compaction.own_cuts` at `false`. Of its own cuts a pass makes
     /// the eviction from a nearly full window alone.
     pub cuts_at_the_limit_alone: bool,
     /// `FOLDING_EPOCH_HOLD`, and a field so that a test can set it.
@@ -5527,7 +5527,7 @@ fn apply_once(
         .cloned()
         .collect::<HashSet<_>>();
     let selection_started_at = Instant::now();
-    // Without them the selection below holds what the agent named, and with the user's `compaction.edits` at `false` the
+    // Without them the selection below holds what the agent named, and with the user's `compaction.own_cuts` at `false` the
     // eviction beside it: `EmergencyForce` evicts from a full window,
     // pressure drops old outputs in a batch, and `smart_drops` takes calls that a later one supersedes.
     let makes_own_cuts = !(ctx.agent_drops_alone || ctx.cuts_at_the_limit_alone);

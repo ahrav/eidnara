@@ -477,6 +477,12 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring compaction.edits from project config (security: only user-level config may let Eidnara change the user's window).",
         );
     }
+    if (isPlainObject(compaction) && "own_cuts" in compaction) {
+        delete compaction.own_cuts;
+        warnings.push(
+            "Ignoring compaction.own_cuts from project config (security: only user-level config may change what Eidnara cuts from the user's window).",
+        );
+    }
     if (isPlainObject(compaction) && "enabled" in compaction) {
         delete compaction.enabled;
         warnings.push(

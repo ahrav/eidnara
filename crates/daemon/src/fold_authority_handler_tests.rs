@@ -352,7 +352,7 @@ async fn status_names_no_failed_run_on_a_route_with_edits_and_no_summaries() {
     for compaction_edits in [true, false] {
         let config = DaemonConfig {
             compaction_enabled: false,
-            compaction_edits: Some(compaction_edits),
+            compaction_edits,
             ..default_test_config()
         };
         bind_with(&handler, &project, 8, config);
@@ -1032,7 +1032,7 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
 
 /// `compaction.edits` beside `config`, which names no summarizer or keeps Eidnara's compaction off.
 fn with_edits(mut config: DaemonConfig) -> DaemonConfig {
-    config.compaction_edits = Some(true);
+    config.compaction_edits = true;
     config
 }
 
@@ -1321,7 +1321,7 @@ async fn a_folded_session_keeps_its_summaries_with_the_key_until_a_window_withou
             7,
             DaemonConfig {
                 compaction_enabled: false,
-                compaction_edits: Some(edits),
+                compaction_edits: edits,
                 ..default_test_config()
             },
         );

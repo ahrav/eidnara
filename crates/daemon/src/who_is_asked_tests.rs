@@ -286,6 +286,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | MemoryStatementReadingModel
         // What the session's own model is shown, and what is kept or checked without a model.
         | CompactionEdits
+        | CompactionOwnCuts
         | MemoryAutoInjectEnabled
         | MemoryInjectionBudgetTokens
         | MemoryPastedTextEnabled

@@ -11,7 +11,7 @@
     "capabilities": {
         "tool_access": {
             "state": "yes",
-            "reason": "`eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits` at `true`; with memory off, `eidnara_search` answers the session's summaries alone"
+            "reason": "`eidnara_search`, `eidnara_memory`, `eidnara_note`, and `eidnara_reduce` where `compaction.enabled` is on and a summarizer model is named and not turned off, or with `compaction.edits`; with memory off, `eidnara_search` answers the session's summaries alone"
         },
         "memory_writes": {
             "state": "yes",
@@ -24,7 +24,7 @@
         },
         "history_editing": {
             "state": "yes",
-            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits` at `true`",
+            "reason": "once a summarizer model is named at `eidnara setup`, or with `compaction.edits`",
             "default": "compaction.enabled"
         }
     }

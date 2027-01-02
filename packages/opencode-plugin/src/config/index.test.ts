@@ -1699,12 +1699,10 @@ describe("loadPluginConfig — user-only settings", () => {
 });
 
 describe("loadPluginConfig — project compaction trust boundary", () => {
-    // The key has three states, and a loader that fills in `false` would tell the daemon's third one of every user.
-    it("takes compaction.edits from the user's file alone, unset where it is not written, and names a project's", () => {
+    it("takes compaction.edits from the user's file alone and names a project's", () => {
         for (const [user, project] of [
             [true, false],
             [false, true],
-            [undefined, true],
         ]) {
             const result = loadWithUserAndProjectConfig(
                 JSON.stringify({ compaction: { edits: user } }),
@@ -1714,6 +1712,18 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
             expect(result.configWarnings?.join("\n")).toContain(
                 "Ignoring compaction.edits from project config",
             );
+        }
+    });
+
+    it("takes compaction.own_cuts from the user's file alone and names a project's", () => {
+        for (const user of [true, false]) {
+            const result = loadWithUserAndProjectConfig(
+                JSON.stringify({ compaction: { own_cuts: user } }),
+                JSON.stringify({ compaction: { own_cuts: !user } }),
+            );
+            expect(result.compaction.own_cuts).toBe(user);
+            const warned = result.configWarnings?.join("\n");
+            expect(warned).toContain("Ignoring compaction.own_cuts from project config");
         }
     });
 
@@ -1794,7 +1804,7 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
             `{"compaction": ${projectBlock}}`,
         );
 
-        expect(result.config.compaction).toEqual({ enabled: false });
+        expect(result.config.compaction).toEqual({ enabled: false, edits: false });
         expect(result.recoveredTopLevelKeys).toEqual([]);
         expect(result.config.configWarnings?.join("\n")).toContain(
             "Ignoring compaction from project config",

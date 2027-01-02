@@ -361,7 +361,7 @@ fn a_session_with_the_agents_drops_alone_and_no_tool_stores_no_row() {
     }
 }
 
-/// The user's `compaction.edits` at `false` in a session that Eidnara summarizes. Under pressure, where a pass without
+/// The user's `compaction.own_cuts` at `false` in a session that Eidnara summarizes. Under pressure, where a pass without
 /// the key cuts every message of the window but its short end, each is served as it came until the agent marks it or a
 /// summary covers it, but for the reasoning of a message that stands behind another assistant message with no output
 /// between them: that repair is no cut. From 85 percent of the window on the pass still evicts tool output. Rejects
