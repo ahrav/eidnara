@@ -2066,8 +2066,8 @@ pub struct LineageDescentRequest<'a> {
     /// The root that a copy is made for. Its lineage row commits with the copy, so a pass that fails behind the copy
     /// leaves none that another root is served.
     pub project_root: Option<&'a str>,
-    /// The term of the person that the route names. Their mark on that root commits with the copy too, so that such a pass
-    /// leaves none that another person is served.
+    /// The term of the person that the route names. Their mark on that root commits with the copy too, and the marks that
+    /// others had on the session before it go, so that such a pass leaves none that another person is served.
     pub person: Option<&'a str>,
     pub expected_target_row_version: Option<u64>,
     pub edge_id: u64,
@@ -15425,6 +15425,12 @@ impl MemoryStore {
                     params![request.target_key, root, request.now_ms],
                 )?;
                 if let Some(person) = request.person {
+                    // The copy took the place of what the session held, and other persons' marks stood for that.
+                    tx.execute(
+                        "DELETE FROM transform_session_roots
+                         WHERE session_id = ?1 AND instr(project_root, ?2) > 0 AND instr(project_root, ?3) = 0",
+                        params![request.target_key, MARK.to_string(), format!("{MARK}{person}")],
+                    )?;
                     mark_session_root(tx, &self.first_marks, request.target_key, root, person)?;
                 }
             }

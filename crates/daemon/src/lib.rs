@@ -5865,10 +5865,6 @@ impl HandlerCore {
     /// conversation data until the route closes. `deleted_for` names the projects that a delete was for: the capture memo
     /// of another project's session of the same id stays.
     fn purge_session_state(&self, session: &str, trigger: &str, deleted_for: &BTreeSet<String>) {
-        self.transform_session_roots
-            .lock()
-            .expect("transform session roots mutex")
-            .remove(session);
         self.scheduler_observations
             .lock()
             .expect("scheduler observations mutex")
@@ -5881,6 +5877,11 @@ impl HandlerCore {
         self.transform_snapshots
             .lock()
             .expect("transform snapshots mutex")
+            .remove(session);
+        // Behind the snapshot, by which a pass that is still on its way leaves its person's mark here.
+        self.transform_session_roots
+            .lock()
+            .expect("transform session roots mutex")
             .remove(session);
         self.serialized_outputs
             .lock()
@@ -12506,6 +12507,16 @@ impl HandlerCore {
         let result = loop {
             let began = tokio::time::Instant::now();
             let ran = self.run_transform(env, PassState::from(&pass_load), derived.as_ref(), None);
+            // A descent's copy takes the marks of other persons out of the store, also where the pass fails behind it. So this
+            // process lets go of theirs, and the store is asked.
+            if env.parsed.lineage_switched
+                && let Some(person) = env.binding.reader().principal_term()
+                && let Some(held) = (self.transform_session_roots.lock())
+                    .expect("transform session roots mutex")
+                    .get_mut(&env.binding.session)
+            {
+                held.retain(|root| marked_person(root).is_none_or(|marked| marked == person));
+            }
             let Err(transform::TransformError::Store(MemoryStoreError::DescentOvertaken)) = ran
             else {
                 break ran
@@ -12558,9 +12569,7 @@ impl HandlerCore {
         // resolved, or whose root was gone at the bind and had a name of its own. The store writes the root as it is handed
         // over, so that the mark stands on it also where a link has taken its place. The gate keeps the mark off a session
         // that was deleted since the pass began and made anew. The map takes the mark also where the store holds nothing of the
-        // session to mark: the window that such a pass leaves stands in this process for as long. It takes none behind a
-        // delete that overtook the pass: the epoch is read once the map's lock is held, and the delete advances it ahead of
-        // its purge of the map.
+        // session to mark, for as long as the pass's window can stand in this process.
         let (session, reader) = (&env.binding.session, env.binding.reader());
         let root = reader.named.as_deref().unwrap_or(&reader).root();
         let person = reader.principal_term();
@@ -12593,22 +12602,25 @@ impl HandlerCore {
         // only after the transform succeeds; a rejected attempt must not authorize facade
         // routes for a root the session never served. The copy of a committed descent has its row
         // in the store from the descent on, also where the attempt is rejected behind it. Behind a delete that overtook the
-        // pass the root stays out, as its person's mark does: the delete can have been of this session, and a proof of one
-        // that is gone would open another project's session of the same id to this root.
+        // pass the root stays out: the delete can have been of this session, and a proof of one
+        // that is gone would open another project's session of the same id to this root. The epoch is read once the map's
+        // lock is held, and a delete advances it ahead of its purge of the map.
+        // The person's mark goes by the pass's snapshot instead, as the window does: another session's delete ends neither,
+        // and the session's own, or the close of its last route, takes the snapshot ahead of its purge of the map.
         #[cfg(test)]
         self.at_step(&format!("ahead_of_proof:{}", env.binding.session));
-        self.transform_session_roots
-            .lock()
-            .expect("transform session roots mutex")
-            .entry(env.binding.session.clone())
-            .or_default()
-            .extend(
-                person
-                    .map(|person| marked_root(&lineage_root, person))
-                    .into_iter()
-                    .chain([lineage_root.clone()])
-                    .filter(|_| deletes == self.source_capture.epoch()),
-            );
+        {
+            let mut roots =
+                (self.transform_session_roots.lock()).expect("transform session roots mutex");
+            let snapshots = (self.transform_snapshots.lock()).expect("transform snapshots mutex");
+            let has_window =
+                snapshots.generation_present_in_flight_or_ready(session, env.snapshot_generation);
+            let mark = person
+                .filter(|_| has_window)
+                .map(|person| marked_root(&lineage_root, person));
+            let proof = (deletes == self.source_capture.epoch()).then(|| lineage_root.clone());
+            (roots.entry(session.clone()).or_default()).extend(mark.into_iter().chain(proof));
+        }
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
@@ -45284,10 +45296,53 @@ mod tests {
         for channel in [HIS_FORK, NOBODYS_FORK] {
             assert_refused_to(&handler, &store, channel, status.clone()).await;
         }
-        let served = answer_on(&handler, HER_FORK, status).await;
+        let served = answer_on(&handler, HER_FORK, status.clone()).await;
         assert!(served.contains("the first segment"), "{served}");
         accepted_pass(&handler, HER_FORK, descent).await;
         assert_eq!(rows_of(&store, "fork").2, marked);
+        for channel in [HIS_FORK, NOBODYS_FORK] {
+            assert_refused_to(&handler, &store, channel, status.clone()).await;
+        }
+    }
+
+    /// An earlier build left the marks of two persons on a session with no summaries. Alice's descent copies hers onto it, and
+    /// the copy takes the place of all that it held. So bob, whom it served until then, is refused it from there on, also where
+    /// the pass fails behind the copy. It rejects a copy that adds her mark beside his, and a process that goes on by the one
+    /// that it holds.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_copy_onto_a_session_of_two_persons_is_of_the_one_who_made_it() {
+        for fails in [false, true] {
+            let (handler, store, _dir, root) = session_made_by(HERS, default_test_config()).await;
+            let mut todo = todo_of_ses();
+            todo["session_id"] = json!("fork");
+            answer_on(&handler, HER_FORK, todo).await;
+            let his = root_values(&root, &[BOBS_TERM]).pop();
+            let insert =
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                          VALUES ('fork', ?1, 0)";
+            let stored = store.with_fenced_conn_for_test(|conn| conn.execute(insert, [his]));
+            assert_eq!(stored.unwrap(), 1);
+            let mut status = status_with_segments();
+            status["session_id"] = json!("fork");
+            let served = answer_on(&handler, HIS_FORK, status.clone()).await;
+            assert!(served.starts_with('{'), "{served}");
+            if fails {
+                let fails =
+                    "CREATE TRIGGER fails BEFORE UPDATE ON cache_state WHEN NEW.session_id = 'fork'
+                    AND OLD.row_version > 1 BEGIN SELECT RAISE(ABORT, 'the pass fails'); END";
+                store.execute_tag_sql_for_test(fails).unwrap();
+            }
+            let descent = fork_of("ses", json!([["ses", "fork", 3]]));
+            let passed = answer_on(&handler, HER_FORK, descent).await;
+            assert_eq!(passed.contains("the pass fails"), fails, "{passed}");
+            assert_eq!(
+                rows_of(&store, "fork").2,
+                root_values(&root, &[ALICES_TERM])
+            );
+            assert_refused_to(&handler, &store, HIS_FORK, status.clone()).await;
+            let hers = answer_on(&handler, HER_FORK, status).await;
+            assert!(hers.contains("the first segment"), "{hers}");
+        }
     }
 
     /// A session that a build without marks made holds its cache row and its root's row and no mark, as one of a route that names

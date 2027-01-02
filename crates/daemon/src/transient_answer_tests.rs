@@ -2226,6 +2226,15 @@ async fn an_offer_on_another_root_tells_nothing_of_the_session() {
     bind(&handler, 8, &elsewhere, "pi", &[]);
     offer_on(&handler, 8, json!([assistant("m5", "say")])).await;
     assert_eq!(held(&handler, 8), ["m5"]);
+    // Where this process serves the session on the route's root, the store's row of another root alone keeps no offer waiting,
+    // also on a route that names nobody.
+    let (handler, store, _dir, _project) = bound(Arc::default(), "pi", &[]).await;
+    pass(&handler, shown_as("pi", &[("u1", "ask")])).await;
+    let moved = "UPDATE transform_session_roots SET project_root='/elsewhere'";
+    let moved = store.with_fenced_conn_for_test(|conn| conn.execute(moved, []));
+    assert_eq!(moved.unwrap(), 1);
+    offer_on(&handler, 7, json!([assistant("m5", "say")])).await;
+    assert_eq!(held(&handler, 7), [""; 0]);
     // Once a pass on that root shows the message, what waited there is queued, also where no list names a tool, and where the
     // pass comes on another route.
     let (handler, _store, dir, _project) = bound(Arc::default(), "pi", &[]).await;

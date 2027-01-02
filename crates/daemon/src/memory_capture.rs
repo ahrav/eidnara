@@ -2937,6 +2937,7 @@ impl HandlerCore {
         let last_restore = self.last_restore(&binding);
         let hold = self.route_hold(channel).unwrap_or_default();
         let is_served = self.process_serves(&queue.session, &binding.reader(), false);
+        let is_proven = self.process_proves_session(&queue.session, binding.reader().root(), false);
         let (reader, held_marks) = (binding.reader(), self.process_marks(&queue.session));
         let is_elsewhere = self.session_lineage_on_another_root(&queue.session, reader.root())
             && !self.process_proves_session(&queue.session, reader.root(), true);
@@ -2956,7 +2957,12 @@ impl HandlerCore {
             let word = word_for_a_hand_in(&queue.consent);
             // Where another root alone holds the session, or another person's route made it, an assistant's offer waits for a pass, whatever was withheld there and whether or not that state decodes, so the answer tells nothing of that. It tells that another root holds the session, as the session's other methods do. Routes of one session, one list and one person share what a pass has shown, also on two roots, so an offer of a message that such a pass has shown waits for none.
             let is_own = || {
-                let lineage = crate::lineage_of(&store, &queue.session, &reader);
+                // A root that this process proves stays proven, and the store is asked for the marks alone.
+                let lineage = if is_proven {
+                    store.session_lineage(&queue.session, [])
+                } else {
+                    crate::lineage_of(&store, &queue.session, &reader)
+                };
                 lineage.is_ok_and(|(proven, mut marks)| {
                     marks.extend(held_marks);
                     proven.unwrap_or(!is_elsewhere)

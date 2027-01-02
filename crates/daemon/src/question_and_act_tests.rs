@@ -2346,6 +2346,36 @@ async fn a_wrapup_tells_nothing_of_a_window_that_another_persons_pass_left_witho
     }
 }
 
+/// While alice's pass, which commits nothing, is on its way, another session is deleted, or each route of hers closes. Her
+/// mark stands as her window does: behind the delete both do, and bob and who names nobody are refused the wrap-up; behind
+/// the close neither does, and bob, who opens the session then, is refused nothing. It rejects a mark that goes by the count
+/// of all deletes, and one that is left behind the close of the session's last route.
+#[tokio::test(flavor = "current_thread")]
+async fn her_mark_of_a_pass_that_commits_nothing_stands_as_long_as_its_window() {
+    for closes in [false, true] {
+        let (handler, _store, _dir, root) = persons_over_an_empty_store();
+        let another = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "another");
+        handler.bind_route(test_route(20), another);
+        let beside = Arc::clone(&handler);
+        leave_at(&handler, AHEAD_OF_THE_PROOF, move || {
+            if closes {
+                for route in [HERS, HIS, NOBODYS, CAROLS, HER_SECOND] {
+                    beside.unbind_route(test_route(route));
+                }
+            } else {
+                let delete = json!({"method": "session.delete", "session_id": "another"});
+                request_of(20, &beside, delete);
+            }
+        });
+        request_of(HERS, &handler, window_that_commits_nothing());
+        bind_persons(&handler, &root, &default_test_config());
+        for asks in [HIS, NOBODYS] {
+            let answer = answer_on(&handler, asks, wrapup_ses()).await;
+            assert_eq!(answer != ANOTHER_ROOTS_SESSION, closes, "{asks}: {answer}");
+        }
+    }
+}
+
 /// Her delete has taken the rows and waits for the recomp claim that the test holds, so the process still holds the proof and
 /// the marks of the session that is gone. Alice makes the session anew there, and the second person, who had the first session
 /// too, is given nothing of it, by a status and by a page of anchors. Of two projects her own call is refused there as well,

@@ -3153,9 +3153,9 @@ serve versions 1 and 2 already.
     writes no mark. A route that names a person is refused a session that has marks, none of them that person's, also
     from another folder and with the session's own messages in the request. Since #1324 a route that names nobody is
     refused each session that has a mark, since the daemon cannot tell who sends over it; the copy of a descent holds
-    the mark of its route's person from its own commit on; and a pass that leaves no stored state marks the session in
-    the daemon's process for as long as that holds the pass's window. Before #2653 only the marks of the route's
-    own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
+    the mark of its route's person from its own commit on, and no other person's; and a pass that leaves no stored
+    state marks the session in the daemon's process for as long as that holds the pass's window. Before #2653 only the
+    marks of the route's own folder counted. For two persons as for two projects under one session id, a method that acts on the session of
     its route asks once more whose it is, ahead of its first write or of giving its answer. It does so where the store
     has opened since its question or the store's count of first marks and first rows has moved, and also, with the count
     as it was, where this process holds lineage of the session on another root, or another person's mark alone. It does
