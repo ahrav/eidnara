@@ -94,6 +94,14 @@ pub const fn has_rules_of_2(version: u32) -> bool {
 pub enum Addition {
     /// The source [`HOST_REFERENCES_SOURCE`], a `write` of the form `refer` and the `order` of a `retire`.
     References,
+    /// The operation `capture` of `memory` as builds of this source serve it. Version 2 defines the request too, and they
+    /// serve it under no binding of that version.
+    Capture,
+    /// The `source` of a part of an `offer`, and the refusal of a part of `assistant` that states none on a binding that a
+    /// `reach` has mapped.
+    PartSource,
+    /// The refusal of a `write` whose `category` is white space alone.
+    CategoryOfText,
     /// The word [`SINCE`] of Bind's `operations` and the member of a Read's answer that it asks for.
     Since,
 }
@@ -103,7 +111,11 @@ impl Addition {
     #[must_use]
     pub const fn is_in(self, version: u32) -> bool {
         let first = match self {
-            Self::References | Self::Since => CONTRACT_VERSION_3,
+            Self::References
+            | Self::Capture
+            | Self::PartSource
+            | Self::CategoryOfText
+            | Self::Since => CONTRACT_VERSION_3,
         };
         first <= version && version <= CONTRACT_VERSION_3
     }

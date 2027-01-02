@@ -12,7 +12,7 @@ use portable_gateway::Written;
 const TYPED: &str = "the lighthouse key hangs behind the pantry door";
 const REPORTED: &str = "the lighthouse lamp turns once in nine seconds";
 
-/// A gateway process whose binding of version 2 lists `operations` beside Find and Read.
+/// A gateway process whose binding of version 3 lists `operations` beside Find and Read.
 struct Capturing {
     process: GatewayProcess,
     handle: String,
@@ -24,6 +24,7 @@ impl Capturing {
         let mut process = site.gateway(held).await;
         let mut bind = who.line("b-1");
         let listed = [&["find", "read"], operations].concat();
+        bind["bind"]["versions"] = json!([3]);
         bind["bind"]["operations"] = json!(listed);
         bind["bind"]["sources"] = json!(["memory", "host_records"]);
         let handle = handle_of(&process.exchange(&bind), "b-1");

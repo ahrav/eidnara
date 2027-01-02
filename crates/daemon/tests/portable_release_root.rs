@@ -30,9 +30,9 @@ const TIDE: &str = "the tide turns at noon";
 const BAKER: &str = "the baker is away at noon";
 
 /// What release 1's build lists for `memory`, and what this build does. A binding of version 1, as each here is, is denied
-/// the `write` and has no `capture`.
+/// the `write`.
 const RELEASED: &str = r#"["find","read"]"#;
-const SERVED: &str = r#"["find","read","capture","write"]"#;
+const SERVED: &str = r#"["find","read","write"]"#;
 
 /// The list's Finds, each with its limit and the texts of the memories it answers: two, the corrected one, two more,
 /// none for the words of the retired one and for a word of no memory, two of which the older alone holds both terms,
