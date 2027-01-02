@@ -900,11 +900,11 @@ impl Admitted {
 /// What a route's loads withhold by the user's list in the newest version of one file that they read. It is no part of an admission, since a file that is refused or cannot be parsed has a list too. While the file is gone it holds for every load, until two lookups that lie apart as [`Admitted::misses_file`] has it have missed the file, and none of the file's other settings holds with it.
 #[derive(Debug, Clone)]
 struct KeptList {
-    /// The version, by the change time of its stamp.
+    /// The version, by the change time of its stamp. As for an admission, a clock that is set back, a link that is turned and a directory that is renamed can let the older of two pass for the newer one, while their loads are in flight together.
     tier: Arc<TierConfig>,
-    /// What that version lists, until the file counts as removed. Two that share a stamp list both.
+    /// What that version lists, until the file counts as removed. Two that share a stamp list both. The first miss adds what the admitted document withholds.
     tools: TransientTools,
-    /// Whether a load in flight with the one of `tier` could not open the file. It adds every tool.
+    /// Whether a load in flight with the one of `tier` got no stamp, since it could not open the file or the file did not parse. It adds every tool.
     is_unopened: bool,
     /// The highest load number begun when this was last set. A load of a higher number read behind that.
     at: u64,
@@ -1225,8 +1225,9 @@ impl ConfigCache {
         let (mut missed_before, mut given_up) = (Vec::new(), Vec::new());
         let (mut reviews_off, mut review_off) = (Vec::new(), false);
         let misses = Self::misses_given_up;
-        // The user's list for a file that is missing, and the file that was found where an admitted document stands in.
+        // The user's list for a file that is missing, the file that was found where an admitted document stands in, and that document as the file was read.
         let (mut kept_list, mut found) = (None, None);
+        let stands_in;
         let user = loop {
             let began = Instant::now();
             let mut user = read(None, &held_user);
@@ -1254,6 +1255,7 @@ impl ConfigCache {
             if admitting.user_line != line && admitting.routes.is_none() {
                 host_runtime::stderr_line(admitting.user_line.clone());
             }
+            stands_in = admitting.admitted_user.clone();
             break user;
         };
         // A root that is reached by a link names the project the link leads to now, so no document of the one it led to before stands for that project's file.
@@ -1319,6 +1321,12 @@ impl ConfigCache {
             Arc::make_mut(&mut effective).memory_enabled = false;
             missing = true;
         }
+        // What stood in for a refused file as it was read is withheld, also where a load beside this one has admitted its absence since, and where that version's own list could not be read. No line says that cause, which the file does not have.
+        if effective.admission != ConfigAdmission::Admitted
+            && let Some(held) = stands_in
+        {
+            (Arc::make_mut(&mut effective).transient_tools).add(&held.tier.withheld());
+        }
         if let Some(found) = found {
             found.lists_tools_in(Arc::make_mut(&mut effective), &mut warnings);
         }
@@ -1362,7 +1370,8 @@ impl ConfigCache {
         let missed = self.kept_lists.iter_mut();
         for kept in missed.filter(|kept| read.misses(&kept.tier.path)) {
             // A version that stands in for a refused one names tools too. The first miss takes them in, since the absence can be admitted in its place behind that.
-            if let Some(held) = &self.admitted_user {
+            let stands_in = self.admitted_user.iter();
+            for held in stands_in.filter(|_| kept.missed.is_none()) {
                 kept.tools.add(&held.tier.withheld());
             }
             let upper_age = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT;
@@ -1382,17 +1391,13 @@ impl ConfigCache {
             }
         }
         if !read.is_absent() {
-            self.keep_list(load, read, ended);
+            self.keep_list(load, read, looked);
         }
         (!withheld.is_empty()).then_some(withheld)
     }
 
-    /// Keeps what `read`, a file of the user's that `load` found by `ended`, lists, for a save that has the file aside.
-    fn keep_list(&mut self, load: u64, read: &Arc<TierConfig>, ended: Instant) {
-        // A load that began behind the value of an `eidnara.json` and found the `eidnara.jsonc` goes by that one alone.
-        (self.kept_lists).retain(|kept| {
-            load <= kept.at || read.misses(&kept.tier.path) || kept.tier.path == read.path
-        });
+    /// Keeps what `read`, a file of the user's that `load` found by a lookup that began and ended at the two times, lists, for a save that has the file aside.
+    fn keep_list(&mut self, load: u64, read: &Arc<TierConfig>, (began, ended): (Instant, Instant)) {
         let changed = |tier: &TierConfig| tier.stamp.as_ref().map(|stamp| stamp.ctime);
         let mut new = KeptList {
             tier: Arc::clone(read),
@@ -1404,8 +1409,11 @@ impl ConfigCache {
         };
         let was = (self.kept_lists.iter()).position(|kept| kept.tier.path == read.path);
         if let Some(was) = was.map(|at| self.kept_lists.swap_remove(at)) {
-            // A miss that began behind this lookup still counts.
+            // A miss that began behind this lookup still counts. What a miss took in counts till a lookup begins behind it.
             new.missed = was.missed.filter(|(first, _)| ended < *first);
+            if was.missed.is_some_and(|(_, missed)| began <= missed) {
+                new.tools.add(&was.tools);
+            }
             if load <= was.at {
                 match changed(&was.tier).cmp(&changed(read)) {
                     std::cmp::Ordering::Greater => (new.tier, new.tools) = (was.tier, was.tools),
@@ -1846,12 +1854,7 @@ impl ConfigCache {
                 _ => format!("the last admitted document of the {name} tier stays in effect"),
             });
         }
-        // The user's file as it stands says whether the list can be read. A document that stands in for it adds what it withholds, also where its own list could not be read. No line says that cause, which the file does not have.
-        if !user_rejections.is_empty()
-            && let Some(held) = &self.admitted_user
-        {
-            effective.transient_tools.add(&held.tier.withheld());
-        }
+        // The user's file as it stands says whether the list can be read. A document that stands in for it adds its tools.
         if user_path.is_some() {
             self.user.lists_tools_in(&mut effective, &mut warnings);
         }
@@ -13928,7 +13931,7 @@ mod interleaved_loads {
                 gap.sort_unstable();
                 assert_eq!(gap, names, "{versions:?} in the order {order:?}");
             }
-            // A load that begins behind all of them and finds no list lets each go, whatever its file's change time.
+            // A load that begins behind all of them and finds no list lets each of that file go, whatever its change time. What the other file lists still counts, since that one can be in force again.
             let mut cache = ConfigCache::default();
             for (load, tier) in (1..).zip(&tiers) {
                 cache.loads = load;
@@ -13937,7 +13940,9 @@ mod interleaved_loads {
             cache.loads += 1;
             cache.list_of_a_missing_file(cache.loads, &read("{}", 0), (at(2), at(3)));
             let gap = cache.list_of_a_missing_file(cache.loads + 1, &absent, (at(8), at(9)));
-            assert_eq!(gap, None, "{versions:?}");
+            let below = versions.contains(&(ledger_below, 5));
+            let gap = gap.unwrap_or_default().names_for_test().to_vec();
+            assert_eq!(gap, ["ledger"][..usize::from(below)], "{versions:?}");
         }
     }
 
@@ -13956,6 +13961,8 @@ mod interleaved_loads {
             let has = ["vault", "ledger"].map(|tool| found.transient_tools.matches(tool));
             assert_eq!(has, tools);
         };
+        // Two routes open in the one gap.
+        listed([true, true]);
         listed([true, true]);
         std::fs::remove_file(&below).unwrap();
         let missed = Instant::now().checked_sub(REMOVAL_WAIT).unwrap();
@@ -13963,6 +13970,79 @@ mod interleaved_loads {
             kept.missed = kept.missed.map(|_| (missed, missed));
         }
         listed([false, true]);
+        // The `.json` is in force for good. A look long behind the miss of the `.jsonc` takes nothing in for that one again.
+        std::fs::write(&below, list("ledger")).unwrap();
+        fixture.load_discovered();
+        let old = crate::OPEN_LOAD_BOUND + REMOVAL_WAIT + Duration::from_secs(1);
+        let missed = Instant::now().checked_sub(old).unwrap();
+        for kept in &mut fixture.cache.lock().unwrap().kept_lists {
+            kept.missed = kept.missed.map(|_| (missed, missed));
+        }
+        assert!(!fixture.load_discovered().opt_out_missing);
+    }
+
+    /// A miss is forgotten by a later lookup that finds the file, and by no lookup that found it ahead of the miss and comes to the cache behind it. Rejects a cache that forgets each miss at a find, which puts off a removal for good where looks come late, one that keeps each, by which a second save counts as a removal at once, and one that counts a lookup which began ahead of the last find as a miss.
+    #[test]
+    fn a_find_forgets_the_misses_ahead_of_it_alone() {
+        let fixture = Fixture::new();
+        let vault = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
+        std::fs::write(&fixture.user, vault).unwrap();
+        let tier = fixture.read(None, &Arc::default()).unwrap().1;
+        std::fs::remove_file(&fixture.user).unwrap();
+        let absent = fixture.read(None, &Arc::default()).unwrap().1;
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let wait = REMOVAL_WAIT.as_millis() as u64;
+        for (find, is_removed) in [((4, 5), true), ((8, 9), false)] {
+            let mut cache = ConfigCache::default();
+            let mut look = |tier, (began, ended): (u64, u64)| {
+                cache.loads += 1;
+                let listed =
+                    cache.list_of_a_missing_file(cache.loads, tier, (at(began), at(ended)));
+                listed.is_some_and(|listed| listed.matches("vault"))
+            };
+            look(&tier, (1, 2));
+            assert!(look(&absent, (6, 7)));
+            look(&tier, find);
+            assert_eq!(look(&absent, (7 + wait, 8 + wait)), !is_removed, "{find:?}");
+        }
+        // The lookup of the miss began ahead of the find's end, so the next one is the first miss.
+        let mut cache = ConfigCache::default();
+        for (load, tier, began, ended) in [(1, &tier, 1, 5), (2, &absent, 4, 6)] {
+            cache.loads = load;
+            cache.list_of_a_missing_file(load, tier, (at(began), at(ended)));
+        }
+        let next = cache.list_of_a_missing_file(3, &absent, (at(6 + wait), at(7 + wait)));
+        assert!(next.is_some_and(|listed| listed.matches("vault")));
+    }
+
+    /// Two loads are in flight over a refused file. One misses it, and the absence takes the place of the version that stood in, ahead of the merge of the other, which had found the file: once ahead of the admission of its read, and once in its read of the project. Each withholds what that version names. Rejects a find that puts the file's own list in the place of what the miss took in, and a merge that asks for the version that stands in then.
+    #[test]
+    fn a_refused_file_that_was_read_ahead_of_a_miss_keeps_the_names_of_the_version_that_stood_in() {
+        for is_of_user in [true, false] {
+            let fixture = Fixture::new();
+            let vault = r#"{ "retention": { "transient_tools": ["vault"] } }"#;
+            std::fs::write(&fixture.user, vault).unwrap();
+            fixture.load_discovered();
+            let refused = r#"{ "compaction": { "enabled": "no" } }"#;
+            std::fs::write(&fixture.user, refused).unwrap();
+            fixture.load_discovered();
+            let nested = fixture.clone();
+            let is_first = std::sync::atomic::AtomicBool::new(true);
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let read = nested.read(project_root, held);
+                if project_root.is_none() == is_of_user
+                    && is_first.swap(false, std::sync::atomic::Ordering::SeqCst)
+                {
+                    std::fs::remove_file(&nested.user).unwrap();
+                    assert!(nested.load_discovered().transient_tools.matches("vault"));
+                }
+                read
+            };
+            let found = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            assert!(found.transient_tools.matches("vault"), "{is_of_user}");
+            assert!(fixture.load_discovered().transient_tools.matches("vault"));
+        }
     }
 
     /// A file that is broken or refused goes aside for a save, and an open looks twice. What the version that stands in for it names stays named in both looks, beside what the file itself lists. Rejects a cache that remembers the file's own list alone, by which such a result would be stored behind a repair to an empty list, and one that asks for the version that stands in once the absence has taken its place.
@@ -13988,6 +14068,9 @@ mod interleaved_loads {
                 let mut found = aside.transient_tools.names_for_test().to_vec();
                 found.sort_unstable();
                 assert_eq!(found, names, "{text}, look {look}");
+                // However long the host stands still between the two looks.
+                let now = Instant::now() + Duration::from_secs(60);
+                fixture.cache.lock().unwrap().kept_lists[0].missed = Some((now, now));
             }
         }
     }

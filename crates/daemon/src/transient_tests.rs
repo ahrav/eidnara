@@ -1113,9 +1113,7 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
         r#"{ "retention": { "transient_tools": ["vault"] }, "compaction": { "enabled": "no" } }"#,
     );
     assert_ne!(repaired.admission, config::ConfigAdmission::Admitted);
-    let mut named = TransientTools::every();
-    named.add(&listed(&[VAULT]));
-    assert_eq!(repaired.transient_tools, named);
+    assert_eq!(repaired.transient_tools, beside(VAULT));
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
     let accepted = load(r#"{ "retention": { "transient_tools": ["vault"] } }"#);
@@ -1138,8 +1136,8 @@ fn a_refused_file_keeps_its_list_and_a_broken_one_behind_a_whole_one_lists_every
         r#"{ "retention": { "transient_tools": ["quill"] }, "compaction": { "enabled": "no" } }"#,
     );
     assert_ne!(behind.admission, config::ConfigAdmission::Admitted);
-    let mut named = beside("ledger");
-    named.add(&listed(&["quill"]));
+    let mut named = listed(&["ledger", "quill"]);
+    named.add(&TransientTools::every());
     assert_eq!(behind.transient_tools, named);
     let is_told = warnings.iter().any(|warning| warning.contains("transient"));
     assert!(!is_told, "{warnings:?}");
