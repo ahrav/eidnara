@@ -87,7 +87,10 @@ sessions, and a long session keeps working inside its context window where the h
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
-  stored path goes only when all of the store is deleted. When a rule no longer applies, run
+  record of the path goes when that project's memory is deleted, as
+  [Deleting one project's memory](#deleting-one-projects-memory) says, or with all of the store; the prompt text of a
+  session that was given the list keeps the path until a later request of that session replaces that text, what is
+  stored of that session is deleted, or all of the store is. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` with its id. For a rule that can enter the block the first answer only
   names the change, and nothing is written until you confirm it: in Pi's dialog, or by running the command that the
   answer gives, which ends in `--yes`. With `opencode run --command`, put `--` after the command name and before its
@@ -884,6 +887,8 @@ isolation requires, less those that the run's tables mark `ruled`: a sentence of
 each, in that it leaves the matter to the host or to the deployment, says what every build answers, or says where a
 text stays; the run names those in which a party outside the case is served or told, or a text stays. Run it with:
 `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation --success-output final`.
+It needs [`cargo-nextest`](https://nexte.st) in the version that `.config/nextest.toml` names as `required` or a
+newer one. This target takes no host of yours; run the case files of the conformance suite through your client instead.
 
 The data root is the `XDG_DATA_HOME` of each launch: one that leaves it out is served by the default root with no
 refusal, so write the variable into every launch line, and read `data_root` in the log line of the first bound Bind, or
@@ -902,7 +907,8 @@ gets the answer that isolation requires or that a sentence of the contract settl
 then two memories, one under each root. Within one data root the contract knows no organization: two hosts that bind
 one workspace id and map no project, or that map one project, which is the path of its root, reach one memory, and a
 harness's session id and an object id are names of the whole store. So the names that two organizations choose must
-differ there.
+differ there. So must a `principal`: a note kept for one is served to each session and each version 2 binding that
+reaches the same memory under the same name, whichever organization it acts for.
 
 A project that both map has one `.eidnara/eidnara.jsonc`, and what it turns off is off for both, for each gateway bound
 and each session started from then on. Every user of the machine can read a launch line of the tool mode, with its
@@ -1141,7 +1147,12 @@ What a fresh install does:
   The daemon does not try again by itself. Once the cause is repaired, such as a disk without
   room, run `eidnara daemon restart`. From a shell without the API keys or the AWS profile of the daemon it answers
   `harness_unavailable` and changes nothing: close every harness then, run `eidnara daemon stop`, and open the harness
-  again. Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
+  again. AWS keys that the daemon had from its environment (`AWS_ACCESS_KEY_ID` and the variables beside it) are not
+  compared, since they are renewed: a restart from a shell without them, or with no `AWS_REGION` beside them, is made
+  where nothing else differs, unless the daemon says that it has an address for Bedrock which it does not show, and the
+  command says so where the daemon's status told it of these keys. Close every harness then, stop that daemon with
+  `eidnara daemon stop`, and start it from a terminal or a harness that has the keys and the region.
+  Section 5 of [`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) resets a Memory Store
   from an earlier baseline: all projects' stored messages, summaries, prompts, notes and queued capture move aside;
   Kernel statements stay.
 
@@ -1161,7 +1172,8 @@ empty directories and lock files of the product can then stand under the data ro
 not load at all. `start` copies the build into the data root and runs the program from that copy, so the file system of
 the data root has to allow execution. Where it does not and the build's own does, the pinned build answers
 `internal_error` with `report_bug`, and standard error says
-`daemon child failed before exec (Permission denied (os error 13))`: name a data root on another file system.
+`daemon child failed before exec (Permission denied (os error 13))`: name a data root on another file system. A build
+of this checkout's source answers `unsupported_filesystem` with `set_data_directory` there, behind the same line.
 
 From the root of a checkout, check the sum, unpack the build and start it:
 
@@ -1380,7 +1392,11 @@ to it: the example sends the Find again without it, at most twice, and says `par
 from the last Find's full list. The example needs a gateway that takes a host's records: the one in the package of
 the release `eidnara-2026.12.29` or of a newer one, or one built from this checkout's source. The example
 `reference_writer` puts, corrects, retires or reads one memory of a workspace, and needs a gateway built from this
-checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where your configuration names a `principal`, the rules kept under it are read only with that name and
+checkout's source; `cargo build -p portable-conformance --example reference_writer` builds it. Where a unit file or a
+crontab line starts `resumed_task` again, give it what its first start had: the state file, the directory and
+`eidnara-host` by their absolute paths, `--principal` where it was given, and the daemon's data root: `XDG_DATA_HOME`
+where it was started with one, and else the same `HOME`. `resumed_task` sends a Bind that finds no daemon ready again
+up to eight times. Where your configuration names a `principal`, the rules kept under it are read only with that name and
 with version 2 among the Bind's `versions`. So is what a host's `capture` stored, by the `principal` of its Bind. For
 `reference_client: the Find named no result`, first read the `outcome` that the client printed: at `unavailable` or
 `partial` run it again; at `complete`, check for `false` in the `enabled` member of `memory` in the daemon's user file
@@ -1830,6 +1846,13 @@ this: its session file holds the newest summaries and keeps every message.
    your configuration; otherwise the opening reads what waits, unless `memory.auto_capture` is `false` by then:
    [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says how, and which those are.
 
+**Turning it on again.** Take `"enabled": false` out of each file that step 2 put it into first: while it stands in the
+harness's file, `eidnara setup` and `eidnara doctor --force` leave OpenCode's compaction as they find it. Where you
+restored OpenCode's own compaction in step 3 and Eidnara is to make the summaries again, run
+`eidnara setup --harness opencode` or `eidnara doctor --harness opencode --force` next: until it is turned off again,
+Eidnara stays off in OpenCode, and `eidnara doctor --harness opencode` reports the conflict where the files that it reads
+show it. Then start the harness processes again.
+
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
 `eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
 Pi's own went off at the opening without Eidnara; the first one in a Pi names them in a notice. One of these four that
@@ -1866,7 +1889,8 @@ Disabling or removing Eidnara restores no native setting it changed, so the host
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
 conflict dialog made these changes:
 
-- OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
+- OpenCode: `compaction.auto` set to `false` while Eidnara compaction was on, and `compaction.prune` with it: by setup,
+  unless you declined its repair, and by `eidnara doctor --force` and the conflict dialog only where it was `true`;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
   `@tarquinen/opencode-dcp` plugin entry removed and `context-window-monitor`, `preemptive-compaction`, and
   `anthropic-context-window-limit-recovery` added to oh-my-opencode's `disabled_hooks`.
@@ -2936,6 +2960,8 @@ were not checked.
 ```bash
 bun run check:repo                                   # typecheck, lint, tests, and build of every package
 cargo test --locked -p daemon                        # the daemon's suite
+cargo +1.98 nextest run --profile ci -p daemon --all-features --locked   # the daemon's suite, under CI's nextest profile and features (needs cargo-nextest)
+cargo +1.98 test --locked -p daemon --doc --all-features   # its doctests, which nextest does not run
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 ```
 
