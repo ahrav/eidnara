@@ -1064,6 +1064,8 @@ jobs:
             backend::ring::miri::descriptor_copy_races_a_concurrent_slot_rewrite
             backend::ring::miri::completion_cell_publication_is_monotonic
             backend::ring::miri::lifecycle_snapshot_sees_a_write_made_through_the_raw_page
+            backend::ring::miri::a_signal_stopped_after_its_bump_leaves_the_next_one_a_waiter_to_wake
+            backend::ring::miri::parked_ends_exchange_every_frame_and_lose_no_wake
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" miri.log || {
@@ -1159,6 +1161,7 @@ jobs:
           witnesses=(
             two_process_exchange_holds_a_reuses_b_and_wakes_on_return
             two_process_descriptor_consumption_wakes_a_parked_producer_without_a_return
+            two_process_stream_delivers_every_frame_whole_and_in_order
           )
           for witness in "${witnesses[@]}"; do
             grep -Fq "test $witness ... ok" two-process.log || {

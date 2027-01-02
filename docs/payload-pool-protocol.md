@@ -159,8 +159,8 @@ never grows.
    `(sequence - 1) % 48` with relaxed stores. It advances `published` from its
    private record to `sequence` with an `AcqRel` compare-exchange. A sequence
    that would wrap retires the producer before any store.
-6. **Wake.** Bump the data wake generation (`SeqCst`) and, if `parked` was
-   nonzero, send one byte on the data doorbell. `WouldBlock` means a token is
+6. **Wake.** Bump the data wake generation (`SeqCst`) and, if a waiter had parked
+   before the bump, send one byte on the data doorbell. `WouldBlock` means a token is
    already pending. Any other send error quarantines the pool; publication is
    never rolled back.
 
@@ -206,8 +206,8 @@ any thread:
    with `fetch_or(Release)`. Publication is monotonic: a stale return can never
    lower a newer completion, and the bit it sets names a cell the producer then
    finds stale.
-3. Bump the capacity wake generation (`SeqCst`) and, if `parked` was nonzero,
-   send one byte on the retained capacity doorbell end. `WouldBlock` is
+3. Bump the capacity wake generation (`SeqCst`) and, if a waiter had parked before
+   the bump, send one byte on the retained capacity doorbell end. `WouldBlock` is
    success; any other error is reported to an explicit `release` caller as
    `WakeFailed` and discarded by drop. The return itself stands either way.
 
@@ -243,8 +243,12 @@ refused before traffic. Each end is its own open file description, so a peer
 clearing `O_NONBLOCK` cannot make the local end block.
 
 Waiters arm by generation, recheck, drain the coalesced token, recheck, then
-block. Signalers bump the generation, clear `parked`, and send one token only
-when a waiter was parked. A zero-length read means the peer closed its end and
+block. Arming stores one more than the generation it read into `parked`.
+Signalers bump the generation, then clear `parked` and send one token only when
+a waiter had armed on an earlier generation than the bumped one. A waiter that
+armed on the bumped generation has seen that event, so its marker stays for the
+next signaler: cleared, it would leave a waiter asleep that no later signal
+wakes. A zero-length read means the peer closed its end and
 quarantines the local handle; `EPIPE` on send likewise. Doorbell EOF proves the
 peer closed its doorbell holders, not that it unmapped the pool.
 

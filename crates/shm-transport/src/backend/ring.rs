@@ -1373,8 +1373,7 @@ impl Ring {
 
     fn signal_data_wake(&self) -> Result<(), RingError> {
         let wake = self.retained.data_wake().map_err(RingError::from)?;
-        wake.generation.fetch_add(1, Ordering::SeqCst);
-        if wake.parked.swap(0, Ordering::SeqCst) != 0 {
+        if wake.signal() {
             self.data_ready.signal()?;
         }
         Ok(())
@@ -2064,17 +2063,126 @@ fn copy_descriptor(slot: &DescriptorSlot) -> PoolDescriptor {
     )
 }
 
-/// Accessor tests over an anonymous mapping. Miri cannot map a memfd or open a doorbell that
-/// sends, so this module exercises the layer of `ring.rs` that touches raw shared memory
-/// without constructing a `Ring`: slot copy-out, completion-cell monotonicity, and lifecycle
-/// validation.
+/// Tests over an anonymous mapping, because Miri cannot map a memfd: the layer of `ring.rs`
+/// that touches raw shared memory (slot copy-out, completion-cell monotonicity, lifecycle
+/// validation), and both ends of the wake protocol.
 #[cfg(test)]
 mod miri {
+    use std::cell::{Cell, RefCell};
+    use std::marker::PhantomData;
+    use std::os::fd::AsFd;
+    use std::sync::Arc;
     use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
 
-    use crate::backend::retained::validate_lifecycle;
+    use super::{Doorbell, ParkGuard, PoolGrant, ProducerLedger, Ring, Wake, body_header, sys};
+    use crate::backend::retained::{Retained, validate_lifecycle};
     use crate::descriptor::{DescriptorError, Incarnation, PoolDescriptor};
-    use crate::lease::retained_fixture;
+    use crate::lease::{retained_fixture, retained_pair};
+
+    /// Longest wait for a peer's step. Miri's clock is virtual and jumps to the deadline when
+    /// every thread is blocked, so a lost wake fails at once there.
+    const STEP: Duration = Duration::from_secs(5);
+
+    /// A handle over one end of `retained_pair`, as `Ring::attach` builds it for a fresh pool.
+    fn ring_over(retained: Arc<Retained>) -> Ring {
+        let geometry = *retained.geometry();
+        Ring {
+            data_ready: Doorbell::new(Arc::clone(&retained), Wake::Data, None),
+            capacity_ready: Doorbell::new(Arc::clone(&retained), Wake::Capacity, None),
+            ledger: RefCell::new(ProducerLedger::new(&geometry, true)),
+            grant: PoolGrant {
+                incarnation: retained.incarnation(),
+                lane: retained.lane(),
+                geometry,
+                total_bytes: retained.layout().total as u64,
+            },
+            retained,
+            quarantined: Cell::new(false),
+            reserved_block: Cell::new(None),
+            published_local: Cell::new(0),
+            consumed_local: Cell::new(0),
+            consumed_seen: Cell::new(0),
+            published_seen: Cell::new(0),
+            producer: Cell::new(false),
+            consumer: Cell::new(false),
+            _not_send_or_sync: PhantomData,
+        }
+    }
+
+    /// A signal stops after its bump. The waiter arms on that bump and has no use for the
+    /// event. The signal goes on, and the waiter drains what it sent, finds the generation
+    /// unchanged, and sleeps. The next signal must leave it a token.
+    #[test]
+    fn a_signal_stopped_after_its_bump_leaves_the_next_one_a_waiter_to_wake() {
+        let [producer, consumer] = retained_pair().map(ring_over);
+        let data = (
+            consumer.retained.data_wake().unwrap(),
+            &consumer.data_ready,
+            &(|| producer.data_ready.signal().unwrap()) as &dyn Fn(),
+            &(|| producer.signal_data_wake().unwrap()) as &dyn Fn(),
+        );
+        let capacity = (
+            producer.retained.capacity_wake().unwrap(),
+            &producer.capacity_ready,
+            &(|| consumer.retained.send_capacity_token().unwrap()) as &dyn Fn(),
+            &(|| consumer.retained.signal_capacity().unwrap()) as &dyn Fn(),
+        );
+        for (wake, doorbell, send_token, signal) in [data, capacity] {
+            let before = wake.generation.fetch_add(1, Ordering::SeqCst);
+            let (generation, _guard) = ParkGuard::arm(wake);
+            if wake.take_marker(before) {
+                send_token();
+            }
+            doorbell.drain().unwrap();
+            assert_eq!(wake.generation.load(Ordering::SeqCst), generation);
+            signal();
+            assert!(
+                sys::poll_readable(doorbell.local().as_fd(), 0).unwrap(),
+                "the next signal found no marker, so the waiter sleeps on"
+            );
+        }
+    }
+
+    /// Both ends park on their doorbells and the payload returns from a third thread. Each
+    /// frame arrives whole and in order, and a wake lost between a signal and a park would
+    /// leave one side waiting until its deadline.
+    #[test]
+    fn parked_ends_exchange_every_frame_and_lose_no_wake() {
+        let rounds: u64 = if cfg!(miri) { 12 } else { 20_000 };
+        let [producer, consumer] = retained_pair();
+        let (returns, returned) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let ring = ring_over(producer);
+                for round in 0..rounds {
+                    let body = [round as u8; 40];
+                    let mut reservation = ring
+                        .reserve_until(
+                            body.len(),
+                            body_header(body.len()).unwrap(),
+                            Instant::now() + STEP,
+                        )
+                        .unwrap();
+                    reservation.write(&body).unwrap();
+                    reservation.commit(body.len()).unwrap();
+                }
+            });
+            scope.spawn(move || {
+                let ring = ring_over(consumer);
+                for round in 0..rounds {
+                    assert!(
+                        ring.wait_for_data(Instant::now() + STEP).unwrap(),
+                        "frame {round} woke nobody"
+                    );
+                    let lease = ring.try_receive().unwrap().unwrap();
+                    assert_eq!(lease.to_vec().unwrap(), [round as u8; 40]);
+                    returns.send(lease).unwrap();
+                }
+            });
+            scope.spawn(move || returned.iter().for_each(drop));
+        });
+    }
 
     #[test]
     fn every_page_accessor_reads_the_initialized_zero_state() {
