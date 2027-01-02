@@ -2327,7 +2327,7 @@ async fn a_resumed_generation_with_a_cancelled_marker_completes_unknown_without_
         |_| text_response(r#"{"v":1,"step":{"kind":"abstain","reason":"late"}}"#),
     );
     let cancel = CancellationToken::new();
-    let run = fixture.run(&peer, Some(fixture.approval()), &cancel);
+    let mut run = std::pin::pin!(fixture.run(&peer, Some(fixture.approval()), &cancel));
     let cancelling = async {
         // The attempt is recorded behind the handshake, so the connection alone does not show that it began.
         while fixture.attempts().is_empty() {
@@ -2336,7 +2336,11 @@ async fn a_resumed_generation_with_a_cancelled_marker_completes_unknown_without_
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         cancel.cancel();
     };
-    let (outcome, ()) = tokio::join!(run, cancelling);
+    // A run that ends without recording an attempt ends the wait for it too.
+    let outcome = tokio::select! {
+        outcome = &mut run => outcome,
+        () = cancelling => run.await,
+    };
     assert_eq!(outcome, Err(InvestigationError::Cancelled));
     release_tx.send(()).ok();
     let _ = server.await;
