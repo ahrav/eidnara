@@ -219,15 +219,17 @@ pub enum ClaimsOutcome {
     },
 }
 
-/// The first place at which `text` states `value` by itself: not within a longer word or number, as `80` stands in `8080`
-/// and in `80.5`. An empty value is stated nowhere.
-pub(crate) fn stated_at(text: &str, value: &str) -> Option<usize> {
-    let mut places = text.match_indices(value).map(|(at, _)| at);
-    places.find(|&at| {
-        let behind = text[at + value.len()..].trim_start_matches(['.', '-']);
-        !value.is_empty()
+/// The places at which `text` states `value` by itself: not within a longer word or number, as `80` stands in `8080` and
+/// in `80.5`. An empty value is stated nowhere.
+pub(crate) fn places_of(text: &str, value: &str) -> impl Iterator<Item = Range<usize>> {
+    let places = text.match_indices(value);
+    places.filter_map(|(at, _)| {
+        let end = at + value.len();
+        let behind = text[end..].trim_start_matches(['.', '-']);
+        let is_stated = !value.is_empty()
             && !text[..at].ends_with(|c: char| c.is_alphanumeric() || ".-".contains(c))
-            && !behind.starts_with(char::is_alphanumeric)
+            && !behind.starts_with(char::is_alphanumeric);
+        is_stated.then_some(at..end)
     })
 }
 
@@ -332,7 +334,8 @@ pub fn check_claim_set(
         let offered = candidate.anchor.as_deref();
         let offers_lift = offered.is_some_and(crate::history_open_items::is_lifted_line);
         let states_value = |line: &str| {
-            !crate::history_open_items::is_lifted_line(line) && stated_at(line, value).is_some()
+            !crate::history_open_items::is_lifted_line(line)
+                && places_of(line, value).next().is_some()
         };
         let is_restated = || anchor.is_some() && p1.lines().any(states_value);
         let keeps_own_lift = anchor.as_deref().is_some_and(lifts_key);
