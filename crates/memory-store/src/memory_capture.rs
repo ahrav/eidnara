@@ -9253,7 +9253,8 @@ mod tests {
         };
         assert_eq!(counts.unwrap(), expected);
         let nameless = store.with_conn_for_test(|conn| pending_capture_counts(conn, ":alice"));
-        assert_eq!((nameless.unwrap().of_project, expected.total), (0, 3));
+        let nameless = nameless.unwrap();
+        assert_eq!((nameless.of_project, nameless.total), (0, 3));
         accepted(offer_to(&store, ACME, "the next"));
     }
 
