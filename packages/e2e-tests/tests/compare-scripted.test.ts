@@ -1192,7 +1192,20 @@ describe.skipIf(!rustPrereqs.ok)("a scripted comparison with Eidnara's tools alo
         const tools = { ...inputs.permissions.tools.outside, eidnara: ["bash", ...MINE] };
         const project = {
             ...PROJECT,
-            sessions: [[turn(FIRST)], [turn(SETTLED)], [turn(HERE), { task: "task-1" }]],
+            // The last turn of history ends in a tool of its script's own, behind what it wrote down.
+            sessions: [
+                [turn(FIRST)],
+                [turn(SETTLED)],
+                [
+                    {
+                        user: HERE,
+                        steps: [
+                            { tool: "bash" as const, command: "true", description: "Nothing." },
+                        ],
+                    },
+                    { task: "task-1" },
+                ],
+            ],
         };
         given = {
             workflow: { ...INVENTED_WORKFLOW, projects: { fresh: project, aged: project } },
@@ -1269,8 +1282,8 @@ for await (const line of console) {
             const requests = (means: Means) =>
                 record(means, age).head.run?.work_turns.turns.map(({ requests }) => requests);
             expect([requests("none"), requests("eidnara")]).toEqual([
-                [1, 1, 1],
-                [2, 2, 2],
+                [1, 1, 2],
+                [2, 2, 3],
             ]);
         }
         expect(reports.map(({ means, stored }) => [means, stored])).toEqual([

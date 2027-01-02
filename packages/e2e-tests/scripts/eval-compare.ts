@@ -354,7 +354,9 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
     // harnesses that run, which is npm, both pinned toolchains and the shared-memory addon (`detectRustModePrereqs`),
     // which `checkHost` asks for only where an arm runs Eidnara; and labels with a task more or less than the
     // workflow's. A trial on the run's host shows each of them ahead of a run of record.
-    if (specs.some(sandbox.launchesNode)) runtime.ensurePiInstall();
+    // The daemon of an arm with tools alone takes the install too, though its harness sees none of it.
+    if (specs.some((spec) => sandbox.launchesNode(spec) || sandbox.runsEidnara(spec)))
+        runtime.ensurePiInstall();
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(
         await (given.runner ?? (() => buildDaemonExample(examples.EVAL_RUNNER)))(),
