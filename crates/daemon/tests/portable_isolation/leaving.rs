@@ -11,6 +11,7 @@ use super::harness::{Session, Site};
 use super::support::applied::applied_messages;
 
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
+const OPENCODE: (&str, &str) = ("opencode", "owned-llmrunner");
 /// What alice types, each with a word that nobody else types.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice zqa01.";
 const WAITS: &str = "Keep my draft letters in the green folder zqa02.";
@@ -322,41 +323,46 @@ const BOBS: &str = "Keep my test notes in the red folder zqb01.";
 /// What somebody who names nobody types there.
 const NOBODYS: &str = "Keep the build notes in the grey folder zqn01.";
 
-/// The operator's drop at a project that a plugin's sessions work in takes what Pi queued under the name of the one
-/// who left, and that alone: bob's message and one that was typed under no name wait on, and each is still handed to a
-/// route of its own name. Rejects a drop that asks the queue of the gateway's own harness alone (alice's route would
-/// still be handed her message), and one that takes the queue of the project whatever the name.
+/// The operator's drop at a project that a plugin's sessions work in takes what Pi or OpenCode queued under the name of
+/// the one who left, and that alone: bob's message and one that was typed under no name wait on, and each is still handed
+/// to a route of its own name. Rejects a drop that asks the queue of the gateway's own harness alone, or of one plugin
+/// alone (alice's route would still be handed her message), and one that takes the queue of the project whatever the name.
 #[tokio::test]
 async fn the_operators_drop_takes_what_a_plugins_session_queued_under_that_name_alone() {
-    let site = Site::start().await;
-    site.name_a_model();
-    let project = site.project("ward-app");
-    let alice = Session::open(&site, &project, PI, "alice-1", Some("alice")).await;
-    let bob = Session::open(&site, &project, PI, "bob-1", Some("bob")).await;
-    let nobody = Session::open(&site, &project, PI, "nobody-1", None).await;
-    alice.taken(("typed-2", WAITS)).await;
-    bob.taken(("typed-3", BOBS)).await;
-    nobody.taken(("typed-4", NOBODYS)).await;
-    let drop = portable_gateway::WaitingDrop {
-        workspace: "ward-app".to_owned(),
-        directory: Some(project.to_str().expect("a UTF-8 path").to_owned()),
-        principal: "alice".to_owned(),
-    };
-    let dropped = drop.send(&site.config()).await.expect("a drop");
-    eprintln!(
-        "h621 the operator's drop at a project whose plugin queued a message under the name: {}",
-        json!(dropped)
-    );
-    assert_eq!(
-        json!(dropped),
-        json!({"waited": 1, "dropped": 1, "state": "done"})
-    );
-    let work = alice.next_work().await;
-    assert_ne!(work["state"], "work", "{work}");
-    assert_eq!(site.scan(WAITS, &[]), Vec::<String>::new());
-    for (session, word) in [(&bob, "zqb01"), (&nobody, "zqn01")] {
-        let work = session.next_work().await;
-        let offered = json!(session.offered(&work));
-        assert_eq!(holding(&offered, word).len(), 1, "{offered}");
+    for plugin in [PI, OPENCODE] {
+        let site = Site::start().await;
+        site.name_a_model();
+        let project = site.project("ward-app");
+        let alice = Session::open(&site, &project, plugin, "alice-1", Some("alice")).await;
+        let bob = Session::open(&site, &project, plugin, "bob-1", Some("bob")).await;
+        let nobody = Session::open(&site, &project, plugin, "nobody-1", None).await;
+        alice.taken(("typed-2", WAITS)).await;
+        bob.taken(("typed-3", BOBS)).await;
+        nobody.taken(("typed-4", NOBODYS)).await;
+        let drop = portable_gateway::WaitingDrop {
+            workspace: "ward-app".to_owned(),
+            directory: Some(project.to_str().expect("a UTF-8 path").to_owned()),
+            principal: "alice".to_owned(),
+        };
+        let dropped = drop.send(&site.config()).await.expect("a drop");
+        eprintln!(
+            "h621 the operator's drop at a project where {} queued a message under the name: {}",
+            plugin.0,
+            json!(dropped)
+        );
+        assert_eq!(
+            json!(dropped),
+            json!({"waited": 1, "dropped": 1, "state": "done"}),
+            "{}",
+            plugin.0
+        );
+        let work = alice.next_work().await;
+        assert_ne!(work["state"], "work", "{work}");
+        assert_eq!(site.scan(WAITS, &[]), Vec::<String>::new());
+        for (session, word) in [(&bob, "zqb01"), (&nobody, "zqn01")] {
+            let work = session.next_work().await;
+            let offered = json!(session.offered(&work));
+            assert_eq!(holding(&offered, word).len(), 1, "{offered}");
+        }
     }
 }
