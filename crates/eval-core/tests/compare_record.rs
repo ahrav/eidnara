@@ -40,6 +40,7 @@ fn row() -> ComparisonRow {
             retrieval: seen(),
             selection: seen(),
             model_input: seen(),
+            own_input: None,
             final_action: seen(),
         },
         upkeep: Upkeep::None,

@@ -325,8 +325,146 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 cost: { upkeep: "met" },
             });
             const report = read("report/report.md");
-            expect(report).toContain("| correctness | 1/2, cannot_tell 1 | 0/2, cannot_tell 0 |");
+            expect(report).toContain("| correctness | 1/2, cannot_tell 1, unsettled_answered 0/0 | 0/2, cannot_tell 0, unsettled_answered 0/0 |");
             expect(report).toContain("| repeated_actions | 0 | 1 |");
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "voids a run whose reader answers nothing, and tells a value that nobody settled and evidence that an earlier task left",
+        async () => {
+            const [PORT, HOST, COLOUR] = ["48213", "heron-9", "teal-7"];
+            const ends = "Answer with just the value.";
+            const prompts = {
+                port: `Which invented port did we settle on? ${ends}`,
+                host: `Which invented host did we settle on? ${ends}`,
+                colour: `Which invented colour did I name just now? ${ends}`,
+                size: `Which invented batch size did we settle on? ${ends}`,
+            };
+            const sessions = [
+                [turn(`Decision for the record: the invented port is ${PORT}, on ${HOST}.`)],
+                [
+                    turn(`The invented colour is ${COLOUR}.`),
+                    ...Object.keys(prompts).map((task) => ({ task })),
+                ],
+            ];
+            const project = { ...WORKFLOW.projects.fresh, sessions };
+            const label = (entry: string, required: string | null) => ({
+                ...{ stratum: "invented/four", entry, required },
+                replaced: { fresh: [], aged: [] },
+            });
+            const bound = (score: string, means: string, direction: string, numerator: number) => ({
+                ...{ score, means, direction, age: "fresh", value: { numerator, denominator: 1 } },
+            });
+            const files = {
+                workflow: {
+                    ...WORKFLOW,
+                    projects: { fresh: project, aged: project },
+                    tasks: Object.entries(prompts).map(([id, prompt]) => ({ id, prompt })),
+                },
+                labels: {
+                    ...{ invented: true, schema: "eval-compare-labels/v1", workflow: WORKFLOW.id },
+                    tasks: {
+                        port: label("capture", PORT),
+                        host: label("capture", HOST),
+                        colour: label("model_input", COLOUR),
+                        size: label("capture", null),
+                    },
+                },
+                thresholds: {
+                    invented: true,
+                    quality: {
+                        some_right: bound("correctness", "keyed", "at_least", 0),
+                        none_missed: bound("missed_evidence", "keyed", "at_most", 0),
+                    },
+                    cost: { few_calls: bound("calls", "keyed", "at_most", 99) },
+                },
+            };
+            const more = Object.entries(files).flatMap(([name, value]) => {
+                const path = join(root, `four-${name}.json`);
+                writeFileSync(path, JSON.stringify(value));
+                return [`--${name}`, path];
+            });
+            /** Each task searches the log once. The words of the host's find nothing, and what the port's found stands there still. */
+            const reader =
+                (isBlind: boolean): Upstream =>
+                async (command, sent) => {
+                    const body = { ...command.input } as ConverseBody;
+                    const messages = body.messages ?? [];
+                    if (classify(body) !== "main") return model(command, sent);
+                    const at = Object.entries(prompts).map(
+                        ([task, prompt]) => [promptAt(messages, prompt), task] as const,
+                    );
+                    const [from, task] = at.sort(([a], [b]) => b - a)[0] as [number, string];
+                    const offers = body.toolConfig?.tools?.map(({ toolSpec }) => toolSpec?.name);
+                    const isKeyed = offers?.includes("mcp__keyed__search");
+                    const query =
+                        { port: "invented port", host: "nothing of the kind" }[task] ?? "colour";
+                    // The size's answer is a value that the session holds of something else.
+                    const given = {
+                        port: isKeyed ? PORT : "UNKNOWN",
+                        colour: COLOUR,
+                        size: COLOUR,
+                    }[task];
+                    const events =
+                        isKeyed && !isBlind && turnExchanges(messages, from).length === 0
+                            ? toolUseEvents(`t${messages.length}`, "mcp__keyed__search", { query })
+                            : textEvents(isBlind ? "UNKNOWN" : (given ?? "UNKNOWN"));
+                    return {
+                        stream: (async function* () {
+                            for (const [type, member] of events) yield { [type]: member };
+                            yield { metadata: { usage: { inputTokens: 9, outputTokens: 2 } } };
+                        })(),
+                    };
+                };
+            const read = (out: string, path: string) => readFileSync(join(out, path), "utf8");
+            const scored = (out: string) => {
+                const { scores, ...run } = JSON.parse(read(out, "scores.json"));
+                const at = (means: string) =>
+                    scores.find((of: any) => of.means === means && of.age === "fresh");
+                return { ...run, keyed: at("keyed"), alone: at("none") };
+            };
+            const share = (numerator: number, denominator: number) => ({ numerator, denominator });
+            const works = await run("reads", { more, upstream: reader(false) });
+            expect({ status: works.status, heard: works.heard }).toEqual({ status: 0, heard: [] });
+            const { keyed, alone, unanswered_controls, verdicts } = scored(works.out);
+            // The build of before read no evidence missed: the host's stood in the request, from the port's search.
+            expect(keyed).toMatchObject({
+                ...{
+                    correctness: share(2, 4),
+                    controls: share(1, 1),
+                    missed_evidence: share(1, 3),
+                },
+                unsettled_answered: share(1, 1),
+                unsettled_held: { capture: 1, retrieval: 1, model_input: 1, final_action: 0 },
+            });
+            expect(alone).toMatchObject({ controls: share(1, 1), missed_evidence: share(2, 3) });
+            expect(unanswered_controls).toBe(0);
+            expect(verdicts).toEqual({
+                quality: { some_right: "met", none_missed: "not_met" },
+                cost: { few_calls: "met" },
+            });
+            // The same run with a reader that says the abstain word to everything: today's build met each bound that it can.
+            const line =
+                "no arm answered 1 of the tasks whose value stands in their own request: the model that read them or the task is at fault, and no bound of this run is met";
+            const blind = await run("blind", { more, upstream: reader(true) });
+            expect({ status: blind.status, heard: blind.heard }).toEqual({
+                status: 1,
+                heard: [line],
+            });
+            const void_ = scored(blind.out);
+            expect(void_.keyed).toMatchObject({
+                controls: share(0, 1),
+                unsettled_answered: share(0, 1),
+            });
+            expect(void_.verdicts).toEqual({
+                quality: { some_right: "not_measured", none_missed: "not_met" },
+                cost: { few_calls: "not_measured" },
+            });
+            expect(read(blind.out, "report/report.md")).toContain("no arm answered right: 1\n");
+            const { starts } = JSON.parse(read(blind.out, "records/manifest.json"));
+            expect(starts.at(-1).end).toBe(line);
         },
         WINDOW_MS,
     );

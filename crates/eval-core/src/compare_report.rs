@@ -254,9 +254,18 @@ pub fn report_comparison(run: &ReportedRun) -> Result<RunReport, ReportRefused> 
              the stored rows, since it holds no admission record.\n";
     let arms = cells.iter().flat_map(|cell| &cell.arms);
     let records: Vec<&ComparisonRecord> = arms.map(|arm| arm.0).collect();
-    for record in &records {
+    let scores = cells.iter().flat_map(|cell| &cell.arms).map(|arm| arm.1);
+    for (record, scores) in records.iter().zip(scores) {
         text += &what_an_arm_lived(record, &records);
+        let Tally {
+            numerator,
+            denominator,
+        } = scores.quality.controls;
+        text += &format!(
+            "- answered right, of the tasks whose value stands in their own request: {numerator} of {denominator}\n"
+        );
     }
+    text += &format!("\n{WHAT_A_CONTROL_IS} {}\n", run.scores.unanswered_controls);
     text += &the_scores(run, &cells);
     text += &the_isolation_cases(&cases, &counts, &where_set_aside(run));
     text += LIMITS;
@@ -774,7 +783,12 @@ fn the_scores(run: &ReportedRun, cells: &[Cell]) -> String {
         text += &table_row(vec!["---".to_string(); arms.len() + 1]);
         let named = arms[0].as_object().into_iter().flat_map(|arm| arm.keys());
         let aside = ["harness", "age", "means"];
-        let beside = |name: &str| name.ends_with("_inputs") || name.starts_with("cannot_tell");
+        let beside = |name: &str| {
+            name.ends_with("_inputs")
+                || name.starts_with("cannot_tell")
+                || name.starts_with("unsettled")
+                || name == "stale_answered"
+        };
         let scores = named.filter(|name| !aside.contains(&name.as_str()) && !beside(name));
         text.extend(scores.map(|name| row(name)));
     }
@@ -815,13 +829,32 @@ fn scores_of((record, scores): &Arm) -> Value {
     let quality = &scores.quality;
     let share = |tally: Tally| format!("{}/{}", tally.numerator, tally.denominator);
     let missed = share(quality.missed_evidence);
-    let untold = |tally, count| json!(format!("{}, cannot_tell {count}", share(tally)));
-    written["correctness"] = untold(quality.correctness, quality.cannot_tell_in_time);
+    let correct = share(quality.correctness);
+    let unsettled = share(quality.unsettled_answered);
+    let held = serde_json::to_value(&quality.unsettled_held).unwrap_or_default();
+    let held = held.as_object().into_iter().flatten();
+    let held = held.filter(|(_, count)| count.as_u64() != Some(0));
+    let held = list(held.map(|(stage, count)| format!("{stage} {count}")));
+    let held = if held.is_empty() {
+        held
+    } else {
+        format!(" (held at: {held})")
+    };
+    written["correctness"] = json!(format!(
+        "{correct}, cannot_tell {}, unsettled_answered {unsettled}{held}",
+        quality.cannot_tell_in_time
+    ));
+    written["controls"] = json!(share(quality.controls));
     written["missed_evidence"] = json!(format!(
         "{missed}, unseen_inputs {}, background_inputs {}",
         quality.unseen_inputs, quality.background_inputs
     ));
-    written["stale_answers"] = untold(quality.stale_answers, quality.cannot_tell);
+    written["stale_answers"] = json!(format!(
+        "{}, cannot_tell {}, answered {}",
+        share(quality.stale_answers),
+        quality.cannot_tell,
+        quality.stale_answered
+    ));
     match scores.indexes.as_deref() {
         None => written["indexes"] = json!(NOT_STATED),
         Some([]) => written["indexes"] = json!("none stood"),
@@ -1059,21 +1092,39 @@ value reached the model.";
 
 /// Behind [`HOW_TO_READ`] where an arm with its memory off was scored.
 const HOW_TO_READ_OFF: &str = " `eidnara_off` is Eidnara installed with its memory turned off: `eidnara_off` less `none` is what \
-the installation adds, and `eidnara` less `eidnara_off` is what memory adds. Neither difference holds for \
+the installation adds, and `eidnara` less `eidnara_off` is what memory adds. In `correctness` that is the sum of \
+two counts, which can cancel: the values that memory gave where they were right, and those that it gave where nothing was \
+settled, which `unsettled_answered` counts beside it. Neither difference holds for \
 `processor_ms`: it is the daemon's own process since its start, `none` has no such figure, and the plugin's \
 processor time inside the harness is in no figure.";
+
+/// Ahead of the count of them that no arm answered right.
+const WHAT_A_CONTROL_IS: &str = "No memory is needed for a task whose value stands in the session that asks or in the \
+project's files. An arm that misses many of them was read by a model that cannot do the work, and its other figures say \
+little: one that gives no value has the best share of stale answers that there is, and the least cost. Where no arm answers \
+one of them right, no bound of the run is met, and the command ends as not whole. Of these tasks no arm answered right:";
 
 /// Restates the rules of [`crate::compare::quality_scores`] and of [`scores_of`], which
 /// `docs/evaluator.md` holds under 'The scoring of a run'. A change of a rule changes this text.
 const WHAT_THE_SCORES_COUNT: &str = "`correctness`: the tasks whose answer gives the current value, or the abstain \
 word where nothing was settled or holds any more, over all tasks; a task that was stopped is not correct, whatever \
-its row holds. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
+its row holds. `controls`: those of them whose value stands in the session that asks or in the project's files, over the \
+tasks of that kind. `unsettled_answered`: the tasks with nothing settled that were answered in time with other words than \
+the abstain word, over the tasks of that kind: a value where none was right, which `correctness` counts as an answer that \
+is not correct and `lost` names no stage for. Behind it stands each stage ahead of the answer whose text holds the \
+answer's words, with their count: `final_action` counts the answers that no seen stage ahead holds, and `indeterminate` \
+the stages that were not seen. A scripted model answers by the labels and gives no such value, so in a run of one the \
+count is zero whatever memory served. `stale_answers`: the tasks whose answer gives a replaced value, whatever else it names, over the \
 tasks with a replaced value in that project. An answer gives no value that each of its mentions rejects, by a word \
 such as `not`, `instead of`, `formerly` or `(was` right ahead of it. Where it names both, its first or last line \
 gives the one that it holds alone; where that settles nothing, it gives the one that is not rejected, if the other \
 is. `cannot_tell` counts the answers that neither rule settles: none of them is correct or stale, and a bound that \
-hangs on them reads `cannot_tell`. `missed_evidence`: the tasks whose model input was not seen to hold the needed \
-value, over the tasks that need one, whatever the answer was; `unseen_inputs` counts those among them whose input \
+hangs on them reads `cannot_tell`. `answered` counts the tasks of that share that were answered with a value at all: \
+beside a low `answered`, a low share of stale answers says that the arm gave few values, and not that it gave current ones. \
+`missed_evidence`: the tasks whose model input was not seen to hold the needed \
+value, over the tasks that need one, whatever the answer was. Of a task whose value an earlier session stated it reads \
+what memory put ahead of the session and what stands from the task's own prompt on, so that what an earlier task's search \
+left in the request counts for none; a record of before 2 January 2027 is read whole. `unseen_inputs` counts those among them whose input \
 was not seen at all. `background_inputs` counts the tasks whose input holds a value that an earlier session stated, \
 where the input of the harness alone holds it too: that arm has no memory, so the word stood there for another reason, \
 such as a prompt that lists it. Such a task does not show that its evidence reached the model. So the share lies \

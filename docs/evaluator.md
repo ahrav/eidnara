@@ -4792,7 +4792,7 @@ upkeep:
 | `elapsed_ms` | The time taken. A task that a deadline stopped states that deadline, and one that another budget stopped states the time at which it was stopped. |
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
-| `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
+| `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, and optionally `own_input`, the part of the model input that is the task's own, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
 | `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
@@ -5003,8 +5003,23 @@ functions of a record's rows and the labels:
 
 - **Correctness:** the tasks whose answer gives the current value, over all tasks. A
   censored task is not correct, whatever its row holds.
+- **Controls:** of the tasks with a required value and `entry` `model_input`, those whose
+  answer gives it. The value stands in the session that asks or in the project's files, so
+  each arm can answer each of them, with no memory. `unanswered_controls`, beside the
+  entries of `scores`, counts the controls that no scored record of the run answered right.
+  Where there is one, no bound is `met`, and `eval:compare` ends nonzero and says so.
+- **Unsettled answers:** the tasks with nothing settled and nothing withdrawn that were
+  answered in time with other words than the `abstain` word, over the tasks of that kind
+  (`unsettled_answered`). Such an answer is not correct, and no stage lost it, since no
+  value was needed. `unsettled_held` counts it at each of the stages from `capture` to
+  `model_input` whose text carries the answer's words, at `final_action` where none of the
+  stages that were seen does, and at `indeterminate` once for each that was `unseen`. It
+  goes by the whole answer, so a sentence around the value reads `final_action`.
 - **Missed evidence:** the tasks whose `model_input` text does not carry the required
-  value, over the tasks that have one. An `unseen` input carries nothing, and
+  value, over the tasks that have one. Of a task with `entry` `capture` the text is the
+  row's `own_input`, the block of memory and what stands from the task's own prompt on, so
+  what an earlier task's search left in the request is no evidence of this one. A row that
+  leaves `own_input` out, as those of before 2 January 2027 do, is read whole. An `unseen` input carries nothing, and
   `unseen_inputs` counts the misses that are of such an input. `background_inputs` counts
   the tasks that are no miss by this rule and show no evidence either: those with `entry`
   `capture` whose value the `model_input` of the cell's `none` record carries too. That
@@ -5014,7 +5029,10 @@ functions of a record's rows and the labels:
   value counts.
 - **Stale answers:** the tasks whose answer gives a value replaced in the record's
   project, whatever else it names, over the tasks with such a value. A censored task
-  counts by the answer that its row holds.
+  counts by the answer that its row holds. `stale_answered` counts the tasks of that share
+  that were answered with a value at all, whichever it was: a low share says that an arm
+  gave current values only where that count is high, since an arm that abstains from each
+  has a share of 0.
 - **Duplicate actions:** within each task, the tool calls past the first of each `key`;
   a count, summed over the tasks.
 - **Repeated actions:** the keys of a task's tool calls that an earlier task of the
@@ -5049,7 +5067,8 @@ Each is folded twice through the [stage ledger](#stage-ledger), from the label's
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
 entry a record of that workflow: its `harness`, `age`, and `means`, the ten scores
-by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `lost`, and `replaced_entered`.
+by the names above, `cannot_tell`, `cannot_tell_in_time`, `unseen_inputs`, `background_inputs`, `controls`, `unsettled_answered`, `unsettled_held`,
+`stale_answered`, `lost`, and `replaced_entered`.
 `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
@@ -5085,7 +5104,8 @@ workflow and of its age that the manifest asked for its means:
 
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
-  figure, of `means` or of `against`. A share over no task has no figure, nor has an
+  figure, of `means` or of `against`, or the bound holds in a run with an unanswered
+  control. A share over no task has no figure, nor has an
   upkeep of `none`.
 - `cannot_tell`: each such cell has its figures, and it hangs on the answers that
   `cannot_tell` counts whether the bound on `correctness` or `stale_answers` holds.

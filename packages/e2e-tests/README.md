@@ -678,7 +678,8 @@ A run of record also needs a second system user, named in `PORTABLE_ISOLATION_OT
 and that can read the checkout, for probe 5.17 of the isolation set. Without one the command refuses the run ahead of its start, as it does without the
 sandbox; `docs/evaluator.md` has the two commands that the host has to answer.
 
-The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
+The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where no
+arm answered a task whose value stands in its own request, and then no bound is met, where the
 isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
 run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
 where the isolation target failed, where the checkout or a binary changed during the run, where the isolation records are of

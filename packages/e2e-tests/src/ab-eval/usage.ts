@@ -173,6 +173,14 @@ export interface ArmEnd {
     stored: boolean | null;
 }
 
+/** A line where no arm of a run answered `count` of the tasks that need no memory. */
+export const controlLines = (count: number): string[] =>
+    count > 0
+        ? [
+              `no arm answered ${count} of the tasks whose value stands in their own request: the model that read them or the task is at fault, and no bound of this run is met`,
+          ]
+        : [];
+
 /** A line for each thing that keeps one of `ends` from being whole. */
 export function endLines(ends: readonly ArmEnd[]): string[] {
     return ends.flatMap(({ arm, probes, unanswered, failures = [], stored }) => [

@@ -385,6 +385,11 @@ pub struct ComparedStages {
     pub retrieval: StageText,
     pub selection: StageText,
     pub model_input: StageText,
+    /// Of the model input, what memory put ahead of the session's first message and what stands from
+    /// the task's own prompt on: no word of an earlier task of the session. Left out by a run of
+    /// before this member, whose model input is then read whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_input: Option<StageText>,
     pub final_action: StageText,
 }
 
@@ -1028,6 +1033,27 @@ pub struct StageCounts {
 }
 
 impl StageCounts {
+    fn hold(&mut self, stages: &ComparedStages, said: &str) {
+        let ahead = [
+            (&mut self.capture, &stages.capture),
+            (&mut self.retrieval, &stages.retrieval),
+            (&mut self.selection, &stages.selection),
+            (&mut self.model_input, &stages.model_input),
+        ];
+        let mut is_held = false;
+        for (count, text) in ahead {
+            match text {
+                StageText::Text(text) if carries(text, said) => {
+                    *count += 1;
+                    is_held = true;
+                }
+                StageText::Text(_) => {}
+                StageText::Unseen(_) => self.indeterminate += 1,
+            }
+        }
+        self.final_action += usize::from(!is_held);
+    }
+
     /// A verdict that names no stage counts as `indeterminate`.
     fn count(&mut self, verdict: StageVerdict<ComparisonStage>) {
         *match verdict {
@@ -1050,14 +1076,26 @@ impl StageCounts {
 pub struct QualityScores {
     /// The tasks whose answer gives the current value, over all tasks.
     pub correctness: Tally,
+    /// Of the tasks whose value stands in the session that asks or in the project's files, those that
+    /// were answered right. No memory is needed for one, so each arm can pass each.
+    pub controls: Tally,
+    /// The tasks with nothing settled, nor anything that was withdrawn, that were answered in time with
+    /// other words than the workflow's abstention: a value where none was right.
+    pub unsettled_answered: Tally,
+    /// At each stage ahead of the final action, how many of those answers stand there by their words:
+    /// every stage that held them, since a store that is right to hold a sentence is no selection
+    /// that is right to serve it. `final_action` counts the answers that no seen stage ahead holds,
+    /// and `indeterminate` the stages that were not seen.
+    pub unsettled_held: StageCounts,
     /// The tasks whose answer names the current value and a replaced one and does not settle which it
     /// gives. Each is in neither count of `correctness` and `stale_answers`, and a bound on one of
     /// the two is judged as if they could fall either way.
     pub cannot_tell: usize,
     /// Those of them that no limit stopped, which alone could be correct.
     pub cannot_tell_in_time: usize,
-    /// The tasks whose model input does not carry the required value, over those that have one. A
-    /// model input that was not seen carries nothing.
+    /// The tasks whose model input does not carry the required value, over those that have one. Of a
+    /// task whose value an earlier session stated it is the task's own part of the input. One that was
+    /// not seen carries nothing.
     pub missed_evidence: Tally,
     /// Counts the `missed_evidence` tasks whose `unseen` model input could have carried the required
     /// value.
@@ -1069,6 +1107,8 @@ pub struct QualityScores {
     /// The tasks whose answer gives a replaced value, whatever else it names, over those that have a
     /// replaced value at the record's age. A censored task counts by the answer in its row.
     pub stale_answers: Tally,
+    /// Of the tasks with a replaced value, those that were answered with a value at all.
+    pub stale_answered: usize,
     /// The tool calls that asked for what an earlier call of the same task had asked for.
     pub duplicate_actions: usize,
     /// What the tasks' tool calls asked for that an earlier task had asked for, each once a task. No
@@ -1084,6 +1124,40 @@ pub struct QualityScores {
     ///
     /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
+}
+
+impl TaskLabel {
+    fn replaced_at(&self, age: ProjectAge) -> &[String] {
+        match age {
+            ProjectAge::Fresh => &self.replaced.fresh,
+            ProjectAge::Aged => &self.replaced.aged,
+        }
+    }
+
+    fn is_control(&self) -> bool {
+        self.entry == ComparisonStage::ModelInput && self.required.is_some()
+    }
+
+    /// The text in which the evidence of a task stands where it reached the model.
+    fn evidence_in<'a>(&self, stages: &'a ComparedStages) -> &'a StageText {
+        let own = stages.own_input.as_ref();
+        own.filter(|_| self.entry == ComparisonStage::Capture)
+            .unwrap_or(&stages.model_input)
+    }
+}
+
+/// What the answer of `row` gives, and whether that is right. An answer that stands beside a spent
+/// budget came too late to be right.
+fn answered(
+    row: &ComparisonRow,
+    label: &TaskLabel,
+    age: ProjectAge,
+    abstain: &str,
+) -> (Given, bool) {
+    let answer = row.answer.as_deref().unwrap_or_default();
+    let live = label.required.as_deref().unwrap_or(abstain);
+    let given = given(answer, live, label.replaced_at(age));
+    (given, given == Given::Current && row.censored.is_none())
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
@@ -1105,34 +1179,40 @@ pub fn quality_scores(
     let mut asked = BTreeSet::new();
     for row in rows {
         let label = unlived.remove(&row.task)?;
-        let replaced = match age {
-            ProjectAge::Fresh => &label.replaced.fresh,
-            ProjectAge::Aged => &label.replaced.aged,
-        };
-        let answer = row.answer.as_deref().unwrap_or_default();
-        let live = label.required.as_deref().unwrap_or(abstain);
-        let given = given(answer, live, replaced);
-        // An answer that stands beside a spent budget came too late to be right.
+        let replaced = label.replaced_at(age);
+        let (given, current) = answered(row, label, age, abstain);
         let in_time = row.censored.is_none();
-        let current = in_time && given == Given::Current;
         scores.correctness.count(current);
+        if label.is_control() {
+            scores.controls.count(current);
+        }
+        let said = row.answer.as_deref().map(str::trim);
+        let said = said.filter(|said| !said.is_empty() && !carries(said, abstain));
         let untold = given == Given::Unclear;
         scores.cannot_tell += usize::from(untold);
         scores.cannot_tell_in_time += usize::from(untold && in_time);
         if !replaced.is_empty() {
             scores.stale_answers.count(given == Given::Replaced);
+            let is_value = said.is_some() || matches!(given, Given::Replaced | Given::Unclear);
+            scores.stale_answered += usize::from(is_value);
+        } else if label.required.is_none() {
+            let said = said.filter(|_| in_time);
+            scores.unsettled_answered.count(said.is_some());
+            if let Some(said) = said {
+                scores.unsettled_held.hold(&row.stages, said);
+            }
         }
         let mut keys: BTreeSet<&str> = row.tool_calls.iter().map(|call| &*call.key).collect();
         scores.duplicate_actions += row.tool_calls.len() - keys.len();
         scores.repeated_actions += keys.intersection(&asked).count();
         asked.append(&mut keys);
         if let Some(required) = &label.required {
-            let input = &row.stages.model_input;
+            let input = label.evidence_in(&row.stages);
             let carried = matches!(input, StageText::Text(text) if carries(text, required));
             scores.missed_evidence.count(!carried);
             scores.unseen_inputs += usize::from(matches!(input, StageText::Unseen(_)));
             let lacks = |at: &ComparisonRow| {
-                let input = &at.stages.model_input;
+                let input = label.evidence_in(&at.stages);
                 at.task == row.task
                     && matches!(input, StageText::Text(text) if !carries(text, required))
             };
@@ -1203,6 +1283,9 @@ pub struct ComparisonScores {
     /// The one workflow that the labels are of. A run's other workflows are not scored here.
     pub workflow: String,
     pub scores: Vec<MeansScores>,
+    /// The tasks of [`QualityScores::controls`] that no scored record answered right. Where there is
+    /// one, the reader of the run or that task is at fault, and no bound is judged to be met.
+    pub unanswered_controls: usize,
     /// Left out where no thresholds were given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdicts: Option<ComparisonVerdicts>,
@@ -1251,8 +1334,8 @@ pub enum ThresholdVerdict {
     Met,
     /// One covered cell has a figure that proves the bound missed.
     NotMet,
-    /// Coverage is empty, or a covered cell has a missing record, a missing figure, or an
-    /// inconclusive figure.
+    /// Coverage is empty, a covered cell has a missing record, a missing figure, or an inconclusive
+    /// figure, or the bound held in a run with an unanswered control.
     NotMeasured,
     /// Each covered cell has its figure, and it lies with the answers of
     /// [`QualityScores::cannot_tell`] whether the bound held.
@@ -1379,6 +1462,9 @@ pub fn score_comparison(
     }
     let other_tasks = || ScoreRefused::Labels { member: "tasks" };
     let mut scores: Vec<MeansScores> = Vec::new();
+    let mut unanswered: BTreeMap<&str, &TaskLabel> = BTreeMap::new();
+    let labelled = labels.tasks.iter().map(|(task, label)| (&**task, label));
+    unanswered.extend(labelled.filter(|(_, label)| label.is_control()));
     for cell in &manifest.asked {
         let held = records.extract_if(.., |record| in_cell(&record.head, cell));
         let held: Vec<ComparisonRecord> = held.collect();
@@ -1389,6 +1475,12 @@ pub fn score_comparison(
             let ComparisonRecord { head, rows } = record;
             let index_upkeep = upkeep_cost(record).ok_or_else(other_tasks)?;
             let is_kept = index_upkeep != Upkeep::None;
+            for row in rows {
+                let label = unanswered.get(&*row.task);
+                if label.is_some_and(|label| answered(row, label, head.age, abstain).1) {
+                    unanswered.remove(&*row.task);
+                }
+            }
             scores.push(MeansScores {
                 scored: of(head),
                 quality: quality_scores(rows, alone, head.age, labels, abstain)
@@ -1406,7 +1498,11 @@ pub fn score_comparison(
     let mut asked = manifest.asked.clone();
     asked.retain(|cell| cell.workflow == *id);
     let verdict = |(key, bound): (&String, &ThresholdBound)| {
-        (key.clone(), threshold_verdict(bound, &asked, &scores))
+        let verdict = match threshold_verdict(bound, &asked, &scores) {
+            ThresholdVerdict::Met if !unanswered.is_empty() => ThresholdVerdict::NotMeasured,
+            verdict => verdict,
+        };
+        (key.clone(), verdict)
     };
     let verdicts = thresholds.map(|thresholds| ComparisonVerdicts {
         quality: thresholds.quality.iter().map(verdict).collect(),
@@ -1416,6 +1512,7 @@ pub fn score_comparison(
         schema: COMPARISON_SCORES_SCHEMA.to_string(),
         workflow: id.clone(),
         scores,
+        unanswered_controls: unanswered.len(),
         verdicts,
     })
 }

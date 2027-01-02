@@ -69,7 +69,9 @@ fn rescore(run: &mut ReportedRun) {
     let mut labels = parse_comparison_labels(labels).unwrap();
     labels.workflow = run.scores.workflow.clone();
     let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
-    run.scores.scores = scores.unwrap().scores;
+    let scores = scores.unwrap();
+    run.scores.unanswered_controls = scores.unanswered_controls;
+    run.scores.scores = scores.scores;
 }
 
 fn causes_of(plant: impl FnOnce(&mut ReportedRun)) -> Vec<Value> {
@@ -406,6 +408,7 @@ fn the_report_says_what_each_arm_lived() {
         "- sessions: 2, which stood open for 9000 ms together, 4000 ms of it the driver's own pauses",
         "- tasks: 4 answered, 0 not answered",
         "- scripted work turns: 3 calls, about 1536 input tokens (an estimate from the requests' bytes), not priced",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
     assert_eq!(under(&text, FRESH), fresh);
     let aged = [
@@ -417,6 +420,7 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 4 calls, 2100 input tokens (measured), not priced",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
     // The daemon refused this arm's route, so it ran as an installation by the README alone does.
     assert_eq!(under(&text, "### invented-harness, aged, eidnara"), aged);
@@ -446,11 +450,10 @@ fn the_report_says_what_each_arm_lived() {
         "- sandbox: on",
         "- sessions: not stated",
         "- tasks: 4 answered, 0 not answered",
+        "- scripted work turns: not stated",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
-    assert_eq!(
-        under(&text, "### invented-harness, fresh, none")[..3],
-        alone
-    );
+    assert_eq!(under(&text, "### invented-harness, fresh, none"), alone);
 
     let planted = text_of(|run| {
         let lived = run_at(run, 2);
@@ -467,7 +470,7 @@ fn the_report_says_what_each_arm_lived() {
         rescore(run);
     });
     // The harness's four answers of the fresh project were all correct: one is gone, one was late.
-    let correct = "| correctness | 2/4, cannot_tell 0 | 2/4, cannot_tell 0 |";
+    let correct = "| correctness | 2/4, cannot_tell 0, unsettled_answered 0/1 | 2/4, cannot_tell 0, unsettled_answered 0/1 |";
     assert!(planted.contains(correct), "{planted}");
     let fresh = under(&planted, FRESH);
     let other_form =
@@ -482,6 +485,7 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: 3 calls, 1536 input tokens (measured), not priced",
+            "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
     assert_eq!(fresh[5..], answers);
     // The fused route answered a search of an arm, or the daemon admitted its route: its figures are
@@ -565,6 +569,7 @@ fn the_report_says_what_each_arm_lived() {
         "- 1 of 4 tasks got no answer; each is counted as not correct in the scores below.",
         "- 1 of 4 tasks was stopped at `hard_deadline_ms`",
         "- scripted work turns: not stated",
+        "- answered right, of the tasks whose value stands in their own request: 1 of 1",
     ];
     assert_eq!(
         under(&planted, "### invented-harness, aged, eidnara"),
@@ -684,9 +689,10 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     // Eidnara's four tasks: the replaced port, the abstention where nothing was settled, no answer
     // in time, and the colour that its prompt states.
     assert_eq!(row("means"), "| means | keyed | eidnara |");
-    let correct = "| correctness | 3/4, cannot_tell 0 | 2/4, cannot_tell 0 |";
+    let correct = "| correctness | 3/4, cannot_tell 0, unsettled_answered 0/1 | 2/4, cannot_tell 0, unsettled_answered 0/1 |";
     assert_eq!(row("correctness"), correct);
-    let stale = "| stale_answers | 0/2, cannot_tell 0 | 1/2, cannot_tell 0 |";
+    let stale =
+        "| stale_answers | 0/2, cannot_tell 0, answered 2 | 1/2, cannot_tell 0, answered 2 |";
     assert_eq!(row("stale_answers"), stale);
     let missed = "| missed_evidence | 1/3, unseen_inputs 0, background_inputs 1 | 2/3, unseen_inputs 0, background_inputs 0 |";
     assert_eq!(row("missed_evidence"), missed);
@@ -734,8 +740,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         *verdicts.quality.get_mut("answers").unwrap() = ThresholdVerdict::CannotTell;
     });
     for row in [
-        "| correctness | 2/4, cannot_tell 0 | 3/4, cannot_tell 1 |",
-        "| stale_answers | 0/1, cannot_tell 0 | 0/1, cannot_tell 1 |",
+        "| correctness | 2/4, cannot_tell 0, unsettled_answered 0/1 | 3/4, cannot_tell 1, unsettled_answered 0/1 |",
+        "| stale_answers | 0/1, cannot_tell 0, answered 0 | 0/1, cannot_tell 1, answered 1 |",
         "tokens not_met), quality (answers cannot_tell, stale_when_aged met)",
     ] {
         assert!(untold.contains(row), "{row}: {untold}");
@@ -756,7 +762,7 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     }
     // The scores of an arm, its three names apart, and the count beside them, with the count of
     // unseen inputs in the row of the share that it is of.
-    assert_eq!(scores.len(), 2 + 15);
+    assert_eq!(scores.len(), 2 + 16);
     let place = |name: &str| scores.iter().position(|line| *line == row(name));
     assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
@@ -1686,4 +1692,34 @@ fn a_file_of_another_form_is_refused_by_its_member() {
             "{line:?}"
         );
     }
+}
+
+/// Rejects a report that names the count of an unsettled answer without its stages, and one that prints no
+/// count of the tasks that no arm could answer.
+#[test]
+fn the_report_says_where_an_unsettled_answer_stood_and_how_many_controls_no_arm_passed() {
+    let text = text_of(|run| {
+        let row = &mut run.records[2].rows[1];
+        row.answer = Some("48213".to_string());
+        row.stages.capture = StageText::Text("The port is 48213.".to_string());
+        row.stages.retrieval = StageText::Text(String::new());
+        row.stages.selection = StageText::Text(String::new());
+        row.stages.model_input = StageText::Text("The port is 48213.\nWhich check?".to_string());
+        for record in &mut run.records {
+            record.rows[3].answer = Some("unknown".to_string());
+        }
+        rescore(run);
+    });
+    let correct = row_under(&text, "### invented-harness, fresh", "correctness");
+    let held = "unsettled_answered 1/1 (held at: capture 1, model_input 1)";
+    assert!(correct.contains(held), "{correct}");
+    assert!(
+        text.contains("Of these tasks no arm answered right: 1\n"),
+        "{text}"
+    );
+    let text = text_of(|_| {});
+    assert!(
+        text.contains("Of these tasks no arm answered right: 0\n"),
+        "{text}"
+    );
 }

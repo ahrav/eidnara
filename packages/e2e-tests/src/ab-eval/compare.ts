@@ -189,7 +189,7 @@ export interface RecordRow {
     model_calls: ModelCall[];
     tool_calls: { name: string; key: string }[];
     stages: Record<
-        "capture" | "retrieval" | "selection" | "model_input" | "final_action",
+        "capture" | "retrieval" | "selection" | "model_input" | "own_input" | "final_action",
         StageText
     >;
     upkeep:
@@ -215,7 +215,7 @@ const ORDER = `
     work_turns basis turns turn requests request_bytes input_tokens history_calls indexes tasks
     task prompt_digest answer censored ended_by
     owner tokens_in cache_read cache_write tokens_out elapsed_ms model_calls tool_calls name key
-    stages upkeep capture retrieval selection model_input final_action text unseen
+    stages upkeep capture retrieval selection model_input own_input final_action text unseen
     log bytes stood_ms index store file wal shm processor_ms product_calls`.split(/\s+/);
 
 /** The members that hold any JSON, whose own members stand by their names. */
@@ -580,6 +580,21 @@ async function toolStages(arm: Arm, body: ConverseBody | undefined, prompt: stri
     };
 }
 
+/** The product puts its block ahead of the first message; one that a later message quotes is none of it. */
+const blockOf = (body: ConverseBody) =>
+    memoryBlock({ request: converseRequest({ ...body, messages: body.messages?.slice(0, 1) }) });
+
+/**
+ * The part of a task's last request that is its own: the block of memory, and what stands from its `prompt` on. What an
+ * earlier task of the session asked, searched for and was answered stands between the two.
+ */
+function ownInput(body: ConverseBody | undefined, prompt: string): StageText {
+    const messages = body?.messages ?? [];
+    const from = promptAt(messages, prompt);
+    if (!body || from < 0) return NO_REQUEST;
+    return { text: [blockOf(body), requestText({ messages: messages.slice(from) })].join("\n") };
+}
+
 /**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
@@ -596,9 +611,7 @@ export async function memoryStages(
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
         const stored = await storedAndLeftOut(host, identity);
-        // The product puts its block ahead of the first message; one that a later message quotes is none of it.
-        const first = body && { ...body, messages: body.messages?.slice(0, 1) };
-        const block = first && memoryBlock({ request: converseRequest(first) });
+        const block = body && blockOf(body);
         const messages = body?.messages ?? [];
         const found = memoryReads(messages, prompt);
         const shown = memoryReads(messages);
@@ -742,6 +755,7 @@ async function taskRow(
         stages: {
             ...stages,
             model_input: request ? { text: requestText(request) } : NO_REQUEST,
+            own_input: ownInput(request, task.prompt),
             final_action: error === undefined ? { text: answer } : { unseen: stopped ?? error },
         },
         upkeep: upkeepOf(arm),

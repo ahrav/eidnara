@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedModelCall, ComparedStages,
-    ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
+    AskedCell, BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedModelCall,
+    ComparedStages, ComparedToolCall, ComparisonFault, ComparisonLabels, ComparisonLabelsSchema,
     ComparisonManifest, ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore,
     ComparisonScores, ComparisonStage, ComparisonThresholds, LivedIndex, LivedRun, MemoryMeans,
     ProjectAge, QualityScores, Ratio, ReplacedValues, ScoreRefused, ScoredMeans, StageCounts,
@@ -45,6 +45,7 @@ fn row(answer: &str) -> ComparisonRow {
             retrieval: text(""),
             selection: text(""),
             model_input: text(""),
+            own_input: None,
             final_action: text(answer),
         },
         upkeep: Upkeep::None,
@@ -425,6 +426,7 @@ fn missed(texts: [StageText; 5], label: TaskLabel) -> QualityScores {
         retrieval,
         selection,
         model_input,
+        own_input: None,
         final_action,
     };
     fresh(vec![(row, label)])
@@ -857,12 +859,19 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             "age": "fresh",
             "means": "eidnara",
             "correctness": {"numerator": 1, "denominator": 4},
+            "controls": {"numerator": 0, "denominator": 1},
+            "unsettled_answered": {"numerator": 0, "denominator": 1},
+            "unsettled_held": {
+                "capture": 0, "retrieval": 0, "selection": 0,
+                "model_input": 0, "final_action": 0, "indeterminate": 0,
+            },
             "cannot_tell": 0,
             "cannot_tell_in_time": 0,
             "missed_evidence": {"numerator": 3, "denominator": 3},
             "unseen_inputs": 0,
             "background_inputs": 0,
             "stale_answers": {"numerator": 0, "denominator": 1},
+            "stale_answered": 1,
             "duplicate_actions": 0,
             "repeated_actions": 0,
             "lost": {
@@ -888,6 +897,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             }},
             "indexes": [{"name": "invented/index", "bytes": 4096, "stood_ms": 8000}],
         }],
+        "unanswered_controls": 1,
     });
     assert_eq!(serde_json::to_value(score(None)).unwrap(), expected);
     // A comparison of values reads no order.
@@ -895,10 +905,11 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     let at = |member| written.find(member).unwrap();
     let costs = [r#""tokens":"#, r#""upkeep_tokens":"#, r#""index_upkeep":"#];
     assert!(costs.map(at).is_sorted());
-    // 1/4 is past 733/7919, about 0.09, and 6,240 tokens are past 60013/7907, about 7.6. No record
+    // 1/4 is past 733/7919, about 0.09, and no arm answered the task whose value stood in its own
+    // request, so that bound is not met either. 6,240 tokens are past 60013/7907, about 7.6. No record
     // of the aged project stands, and none of the harness alone.
     expected["verdicts"] = json!({
-        "quality": {"answers": "met", "stale_when_aged": "not_measured"},
+        "quality": {"answers": "not_measured", "stale_when_aged": "not_measured"},
         "cost": {"calls_beside_none": "not_measured", "tokens": "not_met"},
     });
     let scores = score(Some(&thresholds));
@@ -960,6 +971,24 @@ impl Run {
         score_comparison(&self.manifest, records, &self.labels, thresholds.as_ref())
     }
 
+    /// The run with an arm of another harness that answers the one task whose value stands in its own
+    /// request, which the fixture's record misses. Without one no bound is met.
+    fn read(&self) -> Self {
+        let mut run = self.clone();
+        let mut reader = record(MemoryMeans::EidnaraOff);
+        reader.head.harness = "a-harness-that-reads".to_string();
+        reader.rows[3].answer = Some("teal-heron-7".to_string());
+        run.manifest.asked.push(AskedCell {
+            harness: reader.head.harness.clone(),
+            workflow: reader.head.workflow.clone(),
+            age: reader.head.age,
+            means: vec![MemoryMeans::EidnaraOff],
+            not_offered: Default::default(),
+        });
+        run.records.push(reader);
+        run
+    }
+
     /// The verdict on a bound on Eidnara's `score` on the fresh project, or on its difference to
     /// that of the means `against`.
     fn verdict(
@@ -977,7 +1006,7 @@ impl Run {
             direction,
             value,
         };
-        let verdicts = self.score(Some(bound)).unwrap().verdicts.unwrap();
+        let verdicts = self.read().score(Some(bound)).unwrap().verdicts.unwrap();
         assert_eq!(verdicts.quality, verdicts.cost);
         verdicts.quality["bound"]
     }
@@ -1637,8 +1666,147 @@ fn a_fresh_and_an_aged_record_are_each_scored_at_their_age() {
             direction: BoundDirection::AtLeast,
             value: ratio(1, 2),
         };
-        run.score(Some(bound)).unwrap().verdicts.unwrap().quality["bound"]
+        let scores = run.read().score(Some(bound)).unwrap();
+        scores.verdicts.unwrap().quality["bound"]
     };
     assert_eq!(at_least_half(ProjectAge::Fresh), ThresholdVerdict::NotMet);
     assert_eq!(at_least_half(ProjectAge::Aged), ThresholdVerdict::Met);
+}
+
+/// Rejects a count that takes a late answer, no answer or the abstention word for a value, one over every
+/// task, one that takes a withdrawn value for one that nobody settled, and a trace that names the
+/// first stage alone or a stage without the answer's words.
+#[test]
+fn a_value_where_nothing_was_settled_is_counted_at_every_stage_that_held_it() {
+    let nothing = || label(None, &[]);
+    let mut retrieved = row("64081");
+    retrieved.stages.retrieval = text("the size of one mailer batch file is 64081");
+    retrieved.stages.selection = text("64081");
+    retrieved.stages.model_input = text("64081");
+    let mut behind_unseen = row("64081");
+    behind_unseen.stages.capture = unseen();
+    behind_unseen.stages.model_input = text("64081");
+    let silent = ComparisonRow {
+        answer: None,
+        ..row("")
+    };
+    let scores = fresh(vec![
+        (row("unknown"), nothing()),
+        (retrieved, nothing()),
+        // No stage ahead of the answer holds this one.
+        (row("64081"), nothing()),
+        (behind_unseen, nothing()),
+        (censored(Some("64081")), nothing()),
+        (silent, nothing()),
+        // A value that was withdrawn is a stale one, and a wrong value of a task that has one is a miss.
+        (row("30111"), label(None, &["30111"])),
+        (row("64081"), label(Some("48213"), &[])),
+    ]);
+    // Three of the six gave a value in time; one abstained, one was late, one said nothing.
+    assert_eq!(scores.unsettled_answered, of(3, 6));
+    let held = StageCounts {
+        retrieval: 1,
+        selection: 1,
+        model_input: 2,
+        final_action: 1,
+        indeterminate: 1,
+        ..StageCounts::default()
+    };
+    assert_eq!(scores.unsettled_held, held);
+    assert_eq!(scores.correctness, of(1, 8));
+}
+
+/// Rejects a stale share that says nothing of an arm that gave no value, and a count that leaves out a
+/// wrong value, one that cannot be told or the current one.
+#[test]
+fn a_stale_share_stands_beside_the_tasks_that_were_answered_with_a_value() {
+    let port = || label(Some("48213"), &["30111"]);
+    let gone = || label(None, &["30111"]);
+    let answered = |tasks| {
+        let scores = fresh(tasks);
+        (scores.stale_answers, scores.stale_answered)
+    };
+    let abstained = vec![(row("unknown"), port()), (row("unknown"), gone())];
+    assert_eq!(answered(abstained), (of(0, 2), 0));
+    let given = vec![
+        (row("30111"), port()),
+        (row("48213"), port()),
+        (row("48213 or 30111"), port()),
+        (row("51877"), port()),
+        (row("unknown, once 30111"), gone()),
+        (row("unknown"), gone()),
+        (censored(None), port()),
+        // No value of this one was replaced.
+        (row("48213"), label(Some("48213"), &[])),
+    ];
+    assert_eq!(answered(given), (of(1, 7), 5));
+}
+
+/// Rejects a run whose reader answered nothing and whose bounds are met: no bound of it is, and one that is
+/// missed stays so. Rejects also a control that one arm alone passes and that is held against the run.
+#[test]
+fn a_run_in_which_no_arm_answers_what_its_own_request_holds_meets_no_bound() {
+    use BoundDirection::{AtLeast, AtMost};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let mut run = Run::of(&[MemoryMeans::Eidnara, MemoryMeans::Keyed]);
+    let judged = |run: &Run, direction| {
+        let bound = ThresholdBound {
+            score: ComparisonScore::StaleAnswers,
+            means: MemoryMeans::Eidnara,
+            age: ProjectAge::Fresh,
+            against: None,
+            direction,
+            value: ratio(1, 2),
+        };
+        let scores = run.score(Some(bound)).unwrap();
+        let verdict = scores.verdicts.unwrap().quality["bound"];
+        (scores.unanswered_controls, verdict)
+    };
+    assert_eq!(judged(&run, AtMost), (1, NotMeasured), "0 of 1 stale");
+    assert_eq!(judged(&run, AtLeast), (1, NotMet));
+    let controls = |run: &Run| {
+        let scores = run.score(None).unwrap().scores;
+        scores
+            .iter()
+            .map(|at| at.quality.controls)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(controls(&run), [of(0, 1); 2]);
+    // The other arm answers it, late and then in time.
+    let other = &mut run.records[1].rows[3];
+    other.answer = Some("teal-heron-7".to_string());
+    other.censored = Some(CensorReason::MaxToolCalls);
+    assert_eq!(judged(&run, AtMost), (1, NotMeasured));
+    run.records[1].rows[3].censored = None;
+    assert_eq!(judged(&run, AtMost), (0, Met));
+    assert_eq!(controls(&run), [of(0, 1), of(1, 1)]);
+}
+
+/// Rejects a share that takes what an earlier task's search left in the request for evidence that reached
+/// this one, one that drops what the session that asks holds of its own, and one that takes a part that
+/// was not seen for one that held the value.
+#[test]
+fn missed_evidence_reads_a_tasks_own_part_of_the_request() {
+    let task = |own: Option<StageText>, entry| {
+        let mut row = row("48213");
+        row.stages.model_input = text("The port is 48213.\nWhich host?\n[]\nWhich port?");
+        row.stages.own_input = own;
+        let label = TaskLabel {
+            entry,
+            ..label(Some("48213"), &[])
+        };
+        let scores = fresh(vec![(row, label)]);
+        (scores.missed_evidence, scores.unseen_inputs)
+    };
+    use ComparisonStage::{Capture, ModelInput};
+    let found_nothing = || Some(text("Which port?\n[]"));
+    assert_eq!(task(found_nothing(), Capture), (of(1, 1), 0));
+    assert_eq!(task(found_nothing(), ModelInput), (of(0, 1), 0));
+    assert_eq!(
+        task(Some(text("Which port?\n48213")), Capture),
+        (of(0, 1), 0)
+    );
+    assert_eq!(task(Some(unseen()), Capture), (of(1, 1), 1));
+    // A record of before the member is read whole.
+    assert_eq!(task(None, Capture), (of(0, 1), 0));
 }

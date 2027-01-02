@@ -521,6 +521,11 @@ async function run(asked: Asked, given: Given, opened: Begun): Promise<number> {
         start({
             argv: [runner, "compare-report", "--run", out, "--scores", scores, "--out", report],
         });
+    // Of the scores this command reads one count, which names no task and no value.
+    if (status === 0 && !broken && existsSync(scores)) {
+        const { unanswered_controls = 0 } = JSON.parse(readFileSync(scores, "utf8"));
+        lacks.push(...usage.controlLines(unanswered_controls));
+    }
     // The report's step has said why on its own line.
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");

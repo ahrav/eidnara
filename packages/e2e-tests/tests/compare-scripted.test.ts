@@ -1378,6 +1378,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an arm, scored", () => {
             stages: {
                 ...stages,
                 model_input: { text: requestText({ messages: lived.messages }) },
+                own_input: { text: requestText({ messages: lived.messages }) },
                 final_action: { text: "unknown" },
             },
             ...(memory === "keyed" && { upkeep: { log: { bytes: 1 } } }),
