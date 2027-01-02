@@ -681,19 +681,19 @@ repository.
   reader stood in it. Now such a run waits for nothing of the daemon's past the three seconds. A session with something
   that is not confirmed by then is noted: its id, its folder, the store and the person, with none of its text. The note
   is offered as if the user went on in the session, and to nobody else: in the same folder, to the same store and
-  person, behind the first route that the daemon answers to another session opened there, once for each session that a
-  process opens there, and
-  not while a deletion of it is open. What is read then is read under the name of the session that is open. The note
-  goes once the daemon has the session, and a later opening removes one that is older than 48 hours. `opencode run`
-  says so on standard error, and for a terminal the log alone does. The prompt of such a run is still offered by
-  nobody, since a script gives one as a person does. Not taken: a note with the text, which would be a new place where
-  typed text lies; and a reading by the daemon behind the last exit, which would be optional model work outside the
-  host's own accounting, deadline and cancel. So where every run of a folder is shorter than a reading, what the agent
-  said is read in a later longer one, and a run can pay for a call that its end cuts. The rest behind such a call
-  doubles up to 128 seconds. Evidence: the tests under "behind a turn that has just ended, as at the end of
-  `opencode run`" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and runs of `opencode run` 1.19.6 on 2
-  January 2027 with the launcher or the daemon held: 3.05 to 3.08 seconds from the answer to the end, in the place of
-  up to 21.7.
+  person, behind the first route that the daemon answers to another session opened there or behind what that session
+  hands in itself, once for each session that a process opens there, and not while a deletion of it is open. A session in
+  which two persons spoke since the daemon last had it is noted for neither. What is read then is read under the name of
+  the session that is open. The note goes once the daemon has the session, and a later opening removes one that is older
+  than 48 hours. `opencode run` says so on standard error, and for a terminal the log alone does. The prompt of such a
+  run is still offered by nobody, since a script gives one as a person does. Not taken: a note with the text, which
+  would be a new place where typed text lies; and a reading by the daemon behind the last exit, which would be optional
+  model work outside the host's own accounting, deadline and cancel. So where every run of a folder is shorter than a
+  reading, what the agent said is read in a later longer one, and a run can pay for a call that its end cuts. The rest
+  behind such a call doubles up to 128 seconds. Evidence: the tests under "behind a turn that has just ended, as at the
+  end of `opencode run`" in `packages/opencode-plugin/src/hooks/context/hook.test.ts`, and runs of `opencode run` 1.19.6
+  on 2 January 2027 with the launcher or the daemon held: 3.05 to 3.08 seconds from the answer to the end, in the place
+  of up to 21.7.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; a run of `opencode serve` 1.19.6 on 23 December 2026, in which a plugin heard its
   `dispose` hook at a reload, no hook at a SIGTERM, and the disposal event at neither; the tests under
