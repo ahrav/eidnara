@@ -1,0 +1,2400 @@
+{
+ "cell": "oc-1.19.5-yes-r2",
+ "harness": "opencode",
+ "harnessVersion": "1.19.5",
+ "node": "v24.24.0",
+ "build": "3bd90f28e8",
+ "dataRoot": "/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2",
+ "configHome": "/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c",
+ "repo": "/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo",
+ "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "began": "2027-01-02T07:56:08.056Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "07:56:09",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "turn": 1,
+   "session": "s1",
+   "step": "hello (first request of the day)",
+   "at": "07:56:16",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:15",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 42719,
+     "messages": 1,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "hintBytes": 0,
+     "tags": "",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:10",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "S1, behind the first request: waited for the daemon",
+   "at": "07:56:25",
+   "waitedMs": 9429,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 2,
+   "session": "s1",
+   "step": "typed rule R1 (deploy: ostrava)",
+   "at": "07:56:26",
+   "typed": "We always deploy from the branch named ostrava.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:25",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52530,
+     "messages": 3,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12063,
+     "requestHas": "ostrava",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 3,
+   "session": "s1",
+   "step": "typed rule R2 (prefix: zq17)",
+   "at": "07:56:27",
+   "typed": "Always name temporary files with the prefix zq17.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:26",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52678,
+     "messages": 5,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12233,
+     "requestHas": "ostrava,zq17",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always name temporary files with the prefix zq17.\",\"quote\":\"Always name temporary files with the prefix zq17.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "zq17",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 4,
+   "session": "s1",
+   "step": "tool write (eidnara_memory create: tamarisk)",
+   "at": "07:56:28",
+   "typed": "Please remember where staging runs.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named @ksiramat@.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_66765385c1b9ab8cede7ccb9ea75799f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_66765385c1b9ab8cede7ccb9ea75799f\"]}",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:27",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52942,
+     "messages": 7,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging host is named tamarisk.\",\"category\":\"CONFIG_VALUES\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    },
+    {
+     "at": "07:56:27",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53682,
+     "messages": 9,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":9,\"knownAsOf\":9,\"objectId\":\"mem_66765385c1b9ab8cede7ccb9ea75799f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of  [cut at 200 of 422]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:27",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13430,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "session": "s1",
+   "step": "search 1 (eidnara_search: staging host)",
+   "at": "07:56:29",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_66765385c1b9ab8cede7ccb9ea75799f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named tamarisk.",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "07:56:28",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 54271,
+     "messages": 11,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    },
+    {
+     "at": "07:56:28",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 54910,
+     "messages": 13,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §11§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.0 [cut at 200 of 412]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:28",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13217,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "session": "s1",
+   "step": "note (eidnara_note write: moonrake)",
+   "at": "07:56:30",
+   "typed": "Keep a note about the nightly job.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called @ekarnoom@.\"}",
+   "answered": "TOOL SAID:  Saved session note #1.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:29",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 55550,
+     "messages": 15,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_note {\"action\":\"write\",\"content\":\"The nightly job is called moonrake.\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk"
+    },
+    {
+     "at": "07:56:29",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 55848,
+     "messages": 17,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §14§ Saved session note #1.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:29",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12675,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "session": "s1",
+   "step": "to-do (todowrite: orlaith)",
+   "at": "07:56:31",
+   "typed": "Plan the release.\nCALL todowrite {\"todos\":[{\"content\":\"Ship the @htialro@ release\",\"status\":\"pending\",\"priority\":\"high\"}]}",
+   "answered": "TOOL SAID:  [\n  {\n    \"content\": \"Ship the orlaith release\",\n    \"status\": \"pending\",\n    \"priority\": \"high\"\n  }\n]",
+   "answerHas": "orlaith",
+   "modelWasSent": [
+    {
+     "at": "07:56:30",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 56114,
+     "messages": 19,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool todowrite {\"todos\":[{\"content\":\"Ship the orlaith release\",\"status\":\"pending\",\"priority\":\"high\"}]}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk"
+    },
+    {
+     "at": "07:56:30",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 56528,
+     "messages": 21,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §17§ [\n  {\n    \"content\": \"Ship the orlaith release\",\n    \"status\": \"pending\",\n    \"priority\": \"high\"\n  }\n]",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "tamarisk,orlaith"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:30",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12822,
+     "requestHas": "ostrava,zq17,tamarisk,orlaith",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s1",
+   "step": "S1 wait: the product's own calls behind the turns",
+   "at": "07:56:51",
+   "waitedMs": 20087,
+   "ownCalls": [
+    {
+     "at": "07:56:10",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2753,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:24",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12022,
+     "requestHas": "",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12063,
+     "requestHas": "ostrava",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava.\",\"quote\":\"We always deploy from the branch named ostrava.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12233,
+     "requestHas": "ostrava,zq17",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always name temporary files with the prefix zq17.\",\"quote\":\"Always name temporary files with the prefix zq17.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "zq17",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:27",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13430,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:28",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13217,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:29",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12675,
+     "requestHas": "ostrava,zq17,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:30",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12822,
+     "requestHas": "ostrava,zq17,tamarisk,orlaith",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-status",
+   "at": "07:56:51",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 14,029 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 17 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 10 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc; session ses_d2a99e12 (last active 20s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 17 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc\n- Context: 14k / 150k usable (9.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×8\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 30 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:56 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 7 calls, 22,119 tokens read, 282 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "s1",
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "07:56:51",
+   "typed": "/eidnara-memory-mark list",
+   "said": "Eidnara Memory\n\n3 memories of /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo, page 1 of 1.\n\n- mem_7f6a791bbf548e562fb2e868499c5a60\n  block: User stated: Always name temporary files with the prefix zq17.\n- mem_34f081f6cf85ba48214bb26fc9011663\n  block: User stated: We always deploy from the branch named ostrava.\n- mem_66765385c1b9ab8cede7ccb9ea75799f\n  not in block (written with the memory tool; a search finds it): The staging host is named tamarisk.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "saidHas": "ostrava,zq17,tamarisk",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "07:56:51",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S3 opened",
+   "at": "07:56:52",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "07:56:54",
+   "waitedMs": 1728,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 8,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "07:56:55",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:56:55",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53029,
+     "messages": 1,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:54",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "session": "s3",
+   "step": "tool result TR1 (bash prints a line that was never typed: saltmarsh)",
+   "at": "07:56:57",
+   "typed": "Print the cache host.\nCALL bash {\"command\":\"echo The cache host is @hsramtlas@\",\"description\":\"print one line\"}",
+   "answered": "TOOL SAID:  The cache host is saltmarsh\n",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "07:56:56",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53248,
+     "messages": 3,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"echo The cache host is saltmarsh\",\"description\":\"print one line\"}",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    },
+    {
+     "at": "07:56:56",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53555,
+     "messages": 5,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ The cache host is saltmarsh\n",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12555,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12749,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12659,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "session": "s3",
+   "step": "the agent's own drop (eidnara_reduce)",
+   "at": "07:57:14",
+   "typed": "Drop the first tool output.\nCALL eidnara_reduce {\"drop\":\"1\"}",
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:13",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 710455,
+     "messages": 23,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_reduce {\"drop\":\"1\"}",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 23 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh"
+    },
+    {
+     "at": "07:57:13",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 710734,
+     "messages": 25,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §23§ Queued: drop §1§. User text is not eligible for a drop.",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 25 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:13",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12809,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 19,
+   "session": "s3",
+   "step": "typed rule R5 (changelog: brindlemoor; behind the long turns)",
+   "at": "07:57:15",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:14",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 710954,
+     "messages": 27,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 586,
+     "blockAt": "message 0 of 27 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,saltmarsh",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:14",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12738,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "07:57:35",
+   "waitedMs": 20115,
+   "ownCalls": [
+    {
+     "at": "07:56:54",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12555,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12749,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:56",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12659,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:57",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:57",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:58",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:56:58",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:00",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:00",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:02",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:02",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:03",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:04",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:05",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:05",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:07",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:07",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:08",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61990,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:08",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45528,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:13",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12809,
+     "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:14",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12738,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "07:57:35",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 177,684 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 25 tags, m1 delta none\n- Wrapup: idle\n- ⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again.\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 15 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc; session ses_d2a99374 (last active 20s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 25 tags, pending m1 delta false, last history_summarizer: no fire: backoff, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc\n- Context: 177.7k / 150k usable (118.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (pressure path): abandoned (producer_failed)\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Firings 1, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×13\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 45 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:56 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 28 calls, 253,039 tokens read, 1,172 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "07:57:35",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nSummarizer: last try failed for opencode, by the place in the model chain: model 1 (harness_unavailable)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 12 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 78, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "S2 opened",
+   "at": "07:57:36",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "S2: waited for the daemon",
+   "at": "07:57:38",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 20,
+   "session": "s2",
+   "step": "next session, first message (what the new session is given unasked)",
+   "at": "07:57:39",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:39",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53209,
+     "messages": 1,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 1 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:38",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 21,
+   "session": "s2",
+   "step": "search 2 (a question; the agent searches with its words where it has the tool)",
+   "at": "07:57:40",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_34f081f6cf85ba48214bb26fc9011663 category=PROJECT_RULES match=lexical\n  User stated: We always deploy from the branch named ostrava.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2d5665f7a001uc5maVf7bFiCVA\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We always deploy from the branch named ostrava.\",\"said",
+   "answerHas": "ostrava",
+   "modelWasSent": [
+    {
+     "at": "07:57:40",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 53339,
+     "messages": 3,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    },
+    {
+     "at": "07:57:40",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 54343,
+     "messages": 5,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1]  [cut at 200 of 611]",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "ostrava"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12873,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12826,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13908,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 22,
+   "session": "s2",
+   "step": "search 3 (the tool's memory by a search in a later session)",
+   "at": "07:57:41",
+   "typed": "CALL eidnara_search {\"query\":\"staging host\"}",
+   "answered": "TOOL SAID:  Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 id=mem_66765385c1b9ab8cede7ccb9ea75799f category=CONFIG_VALUES source=eidnara_memory match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  The staging host is named tamarisk.",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "07:57:41",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 55125,
+     "messages": 7,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging host\"}",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 7 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "ostrava"
+    },
+    {
+     "at": "07:57:41",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 55763,
+     "messages": 9,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §7§ Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for \"staging host\":\n\n[1] [memory] score=1.00 [cut at 200 of 411]",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 9 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "ostrava,tamarisk"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:41",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13741,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 23,
+   "session": "s2",
+   "step": "the tool's memory by its id in a later session (mem_66765385c1b9ab8cede7ccb9ea75799f)",
+   "at": "07:57:42",
+   "typed": "CALL eidnara_memory {\"action\":\"get\",\"objectIds\":[\"mem_66765385c1b9ab8cede7ccb9ea75799f\"]}",
+   "answered": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":92,\"memories\":[{\"objectId\":\"mem_66765385c1b9ab8cede7ccb9ea75799f\",\"category\":\"CONFIG_VALUES\",\"content\":\"The staging host is named tamarisk.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":92}],\"missingObjectIds\":[]}",
+   "answerHas": "tamarisk",
+   "modelWasSent": [
+    {
+     "at": "07:57:41",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 56368,
+     "messages": 11,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"get\",\"objectIds\":[\"mem_66765385c1b9ab8cede7ccb9ea75799f\"]}",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 11 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "ostrava,tamarisk"
+    },
+    {
+     "at": "07:57:42",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 56925,
+     "messages": 13,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §10§ {\"action\":\"get\",\"knownAsOf\":92,\"memories\":[{\"objectId\":\"mem_66765385c1b9ab8cede7ccb9ea75799f\",\"category\":\"CONFIG_VALUES\",\"content\":\"The staging host is named tamarisk.\",\"labeled\":true, [cut at 200 of 262]",
+     "blockBytes": 806,
+     "blockAt": "message 0 of 13 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0f70182cc88e55e50cda3435c9dd077f: User stated: Always put the changelog entry under the heading brindlemoor.\nmem_34f081f6cf85ba48214bb26fc9011663: User stated: We always deploy from the branch named ostrava.\nmem_589eb1fa5a55294fad95bc3004881003: User stated: Always run the linter named quillcheck before a commit.\nmem_7f6a791bbf548e562fb2e868499c5a60: User stated: Always name temporary files with the prefix zq17.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq17,quillcheck,brindlemoor",
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": "ostrava,tamarisk"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:42",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13722,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s2",
+   "step": "S2 wait: the product's own calls",
+   "at": "07:57:57",
+   "waitedMs": 15038,
+   "ownCalls": [
+    {
+     "at": "07:57:38",
+     "caller": "title",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2760,
+     "requestHas": "",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12873,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12826,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:40",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13908,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:41",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13741,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:42",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 13722,
+     "requestHas": "ostrava,zq17,quillcheck,brindlemoor,tamarisk",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s2",
+   "step": "S2 /eidnara-memory-mark list",
+   "at": "07:57:57",
+   "typed": "/eidnara-memory-mark list",
+   "said": "Eidnara Memory\n\n5 memories of /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo, page 1 of 2.\n\n- mem_0f70182cc88e55e50cda3435c9dd077f\n  block: User stated: Always put the changelog entry under the heading brindlemoor.\n- mem_589eb1fa5a55294fad95bc3004881003\n  block: User stated: Always run the linter named quillcheck before a commit.\n- mem_7f6a791bbf548e562fb2e868499c5a60\n  block: User stated: Always name temporary files with the prefix zq17.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "saidHas": "zq17,quillcheck,brindlemoor",
+   "modelCalls": 0
+  },
+  {
+   "session": "s2",
+   "step": "S2 /eidnara-status",
+   "at": "07:57:57",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 14,092 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 10 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 7 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc; session ses_d2a988b3 (last active 15s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 10 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc\n- Context: 14.1k / 150k usable (9.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×5\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 13 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.5-yes-r2/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:56 AM\n- Reading of messages for memory, as reported by harnesses, for the whole project: 33 calls, 269,809 tokens read, 1,287 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S2 closed; eidnara daemon status",
+   "at": "07:57:58",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nSummarizer: last try failed for opencode, by the place in the model chain: model 1 (harness_unavailable)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 4 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 86, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "07:58:00",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store.db is kept",
+   "at": "07:58:02",
+   "kept": "/data/tsw/tmp/h686.6ZSzto/keep/oc-1.19.5-yes-r2"
+  }
+ ],
+ "memoryId": "mem_66765385c1b9ab8cede7ccb9ea75799f",
+ "fold": {
+  "foldedAtLongTurn": -1,
+  "turns": [
+   {
+    "turn": 10,
+    "long": 1,
+    "at": "07:56:58",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:56:57",
+      "bytes": 53737,
+      "messages": 7,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:56:57",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:56:57",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 11,
+    "long": 2,
+    "at": "07:57:00",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:56:58",
+      "bytes": 135823,
+      "messages": 9,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:56:58",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:56:58",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 12,
+    "long": 3,
+    "at": "07:57:01",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:00",
+      "bytes": 217910,
+      "messages": 11,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:00",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:00",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 4,
+    "at": "07:57:03",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:02",
+      "bytes": 299998,
+      "messages": 13,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:02",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:02",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "long": 5,
+    "at": "07:57:05",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:03",
+      "bytes": 382086,
+      "messages": 15,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:03",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:04",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 6,
+    "at": "07:57:06",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:05",
+      "bytes": 464174,
+      "messages": 17,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:05",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:05",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "long": 7,
+    "at": "07:57:08",
+    "answerChars": 81945,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:06",
+      "bytes": 546262,
+      "messages": 19,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:07",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:07",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "long": 8,
+    "at": "07:57:10",
+    "answerChars": 81945,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:57:08",
+      "bytes": 628350,
+      "messages": 21,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "ostrava,zq17,quillcheck,saltmarsh",
+      "blockBytes": 586,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:57:08",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61990,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:57:08",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45528,
+      "requestHas": "ostrava,zq17,quillcheck,tamarisk",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "doctor": "◆  PASS OpenCode 1.19.5 installed\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n■  FAIL OpenCode 1.19.5 is not OpenCode 1.19.6, the release the daemon's harness closure pins; the daemon runs OpenCode model calls only with that release's binary. Install opencode-ai@1.19.6 with npm, and open OpenCode again.\n◆  PASS OpenCode config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/opencode/opencode.jsonc\n◆  PASS Eidnara user config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.5-yes/c/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n▲  WARN The last try to summarize a session of OpenCode failed. The daemon could not call `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0`. It can lack a verified copy of OpenCode, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of OpenCode that Eidnara's README names, and open OpenCode again.\n│  Summary: PASS 10 / WARN 1 / FAIL 1",
+ "daemonStatusJson": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":true,\"state\":\"running\",\"reason\":\"healthy\",\"remediation\":null,\"effects\":null,\"readiness\":{\"transport\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"storage\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"local_embeddings\":{\"state\":\"idle\",\"reason\":\"healthy\"},\"kernel\":{\"state\":\"ready\",\"reason\":\"healthy\"}},\"checks\":[{\"id\":\"compatibility.daemon\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.epochs\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.modules\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.kernel\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.local_embeddings\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.storage\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.transport\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":\"eidnara-host/0.1.0\",\"wire\":\"7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60\",\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"},\"network\":{\"taken\":[\"HTTPS_PROXY\",\"NODE_EXTRA_CA_CERTS\"],\"left_out\":{}},\"bedrock_endpoint\":null,\"aws_credentials\":{\"kind\":\"environment\",\"state\":\"ready\",\"consecutive_failures\":0},\"summarizer_failures\":{\"opencode\":{\"model_chain_digest\":\"16185aae2b4702371b8936278de581c895c0ad7c610a94ce24ba7b14bdfec7f0\",\"models\":[{\"cause\":\"harness_unavailable\",\"position\":1}]}},\"memory_capture\":{\"waiting\":0,\"leased\":0,\"retrying\":0,\"paused\":0,\"prepared\":0,\"oldest_pending_age_ms\":0,\"next_pause_end_in_ms\":0,\"stored\":86,\"given_up\":0,\"ended\":0,\"refused\":0,\"sampled_at_ms\":1798876673896}}\n",
+ "piRunner": "total 0\ndrwx------. 9 tsw tsw 136 Jan  2 07:56 .\ndrwx------. 5 tsw tsw  66 Jan  2 07:56 ..\ndrwx------. 5 tsw tsw 145 Jan  2 07:56 context\ndrwx------. 2 tsw tsw 131 Jan  2 07:57 harness-closures\ndrwx------. 3 tsw tsw  19 Jan  2 07:56 host-bootstrap\ndrwx------. 4 tsw tsw  78 Jan  2 07:56 lifecycle\ndrwx------. 3 tsw tsw  18 Jan  2 07:56 model_execution\ndrwx------. 2 tsw tsw  74 Jan  2 07:56 run\ndrwx------. 2 tsw tsw   6 Jan  2 07:56 sqlite-tmp\nls: cannot access '/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2/eidnara/pi-runner': No such file or directory\n/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.5-yes-r2/eidnara/harness-closures\n",
+ "rows": {
+  "captureJobs": "assistant\tstored\t63\t0\t1\t\nuser\tstored\t23\t0\t1",
+  "historySegments": "",
+  "notes": "1",
+  "tables": 55
+ },
+ "store": {
+  "filesRead": 123,
+  "byWord": {
+   "saltmarsh": {
+    "opencode/log/opencode.log": 1,
+    "opencode/opencode.db": 15,
+    "eidnara/context/store.db": 2
+   },
+   "ostrava": {
+    "opencode/opencode.db": 14,
+    "opencode/opencode.db-wal": 80,
+    "eidnara/context/store.db": 7,
+    "eidnara/context/kernel/artifacts/objects/23/5b174c17efb50330f90d15263fff47b18061a6062670391622b48475e3e5b0": 1,
+    "eidnara/context/kernel/artifacts/objects/98/0f40588b9361cafe52e5b9a8047dbe5a21510e6041cd8c291f75fcd3e66b45": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "zq17": {
+    "opencode/opencode.db": 4,
+    "opencode/opencode.db-wal": 29,
+    "eidnara/context/store.db": 3,
+    "eidnara/context/kernel/artifacts/objects/17/8413b6d1cfeb4a20855896161a51a3cab322e9d35cab117004d131d03e14e6": 1,
+    "eidnara/context/kernel/artifacts/objects/c8/54cafa7fbfb62541180b271972abadf12001601fa4e87f9e2affbebeaccf0e": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "quillcheck": {
+    "opencode/opencode.db": 3,
+    "opencode/opencode.db-wal": 24,
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/b8/a71795ac000b9963b4567b085763b1290e17b1d9a9387ff12682a51c524e9c": 1,
+    "eidnara/context/kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "brindlemoor": {
+    "opencode/opencode.db": 3,
+    "opencode/opencode.db-wal": 22,
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/d8/eedc262cc52fbf54b9c6a747ca0bef634436de4c57206b3d98eb72bac871c4": 1,
+    "eidnara/context/kernel/artifacts/objects/f8/eed48bee50fcc3a783eee7b1306e8e786ead407cd109d81ce9fdb22148d245": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "tamarisk": {
+    "opencode/opencode.db": 9,
+    "opencode/opencode.db-wal": 97,
+    "eidnara/context/store.db": 5,
+    "eidnara/context/kernel/artifacts/objects/74/e069a6d76242682e7c191bd989c971f7ae47b94c41453d92495026b3ac6203": 1,
+    "eidnara/context/kernel/kernel.sqlite": 1
+   },
+   "orlaith": {
+    "opencode/opencode.db": 10,
+    "eidnara/context/store.db": 2
+   },
+   "moonrake": {
+    "opencode/opencode.db": 3,
+    "eidnara/context/store.db": 2
+   }
+  }
+ },
+ "pluginLog": [
+  {
+   "file": "/data/tsw/tmp/h686.6ZSzto/t/oc-1.19.5-yes-r2/eidnara-1001/opencode/data-home-e4071a28a4f21476/eidnara.log",
+   "bytes": 128260,
+   "lines": "[2027-01-02T07:56:09.266Z] fact fold_authority {\"kind\":\"eidnara\"}\n[2027-01-02T07:56:10.220Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=103.6 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:103.6 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:56:24.109Z] [eidnara] For its model calls, Eidnara's daemon runs OpenCode 1.19.6 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none. Install it with `npm install -g opencode-ai@1.19.6`. Then start again. Or let OpenCode compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc and run `eidnara doctor --harness opencode --force`, and start again. Run `eidnara doctor` for details.\n[2027-01-02T07:56:25.904Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=HARD reason=first_render served_from=transform in=3 out=5 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2708 invocation_charged=968 history_budget=14625 elapsed=34.5 ms module=15.2 ms stages=prefix_guard:2.0 prepare:5.6 wire_build:0.8 wire_messages:3 serialize:0.3 transport:16.4 transport_pages:1 transport_bytes:3947 apply:2.6 other:6.9 work=scanned:0 charged:35951 retained:15096\n[2027-01-02T07:56:26.739Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=HARD reason=epoch_change served_from=transform in=5 out=7 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=4548 invocation_charged=1625 history_budget=14625 elapsed=23.6 ms module=11.9 ms stages=prefix_guard:1.3 prepare:6.6 wire_build:0.3 wire_messages:5 serialize:0.0 transport:13.3 transport_pages:1 transport_bytes:5831 apply:0.9 other:1.1 work=scanned:0 charged:62531 retained:24650\n[2027-01-02T07:56:27.520Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=7 out=9 applied=true project_memory_epoch=none row_version=4 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=6502 invocation_charged=2323 history_budget=14625 elapsed=18.4 ms module=8.4 ms stages=prefix_guard:1.0 prepare:6.0 wire_build:0.3 wire_messages:7 serialize:0.0 transport:9.4 transport_pages:1 transport_bytes:7775 apply:0.9 other:0.7 work=scanned:0 charged:90235 retained:34524\n[2027-01-02T07:56:27.607Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=8 out=10 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=8542 invocation_charged=3052 history_budget=14625 elapsed=16.7 ms module=8.0 ms stages=prefix_guard:1.0 prepare:4.7 wire_build:0.3 wire_messages:8 serialize:0.1 transport:9.2 transport_pages:1 transport_bytes:9809 apply:0.8 other:0.7 work=scanned:0 charged:117884 retained:44143\n[2027-01-02T07:56:28.404Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=10 out=12 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=10804 invocation_charged=3859 history_budget=14625 elapsed=19.0 ms module=7.6 ms stages=prefix_guard:1.2 prepare:6.2 wire_build:0.4 wire_messages:10 serialize:0.0 transport:9.2 transport_pages:1 transport_bytes:12061 apply:0.9 other:0.9 work=scanned:0 charged:148114 retained:54677\n[2027-01-02T07:56:28.479Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=13 applied=true project_memory_epoch=none row_version=7 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=12743 invocation_charged=4552 history_budget=14625 elapsed=15.6 ms module=7.1 ms stages=prefix_guard:1.0 prepare:4.4 wire_build:0.3 wire_messages:11 serialize:0.0 transport:8.3 transport_pages:1 transport_bytes:13993 apply:0.9 other:0.7 work=scanned:0 charged:174705 retained:63963\n[2027-01-02T07:56:29.304Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=15 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=15056 invocation_charged=5378 history_budget=14625 elapsed=18.8 ms module=7.7 ms stages=prefix_guard:1.4 prepare:6.4 wire_build:0.4 wire_messages:13 serialize:0.1 transport:8.9 transport_pages:1 transport_bytes:16295 apply:0.9 other:0.8 work=scanned:0 charged:205501 retained:74682\n[2027-01-02T07:56:29.375Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=14 out=16 applied=true project_memory_epoch=none row_version=9 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=16654 invocation_charged=5949 history_budget=14625 elapsed=14.4 ms module=6.8 ms stages=prefix_guard:1.0 prepare:3.7 wire_build:0.2 wire_messages:14 serialize:0.0 transport:8.0 transport_pages:1 transport_bytes:17886 apply:0.8 other:0.7 work=scanned:0 charged:228776 retained:82995\n[2027-01-02T07:56:30.157Z] [eidnara][ses_d2a99e12cffe5A2yeccxB8A8ss] rust pass: decision=SOFT+ reason=none served_from=transform in=16 out=18 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=18591 invocation_charged=6640 history_budget=14625 elapsed=18.6 ms module=7.3 ms stages=prefix_guard:1.4 prepare:6.5 wire_build:0.4 wire_messages:16 serialize:0.1 transport:8.6 transport_pages:1 transport_bytes:19812 apply:0.9 other:0.8 work=scanned:0 charged:255836 retained:9259 [cut at 6000 of 19217]"
+  }
+ ],
+ "callsByCaller": {
+  "connect": 5,
+  "title": 3,
+  "conversation": 32,
+  "memory_capture": 33
+ },
+ "agentsByCaller": {
+  "connect": {
+   "": 5
+  },
+  "title": {
+   "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 3
+  },
+  "conversation": {
+   "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 32
+  },
+  "memory_capture": {
+   "opencode/1.19.5 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 33
+  }
+ },
+ "turns": 23,
+ "ended": "2027-01-02T07:58:02.780Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

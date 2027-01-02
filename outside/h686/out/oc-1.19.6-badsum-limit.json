@@ -1,0 +1,1399 @@
+{
+ "cell": "oc-1.19.6-badsum-limit",
+ "harness": "opencode",
+ "harnessVersion": "1.19.6",
+ "node": "v24.24.0",
+ "build": "3bd90f28e8",
+ "dataRoot": "/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit",
+ "configHome": "/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c",
+ "repo": "/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo",
+ "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "began": "2027-01-02T07:48:15.402Z",
+ "steps": [
+  {
+   "step": "S3 opened",
+   "at": "07:48:16",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "07:48:21",
+   "waitedMs": 5585,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 1,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "07:48:23",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:48:22",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52451,
+     "messages": 1,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:48:22",
+     "caller": "title",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 2,
+   "session": "s3",
+   "step": "tool result TR1 (bash prints a line that was never typed: saltmarsh)",
+   "at": "07:48:24",
+   "typed": "Print the cache host.\nCALL bash {\"command\":\"echo The cache host is @hsramtlas@\",\"description\":\"print one line\"}",
+   "answered": "TOOL SAID:  The cache host is saltmarsh\n",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "07:48:23",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52670,
+     "messages": 3,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"echo The cache host is saltmarsh\",\"description\":\"print one line\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    },
+    {
+     "at": "07:48:23",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 52977,
+     "messages": 5,
+     "tools": [
+      "bash",
+      "edit",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "glob",
+      "grep",
+      "question",
+      "read",
+      "skill",
+      "task",
+      "todowrite",
+      "webfetch",
+      "write"
+     ],
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ The cache host is saltmarsh\n",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12083,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12276,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12186,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "the remedy of the notice: /compact (the session is summarized by OpenCode)",
+   "at": "07:48:50",
+   "said": "200 true",
+   "ownCalls": [
+    {
+     "at": "07:48:48",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 832414,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 16,
+   "session": "s3",
+   "step": "a short message behind /compact (go on)",
+   "at": "07:48:51",
+   "typed": "go on",
+   "answered": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f6e490014IkTUJScdiXkZK\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876130906,\"completed\":1798876130993},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"msg_2d55f6e5a001ufWANL]",
+   "answerHas": "",
+   "modelWasSent": [],
+   "ownCalls": [
+    {
+     "at": "07:48:50",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 873973,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:51",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12144,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 17,
+   "session": "s3",
+   "step": "the agent's own drop (eidnara_reduce)",
+   "at": "07:48:52",
+   "typed": "Drop the first tool output.\nCALL eidnara_reduce {\"drop\":\"1\"}",
+   "answered": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f718e001QFKtx0eCQ7SuyE\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876131733,\"completed\":1798876131810},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"msg_2d55f7195001L2HPGf]",
+   "answerHas": "",
+   "modelWasSent": [],
+   "ownCalls": [
+    {
+     "at": "07:48:51",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 874050,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:51",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12213,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "session": "s3",
+   "step": "typed rule R5 (changelog: brindlemoor; behind the long turns)",
+   "at": "07:48:53",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f74b5001XtgsmJgqsGGC0T\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876132541,\"completed\":1798876132631},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"msg_2d55f74bd001eQmR2I]",
+   "answerHas": "",
+   "modelWasSent": [],
+   "ownCalls": [
+    {
+     "at": "07:48:52",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 874123,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:52",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12200,
+     "requestHas": "quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "07:49:13",
+   "waitedMs": 20133,
+   "ownCalls": [
+    {
+     "at": "07:48:22",
+     "caller": "title",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 2802,
+     "requestHas": "quillcheck",
+     "reply": "Deploy branch",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12083,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12276,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:23",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12186,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:24",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:24",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:26",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:27",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:28",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:29",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:29",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:31",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:31",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:31",
+     "caller": "history_summarizer",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 164099,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "I am sorry, I cannot summarize this.",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:32",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:33",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:34",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:34",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:36",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:36",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:37",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61517,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:38",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45055,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:39",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 61519,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:39",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 45036,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:41",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 874021,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:41",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12190,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:42",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 873860,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:42",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12190,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:44",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 873922,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:44",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12190,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:48",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 832414,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:50",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 873973,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:51",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12144,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:51",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 874050,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:51",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12213,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:48:52",
+     "caller": "refused-too-long",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 874123,
+     "requestHas": "",
+     "reply": "",
+     "replyHas": ""
+    },
+    {
+     "at": "07:48:52",
+     "caller": "memory_capture",
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "bytes": 12200,
+     "requestHas": "quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "07:49:13",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 168,164 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 31 tags, m1 delta none\n- Wrapup: idle\n- ⚠ HistorySummarizer: The last try to summarize this session failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 20 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c/eidnara/eidnara.jsonc; session ses_d2aa1187 (last active 20s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 31 tags, pending m1 delta false, last history_summarizer: no fire: backoff, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c/eidnara/eidnara.jsonc\n- Context: 168.2k / 150k usable (112.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (pressure path): abandoned (validation_rejected)\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Firings 1, published 0, superseded before activation 0\n- Best effort: validation rejected 1, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×3, HARD first_render ×1, SOFT+ - ×16\n\n### Tail Hygiene\n- Reclaimable / eligible: 20.1% · 36,519 / 182,087 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\n\n**Memory:** Eidnara's memory and project documents do not fit this model's context window beside this session: with them the request is about 221,509 tokens, and the model can use 150,000, so its requests go out without them. They come back with a later message that leaves room, or once a summary or a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or shorter files in project_docs.files, makes them take less of it. Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:48 AM\n- Summaries of this session: 1 call, 41,025 tokens read, 9 output tokens, with the model's reasoning.\n  - Answers among them that Eidnara could not use: 1.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 29 calls, 293,856 tokens read, 1,106 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "07:49:14",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nSummarizer: last try failed for opencode, by the place in the model chain: model 1 (unusable_answer)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 24 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 77, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "07:49:16",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store.db is kept",
+   "at": "07:49:18",
+   "kept": "/data/tsw/tmp/h686.6ZSzto/keep/oc-1.19.6-badsum-limit"
+  }
+ ],
+ "fold": {
+  "foldedAtLongTurn": -1,
+  "turns": [
+   {
+    "turn": 3,
+    "long": 1,
+    "at": "07:48:26",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:24",
+      "bytes": 53159,
+      "messages": 7,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:24",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:24",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 4,
+    "long": 2,
+    "at": "07:48:27",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:26",
+      "bytes": 135245,
+      "messages": 9,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:26",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:26",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "long": 3,
+    "at": "07:48:29",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:27",
+      "bytes": 217332,
+      "messages": 11,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:27",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:28",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "long": 4,
+    "at": "07:48:31",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:29",
+      "bytes": 299420,
+      "messages": 13,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:29",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:29",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "long": 5,
+    "at": "07:48:32",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:31",
+      "bytes": 381508,
+      "messages": 15,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:31",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:31",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:31",
+      "caller": "history_summarizer",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 164099,
+      "requestHas": "quillcheck,saltmarsh",
+      "reply": "I am sorry, I cannot summarize this.",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "long": 6,
+    "at": "07:48:34",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:32",
+      "bytes": 463596,
+      "messages": 17,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:32",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:33",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 9,
+    "long": 7,
+    "at": "07:48:35",
+    "answerChars": 81945,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:34",
+      "bytes": 545684,
+      "messages": 19,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:34",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:34",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 10,
+    "long": 8,
+    "at": "07:48:37",
+    "answerChars": 81945,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:36",
+      "bytes": 627772,
+      "messages": 21,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:36",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:36",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 11,
+    "long": 9,
+    "at": "07:48:39",
+    "answerChars": 81945,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:48:37",
+      "bytes": 709860,
+      "messages": 23,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:37",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61517,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:38",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45055,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 12,
+    "long": 10,
+    "at": "07:48:40",
+    "answerChars": 81926,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:48:39",
+      "bytes": 791950,
+      "messages": 25,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "eidnara_search",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:48:39",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 61519,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:48:39",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 45036,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 11,
+    "at": "07:48:42",
+    "answerChars": 723,
+    "answerHead": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f47960017ea9fYjI5TC8td\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876120989,\"completed\":1798876121071},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"",
+    "requests": [],
+    "ownCalls": [
+     {
+      "at": "07:48:41",
+      "caller": "refused-too-long",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 874021,
+      "requestHas": "",
+      "reply": "",
+      "replyHas": ""
+     },
+     {
+      "at": "07:48:41",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 12190,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": [
+     "[toast warning] Eidnara: The model refused a request as too long. Your message is still in that session, so send a short one there, such as \"go on\": Eidnara tries to make room ahead of it, and a long session can need a second try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session."
+    ]
+   },
+   {
+    "turn": 14,
+    "long": 12,
+    "at": "07:48:44",
+    "answerChars": 723,
+    "answerHead": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f4de4001yC32Y93tFJOjrr\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876122604,\"completed\":1798876122689},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"",
+    "requests": [],
+    "ownCalls": [
+     {
+      "at": "07:48:42",
+      "caller": "refused-too-long",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 873860,
+      "requestHas": "",
+      "reply": "",
+      "replyHas": ""
+     },
+     {
+      "at": "07:48:42",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 12190,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 13,
+    "at": "07:48:45",
+    "answerChars": 723,
+    "answerHead": "[no text; the answer: {\"info\":{\"parentID\":\"msg_2d55f5435001q0R4TGgJbMKyhK\",\"role\":\"assistant\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\",\"root\":\"/data/tsw/tmp/h686.6ZSzto/w/oc-1.19.6-badsum-limit/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"time\":{\"created\":1798876124221,\"completed\":1798876124298},\"error\":{\"name\":\"ContextOverflowError\",\"data\":{\"message\":\"undefined: Input is too long for requested model.\",\"responseBody\":\"{\\\"message\\\":\\\"Input is too long for requested model.\\\"}\"}},\"finish\":\"error\",\"id\":\"",
+    "requests": [],
+    "ownCalls": [
+     {
+      "at": "07:48:44",
+      "caller": "refused-too-long",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 873922,
+      "requestHas": "",
+      "reply": "",
+      "replyHas": ""
+     },
+     {
+      "at": "07:48:44",
+      "caller": "memory_capture",
+      "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+      "bytes": 12190,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "doctor": "◆  PASS OpenCode 1.19.6 installed\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n◆  PASS OpenCode config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c/opencode/opencode.jsonc\n◆  PASS Eidnara user config: /data/tsw/tmp/h686.6ZSzto/p/oc-1.19.6/c/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/opencode)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n▲  WARN The last try to summarize a session of OpenCode failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.\n│  Summary: PASS 11 / WARN 1 / FAIL 0\n└  Nothing failed, but 1 warning stands above. Look for WARN.",
+ "daemonStatusJson": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":true,\"state\":\"running\",\"reason\":\"healthy\",\"remediation\":null,\"effects\":null,\"readiness\":{\"transport\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"storage\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"local_embeddings\":{\"state\":\"idle\",\"reason\":\"healthy\"},\"kernel\":{\"state\":\"ready\",\"reason\":\"healthy\"}},\"checks\":[{\"id\":\"compatibility.daemon\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.epochs\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.modules\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.kernel\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.local_embeddings\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.storage\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.transport\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":\"eidnara-host/0.1.0\",\"wire\":\"7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60\",\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"},\"network\":{\"taken\":[\"HTTPS_PROXY\",\"NODE_EXTRA_CA_CERTS\"],\"left_out\":{}},\"bedrock_endpoint\":null,\"aws_credentials\":{\"kind\":\"environment\",\"state\":\"ready\",\"consecutive_failures\":0},\"summarizer_failures\":{\"opencode\":{\"model_chain_digest\":\"16185aae2b4702371b8936278de581c895c0ad7c610a94ce24ba7b14bdfec7f0\",\"models\":[{\"cause\":\"unusable_answer\",\"position\":1}]}},\"memory_capture\":{\"waiting\":0,\"leased\":0,\"retrying\":0,\"paused\":0,\"prepared\":0,\"oldest_pending_age_ms\":0,\"next_pause_end_in_ms\":0,\"stored\":77,\"given_up\":0,\"ended\":0,\"refused\":0,\"sampled_at_ms\":1798876129442}}\n",
+ "piRunner": "total 16\ndrwx------. 9 tsw tsw   136 Jan  2 07:48 .\ndrwx------. 5 tsw tsw    66 Jan  2 07:48 ..\ndrwx------. 5 tsw tsw   145 Jan  2 07:48 context\ndrwx------. 3 tsw tsw 16384 Jan  2 07:48 harness-closures\ndrwx------. 3 tsw tsw    19 Jan  2 07:48 host-bootstrap\ndrwx------. 4 tsw tsw    78 Jan  2 07:48 lifecycle\ndrwx------. 4 tsw tsw    29 Jan  2 07:48 model_execution\ndrwx------. 2 tsw tsw    74 Jan  2 07:48 run\ndrwx------. 2 tsw tsw     6 Jan  2 07:48 sqlite-tmp\nls: cannot access '/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit/eidnara/pi-runner': No such file or directory\n/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit/eidnara/harness-closures\n/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit/eidnara/harness-closures/e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390\n/data/tsw/tmp/h686.6ZSzto/d/oc-1.19.6-badsum-limit/eidnara/harness-closures/e6d62f8390f77c3f22b53484548fe001f93af11b711f536d838655a4c5a82390/files\n",
+ "rows": {
+  "captureJobs": "assistant\tstored\t62\t0\t1\t\nuser\tstored\t18\t0\t1",
+  "historySegments": "",
+  "notes": "0",
+  "tables": 55
+ },
+ "store": {
+  "filesRead": 74,
+  "byWord": {
+   "saltmarsh": {
+    "opencode/log/opencode.log": 1,
+    "opencode/opencode.db": 19,
+    "opencode/opencode.db-wal": 20,
+    "eidnara/context/store.db": 3
+   },
+   "quillcheck": {
+    "opencode/opencode.db": 4,
+    "opencode/opencode.db-wal": 64,
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/1e/d7dc8bd88c05c4d90f449a24e14c17eb1a4a82deaa97f38e8df531ded352bd": 1,
+    "eidnara/context/kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "brindlemoor": {
+    "opencode/opencode.db-wal": 29,
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/87/eb7ee5849ed12ddf27a10dfa669e62fb64e28ddb71dfaebbcb04d3bb1c7410": 1,
+    "eidnara/context/kernel/artifacts/objects/f8/eed48bee50fcc3a783eee7b1306e8e786ead407cd109d81ce9fdb22148d245": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   }
+  }
+ },
+ "pluginLog": [
+  {
+   "file": "/data/tsw/tmp/h686.6ZSzto/t/oc-1.19.6-badsum-limit/eidnara-1001/opencode/data-home-b7bfb6f0ee8b25eb/eidnara.log",
+   "bytes": 78339,
+   "lines": "[2027-01-02T07:48:16.358Z] fact fold_authority {\"kind\":\"eidnara\"}\n[2027-01-02T07:48:22.144Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=921 invocation_charged=330 history_budget=14625 elapsed=45.2 ms module=15.4 ms stages=prefix_guard:2.1 prepare:10.8 wire_build:0.5 wire_messages:1 serialize:0.2 transport:16.6 transport_pages:1 transport_bytes:1974 apply:2.5 other:12.5 work=scanned:0 charged:9849 retained:5697\n[2027-01-02T07:48:23.537Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=HARD reason=epoch_change served_from=transform in=3 out=5 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2844 invocation_charged=1017 history_budget=14625 elapsed=24.3 ms module=9.8 ms stages=prefix_guard:1.1 prepare:8.3 wire_build:0.4 wire_messages:3 serialize:0.0 transport:11.2 transport_pages:1 transport_bytes:4137 apply:1.5 other:1.7 work=scanned:0 charged:37239 retained:15482\n[2027-01-02T07:48:23.740Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=4 out=6 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=4545 invocation_charged=1624 history_budget=14625 elapsed=19.5 ms module=8.0 ms stages=prefix_guard:1.2 prepare:4.8 wire_build:0.2 wire_messages:4 serialize:0.0 transport:11.2 transport_pages:1 transport_bytes:5832 apply:1.2 other:0.9 work=scanned:0 charged:61738 retained:24174\n[2027-01-02T07:48:24.543Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=6 out=8 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=6406 invocation_charged=2289 history_budget=14625 elapsed=18.8 ms module=7.8 ms stages=prefix_guard:1.1 prepare:6.5 wire_build:0.3 wire_messages:6 serialize:0.0 transport:9.1 transport_pages:1 transport_bytes:7684 apply:0.8 other:1.0 work=scanned:0 charged:88146 retained:33577\n[2027-01-02T07:48:26.150Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=8 out=10 applied=true project_memory_epoch=none row_version=7 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=90204 invocation_charged=32217 history_budget=14625 elapsed=21.8 ms module=9.6 ms stages=prefix_guard:1.4 prepare:6.4 wire_build:0.4 wire_messages:8 serialize:0.1 transport:11.5 transport_pages:1 transport_bytes:91472 apply:1.1 other:0.9 work=scanned:0 charged:934246 retained:288987\n[2027-01-02T07:48:27.750Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=10 out=12 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=174003 invocation_charged=62145 history_budget=14625 elapsed=26.3 ms module=13.3 ms stages=prefix_guard:1.7 prepare:7.0 wire_build:0.4 wire_messages:10 serialize:0.2 transport:14.9 transport_pages:1 transport_bytes:175260 apply:1.2 other:0.9 work=scanned:0 charged:1780340 retained:544400\n[2027-01-02T07:48:29.423Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=12 out=14 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=257803 invocation_charged=92073 history_budget=14625 elapsed=25.6 ms module=12.7 ms stages=prefix_guard:1.8 prepare:6.9 wire_build:0.4 wire_messages:12 serialize:0.2 transport:14.2 transport_pages:1 transport_bytes:259048 apply:1.3 other:1.0 work=scanned:0 charged:2626436 retained:799816\n[2027-01-02T07:48:31.106Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=14 out=16 applied=true project_memory_epoch=none row_version=13 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=341601 invocation_charged=122002 history_budget=14625 elapsed=38.8 ms module=12.2 ms stages=prefix_guard:2.0 prepare:19.6 wire_build:0.4 wire_messages:14 serialize:0.3 transport:14.1 transport_pages:1 transport_bytes:342834 apply:1.3 other:1.1 work=scanned:0 charged:3472532 retained:1055230\n[2027-01-02T07:48:32.777Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=16 out=18 applied=true project_memory_epoch=none row_version=16 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=425403 invocation_charged=151930 history_budget=14625 elapsed=31.1 ms module=16.5 ms stages=prefix_guard:2.1 prepare:7.1 wire_build:0.4 wire_messages:16 serialize:0.4 transport:18.4 transport_pages:1 transport_bytes:426624 apply:1.7 other:1.0 work=scanned:0 charged:4318628 retained:1310648\n[2027-01-02T07:48:34.406Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=18 out=20 applied=true project_memory_epoch=none row_version=18 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=509207 invocation_charged=181860 history_budget=14625 elapsed=29.0 ms module=14.5 ms stages=prefix_guard:2.1 prepare:7.1 wire_build:0.4 wire_messages:18 serialize:0.7 transport:16.5 transport_pages:1 transport_bytes:510417 apply:1.3 other:0.9 work=scanned:0 charged:5164724 retained:1566068\n[2027-01-02T07:48:36.051Z] [eidnara][ses_d2aa1187dffeFoJRy78uEMTP47] rust pass: decision=SOFT+ reason=none served_from=transform in=20 out=22 applied=true project_memory_epoch=none row_version=19 emergency_wait=0.0 rediscovered=false admission=small_growth invocation_bytes=593011 invocation_charged=211790 history_budget=14625 elapsed=32.5 ms module=19.1 ms stages=prefix_guard:2.2 prepare:6.1 wire_build:0.4 wire_messages:2 [cut at 6000 of 10660]"
+  }
+ ],
+ "callsByCaller": {
+  "connect": 3,
+  "title": 1,
+  "conversation": 13,
+  "memory_capture": 29,
+  "history_summarizer": 1,
+  "refused-too-long": 7
+ },
+ "agentsByCaller": {
+  "connect": {
+   "": 3
+  },
+  "title": {
+   "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 1
+  },
+  "conversation": {
+   "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 13
+  },
+  "memory_capture": {
+   "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 29
+  },
+  "history_summarizer": {
+   "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 1
+  },
+  "refused-too-long": {
+   "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4": 7
+  }
+ },
+ "turns": 18,
+ "ended": "2027-01-02T07:49:18.444Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

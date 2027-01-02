@@ -1,0 +1,16 @@
+build: payload-manifest digest eaaebe1931d67d80eb814ff6628db54f353902cf85fd82dc7fa14b12db4e5f3a (SHA-256 without the final newline)
+harness: 2.1.357 (Claude Code)
+servers at the first event: [{"name":"eidnara","status":"connected","source":"local"}]
+call: ToolSearch {"query":"select:mcp__eidnara__memory_find,mcp__eidnara__memory_read"}
+call: mcp__eidnara__memory_find {"query":"echo","sources":["memory"],"limit":5}
+call: mcp__eidnara__memory_read {"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1}
+the harness's log holds no `initialize` line of the tool server's
+find, expected:         {"results":[{"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find, harness:          {"request_id":"call-1","results":[{"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+find, reference client: {"request_id":"c2","results":[{"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1,"label":"inferred"}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}
+read, expected:         {"outcome":"content","revision":1,"content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"source_kind":"assistant","lineage":"round-trip","scope":"workspace"}}
+read, harness:          {"request_id":"call-2","revision":1,"outcome":"content","content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"label":"inferred","source_kind":"assistant","lineage":"round-trip","scope":"workspace"}}
+read, reference client: {"request_id":"c3","revision":1,"outcome":"content","content":{"category":"DECISION","summary":"echo foxtrot","rationale":"the memory the round trip reads back"},"provenance":{"label":"inferred","source_kind":"assistant","lineage":"round-trip","scope":"workspace"}}
+yes: the harness's results are the case's
+yes: the reference client gave the same answers
+exit 0

@@ -1,0 +1,1701 @@
+{
+ "cell": "pi-1.12.0-limit",
+ "harness": "pi",
+ "harnessVersion": "1.12.0",
+ "node": "v24.24.0",
+ "build": "3bd90f28e8",
+ "dataRoot": "/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit",
+ "configHome": "/data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0/c",
+ "repo": "/data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-limit/repo",
+ "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "began": "2027-01-02T07:35:44.212Z",
+ "steps": [
+  {
+   "step": "S3 opened",
+   "at": "07:35:47",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "07:35:53",
+   "waitedMs": 5424,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 1,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "07:35:54",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:35:53",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 18887,
+     "messages": 3,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:35:53",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11456,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 2,
+   "session": "s3",
+   "step": "tool result TR1 (bash prints a line that was never typed: saltmarsh)",
+   "at": "07:35:54",
+   "typed": "Print the cache host.\nCALL bash {\"command\":\"echo The cache host is @hsramtlas@\"}",
+   "answered": "TOOL SAID:  The cache host is saltmarsh\n",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "07:35:54",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 19071,
+     "messages": 5,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"echo The cache host is saltmarsh\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    },
+    {
+     "at": "07:35:54",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 19366,
+     "messages": 7,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ The cache host is saltmarsh\n",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:35:54",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11707,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 17,
+   "session": "s3",
+   "step": "the agent's own drop (eidnara_reduce)",
+   "at": "07:36:22",
+   "typed": "Drop the first tool output.\nCALL eidnara_reduce {\"drop\":\"1\"}",
+   "answered": "TOOL SAID:  Queued: drop . User text is not eligible for a drop.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:36:21",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 349408,
+     "messages": 10,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_reduce {\"drop\":\"1\"}",
+     "blockBytes": 493,
+     "blockAt": "message 0 of 10 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_a2ba493171c7ffa16033a24fff40ceb1: User stated: Always run the linter named quillcheck before a commit.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "quillcheck",
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "summaryMarks": 11,
+     "summaryAt": "message 0 of 10 (user)",
+     "historyBytes": 236,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory,session-history-since,new-history_segments",
+     "toolHas": ""
+    },
+    {
+     "at": "07:36:21",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 349706,
+     "messages": 12,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §35§ Queued: drop §1§. User text is not eligible for a drop.",
+     "blockBytes": 493,
+     "blockAt": "message 0 of 12 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_a2ba493171c7ffa16033a24fff40ceb1: User stated: Always run the linter named quillcheck before a commit.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "quillcheck",
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "summaryMarks": 11,
+     "summaryAt": "message 0 of 12 (user)",
+     "historyBytes": 236,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory,session-history-since,new-history_segments",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:36:21",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11709,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:22",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168051,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"28\" end=\"29\" title=\"messages 28 to 29\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic11 module keeps its ledger of ordinary work in plai; Tell me about the topic12 module. FILL 80 topic12</p1><p2>SUMMARY-H686 The topic11 module kee [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "session": "s3",
+   "step": "typed rule R5 (changelog: brindlemoor; behind the long turns)",
+   "at": "07:36:23",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:36:22",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 349926,
+     "messages": 14,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 493,
+     "blockAt": "message 0 of 14 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_a2ba493171c7ffa16033a24fff40ceb1: User stated: Always run the linter named quillcheck before a commit.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "quillcheck",
+     "requestHas": "quillcheck,brindlemoor,SUMMARY-H686",
+     "summaryMarks": 11,
+     "summaryAt": "message 0 of 14 (user)",
+     "historyBytes": 236,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory,session-history-since,new-history_segments",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:36:22",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11638,
+     "requestHas": "quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:23",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168746,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"30\" end=\"31\" title=\"messages 30 to 31\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic12 module keeps its ledger of ordinary work in plai; Tell me about the topic13 module. FILL 80 topic13</p1><p2>SUMMARY-H686 The topic12 module kee [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "07:36:43",
+   "waitedMs": 20168,
+   "ownCalls": [
+    {
+     "at": "07:35:53",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11456,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit.\",\"quote\":\"Always run the linter named quillcheck before a commit.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories [cut at 300 of 307]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:54",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11707,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:55",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:55",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:56",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:56",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:58",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:58",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:59",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:35:59",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:00",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168393,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "<output><history_segments><history_segment start=\"1\" end=\"7\" title=\"messages 1 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 Always run the linter named quillcheck before a commit.; Noted.; Print the cache host. CALL bash {\"command\":\"echo The cache h; TC: bash / TC: bash(echo The cac [cut at 300 of 845]",
+     "replyHas": "quillcheck,SUMMARY-H686",
+     "replySegments": 2
+    },
+    {
+     "at": "07:36:01",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:01",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:01",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 162654,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"8\" end=\"9\" title=\"messages 8 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic1 module keeps its ledger of ordinary work in plain; Tell me about the topic2 module. FILL 80 topic2</p1><p2>SUMMARY-H686 The topic1 module keeps its  [cut at 300 of 485]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:03",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:03",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:03",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 165842,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 80 topic3</p1><p2>SUMMARY-H686 The topic2 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:04",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:04",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:05",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168536,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"12\" end=\"13\" title=\"messages 12 to 13\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 80 topic4</p1><p2>SUMMARY-H686 The topic3 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:06",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:06",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:07",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 165961,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"14\" end=\"15\" title=\"messages 14 to 15\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H686 The topic4 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:08",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60890,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:08",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44428,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:08",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 166684,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"16\" end=\"17\" title=\"messages 16 to 17\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic5 module keeps its ledger of ordinary work in plain; Tell me about the topic6 module. FILL 80 topic6</p1><p2>SUMMARY-H686 The topic5 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:10",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60892,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:10",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44409,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:10",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 170519,
+     "requestHas": "quillcheck,SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"18\" end=\"19\" title=\"messages 18 to 19\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic6 module keeps its ledger of ordinary work in plain; Tell me about the topic7 module. FILL 80 topic7</p1><p2>SUMMARY-H686 The topic6 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:11",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60892,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:11",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44409,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:12",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 169233,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"20\" end=\"21\" title=\"messages 20 to 21\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic7 module keeps its ledger of ordinary work in plain; Tell me about the topic8 module. FILL 80 topic8</p1><p2>SUMMARY-H686 The topic7 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:13",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60892,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:13",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44409,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:14",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168402,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"22\" end=\"23\" title=\"messages 22 to 23\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic8 module keeps its ledger of ordinary work in plain; Tell me about the topic9 module. FILL 80 topic9</p1><p2>SUMMARY-H686 The topic8 module keeps  [cut at 300 of 491]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:15",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60892,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:15",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44409,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:15",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 170161,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"24\" end=\"25\" title=\"messages 24 to 25\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic9 module keeps its ledger of ordinary work in plain; Tell me about the topic10 module. FILL 80 topic10</p1><p2>SUMMARY-H686 The topic9 module keep [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:17",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 60892,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:17",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 44409,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:17",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 167868,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"26\" end=\"27\" title=\"messages 26 to 27\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic10 module keeps its ledger of ordinary work in plai; Tell me about the topic11 module. FILL 80 topic11</p1><p2>SUMMARY-H686 The topic10 module kee [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:21",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11709,
+     "requestHas": "quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:22",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168051,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"28\" end=\"29\" title=\"messages 28 to 29\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic11 module keeps its ledger of ordinary work in plai; Tell me about the topic12 module. FILL 80 topic12</p1><p2>SUMMARY-H686 The topic11 module kee [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    },
+    {
+     "at": "07:36:22",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11638,
+     "requestHas": "quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor.\",\"quote\":\"Always put the changelog entry under the heading brindlemoor.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_ [cut at 300 of 319]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    },
+    {
+     "at": "07:36:23",
+     "caller": "history_summarizer",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 168746,
+     "requestHas": "SUMMARY-H686",
+     "reply": "<output><history_segments><history_segment start=\"30\" end=\"31\" title=\"messages 30 to 31\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic12 module keeps its ledger of ordinary work in plai; Tell me about the topic13 module. FILL 80 topic13</p1><p2>SUMMARY-H686 The topic12 module kee [cut at 300 of 493]",
+     "replyHas": "SUMMARY-H686",
+     "replySegments": 1
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "07:36:47",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 87,427 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 27\n- HistorySegments: 13\n- AWS credentials: environment ready\n- Context: 87.4k / 150k usable (58.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 71,821 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-limit/repo\n- Memories: 2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:35 AM\n- Summaries of this session: 13 calls, 545,268 tokens read, 1,691 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 32 calls, 380,229 tokens read, 1,387 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "07:36:47",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 26 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 102, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "07:36:49",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store.db is kept",
+   "at": "07:36:51",
+   "kept": "/data/tsw/tmp/h686.6ZSzto/keep/pi-1.12.0-limit"
+  }
+ ],
+ "fold": {
+  "foldedAtLongTurn": 5,
+  "turns": [
+   {
+    "turn": 3,
+    "long": 1,
+    "at": "07:35:56",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:35:54",
+      "bytes": 19548,
+      "messages": 9,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:35:55",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:35:55",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 4,
+    "long": 2,
+    "at": "07:35:58",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:35:56",
+      "bytes": 101634,
+      "messages": 11,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:35:56",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:35:56",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "long": 3,
+    "at": "07:35:59",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:35:58",
+      "bytes": 183721,
+      "messages": 13,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:35:58",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:35:58",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "long": 4,
+    "at": "07:36:01",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:35:59",
+      "bytes": 265809,
+      "messages": 15,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:35:59",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:35:59",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:00",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 168393,
+      "requestHas": "quillcheck,saltmarsh",
+      "reply": "<output><history_segments><history_segment start=\"1\" end=\"7\" title=\"messages 1 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 Always run the linter named quillcheck before a commit.; Noted.; Print the cache host. CALL bash {\"command\":\"echo The cache h; TC: bash / TC: bash(echo The cac [cut at 300 of 845]",
+      "replyHas": "quillcheck,SUMMARY-H686",
+      "replySegments": 2
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "long": 5,
+    "at": "07:36:03",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:36:01",
+      "bytes": 347845,
+      "messages": 10,
+      "summaryMarks": 1,
+      "summaryAt": "message 0 of 10 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:01",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:01",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:01",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 162654,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"8\" end=\"9\" title=\"messages 8 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic1 module keeps its ledger of ordinary work in plain; Tell me about the topic2 module. FILL 80 topic2</p1><p2>SUMMARY-H686 The topic1 module keeps its  [cut at 300 of 485]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "long": 6,
+    "at": "07:36:04",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:36:03",
+      "bytes": 429933,
+      "messages": 12,
+      "summaryMarks": 1,
+      "summaryAt": "message 0 of 12 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:03",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:03",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:03",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 165842,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"10\" end=\"11\" title=\"messages 10 to 11\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 80 topic3</p1><p2>SUMMARY-H686 The topic2 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 9,
+    "long": 7,
+    "at": "07:36:06",
+    "answerChars": 81945,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:36:04",
+      "bytes": 348209,
+      "messages": 10,
+      "summaryMarks": 3,
+      "summaryAt": "message 0 of 10 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:04",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:04",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:05",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 168536,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"12\" end=\"13\" title=\"messages 12 to 13\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 80 topic4</p1><p2>SUMMARY-H686 The topic3 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 10,
+    "long": 8,
+    "at": "07:36:08",
+    "answerChars": 81945,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:36:06",
+      "bytes": 430297,
+      "messages": 12,
+      "summaryMarks": 3,
+      "summaryAt": "message 0 of 12 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:06",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:06",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:07",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 165961,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"14\" end=\"15\" title=\"messages 14 to 15\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 80 topic5</p1><p2>SUMMARY-H686 The topic4 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 11,
+    "long": 9,
+    "at": "07:36:09",
+    "answerChars": 81945,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:36:08",
+      "bytes": 348521,
+      "messages": 10,
+      "summaryMarks": 5,
+      "summaryAt": "message 0 of 10 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:08",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60890,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:08",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44428,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:08",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 166684,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"16\" end=\"17\" title=\"messages 16 to 17\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic5 module keeps its ledger of ordinary work in plain; Tell me about the topic6 module. FILL 80 topic6</p1><p2>SUMMARY-H686 The topic5 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 12,
+    "long": 10,
+    "at": "07:36:11",
+    "answerChars": 81926,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:36:10",
+      "bytes": 430611,
+      "messages": 12,
+      "summaryMarks": 5,
+      "summaryAt": "message 0 of 12 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:10",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60892,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:10",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44409,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:10",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 170519,
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"18\" end=\"19\" title=\"messages 18 to 19\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic6 module keeps its ledger of ordinary work in plain; Tell me about the topic7 module. FILL 80 topic7</p1><p2>SUMMARY-H686 The topic6 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 11,
+    "at": "07:36:13",
+    "answerChars": 81926,
+    "answerHead": "The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:36:11",
+      "bytes": 348818,
+      "messages": 10,
+      "summaryMarks": 7,
+      "summaryAt": "message 0 of 10 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:11",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60892,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:11",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44409,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:12",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 169233,
+      "requestHas": "SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"20\" end=\"21\" title=\"messages 20 to 21\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic7 module keeps its ledger of ordinary work in plain; Tell me about the topic8 module. FILL 80 topic8</p1><p2>SUMMARY-H686 The topic7 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "long": 12,
+    "at": "07:36:15",
+    "answerChars": 81926,
+    "answerHead": "The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:36:13",
+      "bytes": 430889,
+      "messages": 12,
+      "summaryMarks": 7,
+      "summaryAt": "message 0 of 12 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:13",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60892,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:13",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44409,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:14",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 168402,
+      "requestHas": "SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"22\" end=\"23\" title=\"messages 22 to 23\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic8 module keeps its ledger of ordinary work in plain; Tell me about the topic9 module. FILL 80 topic9</p1><p2>SUMMARY-H686 The topic8 module keeps  [cut at 300 of 491]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 13,
+    "at": "07:36:16",
+    "answerChars": 81926,
+    "answerHead": "The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:36:15",
+      "bytes": 349096,
+      "messages": 10,
+      "summaryMarks": 9,
+      "summaryAt": "message 0 of 10 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:15",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60892,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:15",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44409,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:15",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 170161,
+      "requestHas": "SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"24\" end=\"25\" title=\"messages 24 to 25\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic9 module keeps its ledger of ordinary work in plain; Tell me about the topic10 module. FILL 80 topic10</p1><p2>SUMMARY-H686 The topic9 module keep [cut at 300 of 493]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "long": 14,
+    "at": "07:36:18",
+    "answerChars": 81926,
+    "answerHead": "The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:36:16",
+      "bytes": 431167,
+      "messages": 12,
+      "summaryMarks": 9,
+      "summaryAt": "message 0 of 12 (user)",
+      "requestHas": "quillcheck,SUMMARY-H686",
+      "blockBytes": 493,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "eidnara_reduce",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:36:17",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 60892,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:17",
+      "caller": "memory_capture",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 44409,
+      "requestHas": "quillcheck",
+      "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}",
+      "replyHas": "",
+      "replySegments": 0
+     },
+     {
+      "at": "07:36:17",
+      "caller": "history_summarizer",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+      "bytes": 167868,
+      "requestHas": "SUMMARY-H686",
+      "reply": "<output><history_segments><history_segment start=\"26\" end=\"27\" title=\"messages 26 to 27\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H686 The topic10 module keeps its ledger of ordinary work in plai; Tell me about the topic11 module. FILL 80 topic11</p1><p2>SUMMARY-H686 The topic10 module kee [cut at 300 of 493]",
+      "replyHas": "SUMMARY-H686",
+      "replySegments": 1
+     }
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "doctor": "◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.12.0/node_modules/.bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)\n◆  PASS Pi settings found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0/h/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0/c/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-limit/repo/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-limit/repo. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h686.6ZSzto/t/pi-1.12.0-limit/eidnara-1001/pi/data-home-f07e88cfaceb6f8d/eidnara.log (56 KB)\n●  INFO Last plugin log line: [2027-01-02T07:36:47.598Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n●  INFO A store from before stands at /data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit/eidnara/context/store.db, last written on Jan 2, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's \"Removing what Eidnara stored\" says how to begin without it.\n│  Summary: PASS 9 / WARN 0 / FAIL 0",
+ "daemonStatusJson": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":true,\"state\":\"running\",\"reason\":\"healthy\",\"remediation\":null,\"effects\":null,\"readiness\":{\"transport\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"storage\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"local_embeddings\":{\"state\":\"idle\",\"reason\":\"healthy\"},\"kernel\":{\"state\":\"ready\",\"reason\":\"healthy\"}},\"checks\":[{\"id\":\"compatibility.daemon\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.epochs\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.modules\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.kernel\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.local_embeddings\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.storage\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.transport\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":\"eidnara-host/0.1.0\",\"wire\":\"7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60\",\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"},\"network\":{\"taken\":[\"HTTPS_PROXY\",\"NODE_EXTRA_CA_CERTS\"],\"left_out\":{}},\"bedrock_endpoint\":null,\"aws_credentials\":{\"kind\":\"environment\",\"state\":\"ready\",\"consecutive_failures\":0},\"memory_capture\":{\"waiting\":0,\"leased\":0,\"retrying\":0,\"paused\":0,\"prepared\":0,\"oldest_pending_age_ms\":0,\"next_pause_end_in_ms\":0,\"stored\":102,\"given_up\":0,\"ended\":0,\"refused\":0,\"sampled_at_ms\":1798875381206}}\n",
+ "piRunner": "total 16\ndrwx------. 9 tsw tsw   136 Jan  2 07:35 .\ndrwx------. 4 tsw tsw    50 Jan  2 07:35 ..\ndrwx------. 4 tsw tsw   123 Jan  2 07:35 context\ndrwx------. 3 tsw tsw 16384 Jan  2 07:35 harness-closures\ndrwx------. 3 tsw tsw    19 Jan  2 07:35 host-bootstrap\ndrwx------. 4 tsw tsw    78 Jan  2 07:35 lifecycle\ndrwx------. 4 tsw tsw    29 Jan  2 07:36 model_execution\ndrwx------. 2 tsw tsw    74 Jan  2 07:35 run\ndrwx------. 2 tsw tsw     6 Jan  2 07:35 sqlite-tmp\nls: cannot access '/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit/eidnara/pi-runner': No such file or directory\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit/eidnara/harness-closures\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit/eidnara/harness-closures/216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-limit/eidnara/harness-closures/216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555/files\n",
+ "rows": {
+  "captureJobs": "assistant\tstored\t88\t0\t1\t\nuser\tstored\t18\t0\t1",
+  "historySegments": "01a2d553-6e15-72bb-b89e-420c21c380cf\t13\t1645\t1\t31",
+  "notes": "0",
+  "tables": 55
+ },
+ "store": {
+  "filesRead": 28,
+  "byWord": {
+   "quillcheck": {
+    "eidnara/context/store.db": 6,
+    "eidnara/context/kernel/artifacts/objects/d9/63aec93d0d6cc7c1346287cf40db780fa8503d659248ade815c0e9b3ee75db": 1,
+    "eidnara/context/kernel/artifacts/objects/de/ef5883907033da371d33339149b2a6e2b72b3dc8494bd55013a613661c9376": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "brindlemoor": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/66/23b1f8a847cabfd4accfe138d48c4af9e301d35975a89103d6348a09e50b2f": 1,
+    "eidnara/context/kernel/artifacts/objects/f8/eed48bee50fcc3a783eee7b1306e8e786ead407cd109d81ce9fdb22148d245": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "saltmarsh": {
+    "eidnara/context/store.db": 2
+   },
+   "SUMMARY-H686": {
+    "eidnara/context/store.db": 50
+   }
+  }
+ },
+ "pluginLog": [
+  {
+   "file": "/data/tsw/tmp/h686.6ZSzto/t/pi-1.12.0-limit/eidnara-1001/pi/data-home-f07e88cfaceb6f8d/eidnara.log",
+   "bytes": 57086,
+   "lines": "[2027-01-02T07:35:47.609Z] [eidnara][pi] loaded | harness=pi | project=git:d5bf016455c7946fa1d2f393e0c254d2cb063310 | dir=/data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-limit/repo\n[2027-01-02T07:35:47.613Z] fact fold_authority {\"kind\":\"eidnara\"}\n[2027-01-02T07:35:53.135Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=HARD reason=first_render served_from=transform in=1 out=1 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=504 invocation_charged=180 history_budget=14625 elapsed=34.7 ms module=14.9 ms stages=prefix_guard:2.0 prepare:0.7 wire_build:0.5 wire_messages:1 serialize:0.2 transport:19.1 transport_pages:1 transport_bytes:1722 apply:2.4 other:9.8 work=scanned:0 charged:5765 retained:3682\n[2027-01-02T07:35:54.129Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=3 out=3 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=1229 invocation_charged=440 history_budget=14625 elapsed=27.4 ms module=15.8 ms stages=prefix_guard:1.2 prepare:1.7 wire_build:0.3 wire_messages:3 serialize:0.0 transport:21.8 transport_pages:1 transport_bytes:2763 apply:1.2 other:1.1 work=scanned:0 charged:17951 retained:7835\n[2027-01-02T07:35:54.168Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=5 out=5 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2101 invocation_charged=752 history_budget=14625 elapsed=14.0 ms module=6.5 ms stages=prefix_guard:1.3 prepare:0.2 wire_build:0.2 wire_messages:5 serialize:0.0 transport:10.9 transport_pages:1 transport_bytes:3669 apply:0.7 other:0.6 work=scanned:0 charged:32147 retained:12829\n[2027-01-02T07:35:54.930Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=7 out=7 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2837 invocation_charged=1014 history_budget=14625 elapsed=19.1 ms module=9.1 ms stages=prefix_guard:0.9 prepare:1.6 wire_build:0.2 wire_messages:7 serialize:0.0 transport:14.9 transport_pages:1 transport_bytes:4474 apply:0.8 other:0.8 work=scanned:0 charged:44341 retained:16995\n[2027-01-02T07:35:56.546Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=9 out=9 applied=true project_memory_epoch=none row_version=7 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=85480 invocation_charged=30529 history_budget=14625 elapsed=22.1 ms module=11.3 ms stages=prefix_guard:1.1 prepare:1.5 wire_build:0.3 wire_messages:9 serialize:0.1 transport:17.3 transport_pages:1 transport_bytes:87185 apply:1.0 other:0.7 work=scanned:0 charged:875571 retained:266878\n[2027-01-02T07:35:58.163Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=11 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=168114 invocation_charged=60042 history_budget=14625 elapsed=26.0 ms module=14.7 ms stages=prefix_guard:1.5 prepare:1.6 wire_build:0.3 wire_messages:11 serialize:0.4 transport:20.6 transport_pages:1 transport_bytes:169887 apply:0.9 other:0.7 work=scanned:0 charged:1706803 retained:516754\n[2027-01-02T07:35:59.776Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=13 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=250749 invocation_charged=89554 history_budget=14625 elapsed=25.3 ms module=13.7 ms stages=prefix_guard:1.5 prepare:1.6 wire_build:0.3 wire_messages:13 serialize:0.5 transport:19.8 transport_pages:1 transport_bytes:252588 apply:0.9 other:0.7 work=scanned:0 charged:2538037 retained:766633\n[2027-01-02T07:36:01.395Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=HARD reason=coverage_fold served_from=transform in=15 out=15 applied=true project_memory_epoch=none row_version=16 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=331592 invocation_charged=118427 history_budget=14625 elapsed=30.0 ms module=17.7 ms stages=prefix_guard:1.7 prepare:1.7 wire_build:0.3 wire_messages:15 serialize:0.7 transport:24.0 transport_pages:1 transport_bytes:335299 apply:1.0 other:0.7 work=scanned:0 charged:3358817 retained:1004307\n[2027-01-02T07:36:03.112Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=12 applied=true project_memory_epoch=none row_version=22 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=414228 invocation_charged=147939 history_budget=14625 elapsed=29.7 ms module=16.0 ms stages=prefix_guard:2.2 prepare:1.6 wire_build:0.8 wire_messages:11 serialize:0.7 transport:22.4 transport_pages:1 transport_bytes:415527 apply:0.9 other:1.1 work=scanned:11 charged:4162327 retained:1254107\n[2027-01-02T07:36:04.833Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT reason=coverage_fold served_from=transform in=13 out=14 applied=true project_memory_epoch=none row_version=28 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=331951 invocation_charged=118555 history_budget=14625 elapsed=31.2 ms module=18.4 ms stages=prefix_guard:1.7 prepare:1.6 wire_build:0.3 wire_messages:13 serialize:0.9 transport:24.9 transport_pages:1 transport_bytes:498231 apply:1.1 other:0.7 work=scanned:13 charged:4659829 retained:1005362\n[2027-01-02T07:36:06.551Z] [eidnara][01a2d553-6e15-72bb-b89e-420c21c380cf] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=12 applied=true project_memory_epoch=none  [cut at 6000 of 12775]"
+  }
+ ],
+ "piSessions": [
+  {
+   "file": "2027-01-02T07-35-44-406Z_01a2d553-6e15-72bb-b89e-420c21c380cf.jsonl",
+   "bytes": 1320292
+  }
+ ],
+ "callsByCaller": {
+  "connect": 68,
+  "refused-host": 3,
+  "conversation": 20,
+  "memory_capture": 32,
+  "history_summarizer": 13
+ },
+ "agentsByCaller": {
+  "connect": {
+   "": 68
+  },
+  "refused-host": {
+   "": 3
+  },
+  "conversation": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 20
+  },
+  "memory_capture": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 32
+  },
+  "history_summarizer": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 13
+  }
+ },
+ "turns": 18,
+ "ended": "2027-01-02T07:36:51.949Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

@@ -1,0 +1,16 @@
+┌  Eidnara setup
+│
+◇  Configuring Pi (@eidnara/pi)…
+┌  Eidnara for Pi: Setup
+│
+◇  Pi 1.7.0 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.7.0/node_modules/.bin/pi
+│
+▲  Pi 1.7.0 is older than the required 1.8.0.
+│  @eidnara/pi declares `@earendil-works/pi-coding-agent` ^1.8.0 as its peer range, so older Pi installs may not load this extension.
+│  Run `pi update --self` (or `npm install -g @earendil-works/pi-coding-agent@latest`) before continuing.
+│
+◆  Continue with setup anyway? (subagents may fail at runtime)
+│  ○ Yes / ● No
+└
+
+--- exit killed at the time limit

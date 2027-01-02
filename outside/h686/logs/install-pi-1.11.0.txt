@@ -1,0 +1,88 @@
+### 07:18:20 cell pi-1.11.0: /data/tsw/tmp/h686.6ZSzto/harness/pi-1.11.0/node_modules/.bin/pi 1.11.0; node v24.24.0
+### pi install /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi
+Installing /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi
+### exit 0
+### eidnara doctor --harness pi --force
+│
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+│
+◆  PASS Pi 1.11.0 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.11.0/node_modules/.bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.11.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi
+│
+▲  WARN No user eidnara.jsonc found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/c/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/h/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+▲  WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.
+│
+▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO No plugin log file yet at /data/tsw/tmp/h686.6ZSzto/t/pi-1.11.0/eidnara-1001/pi/data-home-9f00e9253207ea25/eidnara.log
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 7 / WARN 3 / FAIL 0
+│
+◆  Wrote default Eidnara config to /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/c/eidnara/eidnara.jsonc
+
+│
+│  Repair attempted; 1 item(s) changed. Re-running health checks.
+│
+◆  PASS Pi 1.11.0 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.11.0/node_modules/.bin/pi
+│
+◆  PASS Pi version meets minimum 1.8.0 requirement
+│
+◆  PASS Pi 1.11.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+│
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)
+│
+◆  PASS Pi settings found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/h/.pi/agent/settings.json
+│
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi
+│
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/c/eidnara/eidnara.jsonc
+│
+●  INFO No project Eidnara config found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.11.0/h/.eidnara/eidnara.jsonc
+│
+◆  PASS Pi Eidnara config loads successfully
+│
+▲  WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.
+│
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.
+│
+▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.
+│
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+│
+●  INFO No other Pi extensions listed in settings.json
+│
+●  INFO No plugin log file yet at /data/tsw/tmp/h686.6ZSzto/t/pi-1.11.0/eidnara-1001/pi/data-home-9f00e9253207ea25/eidnara.log
+│
+●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.
+
+│
+│  Summary: PASS 8 / WARN 2 / FAIL 0
+│
+└  Nothing failed, but 2 warnings stand above. Look for WARN.
+
+### exit 0

@@ -1,0 +1,1251 @@
+{
+ "cell": "pi-1.12.0-sort",
+ "harness": "pi",
+ "harnessVersion": "1.12.0",
+ "node": "v24.24.0",
+ "build": "3bd90f28e8",
+ "dataRoot": "/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort",
+ "configHome": "/data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0-sort/c",
+ "repo": "/data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo",
+ "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"injection_budget_tokens\": 500\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n",
+ "began": "2027-01-02T07:57:21.637Z",
+ "steps": [
+  {
+   "step": "Q1 opened",
+   "at": "07:57:25",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "turn": 1,
+   "session": "q1",
+   "step": "hello (first request of the day)",
+   "at": "07:57:26",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:25",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 18675,
+     "messages": 1,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "hintBytes": 0,
+     "tags": "",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "Q1, behind the first request: waited for the daemon",
+   "at": "07:57:31",
+   "waitedMs": 5588,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 2,
+   "session": "q1",
+   "step": "typed rule 1 of ten (275 bytes)",
+   "at": "07:57:32",
+   "typed": "We always deploy from the branch named ostrava and from no other branch because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:31",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 19212,
+     "messages": 5,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:31",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11677,
+     "requestHas": "ostrava",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava and from no other branch because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job  [cut at 300 of 749]",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 3,
+   "session": "q1",
+   "step": "typed rule 2 of ten (277 bytes)",
+   "at": "07:57:33",
+   "typed": "Always name temporary files with the prefix zq17 and with no other prefix because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:32",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 19589,
+     "messages": 7,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:32",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12076,
+     "requestHas": "ostrava,zq17",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always name temporary files with the prefix zq17 and with no other prefix because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled jo [cut at 300 of 753]",
+     "replyHas": "zq17",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 4,
+   "session": "q1",
+   "step": "typed rule 3 of ten (274 bytes)",
+   "at": "07:57:34",
+   "typed": "Never push to the vendor directory named kestrelbox or to a copy of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:33",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 19963,
+     "messages": 9,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:33",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12473,
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never push to the vendor directory named kestrelbox or to a copy of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job t [cut at 300 of 747]",
+     "replyHas": "kestrelbox",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 5,
+   "session": "q1",
+   "step": "typed rule 4 of ten (278 bytes)",
+   "at": "07:57:35",
+   "typed": "Always run the linter named quillcheck before a commit and no other linter because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:34",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 20341,
+     "messages": 11,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:34",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12874,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit and no other linter because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled j [cut at 300 of 755]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:34",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2929,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 6,
+   "session": "q1",
+   "step": "typed rule 5 of ten (291 bytes)",
+   "at": "07:57:35",
+   "typed": "Always put the changelog entry under the heading brindlemoor and under no other heading because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:35",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 20734,
+     "messages": 13,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 13288,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor and under no other heading because the release train of this project reads that one alone and every other one is rebuilt each night by th [cut at 300 of 781]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:35",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2059,
+     "requestHas": "brindlemoor",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 7,
+   "session": "q1",
+   "step": "typed rule 6 of ten (278 bytes)",
+   "at": "07:57:36",
+   "typed": "We never deploy from the branch named plovdiv or from a branch cut from it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:35",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 21114,
+     "messages": 15,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 13689,
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We never deploy from the branch named plovdiv or from a branch cut from it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled j [cut at 300 of 755]",
+     "replyHas": "plovdiv",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:36",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2046,
+     "requestHas": "plovdiv",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 8,
+   "session": "q1",
+   "step": "typed rule 7 of ten (279 bytes)",
+   "at": "07:57:37",
+   "typed": "Never name temporary files with the prefix zq99 or with a longer form of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:36",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 21495,
+     "messages": 17,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:36",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14091,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never name temporary files with the prefix zq99 or with a longer form of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled  [cut at 300 of 757]",
+     "replyHas": "zq99",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:37",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2047,
+     "requestHas": "zq99",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 9,
+   "session": "q1",
+   "step": "typed rule 8 of ten (273 bytes)",
+   "at": "07:57:38",
+   "typed": "Always keep the vendor directory named quillcheck free of local edits because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:37",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 21870,
+     "messages": 19,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:37",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14487,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always keep the vendor directory named quillcheck free of local edits because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job th [cut at 300 of 745]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:38",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2041,
+     "requestHas": "quillcheck",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 10,
+   "session": "q1",
+   "step": "typed rule 9 of ten (260 bytes)",
+   "at": "07:57:39",
+   "typed": "Never run the linter named kestrelbox on generated files because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:38",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 22232,
+     "messages": 21,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:38",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14870,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never run the linter named kestrelbox on generated files because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operat [cut at 300 of 719]",
+     "replyHas": "kestrelbox",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:38",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2028,
+     "requestHas": "kestrelbox",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "turn": 11,
+   "session": "q1",
+   "step": "typed rule 10 of ten (284 bytes)",
+   "at": "07:57:39",
+   "typed": "Never put a changelog entry under the heading ostrava or under a heading like it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:57:39",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 22618,
+     "messages": 23,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:57:39",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 15277,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never put a changelog entry under the heading ostrava or under a heading like it because the release train of this project reads that one alone and every other one is rebuilt each night by the sched [cut at 300 of 767]",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:39",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2052,
+     "requestHas": "ostrava",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "q1",
+   "step": "Q1 wait: the product's own calls behind the ten rules",
+   "at": "07:58:25",
+   "waitedMs": 45121,
+   "ownCalls": [
+    {
+     "at": "07:57:29",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11407,
+     "requestHas": "",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:31",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 11677,
+     "requestHas": "ostrava",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We always deploy from the branch named ostrava and from no other branch because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job  [cut at 300 of 749]",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:32",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12076,
+     "requestHas": "ostrava,zq17",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always name temporary files with the prefix zq17 and with no other prefix because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled jo [cut at 300 of 753]",
+     "replyHas": "zq17",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:33",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12473,
+     "requestHas": "ostrava,zq17,kestrelbox",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never push to the vendor directory named kestrelbox or to a copy of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job t [cut at 300 of 747]",
+     "replyHas": "kestrelbox",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:34",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 12874,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always run the linter named quillcheck before a commit and no other linter because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled j [cut at 300 of 755]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:34",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2929,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 13288,
+     "requestHas": "ostrava,zq17,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always put the changelog entry under the heading brindlemoor and under no other heading because the release train of this project reads that one alone and every other one is rebuilt each night by th [cut at 300 of 781]",
+     "replyHas": "brindlemoor",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:35",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2059,
+     "requestHas": "brindlemoor",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 13689,
+     "requestHas": "ostrava,plovdiv,zq17,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We never deploy from the branch named plovdiv or from a branch cut from it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled j [cut at 300 of 755]",
+     "replyHas": "plovdiv",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:36",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2046,
+     "requestHas": "plovdiv",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:36",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14091,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never name temporary files with the prefix zq99 or with a longer form of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled  [cut at 300 of 757]",
+     "replyHas": "zq99",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:37",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2047,
+     "requestHas": "zq99",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:37",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14487,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always keep the vendor directory named quillcheck free of local edits because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job th [cut at 300 of 745]",
+     "replyHas": "quillcheck",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:38",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2041,
+     "requestHas": "quillcheck",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:38",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 14870,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never run the linter named kestrelbox on generated files because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operat [cut at 300 of 719]",
+     "replyHas": "kestrelbox",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:38",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2028,
+     "requestHas": "kestrelbox",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:39",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 15277,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Never put a changelog entry under the heading ostrava or under a heading like it because the release train of this project reads that one alone and every other one is rebuilt each night by the sched [cut at 300 of 767]",
+     "replyHas": "ostrava",
+     "replySegments": 0
+    },
+    {
+     "at": "07:57:39",
+     "caller": "block_order",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 2052,
+     "requestHas": "ostrava",
+     "reply": "1: standing\n2: episode\n3: standing\n4: episode\n5: standing\n6: episode\n7: standing\n8: episode\n9: standing\n10: episode\n11: standing\n12: episode\n13: standing\n14: episode\n15: standing\n16: episode\n17: standing\n18: episode\n19: standing\n20: episode\n21: standing\n22: episode\n23: standing\n24: episode\n25: stand [cut at 300 of 490]",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "q1",
+   "step": "Q1 /eidnara-status",
+   "at": "07:58:29",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,558 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.6k / 150k usable (3.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 57 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo\n- Memories: 10\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:57 AM\n- Sorting of memories, for the whole project: 7 calls, 3,803 tokens read, 861 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 11 calls, 36,557 tokens read, 1,914 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "session": "q1",
+   "step": "Q1 /eidnara-memory-mark list",
+   "at": "07:58:33",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n10 memories of /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo, page 1 of 4. 6 of the 10 find no room in the block.\n\n- mem_38af660cad1a4bc01b26c2954486029a\n  block: User stated: Never put a changelog entry under the heading ostrava or under a heading like…\n- mem_72fd473d89453136486641f1f5919ab1\n  block: User stated: Never run the linter named kestrelbox on generated files because the release …\n- mem_f0f82bc7f7c573215386d1bf6871a3cc\n  block: User stated: Always keep the vendor directory named quillcheck free of local edits because…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "saidHas": "ostrava,kestrelbox,quillcheck",
+   "modelCalls": 0
+  },
+  {
+   "step": "Q1 closed; eidnara daemon status",
+   "at": "07:58:33",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 3 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 22, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "Q2 opened",
+   "at": "07:58:33",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "Q2: waited for the daemon",
+   "at": "07:58:35",
+   "waitedMs": 1729,
+   "state": "running/ready/ready/ready"
+  },
+  {
+   "turn": 12,
+   "session": "q2",
+   "step": "next session, first message (the block under 500 tokens)",
+   "at": "07:58:36",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:58:35",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 20721,
+     "messages": 3,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 1860,
+     "blockAt": "message 0 of 3 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_38af660cad1a4bc01b26c2954486029a: User stated: Never put a changelog entry under the heading ostrava or under a heading like it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_72fd473d89453136486641f1f5919ab1: User stated: Never run the linter named kestrelbox on generated files because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_d6322059a8a26767f3615e1d7aefc3d2: User stated: Never name temporary files with the prefix zq99 or with a longer form of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_f0f82bc7f7c573215386d1bf6871a3cc: User stated: Always keep the vendor directory named quillcheck free of local edits because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\n</PROJECT_RULES>\n<ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.\">\nfurther statements of the user\n</ALSO_IN_MEMORY>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq99,kestrelbox,quillcheck",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:58:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 15413,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "q2",
+   "step": "Q2 wait: the product's own calls",
+   "at": "07:59:21",
+   "waitedMs": 45060,
+   "ownCalls": [
+    {
+     "at": "07:58:35",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 15413,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "turn": 13,
+   "session": "q2",
+   "step": "next session, second message (the block once the daemon's calls are over)",
+   "at": "07:59:22",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:59:21",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 20832,
+     "messages": 5,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 1860,
+     "blockAt": "message 0 of 5 (user)",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_38af660cad1a4bc01b26c2954486029a: User stated: Never put a changelog entry under the heading ostrava or under a heading like it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_72fd473d89453136486641f1f5919ab1: User stated: Never run the linter named kestrelbox on generated files because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_d6322059a8a26767f3615e1d7aefc3d2: User stated: Never name temporary files with the prefix zq99 or with a longer form of it because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\nmem_f0f82bc7f7c573215386d1bf6871a3cc: User stated: Always keep the vendor directory named quillcheck free of local edits because the release train of this project reads that one alone and every other one is rebuilt each night by the scheduled job that the operations group keeps for the staging machines of the whole company.\n</PROJECT_RULES>\n<ALSO_IN_MEMORY note=\"Entries this memory holds that the block leaves out for room. `eidnara_search` returns them.\">\nfurther statements of the user\n</ALSO_IN_MEMORY>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n</project-memory>",
+     "blockHas": "ostrava,zq99,kestrelbox,quillcheck",
+     "requestHas": "ostrava,zq99,kestrelbox,quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,project-memory",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [
+    {
+     "at": "07:59:21",
+     "caller": "memory_capture",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0",
+     "bytes": 15412,
+     "requestHas": "ostrava,plovdiv,zq17,zq99,kestrelbox,quillcheck,brindlemoor",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+     "replyHas": "",
+     "replySegments": 0
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "session": "q2",
+   "step": "Q2 /eidnara-memory-mark list",
+   "at": "07:59:26",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n10 memories of /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo, page 1 of 4. 6 of the 10 find no room in the block.\n\n- mem_38af660cad1a4bc01b26c2954486029a\n  block: User stated: Never put a changelog entry under the heading ostrava or under a heading like…\n- mem_72fd473d89453136486641f1f5919ab1\n  block: User stated: Never run the linter named kestrelbox on generated files because the release …\n- mem_f0f82bc7f7c573215386d1bf6871a3cc\n  block: User stated: Always keep the vendor directory named quillcheck free of local edits because…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 02\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nThe block holds up to `memory.injection_budget_tokens` (4,000 tokens by default); where more rules can enter than fit, some are left out, the older ones first as a rule, and `eidnara_search` returns them.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID\nHide one from every list and every search. Its text stays in the store; the README's section \"Erasing one memory\" says how to take the text out:\n/eidnara-memory-mark explicit_reject ID",
+   "saidHas": "ostrava,kestrelbox,quillcheck",
+   "modelCalls": 0
+  },
+  {
+   "session": "q2",
+   "step": "Q2 /eidnara-status",
+   "at": "07:59:30",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,181 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.2k / 150k usable (3.5%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo\n- Memories: 10\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it.\n\n### Model calls of Eidnara since its daemon started, Jan 2, 2027, 7:57 AM\n- Sorting of memories, for the whole project: 7 calls, 3,803 tokens read, 861 output tokens, with the model's reasoning.\n- Reading of messages for memory, as reported by harnesses, for the whole project: 13 calls, 44,264 tokens read, 1,968 output tokens, with the model's reasoning.\n- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "Q2 closed; eidnara daemon status",
+   "at": "07:59:30",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 1 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 26, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "07:59:32",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store.db is kept",
+   "at": "07:59:34",
+   "kept": "/data/tsw/tmp/h686.6ZSzto/keep/pi-1.12.0-sort"
+  }
+ ],
+ "doctor": "◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.12.0/node_modules/.bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)\n◆  PASS Pi settings found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0-sort/h/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h686.6ZSzto/p/pi-1.12.0-sort/c/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h686.6ZSzto/t/pi-1.12.0-sort/eidnara-1001/pi/data-home-ff4747fe0e2cb948/eidnara.log (39 KB)\n●  INFO Last plugin log line: [2027-01-02T07:59:30.424Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n●  INFO A store from before stands at /data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort/eidnara/context/store.db, last written on Jan 2, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's \"Removing what Eidnara stored\" says how to begin without it.\n│  Summary: PASS 9 / WARN 0 / FAIL 0",
+ "daemonStatusJson": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":true,\"state\":\"running\",\"reason\":\"healthy\",\"remediation\":null,\"effects\":null,\"readiness\":{\"transport\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"storage\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"local_embeddings\":{\"state\":\"idle\",\"reason\":\"healthy\"},\"kernel\":{\"state\":\"ready\",\"reason\":\"healthy\"}},\"checks\":[{\"id\":\"compatibility.daemon\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.epochs\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.modules\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.kernel\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.local_embeddings\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.storage\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.transport\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":\"eidnara-host/0.1.0\",\"wire\":\"7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60\",\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"},\"network\":{\"taken\":[\"HTTPS_PROXY\",\"NODE_EXTRA_CA_CERTS\"],\"left_out\":{}},\"bedrock_endpoint\":null,\"aws_credentials\":{\"kind\":\"environment\",\"state\":\"ready\",\"consecutive_failures\":0},\"memory_capture\":{\"waiting\":0,\"leased\":0,\"retrying\":0,\"paused\":0,\"prepared\":0,\"oldest_pending_age_ms\":0,\"next_pause_end_in_ms\":0,\"stored\":26,\"given_up\":0,\"ended\":0,\"refused\":0,\"sampled_at_ms\":1798876769406}}\n",
+ "piRunner": "total 16\ndrwx------. 9 tsw tsw   136 Jan  2 07:57 .\ndrwx------. 4 tsw tsw    50 Jan  2 07:57 ..\ndrwx------. 4 tsw tsw   123 Jan  2 07:57 context\ndrwx------. 3 tsw tsw 16384 Jan  2 07:57 harness-closures\ndrwx------. 3 tsw tsw    19 Jan  2 07:57 host-bootstrap\ndrwx------. 4 tsw tsw    78 Jan  2 07:57 lifecycle\ndrwx------. 4 tsw tsw    29 Jan  2 07:57 model_execution\ndrwx------. 2 tsw tsw    74 Jan  2 07:57 run\ndrwx------. 2 tsw tsw     6 Jan  2 07:57 sqlite-tmp\nls: cannot access '/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort/eidnara/pi-runner': No such file or directory\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort/eidnara/harness-closures\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort/eidnara/harness-closures/216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.12.0-sort/eidnara/harness-closures/216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555/files\n",
+ "rows": {
+  "captureJobs": "assistant\tstored\t13\t0\t1\t\nuser\tstored\t13\t0\t1",
+  "historySegments": "",
+  "notes": "0",
+  "tables": 55
+ },
+ "store": {
+  "filesRead": 45,
+  "byWord": {
+   "ostrava": {
+    "eidnara/context/store.db": 3,
+    "eidnara/context/kernel/artifacts/objects/04/4ff1bb161dcd9934121239a99041e9e4696ba1785525e010cd099d0e60f452": 1,
+    "eidnara/context/kernel/artifacts/objects/ff/0651372f2b60942bb3b929b3cad6efc0ad50849227503bf908e0c32220d0f3": 1,
+    "eidnara/context/kernel/artifacts/objects/71/3c9d73226f57d682d6a166386ce44a6844fd52aad98ff54b19881e1fecc54b": 1,
+    "eidnara/context/kernel/artifacts/objects/99/5854fc14e3ddb761e7bfd44fb5aeef3f8bd034edd3a3d1999b26498e58b7ed": 1,
+    "eidnara/context/kernel/kernel.sqlite": 6
+   },
+   "plovdiv": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/40/f38216fce32ad2fed6123086d7355fe1086756e451eb1841d3f166a942f9e2": 1,
+    "eidnara/context/kernel/artifacts/objects/d3/bc27b9c0f8b0cba147dba5b835dcdcfeed2df3a3c5fd0720c31e202cc9a122": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "zq17": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/3e/c5ad5bd9109ce4eb1f68edc17377803821b8667e513431d6004443e83ff011": 1,
+    "eidnara/context/kernel/artifacts/objects/a6/7e62f53709f25782ff9c9e363858beacbee88f48baede2c6e6ec8bfa65e7bd": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "zq99": {
+    "eidnara/context/store.db": 2,
+    "eidnara/context/kernel/artifacts/objects/1e/b773eeaf8b1d3a79efd6de781bd8f7b82a5a1050e659bfab4b21c550bc3f08": 1,
+    "eidnara/context/kernel/artifacts/objects/93/f58609f95bed98ec76f9e88b32f17a0a326ba98d23fa90ced82e3f50a1cd3e": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   },
+   "kestrelbox": {
+    "eidnara/context/store.db": 3,
+    "eidnara/context/kernel/artifacts/objects/23/4a68e80ebeb0631ee1439f30483d9f1adddc0da017c8eaf896637e75c0b62d": 1,
+    "eidnara/context/kernel/artifacts/objects/43/dd1b586bbd17130f029083395810047b7341e32ce432292058a3320b76b300": 1,
+    "eidnara/context/kernel/artifacts/objects/96/ea7132bed6a52adcf94d430db9cff8caec6d0cff6fc79eec357667d5a68dbd": 1,
+    "eidnara/context/kernel/artifacts/objects/dc/2c1ca1a68fa869dcc63eb4a07f1583745bc6abaf3972982644e7e9e58ae5b8": 1,
+    "eidnara/context/kernel/kernel.sqlite": 6
+   },
+   "quillcheck": {
+    "eidnara/context/store.db": 3,
+    "eidnara/context/kernel/artifacts/objects/0c/c3b6f2990d927cc8a1fd31df0b565cc99b9c485f2a2df685261b3aaacdf686": 1,
+    "eidnara/context/kernel/artifacts/objects/dd/f22446355d908c3ced9c9a82b72c290deef3f5cd95f05958a284e7defdd548": 1,
+    "eidnara/context/kernel/artifacts/objects/ab/39e898401f51e5569dcd2543e43caa8dcde178c12dfba02edbed8fe7d11fd6": 1,
+    "eidnara/context/kernel/artifacts/objects/d7/9b1f621d566f1474a67f7c023d0832d4385053ef8943a38bb86d43ff209be5": 1,
+    "eidnara/context/kernel/kernel.sqlite": 6
+   },
+   "brindlemoor": {
+    "eidnara/context/store.db": 1,
+    "eidnara/context/kernel/artifacts/objects/e0/339df37537ab057a357efa434470240c27d5d1dbbccb0a7e3ce85c2957bc46": 1,
+    "eidnara/context/kernel/artifacts/objects/fd/0b3226bb50507210ea30ea2e621388d636c1092a3b71e63967c9fc74e01a6b": 1,
+    "eidnara/context/kernel/kernel.sqlite": 3
+   }
+  }
+ },
+ "pluginLog": [
+  {
+   "file": "/data/tsw/tmp/h686.6ZSzto/t/pi-1.12.0-sort/eidnara-1001/pi/data-home-ff4747fe0e2cb948/eidnara.log",
+   "bytes": 39682,
+   "lines": "[2027-01-02T07:57:25.043Z] [eidnara][pi] loaded | harness=pi | project=git:affc89c3b5e52b5e2909f6661034e8edbfa9c023 | dir=/data/tsw/tmp/h686.6ZSzto/w/pi-1.12.0-sort/repo\n[2027-01-02T07:57:25.046Z] fact fold_authority {\"kind\":\"eidnara\"}\n[2027-01-02T07:57:25.365Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=102.3 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:102.3 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:57:31.885Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=HARD reason=first_render served_from=transform in=3 out=3 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=1382 invocation_charged=494 history_budget=14625 elapsed=35.3 ms module=16.1 ms stages=prefix_guard:1.9 prepare:0.8 wire_build:0.7 wire_messages:3 serialize:0.2 transport:20.2 transport_pages:1 transport_bytes:2863 apply:2.6 other:8.9 work=scanned:0 charged:19415 retained:8282\n[2027-01-02T07:57:32.683Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=5 out=5 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=2299 invocation_charged=822 history_budget=14625 elapsed=23.5 ms module=12.6 ms stages=prefix_guard:1.5 prepare:1.6 wire_build:0.3 wire_messages:5 serialize:0.0 transport:18.4 transport_pages:1 transport_bytes:3901 apply:1.0 other:0.8 work=scanned:0 charged:33535 retained:13023\n[2027-01-02T07:57:33.489Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=7 out=7 applied=true project_memory_epoch=none row_version=4 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=3212 invocation_charged=1148 history_budget=14625 elapsed=19.0 ms module=9.2 ms stages=prefix_guard:0.9 prepare:1.5 wire_build:0.2 wire_messages:7 serialize:0.0 transport:15.0 transport_pages:1 transport_bytes:4882 apply:0.8 other:0.6 work=scanned:0 charged:47649 retained:17754\n[2027-01-02T07:57:34.300Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=9 out=9 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=4129 invocation_charged=1475 history_budget=14625 elapsed=19.3 ms module=9.6 ms stages=prefix_guard:0.9 prepare:1.5 wire_build:0.2 wire_messages:9 serialize:0.0 transport:15.3 transport_pages:1 transport_bytes:5867 apply:0.8 other:0.6 work=scanned:0 charged:61803 retained:22497\n[2027-01-02T07:57:35.117Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=11 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=5061 invocation_charged=1808 history_budget=14625 elapsed=25.8 ms module=15.8 ms stages=prefix_guard:1.1 prepare:1.6 wire_build:0.2 wire_messages:11 serialize:0.0 transport:21.6 transport_pages:1 transport_bytes:6865 apply:0.7 other:0.6 work=scanned:0 charged:76091 retained:27285\n[2027-01-02T07:57:35.923Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=13 applied=true project_memory_epoch=none row_version=7 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=5991 invocation_charged=2140 history_budget=14625 elapsed=20.9 ms module=10.8 ms stages=prefix_guard:1.0 prepare:1.6 wire_build:0.2 wire_messages:13 serialize:0.0 transport:16.8 transport_pages:1 transport_bytes:7861 apply:0.6 other:0.6 work=scanned:0 charged:90249 retained:32045\n[2027-01-02T07:57:36.735Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=15 out=15 applied=true project_memory_epoch=none row_version=8 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=6911 invocation_charged=2469 history_budget=14625 elapsed=21.2 ms module=11.2 ms stages=prefix_guard:1.2 prepare:1.5 wire_build:0.2 wire_messages:15 serialize:0.0 transport:17.0 transport_pages:1 transport_bytes:8847 apply:0.7 other:0.6 work=scanned:0 charged:104417 retained:36797\n[2027-01-02T07:57:37.549Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=17 out=17 applied=true project_memory_epoch=none row_version=9 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=7836 invocation_charged=2799 history_budget=14625 elapsed=21.7 ms module=11.6 ms stages=prefix_guard:1.2 prepare:1.6 wire_build:0.2 wire_messages:17 serialize:0.0 transport:17.3 transport_pages:1 transport_bytes:9838 apply:0.7 other:0.6 work=scanned:0 charged:118525 retained:41542\n[2027-01-02T07:57:38.361Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=19 out=19 applied=true project_memory_epoch=none row_version=10 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=8748 invocation_charged=3125 history_budget=14625 elapsed=20.9 ms module=10.8 ms stages=prefix_guard:1.2 prepare:1.5 wire_build:0.2 wire_messages:19 serialize:0.1 transport:16.6 transport_pages:1 transport_bytes:10816 apply:0.7 other:0.5 work=scanned:0 charged:132503 retained:46248\n[2027-01-02T07:57:39.175Z] [eidnara][01a2d567-3a24-7707-aa63-9bbd185038c0] rust pass: decision=SOFT+ reason=none served_from=transform in=21 out=21 applied=true project_memory_epoch=none row_version=11 emergency_wait=0.0 rediscovered=false admission=fi [cut at 6000 of 10230]"
+  }
+ ],
+ "piSessions": [
+  {
+   "file": "2027-01-02T07-57-21-829Z_01a2d567-3a24-7707-aa63-9bbd185038c0.jsonl",
+   "bytes": 34805
+  },
+  {
+   "file": "2027-01-02T07-58-33-602Z_01a2d568-5282-728c-a597-a2749230bf94.jsonl",
+   "bytes": 21195
+  }
+ ],
+ "callsByCaller": {
+  "connect": 39,
+  "refused-host": 6,
+  "conversation": 13,
+  "memory_capture": 13,
+  "block_order": 7
+ },
+ "agentsByCaller": {
+  "connect": {
+   "": 39
+  },
+  "refused-host": {
+   "": 6
+  },
+  "conversation": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 13
+  },
+  "memory_capture": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 13
+  },
+  "block_order": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.12.0": 7
+  }
+ },
+ "turns": 13,
+ "ended": "2027-01-02T07:59:34.947Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"injection_budget_tokens\": 500\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

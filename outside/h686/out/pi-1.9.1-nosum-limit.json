@@ -1,0 +1,756 @@
+{
+ "cell": "pi-1.9.1-nosum-limit",
+ "harness": "pi",
+ "harnessVersion": "1.9.1",
+ "node": "v24.24.0",
+ "build": "3bd90f28e8",
+ "dataRoot": "/data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit",
+ "configHome": "/data/tsw/tmp/h686.6ZSzto/p/pi-1.9.1-nosum/c",
+ "repo": "/data/tsw/tmp/h686.6ZSzto/w/pi-1.9.1-nosum-limit/repo",
+ "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\"\n}\n",
+ "began": "2027-01-02T07:40:28.585Z",
+ "steps": [
+  {
+   "step": "S3 opened",
+   "at": "07:40:32",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] Memory waits for a model: run eidnara setup"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "S3: waited for the daemon",
+   "at": "07:42:33",
+   "waitedMs": 121834,
+   "state": "stopped/undefined/undefined/undefined"
+  },
+  {
+   "turn": 1,
+   "session": "s3",
+   "step": "typed rule R4 (linter: quillcheck; start of the long session)",
+   "at": "07:42:35",
+   "typed": "Always run the linter named quillcheck before a commit.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:42:34",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 17141,
+     "messages": 1,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "hintBytes": 0,
+     "tags": "",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "turn": 2,
+   "session": "s3",
+   "step": "tool result TR1 (bash prints a line that was never typed: saltmarsh)",
+   "at": "07:42:36",
+   "typed": "Print the cache host.\nCALL bash {\"command\":\"echo The cache host is @hsramtlas@\"}",
+   "answered": "TOOL SAID: The cache host is saltmarsh\n",
+   "answerHas": "saltmarsh",
+   "modelWasSent": [
+    {
+     "at": "07:42:35",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 17317,
+     "messages": 3,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "reply": "tool bash {\"command\":\"echo The cache host is saltmarsh\"}",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "hintBytes": 0,
+     "tags": "",
+     "toolHas": ""
+    },
+    {
+     "at": "07:42:35",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 17608,
+     "messages": 5,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: The cache host is saltmarsh\n",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "quillcheck",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 0,
+     "hintBytes": 0,
+     "tags": "",
+     "toolHas": "saltmarsh"
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 17,
+   "session": "s3",
+   "step": "the agent's own drop (eidnara_reduce)",
+   "at": "07:43:03",
+   "typed": "Drop the first tool output.\nCALL eidnara_reduce {\"drop\":\"1\"}",
+   "answered": "NO SUCH TOOL eidnara_reduce; tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_note, todowrite",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:43:02",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 509962,
+     "messages": 15,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_reduce; tools: read, bash, edit, write, eidnara_search, eidnara_memory, eidnara_note, todowrite",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "PICOMPACT-H686",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,summary",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "turn": 18,
+   "session": "s3",
+   "step": "typed rule R5 (changelog: brindlemoor; behind the long turns)",
+   "at": "07:43:04",
+   "typed": "Always put the changelog entry under the heading brindlemoor.",
+   "answered": "Noted.",
+   "answerHas": "",
+   "modelWasSent": [
+    {
+     "at": "07:43:03",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 510224,
+     "messages": 17,
+     "tools": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "blockBytes": 0,
+     "blockAt": "",
+     "block": null,
+     "blockHas": "",
+     "requestHas": "brindlemoor,PICOMPACT-H686",
+     "summaryMarks": 0,
+     "summaryAt": "",
+     "historyBytes": 35,
+     "hintBytes": 0,
+     "tags": "session-history,summary",
+     "toolHas": ""
+    }
+   ],
+   "ownCalls": [],
+   "toldUnasked": []
+  },
+  {
+   "session": "s3",
+   "step": "S3 wait: the product's own calls behind the long session",
+   "at": "07:43:24",
+   "waitedMs": 20031,
+   "ownCalls": [
+    {
+     "at": "07:42:50",
+     "caller": "pi_compaction",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 658079,
+     "requestHas": "quillcheck,saltmarsh",
+     "reply": "PICOMPACT-H686 The user asked about several modules and the agent described each.",
+     "replyHas": "PICOMPACT-H686",
+     "replySegments": 0
+    },
+    {
+     "at": "07:42:50",
+     "caller": "pi_compaction",
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+     "bytes": 1356,
+     "requestHas": "",
+     "reply": "PICOMPACT-H686 The user asked about several modules and the agent described each.",
+     "replyHas": "PICOMPACT-H686",
+     "replySegments": 0
+    }
+   ]
+  },
+  {
+   "session": "s3",
+   "step": "S3 /eidnara-status",
+   "at": "07:43:28",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n**Compaction:** disabled (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart). Pi's own compaction, if it is on, owns the context window.\n\n### Module Cache\n- Usage: 127,491 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 127.5k / 150k usable (85.0%) — window 200k − 50k output reserve [shared_upfront]\n\nName: none\n\n### Memory Project\n- /data/tsw/tmp/h686.6ZSzto/w/pi-1.9.1-nosum-limit/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. No name is in force, so it is kept for the project, and any session of the project can be given it. 106 messages wait to be read for memory, the oldest since Jan 2, 2027, 7:42 AM. A long one counts as several. Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.",
+   "saidHas": "",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 closed; eidnara daemon status",
+   "at": "07:43:28",
+   "said": "Daemon status: running (healthy)\nData root: /data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 106, leased 0, retrying 0, paused 0, prepared 0; oldest 29 s; sampled 21 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended by a delete of their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "07:43:29",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  },
+  {
+   "step": "the data root is removed; its store.db is kept",
+   "at": "07:43:32",
+   "kept": "/data/tsw/tmp/h686.6ZSzto/keep/pi-1.9.1-nosum-limit"
+  }
+ ],
+ "fold": {
+  "foldedAtLongTurn": -1,
+  "turns": [
+   {
+    "turn": 3,
+    "long": 1,
+    "at": "07:42:38",
+    "answerChars": 81945,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:37",
+      "bytes": 17781,
+      "messages": 7,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": [
+     "[notify] Eidnara found no store at /data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit/eidnara/context and begins a new, empty one. If you had memory here before, its disk may not be mounted, or `XDG_DATA_HOME` is not set as it was then: close every harness and run `XDG_DATA_HOME='/data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit' eidnara daemon stop`. Once it says `(stopped)` or `(already_stopped)`, mount the disk or set the variable, and open the harness again. What was saved until then stays in the new store."
+    ]
+   },
+   {
+    "turn": 4,
+    "long": 2,
+    "at": "07:42:40",
+    "answerChars": 81945,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:38",
+      "bytes": 100017,
+      "messages": 11,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "long": 3,
+    "at": "07:42:41",
+    "answerChars": 81945,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:40",
+      "bytes": 182095,
+      "messages": 13,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "long": 4,
+    "at": "07:42:43",
+    "answerChars": 81945,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:41",
+      "bytes": 264173,
+      "messages": 15,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "long": 5,
+    "at": "07:42:45",
+    "answerChars": 81945,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:43",
+      "bytes": 346251,
+      "messages": 17,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "long": 6,
+    "at": "07:42:46",
+    "answerChars": 81945,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:45",
+      "bytes": 428329,
+      "messages": 19,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 9,
+    "long": 7,
+    "at": "07:42:48",
+    "answerChars": 81945,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:46",
+      "bytes": 510407,
+      "messages": 21,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 10,
+    "long": 8,
+    "at": "07:42:49",
+    "answerChars": 81945,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:48",
+      "bytes": 592485,
+      "messages": 23,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 11,
+    "long": 9,
+    "at": "07:42:51",
+    "answerChars": 81945,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sam",
+    "requests": [
+     {
+      "at": "07:42:50",
+      "bytes": 674563,
+      "messages": 25,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "quillcheck,saltmarsh",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [
+     {
+      "at": "07:42:50",
+      "caller": "pi_compaction",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+      "bytes": 658079,
+      "requestHas": "quillcheck,saltmarsh",
+      "reply": "PICOMPACT-H686 The user asked about several modules and the agent described each.",
+      "replyHas": "PICOMPACT-H686",
+      "replySegments": 0
+     },
+     {
+      "at": "07:42:50",
+      "caller": "pi_compaction",
+      "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1",
+      "bytes": 1356,
+      "requestHas": "",
+      "reply": "PICOMPACT-H686 The user asked about several modules and the agent described each.",
+      "replyHas": "PICOMPACT-H686",
+      "replySegments": 0
+     }
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 12,
+    "long": 10,
+    "at": "07:42:53",
+    "answerChars": 81926,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:42:51",
+      "bytes": 99642,
+      "messages": 5,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "PICOMPACT-H686",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "long": 11,
+    "at": "07:42:54",
+    "answerChars": 81926,
+    "answerHead": "The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:42:53",
+      "bytes": 181703,
+      "messages": 7,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "PICOMPACT-H686",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "long": 12,
+    "at": "07:42:56",
+    "answerChars": 81926,
+    "answerHead": "The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:42:54",
+      "bytes": 263764,
+      "messages": 9,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "PICOMPACT-H686",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "long": 13,
+    "at": "07:42:58",
+    "answerChars": 81926,
+    "answerHead": "The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:42:56",
+      "bytes": 345825,
+      "messages": 11,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "PICOMPACT-H686",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "long": 14,
+    "at": "07:42:59",
+    "answerChars": 81926,
+    "answerHead": "The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the sa",
+    "requests": [
+     {
+      "at": "07:42:58",
+      "bytes": 427886,
+      "messages": 13,
+      "summaryMarks": 0,
+      "summaryAt": "",
+      "requestHas": "PICOMPACT-H686",
+      "blockBytes": 0,
+      "eidnaraTools": [
+       "eidnara_search",
+       "eidnara_memory",
+       "eidnara_note",
+       "todowrite"
+      ]
+     }
+    ],
+    "ownCalls": [],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "doctor": "◆  PASS Pi 1.9.1 detected at /data/tsw/tmp/h686.6ZSzto/harness/pi-1.9.1/node_modules/.bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n▲  WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 from nodejs.org, and this one does not bring them: this is Pi 1.9.1. Without a Pi of its own the daemon does not fold history or sort memories for Pi sessions. To fetch one, run `eidnara setup --harness pi`, which leaves your Pi and your Node.js as they are.\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 f979359d0bac4fae0dbd3cbab54db905042018a49595b9f3bd7bd72f94b0da7a)\n◆  PASS Pi settings found at /data/tsw/tmp/h686.6ZSzto/p/pi-1.9.1-nosum/h/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h686.6ZSzto/i/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h686.6ZSzto/p/pi-1.9.1-nosum/c/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h686.6ZSzto/w/pi-1.9.1-nosum-limit/repo/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h686.6ZSzto/w/pi-1.9.1-nosum-limit/repo. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.\n▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h686.6ZSzto/t/pi-1.9.1-nosum-limit/eidnara-1001/pi/data-home-4534043bf77b64d5/eidnara.log (47 KB)\n●  INFO Last plugin log line: [2027-01-02T07:43:28.355Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n●  INFO A store from before stands at /data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit/eidnara/context/store.db, last written on Jan 2, 2027: this install uses it where it can open it, and sessions get what it holds while Eidnara is on. The README's \"Removing what Eidnara stored\" says how to begin without it.\n│  Summary: PASS 8 / WARN 2 / FAIL 0\n└  Nothing failed, but 2 warnings stand above. Look for WARN.",
+ "daemonStatusJson": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":true,\"state\":\"running\",\"reason\":\"healthy\",\"remediation\":null,\"effects\":null,\"readiness\":{\"transport\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"storage\":{\"state\":\"ready\",\"reason\":\"healthy\"},\"local_embeddings\":{\"state\":\"idle\",\"reason\":\"healthy\"},\"kernel\":{\"state\":\"ready\",\"reason\":\"healthy\"}},\"checks\":[{\"id\":\"compatibility.daemon\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.epochs\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"compatibility.modules\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.kernel\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.local_embeddings\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.storage\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"readiness.transport\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":\"eidnara-host/0.1.0\",\"wire\":\"7bc34812d5489dc4e72870f1862a29076966a0bf3f069effb14d42c9845bea60\",\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"},\"network\":{\"taken\":[\"HTTPS_PROXY\",\"NODE_EXTRA_CA_CERTS\"],\"left_out\":{}},\"bedrock_endpoint\":null,\"aws_credentials\":{\"kind\":\"environment\",\"state\":\"ready\",\"consecutive_failures\":0},\"memory_capture\":{\"waiting\":106,\"leased\":0,\"retrying\":0,\"paused\":0,\"prepared\":0,\"oldest_pending_age_ms\":29772,\"next_pause_end_in_ms\":0,\"stored\":0,\"given_up\":0,\"ended\":0,\"refused\":0,\"sampled_at_ms\":1798875787004}}\n",
+ "piRunner": "total 0\ndrwx------. 9 tsw tsw 136 Jan  2 07:42 .\ndrwx------. 4 tsw tsw  50 Jan  2 07:42 ..\ndrwx------. 4 tsw tsw 123 Jan  2 07:42 context\ndrwx------. 2 tsw tsw 131 Jan  2 07:42 harness-closures\ndrwx------. 3 tsw tsw  19 Jan  2 07:42 host-bootstrap\ndrwx------. 4 tsw tsw  78 Jan  2 07:42 lifecycle\ndrwx------. 3 tsw tsw  18 Jan  2 07:42 model_execution\ndrwx------. 2 tsw tsw  74 Jan  2 07:42 run\ndrwx------. 2 tsw tsw   6 Jan  2 07:42 sqlite-tmp\nls: cannot access '/data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit/eidnara/pi-runner': No such file or directory\n/data/tsw/tmp/h686.6ZSzto/d/pi-1.9.1-nosum-limit/eidnara/harness-closures\n",
+ "rows": {
+  "captureJobs": "assistant\twaiting\t88\t1147302\t0\t\nuser\twaiting\t18\t924\t0",
+  "historySegments": "",
+  "notes": "0",
+  "tables": 55
+ },
+ "store": {
+  "filesRead": 24,
+  "byWord": {
+   "quillcheck": {
+    "eidnara/context/store.db": 1
+   },
+   "brindlemoor": {
+    "eidnara/context/store.db": 1
+   },
+   "saltmarsh": {
+    "eidnara/context/store.db": 1
+   }
+  }
+ },
+ "pluginLog": [
+  {
+   "file": "/data/tsw/tmp/h686.6ZSzto/t/pi-1.9.1-nosum-limit/eidnara-1001/pi/data-home-4534043bf77b64d5/eidnara.log",
+   "bytes": 47712,
+   "lines": "[2027-01-02T07:40:31.982Z] [eidnara][pi] loaded | harness=pi | project=git:1891fd471433cfbed07531fe856dc2c03824dc67 | dir=/data/tsw/tmp/h686.6ZSzto/w/pi-1.9.1-nosum-limit/repo\n[2027-01-02T07:40:31.986Z] fact fold_authority {\"kind\":\"native\"}\n[2027-01-02T07:42:34.142Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=1 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=101.6 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:101.6 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:42:35.141Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=3 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=99.4 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:99.4 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:42:35.267Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=5 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=99.2 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:99.2 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:42:37.049Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=declined:discovery_declined reason=none served_from=raw in=0 out=7 applied=false project_memory_epoch=none row_version=0 emergency_wait=0.0 rediscovered=false admission=none invocation_bytes=0 invocation_charged=0 history_budget=none elapsed=1000.5 ms module=0.0 ms stages=prefix_guard:0.0 prepare:0.0 wire_build:0.0 wire_messages:0 serialize:0.0 transport:0.0 transport_pages:0 transport_bytes:0 apply:0.0 other:1000.5 work=scanned:0 charged:0 retained:0\n[2027-01-02T07:42:38.689Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=HARD reason=first_render served_from=transform in=9 out=9 applied=true project_memory_epoch=none row_version=1 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=85739 invocation_charged=30622 history_budget=14625 elapsed=29.3 ms module=11.0 ms stages=prefix_guard:4.6 prepare:0.8 wire_build:1.0 wire_messages:9 serialize:0.4 transport:13.9 transport_pages:1 transport_bytes:87128 apply:2.8 other:5.9 work=scanned:0 charged:876737 retained:268311\n[2027-01-02T07:42:40.289Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=11 out=11 applied=true project_memory_epoch=none row_version=2 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=168448 invocation_charged=60160 history_budget=14625 elapsed=20.1 ms module=8.3 ms stages=prefix_guard:2.5 prepare:1.2 wire_build:0.5 wire_messages:11 serialize:0.4 transport:13.7 transport_pages:1 transport_bytes:169893 apply:1.1 other:0.8 work=scanned:0 charged:1708243 retained:518552\n[2027-01-02T07:42:41.895Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=13 out=13 applied=true project_memory_epoch=none row_version=3 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=251147 invocation_charged=89697 history_budget=14625 elapsed=18.0 ms module=8.8 ms stages=prefix_guard:1.8 prepare:0.9 wire_build:0.5 wire_messages:13 serialize:0.5 transport:12.9 transport_pages:1 transport_bytes:252594 apply:0.8 other:0.6 work=scanned:0 charged:2539765 retained:768783\n[2027-01-02T07:42:43.504Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=15 out=15 applied=true project_memory_epoch=none row_version=4 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=333856 invocation_charged=119235 history_budget=14625 elapsed=19.3 ms module=8.4 ms stages=prefix_guard:2.0 prepare:0.9 wire_build:0.4 wire_messages:15 serialize:0.6 transport:13.5 transport_pages:1 transport_bytes:335305 apply:1.2 other:0.7 work=scanned:0 charged:3371287 retained:1019024\n[2027-01-02T07:42:45.113Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=17 out=17 applied=true project_memory_epoch=none row_version=5 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=416566 invocation_charged=148774 history_budget=14625 elapsed=19.5 ms module=9.0 ms stages=prefix_guard:2.2 prepare:1.8 wire_build:0.4 wire_messages:17 serialize:0.8 transport:12.9 transport_pages:1 transport_bytes:418017 apply:0.9 other:0.6 work=scanned:0 charged:4202809 retained:1269266\n[2027-01-02T07:42:46.720Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=19 out=19 applied=true project_memory_epoch=none row_version=6 emergency_wait=0.0 rediscovered=false admission=fits invocation_bytes=499267 invocation_charged=178310 history_budget=14625 elapsed=17.5 ms module=7.7 ms stages=prefix_guard:2.2 prepare:0.8 wire_build:0.4 wire_messages:19 serialize:1.0 transport:11.6 transport_pages:1 transport_bytes:500721 apply:0.9 other:0.5 work=scanned:0 charged:5034331 retained:1519499\n[2027-01-02T07:42:48.328Z] [eidnara][01a2d557-c4e5-7311-b2a5-5da1afe76215] rust pass: decision=SOFT+ reason=none served_from=transform in=21 out=21 applied=true project_memory_epoch=none row_version=7 em [cut at 6000 of 12129]"
+  }
+ ],
+ "piSessions": [
+  {
+   "file": "2027-01-02T07-40-28-774Z_01a2d557-c4e5-7311-b2a5-5da1afe76215.jsonl",
+   "bytes": 1197974
+  }
+ ],
+ "callsByCaller": {
+  "connect": 24,
+  "refused-host": 3,
+  "conversation": 19,
+  "pi_compaction": 2
+ },
+ "agentsByCaller": {
+  "connect": {
+   "": 24
+  },
+  "refused-host": {
+   "": 3
+  },
+  "conversation": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1": 19
+  },
+  "pi_compaction": {
+   "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.9.1": 2
+  }
+ },
+ "turns": 18,
+ "ended": "2027-01-02T07:43:32.321Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\"\n}\n"
+}

@@ -1,0 +1,1 @@
+[{"after":"eidnara: 0","send":"Hello."},{"after":"Hello.","send":"<ENTER>"},{"after":"Noted.","send":"/eidnara-status"},{"after":"/eidnara-status","send":"<ENTER>"},{"after":"Model calls of Eidnara","send":"<CTRL-D>"},{"after":"","send":"<CTRL-C>"},{"after":"","send":"<CTRL-C>"}]
