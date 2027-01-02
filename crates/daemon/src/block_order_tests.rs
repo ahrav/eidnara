@@ -692,6 +692,35 @@ async fn a_run_begins_no_call_without_a_route_of_its_project_and_a_later_run_ask
     assert_eq!(stored_marks(&handler, &project).len(), 43);
 }
 
+/// The last session of the project closes behind the run's last look for it, while the call's route opens: the connect and
+/// two reads of the store lie between that look and the send. Nothing is sent, and the run of the next session's drain asks
+/// about the same rows.
+#[tokio::test]
+async fn a_call_whose_project_closes_ahead_of_its_send_is_not_sent() {
+    let (handler, producer, _dir, project) = project().await;
+    seed(&handler, &project, 0..2);
+    script(&producer, "1 standing\n2 standing\n");
+    producer.block_route.store(true, Ordering::SeqCst);
+    drained_next(&handler).await;
+    wait_for_count(&producer.routes, 1).await;
+    for channel in [7, WRITER] {
+        handler.unbind_route(test_route(channel));
+    }
+    producer.block_route.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+    settle(&handler).await;
+    assert_eq!(attempts(&producer).len(), 0, "nobody is there");
+    assert!(handler.block_order.failed().is_empty());
+
+    bind(&handler, WRITER, &project, "writer", capture_config());
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let calls = attempts(&producer);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].prompt, numbered(&[convention(0), convention(1)]));
+    assert_eq!(stored_marks(&handler, &project).len(), 2);
+}
+
 /// The same inside the halves of a refused batch, where the sessions close during the refused call or during the call
 /// of its first half, which marks one of its two rows. The run asks about no further half, that half's mark is
 /// recorded, and the run of the next session's drain asks about the halves that were not asked about and no other row.

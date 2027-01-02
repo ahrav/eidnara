@@ -774,6 +774,15 @@ impl Supervisor {
     /// overwritten.
     pub async fn cancel(&self, key: &SessionKey, run_id: &str) -> Result<(), RequestError> {
         let _command = self.command_permit()?;
+        self.stop(run_id, Some(key)).await
+    }
+
+    /// [`Self::cancel`] for the daemon itself, which wrote `run_id` down when the host took the run. A local API: it takes no place of the public command callbacks, so a host that is asked for too much at once refuses no end of a run, and one that waits for a backend permit never starts. It goes by the run ID alone, which no other run of any process has.
+    pub async fn end(&self, run_id: &str) -> Result<(), RequestError> {
+        self.stop(run_id, None).await
+    }
+
+    async fn stop(&self, run_id: &str, key: Option<&SessionKey>) -> Result<(), RequestError> {
         let run = {
             let mut released = Released::default();
             let mut index = lock_index(&self.inner);
@@ -785,7 +794,7 @@ impl Supervisor {
             index
                 .runs
                 .get(run_id)
-                .filter(|run| run.key.is_public(key))
+                .filter(|run| key.is_none_or(|key| run.key.is_public(key)))
                 .cloned()
         };
         let Some(run) = run else { return Ok(()) };

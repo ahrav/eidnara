@@ -732,8 +732,7 @@ async fn a_killed_harness_leaves_the_run_of_its_summary_two_minutes() {
     };
     tokio::time::pause();
     // The route closed between the two readings of the clock, however long the host took to tell of it.
-    let due = core.live_history_summarizer_sessions.lock().unwrap()["ses"].ends_at;
-    let due = due.expect("the close set the run's instant");
+    let due = core.routeless_sessions.lock().unwrap()["ses"];
     let bound = Duration::from_secs(120);
     assert!((before + bound..=after + bound).contains(&due));
     pass(due - tokio::time::Instant::now() - Duration::from_millis(1)).await;

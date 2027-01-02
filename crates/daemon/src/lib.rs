@@ -3290,6 +3290,9 @@ pub struct HandlerCore {
     #[cfg(test)]
     pasted_text_switch: Arc<std::sync::atomic::AtomicBool>,
     reattaching_sessions: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    /// Each session whose last route has closed while it had a run, by the end of the two minutes that the run has from there. A later close sets a later end, and the wait that comes due at it takes the entry away.
+    routeless_sessions: Arc<Mutex<HashMap<String, tokio::time::Instant>>>,
+    host_runs: Arc<history_summarizer::HostRuns>,
     live_history_summarizer_sessions: Arc<Mutex<HashMap<String, LiveHistorySummarizerSession>>>,
     wrapup_sessions: Arc<Mutex<HashMap<String, LiveWrapupSession>>>,
     recomp_sessions: Arc<Mutex<HashSet<String>>>,
@@ -3667,8 +3670,6 @@ struct LiveHistorySummarizerSession {
     wrapup_generation: Option<u64>,
     /// Cancelled by the pass that retires the snapshot of `wrapup_generation`. The run then ends.
     retired: CancellationToken,
-    /// When `retired` is cancelled too, for a session whose last route has closed and that has none by then.
-    ends_at: Option<tokio::time::Instant>,
     /// Set by the first Emergency95 pass that waits for this run, be it one that meets the run alive or the one that starts
     /// it with time left. No later pass waits for it at that place.
     waited_for: bool,
@@ -3945,6 +3946,7 @@ struct HistorySummarizerFiringTask {
     provider_addresses: StatedAddresses,
     /// `provider_timeouts_ms` of the pass that the firing is made from.
     provider_timeouts: transform::ProviderTimeouts,
+    host_runs: Arc<history_summarizer::HostRuns>,
     /// The MemoryReviewer handoff an accepted fact set is reserved and staged through; `None` when the Kernel is unavailable, which publication records as a nonadmission.
     memory_reviewer_handoff: Option<memory_reviewer::handoff::HandoffTarget>,
     /// Set once a producer run starts, so an inline caller can tell a started firing from one that failed to connect, start, or claim the state.
@@ -4611,6 +4613,8 @@ impl Handler {
             #[cfg(test)]
             pasted_text_switch: Arc::default(),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
+            routeless_sessions: Arc::default(),
+            host_runs: Arc::default(),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
             recomp_sessions: Arc::new(Mutex::new(HashSet::new())),
@@ -5336,6 +5340,8 @@ impl Handler {
             },
             fixed_config: Some(config),
             reattaching_sessions: Arc::new(Mutex::new(HashMap::new())),
+            routeless_sessions: Arc::default(),
+            host_runs: Arc::default(),
             live_history_summarizer_sessions: Arc::new(Mutex::new(HashMap::new())),
             wrapup_sessions: Arc::new(Mutex::new(HashMap::new())),
             recomp_sessions: Arc::new(Mutex::new(HashSet::new())),
@@ -5822,26 +5828,66 @@ impl HandlerCore {
         }
     }
 
-    /// Retires the live run of `session`, whose last route has closed, [`history_summarizer::ROUTELESS_RUN_BOUND`] later,
-    /// where no route of it stands then and none has closed since. The caller holds the lock of the bindings and the wait
+    /// Ends the run of `session`, whose last route has closed, [`history_summarizer::ROUTELESS_RUN_BOUND`] later, where no
+    /// route of it stands then and none has closed since: that of its live firing, which is retired, one that a pass took up
+    /// again, or one that the host still has and nobody here follows. The caller holds the lock of the bindings and the wait
     /// decides under it, so neither sees the other's half. The daemon's end ends the wait.
     fn bound_routeless_run(&self, session: String) {
-        let due = tokio::time::Instant::now() + history_summarizer::ROUTELESS_RUN_BOUND;
         let live = Arc::clone(&self.live_history_summarizer_sessions);
-        let mut runs = live.lock().expect("live history_summarizer mutex");
-        let is_alive = runs.get_mut(&session).map(|run| run.ends_at = Some(due));
-        drop(runs);
+        let reattaching = Arc::clone(&self.reattaching_sessions);
+        let (closes, host_runs) = (
+            Arc::clone(&self.routeless_sessions),
+            Arc::clone(&self.host_runs),
+        );
+        let runs = live.lock().expect("live history_summarizer mutex");
+        let followed = reattaching.lock().expect("reattach mutex");
+        let has_run = runs.contains_key(&session) || followed.contains_key(&session);
+        drop((runs, followed));
+        if !has_run && host_runs.of(&session).is_none() {
+            return;
+        }
+        let due = tokio::time::Instant::now() + history_summarizer::ROUTELESS_RUN_BOUND;
+        let mut latest = closes.lock().expect("routeless sessions mutex");
+        latest.insert(session.clone(), due);
+        drop(latest);
         let (routes, cancel) = (Arc::clone(&self.bindings), self.cancel.clone());
+        let (store, supervisor) = (self.store(), Arc::clone(&self.usage_supervisor));
         let wait = async move {
             let bound = tokio::time::sleep_until(due);
             cancel.run_until_cancelled(bound).await?;
-            let held = |bound: &SessionBinding| bound.session == session;
-            let routes = routes.lock().expect("bindings mutex");
-            let runs = live.lock().expect("live history_summarizer mutex");
-            let run = runs.get(&session).filter(|run| run.ends_at == Some(due))?;
-            (!routes.values().any(held)).then(|| run.retired.cancel())
+            {
+                let routes = routes.lock().expect("bindings mutex");
+                let mut latest = closes.lock().expect("routeless sessions mutex");
+                latest.get(&session).filter(|latest| **latest == due)?;
+                latest.remove(&session);
+                if routes.values().any(|bound| bound.session == session) {
+                    return None;
+                }
+                let runs = live.lock().expect("live history_summarizer mutex");
+                if let Some(run) = runs.get(&session) {
+                    run.retired.cancel();
+                    return None;
+                }
+                let followed = reattaching.lock().expect("reattach mutex");
+                followed.get(&session).map(CancellationToken::cancel);
+            }
+            if let (Some(run), Some(supervisor)) = (host_runs.of(&session), supervisor.get()) {
+                match supervisor.end(&run.run_id).await {
+                    Ok(()) => host_runs.over(&session),
+                    Err(error) => reportln!(
+                        "daemon: history_summarizer run {} not ended for {session}: {}",
+                        run.run_id,
+                        error.message
+                    ),
+                }
+            }
+            history_summarizer::free_routeless_row(store.as_ref()?, &session)
+                .inspect_err(|error| {
+                    reportln!("daemon: history_summarizer row not freed for {session}: {error}")
+                })
+                .ok()
         };
-        let _ = is_alive.and_then(|()| self.spawn_module_task(wait));
+        let _ = self.spawn_module_task(wait);
     }
 
     /// What `memory.capture` holds back on `channel`, where that route is still bound.
@@ -6602,6 +6648,16 @@ impl HandlerCore {
         session_id: &str,
         wrapup_generation: Option<u64>,
     ) -> LiveHistorySummarizerSessionClaim {
+        // Where the session's last route has closed under the pass, no run begins: nobody is there for it, or reads this answer. A close looks for the live run under this lock, so it finds the run or is seen here.
+        let routes = self.bindings.lock().expect("bindings mutex");
+        if !routes.values().any(|bound| bound.session == session_id) {
+            let over = Arc::new(Notify::new());
+            over.notify_one();
+            return LiveHistorySummarizerSessionClaim::Busy(
+                Arc::new(()),
+                Box::pin(over.notified_owned()),
+            );
+        }
         let mut live = self
             .live_history_summarizer_sessions
             .lock()
@@ -6624,7 +6680,6 @@ impl HandlerCore {
                 cancel: cancel.clone(),
                 wrapup_generation,
                 retired: retired.clone(),
-                ends_at: None,
                 waited_for: false,
             },
         );
@@ -6815,6 +6870,7 @@ impl HandlerCore {
         match phase {
             HistorySummarizerPhase::AwaitingProducer => {
                 let factory = Arc::clone(&self.producer_factory);
+                let host_runs = Arc::clone(&self.host_runs);
                 let project_root = binding.project_root.clone();
                 let live: Vec<_> = projection
                     .blocks
@@ -6955,6 +7011,7 @@ impl HandlerCore {
                                 memory_reviewer_handoff: memory_reviewer_handoff.as_ref(),
                                 cancelled: Some(&cancel),
                                 summarizer_run: Some(&summarizer_run),
+                                host_runs: Some(&host_runs),
                             },
                         );
                         reattach.await
@@ -7656,6 +7713,7 @@ impl HandlerCore {
                 credential_fingerprints: binding.credential_fingerprints.clone(),
                 provider_addresses: binding.provider_addresses.clone(),
                 provider_timeouts: parsed.provider_timeouts,
+                host_runs: Arc::clone(&self.host_runs),
                 publication_fence: None,
                 memory_reviewer_handoff,
                 producer_started: Arc::default(),
@@ -7856,6 +7914,7 @@ impl HandlerCore {
             credential_fingerprints: binding.credential_fingerprints.clone(),
             provider_addresses: binding.provider_addresses.clone(),
             provider_timeouts: parsed.provider_timeouts,
+            host_runs: Arc::clone(&self.host_runs),
             publication_fence: None,
             memory_reviewer_handoff,
             producer_started: Arc::default(),
@@ -7941,6 +8000,7 @@ impl HandlerCore {
             credential_fingerprints,
             provider_addresses,
             provider_timeouts,
+            host_runs,
             memory_reviewer_handoff,
             producer_started,
             trigger,
@@ -7982,6 +8042,8 @@ impl HandlerCore {
                 request.summarizer_run = Some(&summarizer_run);
                 request.usage_scope = usage_scope.as_ref();
                 request.provider_timeouts = provider_timeouts;
+                request.host_runs =
+                    Some(&*host_runs).filter(|_| firing.placeholder_output.is_none());
                 run_history_summarizer_firing(&mut *producer, request).await
             }
             Err(err) => {
@@ -22471,6 +22533,8 @@ mod tests {
     mod contract_host_capture_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
+    #[path = "host_limit_tests.rs"]
+    mod host_limit_tests;
     #[path = "memory_auto_delivery_tests.rs"]
     pub(crate) mod memory_auto_delivery_tests;
     #[path = "memory_off_tests.rs"]
@@ -62687,6 +62751,7 @@ mod tests {
     async fn live_history_summarizer_session_installs_the_completion_notify_before_busy_is_visible()
     {
         let handler = Handler::new();
+        handler.bind_route(test_route(7), binding("/a-project", "ses"));
         let guard = match handler.try_claim_live_history_summarizer_session("ses", None) {
             LiveHistorySummarizerSessionClaim::Acquired(guard) => guard,
             LiveHistorySummarizerSessionClaim::Busy(..) => {
@@ -62722,7 +62787,6 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
-                ends_at: None,
                 waited_for: false,
             },
         );
@@ -62745,7 +62809,6 @@ mod tests {
                 cancel: CancellationToken::new(),
                 wrapup_generation: None,
                 retired: CancellationToken::new(),
-                ends_at: None,
                 waited_for: false,
             },
         );
@@ -65166,9 +65229,9 @@ mod tests {
         assert_eq!(store.load_history_segments("ses").unwrap(), []);
     }
 
-    /// A run that the daemon takes up again behind a restart knows no pass, so it is waited for by the daemon's bound alone, whatever limits the pass brings that finds it: its answer comes long behind the limit for its model's provider and is stored.
+    /// A run that this process did not begin goes by no limit of the pass that finds it: its answer comes long behind the limit for its model's provider and is stored. The daemon's own host has no such run, since its runs end with the process.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_run_taken_up_behind_a_restart_waits_by_the_daemons_bound() {
+    async fn a_run_that_this_process_did_not_begin_goes_by_no_limit_of_the_pass_that_finds_it() {
         let producer = Arc::new(ProducerState::default());
         producer.block_output.store(true, Ordering::SeqCst);
         let config = DaemonConfig {

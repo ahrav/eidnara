@@ -1034,6 +1034,7 @@ impl AssembledHistorySummarizerFiring {
             presented_token_budget: self.token_budget,
             configured_token_budget: self.configured_token_budget,
             provider_timeouts: Default::default(),
+            host_runs: None,
             trigger,
         }
     }

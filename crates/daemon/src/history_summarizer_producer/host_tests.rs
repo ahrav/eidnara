@@ -356,6 +356,177 @@ async fn a_run_of_the_daemons_factory_states_the_addresses_that_it_was_given() {
     host.end().await;
 }
 
+/// A model that works until `let_go`, whatever cancel comes, as a harness whose child does not end.
+struct Held {
+    begun: Arc<Mutex<Vec<String>>>,
+    let_go: CancellationToken,
+}
+
+impl LlmExecutionBackend for Held {
+    fn execute(
+        &self,
+        request: BackendRequest,
+        _: EventSink,
+        _: CancellationToken,
+    ) -> BackendFuture {
+        self.begun.lock().unwrap().push(request.run_id);
+        let let_go = self.let_go.clone();
+        Box::pin(async move {
+            let_go.cancelled().await;
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Completed,
+            }
+        })
+    }
+}
+
+/// Eight runs hold every place for a harness, so a ninth waits in the host's queue, and as many requests as the host answers at once wait for the end of the first. The daemon ends the ninth all the same: its cancel is confirmed, and no model is asked once the places are free. It rejects a cancel that has to find a place among the host's command callbacks.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_that_waits_in_the_hosts_queue_ends_by_its_cancel_however_busy_the_host_is() {
+    use host_runtime::model_execution::backend::Harness;
+    use host_runtime::model_execution::config::{MAX_BACKEND_PROCESSES, MAX_COMMAND_CALLBACKS};
+    let (begun, let_go) = (Arc::default(), CancellationToken::new());
+    let backend = Held {
+        begun: Arc::clone(&begun),
+        let_go: let_go.clone(),
+    };
+    let host = TestHost::start_host(Some(Arc::new(backend))).await;
+    let factory = host.producer_factory();
+    let (claims, addresses) = (BTreeMap::new(), StatedAddresses::default());
+    let mut runs = Vec::new();
+    for session in 0..=MAX_BACKEND_PROCESSES {
+        let connect = factory.connect(host.root.path(), "opencode", &claims, &addresses);
+        let mut producer = connect.await.unwrap();
+        let session = format!("a session {session}");
+        let run = producer.start(&session, "", "a prompt", "anthropic/model");
+        let run = run.await.unwrap().run_id;
+        runs.push((producer, session, run));
+    }
+    let supervisor = host.supervisor.clone().expect("a model host");
+    let first = SessionKey {
+        project_root: host.root.path().to_owned(),
+        harness: Harness::parse("opencode").unwrap(),
+        session: runs[0].1.clone(),
+        principal: None,
+    };
+    let asked: Vec<_> = (0..MAX_COMMAND_CALLBACKS)
+        .map(|_| {
+            let (supervisor, key) = (Arc::clone(&supervisor), first.clone());
+            let run = runs[0].2.clone();
+            tokio::spawn(async move { supervisor.cancel(&key, &run).await })
+        })
+        .collect();
+    while supervisor.metrics().free_command_permits > 0 {
+        tokio::task::yield_now().await;
+    }
+
+    let (mut producer, _, queued) = runs.pop().unwrap();
+    let ended = producer.cancel(&queued).await;
+    let_go.cancel();
+    for cancel in asked {
+        cancel.await.unwrap().unwrap();
+    }
+    while supervisor.metrics().free_run_slots < 32 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let begun = begun.lock().unwrap().clone();
+    assert!(!begun.contains(&queued), "its model was asked: {ended:?}");
+    ended.expect("the host confirms the end");
+    assert_eq!(begun.len(), MAX_BACKEND_PROCESSES);
+    drop((producer, runs));
+    host.end().await;
+}
+
+/// A daemon that is started again has its host started again with it. The model of a run at the first one is told to end with it, and the second one has no such run: the daemon finds nothing to take up again, and nothing goes on without a limit.
+#[tokio::test(flavor = "current_thread")]
+async fn a_restart_ends_each_run_of_the_host_and_the_next_host_knows_none() {
+    let first = TestHost::start_host(Some(Arc::new(Leaves("the run was told to end")))).await;
+    let (claims, addresses) = (BTreeMap::new(), StatedAddresses::default());
+    let factory = first.producer_factory();
+    let connect = factory.connect(first.root.path(), "opencode", &claims, &addresses);
+    let mut producer = connect.await.unwrap();
+    let run = producer.start("a session", "", "a prompt", "anthropic/model");
+    let run = run.await.unwrap().run_id;
+    let supervisor = first.supervisor.clone().expect("a model host");
+    while supervisor.metrics().free_backend_permits == 8 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    drop(producer);
+    // The host ends once the model's task has, and that ends by its cancel alone.
+    first.end().await;
+    assert_eq!(supervisor.metrics().live_runs, 0);
+
+    let second = TestHost::start_host(Some(Arc::new(Leaves("unused")))).await;
+    let factory = second.producer_factory();
+    let connect = factory.connect(second.root.path(), "opencode", &claims, &addresses);
+    let mut producer = connect.await.unwrap();
+    producer.bind_session("a session").await.unwrap();
+    let found = producer.status(&run).await.unwrap();
+    assert!(matches!(found, RunState::Missing { .. }), "{found:?}");
+    drop(producer);
+    second.end().await;
+}
+
+/// A model that ends with its cancel and leaves what its words say.
+struct Leaves(&'static str);
+
+impl LlmExecutionBackend for Leaves {
+    fn execute(&self, _: BackendRequest, _: EventSink, cancel: CancellationToken) -> BackendFuture {
+        use host_runtime::model_execution::backend::{BackendError, ErrorClass};
+        let error = BackendError {
+            class: ErrorClass::Permanent,
+            message: self.0.to_owned(),
+            retry_after_secs: None,
+            provider_code: None,
+        };
+        let unproven = self.0 == UNPROVEN;
+        Box::pin(async move {
+            cancel.cancelled().await;
+            match unproven {
+                true => BackendTerminal::FailedUnresolved(error),
+                false => BackendTerminal::Failed(error),
+            }
+        })
+    }
+}
+
+const UNPROVEN: &str = "process group teardown was not confirmed";
+
+/// A run that left a file or a record on the disk is over, so its cancel is confirmed and the next model can be asked. One whose process cannot be shown to have ended is not.
+#[tokio::test(flavor = "current_thread")]
+async fn a_cancel_is_confirmed_once_the_runs_work_is_over_whatever_it_left() {
+    for (words, confirmed) in [
+        (
+            "pi run stopped; additionally sensitive temp cleanup failed (PermissionDenied)",
+            true,
+        ),
+        (
+            "pi backend could not remove its crash-ownership record",
+            true,
+        ),
+        (UNPROVEN, false),
+    ] {
+        let host = TestHost::start_host(Some(Arc::new(Leaves(words)))).await;
+        let factory = host.producer_factory();
+        let (claims, addresses) = (BTreeMap::new(), StatedAddresses::default());
+        let connect = factory.connect(host.root.path(), "opencode", &claims, &addresses);
+        let mut producer = connect.await.unwrap();
+        let run = producer.start("a session", "", "a prompt", "anthropic/model");
+        let run = run.await.unwrap().run_id;
+        // It works once it has the place that it was queued for.
+        let supervisor = host.supervisor.clone().expect("a model host");
+        while supervisor.metrics().free_backend_permits == 8 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let ended = producer.cancel(&run).await;
+        assert_eq!(ended.is_ok(), confirmed, "{words}: {ended:?}");
+        drop(producer);
+        // A host that cannot show the end of a run reports its own end as unclean.
+        host.stop.cancel();
+        let _ = host.host.await.unwrap();
+    }
+}
+
 /// The connection cannot be had while another run dials it or closes it. A run waits for that no longer than a connect
 /// takes, and fails as one that has sent nothing.
 #[tokio::test(start_paused = true)]

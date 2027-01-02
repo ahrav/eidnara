@@ -39,7 +39,7 @@ const DEFAULT_RUNNER_MODULE_ID: &str = "model_execution";
 pub(crate) const HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS: u32 = 32_000;
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const DEFAULT_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
-pub(crate) const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
+const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub const ERROR_CLASS_WIRE_SET: [&str; 4] = [
     ErrorClass::Transient.as_wire_str(),
@@ -1244,7 +1244,28 @@ impl HistorySummarizerProducer {
         classify_run_state(run_id, &response)
     }
 
+    /// Ends the run and waits until it is over. Where the host is this process, it is asked without a route, a connection or a place among its command callbacks, so none of these refuses the end: a run that waits in the host's queue is over at once, and only the end of a harness's child is waited for.
     pub async fn cancel(&mut self, run_id: &str) -> Result<(), HistorySummarizerProducerError> {
+        if let Some(supervisor) = &self.usage_supervisor {
+            let ended = tokio::time::timeout(self.config.request_timeout, supervisor.end(run_id));
+            let ended = ended
+                .await
+                .map_err(|_| HistorySummarizerProducerError::TimedOut)?;
+            // An end that is not proven outranks what the run left on the disk, so behind these two its work is over.
+            if let Err(left) = &ended
+                && matches!(left.code, "cleanup_unconfirmed" | "record_unconfirmed")
+            {
+                reportln!("daemon: run {run_id} has ended: {}", left.message);
+                return Ok(());
+            }
+            return ended.map_err(|error| {
+                HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                    HistorySummarizerSendOutcome::Terminal,
+                    error.code,
+                    error.message,
+                ))
+            });
+        }
         let route = self.ensure_command_route().await?;
         self.unary_json(
             route,

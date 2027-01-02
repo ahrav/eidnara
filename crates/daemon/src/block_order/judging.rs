@@ -399,7 +399,8 @@ impl Run {
             if (batch == 0 && !self.crowds_a_block().await) || !self.has_open_route(bindings) {
                 return None;
             }
-            let answer = match self.ask(&slot.judging, factory, usage, batch, None).await {
+            let asked = self.ask(&slot.judging, factory, usage, bindings, batch, None);
+            let answer = match asked.await {
                 Ok(Asked::Reply(answer)) => answer,
                 Ok(Asked::NoRows | Asked::ReadFailed | Asked::Cancelled | Asked::NotPermitted) => {
                     return None;
@@ -499,7 +500,8 @@ impl Run {
                 return None;
             }
             let only: HashSet<String> = self.mark_ids(&part).into_iter().collect();
-            let asked = self.ask(judging, factory, usage, MAX_BATCHES + call, Some(&only));
+            let batch = MAX_BATCHES + call;
+            let asked = self.ask(judging, factory, usage, bindings, batch, Some(&only));
             match asked.await {
                 Ok(Asked::Reply(answer)) => {
                     if let ControlFlow::Break(ended) = self.keep(answer).await {
@@ -594,9 +596,9 @@ impl Run {
     /// are noted as asked, whether or not the request left the daemon, and
     /// forgotten when Pi does not have the model or the host refused the send
     /// for its provider's credential or address, since the user can put each right,
-    /// when the call's wait ended before the send was let go, and when the
-    /// user's file does not permit the request,
-    /// which is asked just before it goes out, or says once the reply is in
+    /// when the call's wait ended before the send was let go, and when no route
+    /// of the project is open any more or the user's file does not permit the
+    /// request, which are asked just before it goes out, or says once the reply is in
     /// that capture is off. Where it does not permit the repeat of a request
     /// that can have arrived, that request's rows stay noted. An error holds the class of the call's
     /// failure, and the call's rows when [`Run::isolate`] can ask about them
@@ -634,6 +636,7 @@ impl Run {
         judging: &Arc<Judging>,
         factory: &dyn HistorySummarizerProducerFactory,
         usage: &ModelUsage,
+        bindings: &Mutex<RouteBindings>,
         batch: usize,
         only: Option<&HashSet<String>>,
     ) -> Result<Asked, Failed> {
@@ -676,9 +679,9 @@ impl Run {
         let mut attached = None;
         let call = self.call(
             producer.as_mut(),
-            &session,
-            &prompt,
+            (&session, &prompt),
             remaining,
+            || self.has_open_route(bindings),
             pending,
             &mut attached,
         );
@@ -739,14 +742,17 @@ impl Run {
     /// Starts the call in `session` and waits for its reply, each for what
     /// `remaining` leaves of the call's wait. The user's file is asked ahead
     /// of each send, and of the one that the producer repeats where it does
-    /// not know whether the first arrived. With nothing left of the wait
+    /// not know whether the first arrived. So is `is_wanted`, whether a route of
+    /// the project is open still: the connect and the read of the rows lie
+    /// behind the run's own look, and nobody is there for the call once the
+    /// last one has closed. With nothing left of the wait
     /// behind that look none goes out, and the call ends as `timed_out`.
     async fn call(
         &self,
         producer: &mut (dyn HistorySummarizerProducerDriver + Send),
-        session: &str,
-        prompt: &str,
+        (session, prompt): (&str, &str),
         remaining: impl Fn() -> Duration + Sync,
+        is_wanted: impl Fn() -> bool + Sync,
         pending: Option<PendingCall>,
         attached: &mut Option<AttachedCall>,
     ) -> Result<String, CallFailure> {
@@ -756,7 +762,8 @@ impl Run {
         let let_go = AtomicBool::new(false);
         let may_send = || {
             let word = off_the_workers(|| self.consent.word());
-            let is_permitted = (word.models()).is_some_and(|named| named.permits(&self.model));
+            let is_permitted =
+                is_wanted() && (word.models()).is_some_and(|named| named.permits(&self.model));
             held_back.store(!is_permitted, Ordering::Relaxed);
             // The look can use up what was left of the wait, and no timeout ends this call of the gate.
             let goes = is_permitted && in_time();

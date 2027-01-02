@@ -2545,11 +2545,13 @@ nested objects: `memory.enabled` means `enabled` inside `memory`, not a key name
 If you set `provider.<id>.options.timeout` in OpenCode's configuration, that limit holds for two kinds of calls that
 Eidnara makes to the provider itself: a summary, and a sorting of your statements. A summary may otherwise take ten
 minutes, and a sorting 90 seconds; where your limit is shorter, the daemon stops waiting at it and asks for the call to
-be cancelled. The provider can bill a call that ends so, and its answer is lost. Behind a summary that ended so, Eidnara
-asks the next model that you named, if there is one and the cancel is confirmed, so that part of your conversation goes
-to that model's provider too, as it does where the first model fails. Where no model gives a summary, the end at your
-limit is not counted as a failed try and brings no note nearer, and `/eidnara-status` names the limit. Where nothing
-else of that try is counted, the next try takes half as much, down to a sixteenth. A provider that is down and sends
+be cancelled. The provider can bill a call that ends so, and its answer is lost. Until the end of that call is
+confirmed, Eidnara asks no model for another summary of the session, so that you do not pay for two at once. Where the
+call's process cannot be shown to have ended, that takes a quarter of an hour at the most. Behind a summary that ended
+so, Eidnara asks the next model that you named, if there is one and the cancel is confirmed, so that part of your
+conversation goes to that model's provider too, as it does where the first model fails. Where no model gives a
+summary, the end at your limit is not counted as a failed try and brings no note nearer, and `/eidnara-status`
+names the limit. Where nothing else of that try is counted, the next try takes half as much, down to a sixteenth. A provider that is down and sends
 no error ends each try at your limit in the same way: your request stays whole and Eidnara goes on trying, and behind
 four such tries a last message that fills a part alone is tried again once another stands behind it. Where your first
 message that is not summarized yet is longer than that half and others stand behind it, the model is shown that

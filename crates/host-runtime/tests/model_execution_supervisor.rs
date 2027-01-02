@@ -1142,6 +1142,9 @@ async fn cancellation_winning_the_terminal_still_reports_every_residue_verdict()
             .await
             .expect_err("cancel cannot claim success over the backend's verdict");
         assert_eq!(cancelled.code, code, "{session}");
+        // The daemon's own end gives the same verdict.
+        let ended = supervisor.end(&run_id).await.map_err(|error| error.code);
+        assert_eq!(ended, Err(code), "{session}");
         assert_eq!(
             supervisor.status(&key(session), &run_id),
             Ok("cancelled"),
