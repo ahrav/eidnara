@@ -7,6 +7,8 @@ use std::process::Command;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{Value, json};
 
+use daemon::kernel_route_fixtures::sha256_hex;
+
 use super::support::data_files::{holding, rows_holding};
 use super::support::gateway_process::ended;
 
@@ -71,6 +73,51 @@ pub fn without_root(root: &Path, stderr: &str) -> String {
 pub fn ended_under(root: &Path, command: Command) -> (i32, String, String) {
     let (status, stdout, stderr) = ended(command);
     (status, stdout, without_root(root, &stderr))
+}
+
+/// The printed `line` of an act of the arguments `named` less what it holds behind the members of the build before it named
+/// its memory: each count of `counts`, and behind them the memory that `named` names, which is the root of a directory with
+/// the name that the list gives its project, or the id as it was given. The counts come back with the line.
+pub fn less_names<const N: usize>(
+    named: &[&str],
+    counts: [&str; N],
+    line: &str,
+) -> (String, [u64; N]) {
+    let value = |name| (named.windows(2).find(|pair| pair[0] == name)).map(|pair| pair[1]);
+    let reached = match value("--directory") {
+        Some(directory) => {
+            let root = std::fs::canonicalize(directory).unwrap();
+            let project = sha256_hex(root.to_str().unwrap().as_bytes());
+            format!(
+                ",\"root\":{},\"project\":\"project:{project}\"}}\n",
+                json!(root)
+            )
+        }
+        None => format!(
+            ",\"workspace\":{}}}\n",
+            json!(value("--workspace").unwrap())
+        ),
+    };
+    let mut ahead = (line.strip_suffix(&reached))
+        .unwrap_or_else(|| panic!("{line:?} does not end with {reached:?}"));
+    let mut read = [0; N];
+    for (at, count) in counts.iter().enumerate().rev() {
+        let (before, number) = (ahead.rsplit_once(&format!(",\"{count}\":")))
+            .unwrap_or_else(|| panic!("{line:?} holds no {count}"));
+        (ahead, read[at]) = (before, number.parse().unwrap());
+    }
+    (format!("{ahead}}}\n"), read)
+}
+
+/// What the line of an archive, a restore or a delete says first where no memory stood under the id.
+pub const NOTHING_UNDER_ID: &str = "no memory stood under that id as the command began; it is the id of a workspace that a host keeps, and a project is reached by its folder alone, with --directory; ";
+/// What it says first where none stood in the project of the directory.
+pub const NOTHING_IN_PROJECT: &str =
+    "no memory stood in that folder's project as the command began; ";
+
+/// `line`, the words on standard error of an act that met a memory, as an act says them that met none under an id.
+pub fn of_nothing(line: &str) -> String {
+    line.replacen("workspace: ", &format!("workspace: {NOTHING_UNDER_ID}"), 1)
 }
 
 pub fn done() -> Value {

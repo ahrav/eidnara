@@ -1007,7 +1007,10 @@ What a fresh install does:
   project by it. Beside a folder no id is read, and where `--workspace` holds the printed name of another project than
   the folder's, the command says so and names the folder's. It says either ahead of what it does, in a line of its own,
   and again in the line behind it; `show`, which writes nothing, says it in its one line. The digest without `project:` is taken as an id of a host's,
-  and what a command then answers says nothing of the listed project. `printf %s '<root>' | sha256sum` prints the
+  and what a command then answers says nothing of the listed project. A path that the list prints is a host's id as well
+  where you give it alone as `--workspace`. While no memory is stored under that id and a folder or a listed memory stands
+  at the path, the command's first line on standard error says that the project there is untouched, how many memories it
+  holds, and that the same command with the path as `--directory` reaches it. `printf %s '<root>' | sha256sum` prints the
   digest of a root that you remember, given as its real path with no slash at its end but for the root `/` itself; a `'` in the path is
   written `'\''` there. `eidnara-host workspace show` prints a count: with the id alone that of a workspace which a
   host keeps with no folder, and with any id and a project's root as `--directory` that of the project, also of one
@@ -1872,6 +1875,9 @@ workspace of the data root. An id under which nothing is stored is archived as w
 `--directory` with the project's root to `show`, `archive` and `restore` and give any id for `--workspace`: the directory alone then says whose memory is
 meant. A name that `eidnara projects` printed is held to the folder where you give it as `--project`: `archive` and `restore` refuse another project's.
 An id without `--directory` names a host's workspace and never a project that a harness works in.
+Behind the state the line of `archive` and `restore` holds `memories`, how many stood there as the command began, and where:
+`root` and `project` as `show` prints them for a folder, or else the id that you gave as `workspace`. Standard error says
+first where none stood, and `restore` says where the workspace was not archived.
 Where the folder is gone, make an empty one at its old path first, as [Erasing one memory](#erasing-one-memory) says.
 `archive` and `restore` refuse a folder below the root, so they do not reach what OpenCode keeps for one that has a
 memory of its own, and `show` prints the root's state for such a folder.
@@ -2287,7 +2293,10 @@ holds: an id under which nothing is stored reads zero there and prints `done` he
 is spelled like an option of `erase-record` or `delete-memory` but `--project` cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
-says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
+says what a delete leaves; that line is no error. The JSON line says whose memory it was, by `root` and `project` for a
+folder and else by the id that you gave as `workspace`, and `taken` is how many memories that stood there this run took; one that
+was retired before goes too and is not counted. A run that goes on with an earlier one counts its own alone, and a line
+with no `taken` is of a delete that left memories which nobody could count. Standard error says first where none stood. Where it prints nothing on standard output, standard error says why,
 as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending"` it exits 1, and the memories that
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
@@ -2352,8 +2361,9 @@ since the same name under two data roots can be two people. `<old>` ends at the 
 keeps its author only where the import that stores it names that person; where the person has the same name in both
 places, that is `--principal ana=ana`. Where a line of such a memory that the workspace does not show, one that is not
 stored yet or one that a mark hides since, has an author whom no `--principal` names, as behind a mistyped name, the
-import is refused and nothing is written: its line says how many lines of the file and how many persons that is. A
-memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
+import is refused and nothing is written: its line says how many lines of the file and how many persons that is, names
+the first eight of these as the file does, by `principal:` and a digest, and gives the command that prints the digest of a
+name. A memory with a correction is more than one line, and each line can have an author of its own. Name each person, by the
 new name of an earlier import where one named that person: each line that this run stores then keeps its author, and
 one that an earlier import stored with no author stays so. An import that names more persons than the daemon has
 routes free is refused with nothing written. `--drop-unnamed-authors` stores each of those lines that is not stored
@@ -2361,7 +2371,9 @@ yet with no author, for good, those of a person whose name you mistyped among th
 stored under a name it stops, with the lines ahead of it stored. A correction of such a memory whose `lineage` is not
 `eidnara_memory` is stored with no author whoever is named,
 so the import asks for no name for it. The command's line counts as `authors_dropped` each line that stands with no
-author though the file gives it one, and no later import gives an author back, whatever it names. A live memory that
+author though the file gives it one, and no later import gives an author back, whatever it names. It counts as `retired`
+the records that came along and stand for no memory, so `records` less `retired` is what the file brings to the count of
+`show`, and as `written` the lines that this run stored. It names the workspace as the line of a delete does. A live memory that
 the import stored stands in
 the new place as a seeded statement does. A search finds it where the usual rules of a search serve it. It stands in no
 session's `<project-memory>` block, also where it stood there before; state a rule again in a session to have it there.

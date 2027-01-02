@@ -31,7 +31,7 @@ use super::claims::{
     NOW, behind, cite, erased_record, evidence_of, kept_rows, live, materialize_within, others,
     put_back, traces,
 };
-use super::command::{SOON, Scripted, printed};
+use super::command::{SOON, Scripted, holding_open, printed};
 use super::files::{commit, send, send_as, start};
 use super::projection;
 use super::references::pay;
@@ -1450,7 +1450,12 @@ const PENDING: &str = "the memories that the delete took have their text replace
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
     let args = [args, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended_under(root, delete_command(root, &args));
-    (status, printed(&stdout), stderr)
+    let line = if stdout.is_empty() {
+        stdout
+    } else {
+        less_names(&args, ["taken"], &stdout).0
+    };
+    (status, printed(&line), stderr)
 }
 
 /// I4 by the command: the daemon is killed between two batches, with rows left. The outcome is unknown, and the same
@@ -1544,7 +1549,8 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
     let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
     assert_eq!(held, (1, pending("write_ahead_log"), line));
     drop(reader);
-    assert_eq!(delete_in(&root, &args), (0, done(), DONE.to_owned()));
+    let met = DONE.replacen(": ", &format!(": {NOTHING_IN_PROJECT}"), 1);
+    assert_eq!(delete_in(&root, &args), (0, done(), met));
     assert_gone(&root, &texts);
 
     std::fs::remove_file(&tier).unwrap();
@@ -1836,7 +1842,9 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
     let (status, stdout, stderr) = ended_under(&root, delete_command(&root, &args));
     let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
-    let printed = (status, printed(&stdout), stderr);
+    let (erase, taken) = less_names(&args, ["taken"], &stdout);
+    assert_eq!(taken, [1]);
+    let printed = (status, printed(&erase), stderr);
     assert_eq!(printed, (1, pending("claim_artifacts"), line));
     *host.answer.lock().unwrap() = answer(done());
     // The longest id and operator that the parser takes.
@@ -1922,6 +1930,83 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             assert_eq!(ended, (1, String::new(), line));
         }
     }
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
+}
+
+/// The count of a delete is what stood as it began less what it left. Only behind the cause `records` memories can be left,
+/// so the workspace is asked once more behind that one alone, and where it gives no number the line has no count. An act
+/// is not sent where the daemon did not say what the workspace holds: it is refused with the daemon's word.
+///
+/// Rejects a count of what stood for a delete that ended early, a zero where nobody counted, a line that is lost with the
+/// count, and an order that is sent blind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_deletes_count_is_what_it_took_and_no_order_is_sent_uncounted() {
+    let state = private_dir();
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let answer = |erase: Value| {
+        json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false},
+            "known_as_of": 7, "tokens": [], "merged": [], "erase": erase})
+    };
+    let host = Scripted::answering(answer(done()));
+    *host.opened.lock().unwrap() = holding_open(5);
+    let own = host_runtime::wire_digest().to_owned();
+    let (stop, running) = host.serve(&root, Some(own)).await;
+    let args = ["--workspace", "w", "--operator", OPERATOR];
+    let run = |act: &str| ended_under(&root, workspace_command(&root, act, &args));
+    let methods = || {
+        let requests = std::mem::take(&mut *host.requests.lock().unwrap());
+        let methods = requests
+            .iter()
+            .map(|sent| sent["method"].as_str().unwrap().to_owned());
+        methods.collect::<Vec<_>>()
+    };
+    let (show, commit) = ("kernel.project.show", "kernel.commit");
+    let unread = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
+    for (erase, left, tail, asked) in [
+        (done(), holding_open(2), ",\"taken\":5", &[commit][..]),
+        (
+            pending("claim_artifacts"),
+            holding_open(2),
+            ",\"taken\":5",
+            &[commit],
+        ),
+        (
+            pending("records"),
+            holding_open(2),
+            ",\"taken\":3",
+            &[commit, show],
+        ),
+        (
+            pending("records"),
+            holding_open(9),
+            ",\"taken\":0",
+            &[commit, show],
+        ),
+        (pending("records"), unread.clone(), "", &[commit, show]),
+    ] {
+        *host.answer.lock().unwrap() = Ok(answer(erase.clone()));
+        host.answers.lock().unwrap().insert(show, left);
+        let (status, stdout, _) = run("delete-memory");
+        let line = json!(erase).to_string();
+        let line = line.strip_suffix('}').unwrap();
+        let line = format!("{line}{tail},\"workspace\":\"w\"}}\n");
+        assert_eq!((status, stdout), (i32::from(erase != done()), line));
+        assert_eq!(methods(), asked, "{erase}");
+    }
+    let mut uncounted = holding_open(5);
+    uncounted.as_object_mut().unwrap().remove("memories");
+    for (opened, word) in [(unread, "store_busy"), (uncounted, "unrecognized_answer")] {
+        *host.opened.lock().unwrap() = opened;
+        for act in ["delete-memory", "archive", "restore"] {
+            let name = act.split('-').next().unwrap();
+            let line = format!(
+                "eidnara-host workspace: {name} refused with {word}; nothing was written\n"
+            );
+            assert_eq!(run(act), (1, String::new(), line));
+        }
+    }
+    assert_eq!(methods(), Vec::<String>::new());
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

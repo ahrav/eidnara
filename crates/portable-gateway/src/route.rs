@@ -489,7 +489,7 @@ impl Daemon for Wire {
     }
 
     async fn held(&self, route: &Route) -> Result<(), Unreachable> {
-        let held = route.held().await;
+        let held = route.held().await.map(drop);
         let ended = Unreachable::Down(Cause::ConnectionRetired);
         let is_live = route.client.is_live();
         held.map_err(|failed| if is_live { failed } else { ended })
@@ -613,6 +613,8 @@ pub struct Route {
     route: ClientRoute,
     project_root: PathBuf,
     session: String,
+    /// What the read behind the open answered ([`Route::held`]); `null` on a route that was opened beside another.
+    shown: Value,
 }
 
 /// Opens a route through `daemon` with the root, the session and the principal `identity` gives. It answers Bind's
@@ -762,8 +764,9 @@ impl Route {
             let down = |cause| Err(Unreachable::Down(cause));
             match client.host_status().await {
                 Ok(status) if is_own_wire(status.wire_digest.as_deref()) => {
-                    let route = Self::on(&client, root, session, principal).await?;
-                    route.held().await.map(|()| route)
+                    let mut route = Self::on(&client, root, session, principal).await?;
+                    route.shown = route.held().await?;
+                    Ok(route)
                 }
                 Ok(_) => down(Cause::AnotherBuild),
                 Err(_) => down(Cause::RouteNotOpened),
@@ -809,6 +812,7 @@ impl Route {
                 route,
                 project_root: root.to_path_buf(),
                 session: session.to_owned(),
+                shown: Value::Null,
             }),
             Err(_) => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
@@ -822,13 +826,14 @@ impl Route {
     /// contract says that Bind binds such a daemon. Every other end of that read, a call that failed and an answer of no
     /// such shape among them, refuses the route as one that did not open. A refused route is closed by its holder: Bind's
     /// with its connection, and one of a `reach` from the list that holds it since its open, so the route of a `reach`
-    /// that its caller drops during this read is closed by the next one.
-    async fn held(&self) -> Result<(), Unreachable> {
+    /// that its caller drops during this read is closed by the next one. A route that stands gives the answer back.
+    async fn held(&self) -> Result<Value, Unreachable> {
         let shown = self.request(&self.body("kernel.project.show")).await;
-        let state = &shown.as_ref().unwrap_or(&Value::Null)["state"];
+        let shown = shown.unwrap_or_default();
+        let state = &shown["state"];
         let moved = json!({"kind": "invalid", "reason": "project_mismatch"});
         match state["kind"].as_str() {
-            Some(AVAILABLE | "unavailable") => Ok(()),
+            Some(AVAILABLE | "unavailable") => Ok(shown),
             _ if *state == moved => Err(Unreachable::Moved),
             _ => Err(Unreachable::Down(Cause::RouteNotOpened)),
         }
@@ -837,6 +842,16 @@ impl Route {
     /// The root the route was opened with.
     pub(crate) fn project_root(&self) -> &Path {
         &self.project_root
+    }
+
+    /// What the daemon held for the route's root as the route opened, as the answer to `kernel.project.show`.
+    pub(crate) fn shown(&self) -> Value {
+        self.shown.clone()
+    }
+
+    /// A route at `root` on the connection of this one, which names nobody and whose root no read has checked.
+    pub(crate) async fn beside(&self, root: &Path) -> Result<Self, Unreachable> {
+        Self::on(&self.client, root, &self.session, None).await
     }
 
     /// A request body of `method` for the route's session and root.

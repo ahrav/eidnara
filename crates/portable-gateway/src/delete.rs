@@ -9,10 +9,11 @@ use std::time::{Duration, UNIX_EPOCH};
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
 
-use crate::identity::{Identity, shared_scope, tagged_digest};
+use crate::export::{LeftOut, page_of};
+use crate::identity::{Identity, mapped_root, shared_scope, tagged_digest};
 use crate::route::{self, Cause, Failure, NotOpened, Route, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
-use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, show, word};
 
 /// The producer of an order and of an import's commits, and the principal of the Bind that [`operator_bind`] gives an
 /// operator's act.
@@ -101,7 +102,51 @@ impl MemoryAct {
     }
 }
 
-/// The operator's JSON line of an act that is done or has begun: a delete's the member `erase` as the daemon sent it.
+/// The operator's JSON line of an act that is done or has begun: how it went, how many memories it met and where.
+#[derive(serde::Serialize)]
+pub struct Ordered {
+    #[serde(flatten)]
+    pub settled: Settled,
+    /// The memories that the workspace held as an archive or a restore began.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memories: Option<u64>,
+    /// The memories that a delete took: those that it held as the delete began, less those that the delete left. `None`
+    /// where nobody could count what is left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken: Option<u64>,
+    #[serde(flatten)]
+    reached: Reached,
+    /// Whether the workspace held a memory, and whether it was archived, as the act began.
+    #[serde(skip)]
+    pub held_any: bool,
+    #[serde(skip)]
+    pub was_archived: bool,
+}
+
+/// Which memory an act reached: the project at the root of its directory, as `workspace show` names the two, or the
+/// workspace by its id as it was given.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub(crate) enum Reached {
+    Project { root: String, project: String },
+    Workspace { workspace: String },
+}
+
+impl Reached {
+    pub(crate) fn of(root: &Path, workspace: &str, directory: Option<&str>) -> Self {
+        match directory {
+            Some(_) => Self::Project {
+                root: root.to_string_lossy().into_owned(),
+                project: shared_scope(root),
+            },
+            None => Self::Workspace {
+                workspace: workspace.to_owned(),
+            },
+        }
+    }
+}
+
+/// How an act went: of a delete the member `erase` as the daemon sent it.
 #[derive(serde::Serialize)]
 #[serde(untagged)]
 pub enum Settled {
@@ -144,8 +189,9 @@ pub struct MemoryOrder {
 }
 
 impl MemoryOrder {
-    /// Sends the order over a route of its own and returns the operator's JSON line, a delete's the member `erase` as the
-    /// daemon sent it, and whether the act is done. The error is the operator's line for every other end. What
+    /// Sends the order over a route of its own and returns the operator's JSON line, a delete's with the member `erase` as the
+    /// daemon sent it, and whether the act is done. An order is not sent where the daemon did not count what the workspace
+    /// holds. The error is the operator's line for every other end. What
     /// [`RecordErase::send`](crate::RecordErase::send) says of an erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
     /// root, and of one whose path leads elsewhere, names both. A repeat with the same values is the same request to the
     /// daemon, and yet it acts again: a delete takes every memory stored, and every message captured, since the last one,
@@ -154,11 +200,18 @@ impl MemoryOrder {
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<(Settled, bool), String> {
+    pub async fn send(&self, config: &GatewayConfig) -> Result<(Ordered, bool), String> {
         let act = self.act;
         let words = (act.word(), act.cause(), act.does());
         let of = [&self.directory, &self.project].map(Option::as_deref);
         let route = open_for(config, words, &self.workspace, of).await?;
+        let (held, _, archive) = match show::held(Ok(route.shown())) {
+            Ok(held) => held,
+            Err(reason) => {
+                route.close().await;
+                return Err(refused_with(act.word(), &worded(&reason)));
+            }
+        };
         let operation = act.operation(&self.operator);
         let tag = format!("eidnara.{}.v1", act.word());
         let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
@@ -170,9 +223,88 @@ impl MemoryOrder {
         };
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, vec![operation], deadline).await;
+        let begun = begun(act, answer, &[&self.workspace, &self.operator]);
+        // Behind every other cause, and behind `done`, no memory is left that stood as the delete began.
+        let left = match &begun {
+            Ok((Settled::Erase(erase), _)) if erase["cause"] == "records" => {
+                let shown = route.request(&route.body("kernel.project.show")).await;
+                show::held(shown).ok().map(|(left, ..)| left)
+            }
+            _ => Some(0),
+        };
+        let root = route.project_root().to_owned();
         route.close().await;
-        begun(act, answer, &[&self.workspace, &self.operator])
+        let (settled, done) = begun?;
+        let is_delete = act == MemoryAct::Delete;
+        let taken = left.map(|left| held.saturating_sub(left));
+        let ordered = Ordered {
+            settled,
+            memories: (!is_delete).then_some(held),
+            taken: taken.filter(|_| is_delete),
+            reached: Reached::of(&root, &self.workspace, self.directory.as_deref()),
+            held_any: held > 0,
+            was_archived: archive.is_some(),
+        };
+        Ok((ordered, done))
     }
+}
+
+/// The project at a path that an operator gave alone as the id of a workspace.
+pub struct ProjectAtPath {
+    pub memories: u64,
+    pub folder_stands: bool,
+}
+
+/// The project at `path`, given alone as the id of a workspace, where nothing is stored under it as an id: that of the folder
+/// that stands there, as a Bind maps it, or one of which the daemon tells while its folder is gone. The error is the word for
+/// why nobody can tell. The connection is as a [`seed`](crate::seed) call's.
+///
+/// # Panics
+///
+/// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
+pub async fn project_at(
+    config: &GatewayConfig,
+    path: &str,
+) -> Result<Option<ProjectAtPath>, String> {
+    let bind = operator_bind("workspace_path", path, None);
+    let identity = Identity::of(&bind).map_err(|_| word(&Refusal::MalformedRequest))?;
+    let daemon = Wire::new(config.connection_file());
+    let (route, _) =
+        (route::open(&daemon, config, &identity).await).map_err(|failed| not_opened(&failed))?;
+    let asked = async {
+        let folder = Path::new(path);
+        let folder_stands = folder.is_dir();
+        // The list prints a path with no slash at its end.
+        let root = match mapped_root(folder, config.home()) {
+            Some(root) => root,
+            None if folder_stands => return Ok(None),
+            None => folder.components().collect(),
+        };
+        if stores_any(&route).await? {
+            return Ok(None);
+        }
+        let beside = (route.beside(&root).await).map_err(|_| word(&Refusal::DaemonUnreachable))?;
+        if !folder_stands && !stores_any(&beside).await? {
+            return Ok(None);
+        }
+        let shown = beside.request(&beside.body("kernel.project.show")).await;
+        let (memories, ..) = show::held(shown)?;
+        Ok(Some(ProjectAtPath {
+            memories,
+            folder_stands,
+        }))
+    };
+    let project = asked.await;
+    route.close().await;
+    project
+}
+
+/// Whether the daemon tells of a memory under `route`'s root, also of one that a read hides or that was retired or erased.
+async fn stores_any(route: &Route) -> Result<bool, String> {
+    let held = page_of(route).await?.held;
+    Ok(held.map_or(true, |(rows, left_out)| {
+        !rows.is_empty() || left_out != LeftOut::default()
+    }))
 }
 
 /// An act on a whole memory in the operator's lines, its audit cause, and what it does in the words around the memory's

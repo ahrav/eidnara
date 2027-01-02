@@ -416,7 +416,8 @@ async fn a_delete_takes_a_principals_statement_that_an_erase_left() {
 
     let delete = ["--workspace", "workspace-a", "--operator", OPERATOR];
     let (status, stdout, stderr) = ended(delete_command(&root, &delete));
-    assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
+    let (line, _) = less_names(&delete, ["taken"], &stdout);
+    assert_eq!((status, printed(&line)), (0, done()), "{stderr}");
     assert_eq!(payload(&root, "her-statement"), marker());
     assert_eq!(count(&root, live), 0);
     assert_gone(&root, &texts);
@@ -1061,8 +1062,8 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
 
 /// A host in the daemon's place that answers each request with `answer` and keeps the requests and the harness of each
 /// route it opened. The read that the gateway sends behind each route's open, `kernel.project.show`, it answers as a
-/// daemon that resolved the root as its caller did, and keeps it out of the requests: `unshown` counts the routes whose
-/// open that read has not followed yet.
+/// daemon that resolved the root as its caller did and keeps it out of the requests: with `opened`, one memory of an open
+/// workspace unless a test sets it. `unshown` counts the routes whose open that read has not followed yet.
 #[derive(Clone)]
 pub struct Scripted {
     pub answer: Arc<Mutex<Result<Value, &'static str>>>,
@@ -1073,6 +1074,15 @@ pub struct Scripted {
     pub requests: Arc<Mutex<Vec<Value>>>,
     pub routes: Arc<Mutex<Vec<String>>>,
     pub unshown: Arc<Mutex<usize>>,
+    pub opened: Arc<Mutex<Value>>,
+}
+
+/// The answer to `kernel.project.show` of an open workspace that holds `memories`.
+pub fn holding_open(memories: u64) -> Value {
+    json!({
+        "state": {"kind": "available"}, "memories": memories, "kept_for_one_principal": 0,
+        "archive": {"state": "open"},
+    })
 }
 
 impl Scripted {
@@ -1081,6 +1091,7 @@ impl Scripted {
             answer: Arc::new(Mutex::new(Ok(answer))),
             answers: Arc::default(),
             unshown: Arc::default(),
+            opened: Arc::new(Mutex::new(holding_open(1))),
             refuses_persons: Arc::default(),
             requests: Arc::default(),
             routes: Arc::default(),
@@ -1161,7 +1172,7 @@ impl HostHandler for Scripted {
             follows
         };
         let answer = if follows_an_open {
-            json!({"state": {"kind": "available"}}).to_string()
+            self.opened.lock().unwrap().to_string()
         } else {
             self.requests.lock().unwrap().push(request);
             match &*self.answer.lock().unwrap() {

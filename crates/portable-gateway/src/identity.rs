@@ -231,7 +231,7 @@ impl<'a> Identity<'a> {
 /// the real path and takes the first directory that holds an entry named `.git` that exists through links, as the
 /// plugins' `existsSync` tests it: a link named `.git` whose target is absent is no entry, and the search goes on
 /// above it.
-fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
+pub(crate) fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
     real_and_root(directory, home).map(|(_, root)| root)
 }
 

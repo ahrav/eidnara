@@ -12,6 +12,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::command::printed;
+use super::export::Ended;
 use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::data_files::rows_holding;
@@ -27,23 +28,40 @@ use super::workspaces::{answers, missing, parsed, rows};
 const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it\n";
 const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
+const WAS_OPEN: &str =
+    "eidnara-host workspace: the workspace was not archived as the command began, and it is open\n";
 const SUBJECT: &str = "workspace-a";
 
-/// Runs `workspace archive` or `workspace restore` as `operator`: its status and both of its streams.
-fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> (i32, String, String) {
+/// Runs `act` as `operator`: its status, both of its streams, the first [`less_names`], and its count.
+fn counted(root: &Path, act: &str, workspace: &str, operator: &str) -> (Ended, u64) {
     let args = ["--workspace", workspace, "--operator", operator];
-    ended_under(root, workspace_command(root, act, &args))
+    let (status, stdout, stderr) = ended_under(root, workspace_command(root, act, &args));
+    let count = if act == "delete-memory" {
+        "taken"
+    } else {
+        "memories"
+    };
+    let (line, [memories]) = less_names(&args, [count], &stdout);
+    ((status, line, stderr), memories)
+}
+
+/// [`counted`] without the count.
+fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> Ended {
+    counted(root, act, workspace, operator).0
 }
 
 pub fn archive(root: &Path, workspace: &str) {
     let (status, stdout, stderr) = act(root, "archive", workspace, OPERATOR);
-    assert_eq!((status, stderr.as_str()), (0, ARCHIVED), "{stdout}");
+    let met = [ARCHIVED, &of_nothing(ARCHIVED)].contains(&&*stderr);
+    assert!(status == 0 && met, "{stdout}{stderr}");
     assert_eq!(printed(&stdout)["state"], "archived");
 }
 
 pub fn restore(root: &Path, workspace: &str) {
-    let restored = act(root, "restore", workspace, OPERATOR);
-    assert_eq!(restored, (0, OPEN.to_owned(), RESTORED.to_owned()));
+    let (status, stdout, stderr) = act(root, "restore", workspace, OPERATOR);
+    assert_eq!((status, stdout.as_str()), (0, OPEN), "{stderr}");
+    let met = [RESTORED, &of_nothing(RESTORED)].contains(&&*stderr);
+    assert!(met, "{stderr}");
 }
 
 /// The daemon's own commits of a state, oldest first: the state that the key names, the actor, and the time to the second
@@ -364,11 +382,12 @@ async fn archive_and_restore_sent_again_change_nothing() {
     for operator in ["operator-2", "operator-1"] {
         assert_eq!(act(&root, "archive", SUBJECT, operator), first);
     }
-    let restored = (0, OPEN.to_owned(), RESTORED.to_owned());
-    assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), restored);
+    let [restored, was_open] =
+        [RESTORED, WAS_OPEN].map(|said| (0, OPEN.to_owned(), said.to_owned()));
+    assert_eq!(act(&root, "restore", "workspace-b", OPERATOR), was_open);
     assert_eq!(acts(&root).len(), 1);
-    for _ in 0..2 {
-        assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
+    for end in [restored, was_open] {
+        assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), end);
     }
     assert_eq!(acts(&root).len(), 2);
     assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
@@ -404,7 +423,9 @@ async fn an_id_under_which_nothing_is_stored_is_archived() {
         let shown = printed(&stdout);
         [shown["memories"].clone(), shown["state"].clone()]
     };
-    archive(&root, "workspace-mistyped");
+    let (archived, memories) = counted(&root, "archive", "workspace-mistyped", OPERATOR);
+    assert_eq!((archived.0, memories), (0, 0), "{}", archived.1);
+    assert_eq!(archived.2, of_nothing(ARCHIVED));
     assert_eq!(show("workspace-mistyped"), [json!(0), json!("archived")]);
     assert_eq!(show(SUBJECT), [json!(2), json!("open")]);
     daemon.shutdown();

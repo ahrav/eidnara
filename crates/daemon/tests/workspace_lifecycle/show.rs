@@ -749,8 +749,14 @@ async fn an_id_spelled_as_a_listed_project_reaches_the_hosts_own_workspace_alone
     let words = READ.replace("workspace: ", &format!("workspace: {ALONE}"));
     let read = listed.run("show", &["--workspace", &unwritten]);
     assert_eq!(read, (0, NOTHING.to_owned(), words));
-    let (status, stdout, stderr) = listed.run("delete-memory", &["--workspace", &unwritten]);
-    assert_eq!((status, stdout), (0, format!("{}\n", done())), "{stderr}");
+    let named = ["--workspace", &unwritten];
+    let (status, stdout, stderr) = listed.run("delete-memory", &named);
+    let (line, taken) = less_names(&named, ["taken"], &stdout);
+    assert_eq!(
+        (status, line, taken),
+        (0, format!("{}\n", done()), [0]),
+        "{stderr}"
+    );
     for id in [
         &unwritten[..unwritten.len() - 1],
         &format!("{unwritten}0"),
@@ -881,7 +887,233 @@ async fn beside_a_folder_no_id_is_read_and_a_project_is_held_to_it() {
     listed.counted([4, 2]);
     // The delete of the release: an id that the list prints for another project, and the folder's memory goes.
     let (status, stdout, stderr) = listed.run("delete-memory", &another_id);
-    assert_eq!((status, stdout), (0, format!("{}\n", done())), "{stderr}");
+    let (line, taken) = less_names(&another_id, ["taken"], &stdout);
+    assert_eq!(
+        (status, line, taken),
+        (0, format!("{}\n", done()), [4]),
+        "{stderr}"
+    );
     listed.counted([0, 2]);
+    listed.daemon.shutdown();
+}
+
+/// `eidnara projects` prints a project that a harness worked in by its path. That path typed as `--workspace` with no
+/// directory is a host's id like every other, and each of the seven acts answers for that id. Its first line on standard
+/// error says that the project is untouched, how many memories it holds and how it is reached, and the six stand behind
+/// each. So it is with a slash at the path's end, below the checkout's root, through a link, for a folder whose project
+/// holds nothing, and once the folder is gone while the six stand. Nothing is said of a path at which neither stands, nor
+/// beside a directory, and nothing once a memory is stored under the id.
+///
+/// Rejects the build that answers in silence, as a delete printed `done` and the check behind it read zeros while the six
+/// stood; an act that refuses the id or takes the folder's project for it; words that go by the folder alone, or by the
+/// store alone; and an archive, of which the operator's check then says nothing.
+#[tokio::test]
+async fn an_act_on_a_projects_path_as_the_id_says_that_the_project_is_untouched() {
+    let listed = Listed::start().await;
+    let folder = &listed.folders[0];
+    let directory = folder.to_str().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("file");
+    let file = file.to_str().unwrap();
+    let by_folder = ["--workspace", "any id", "--directory", directory];
+    for (act, further) in [
+        ("archive", vec![]),
+        ("export", vec!["--to", file]),
+        ("restore", vec![]),
+    ] {
+        let ended = listed.run(act, &[&by_folder[..], &further].concat());
+        assert_eq!(ended.0, 0, "{act}: {}", ended.2);
+    }
+    let told = |memories: u64, once: &str| {
+        format!(
+            "eidnara-host workspace: --workspace is taken as the id of a workspace that a host keeps, and nothing is stored under it; nothing of the project at that path is touched, which holds memories: {memories}; to reach it, run the same command with that path as --directory{once}\n"
+        )
+    };
+    let (_, nothing, read) = shown(NOTHING);
+    let show = |path: &Path| listed.run("show", &["--workspace", path.to_str().unwrap()]);
+    let says = |memories: u64, once: &str| (0, nothing.clone(), told(memories, once) + &read);
+
+    let id = ["--workspace", directory];
+    let archived = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"archived\",";
+    for (act, further, status, line) in [
+        ("show", vec![], 0, &*nothing),
+        ("erase-record", vec!["--key", "rule0"], 1, ""),
+        ("export", vec!["--to", "/nowhere"], 1, ""),
+        ("archive", vec![], 0, "{\"state\":\"archived\","),
+        ("show", vec![], 0, archived),
+        ("restore", vec![], 0, "{\"state\":\"open\",\"memories\":0,"),
+        (
+            "delete-memory",
+            vec![],
+            0,
+            "{\"joined\":[],\"state\":\"done\",\"taken\":0,",
+        ),
+        ("import", vec!["--from", file], 0, "{\"records\":6,"),
+    ] {
+        let ended = listed.run(act, &[&id[..], &further].concat());
+        assert_eq!(ended.0, status, "{act}: {}", ended.2);
+        assert!(ended.1.starts_with(line), "{act}: {}", ended.1);
+        let behind = ended.2.strip_prefix(&told(6, "")).unwrap_or_default();
+        assert_eq!(behind.lines().count(), 1, "{act}: {}", ended.2);
+        assert!(!ended.2.contains(directory), "{act}: {}", ended.2);
+        listed.counted([6, 2]);
+    }
+    let six = "{\"memories\":6,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+    assert_eq!(show(folder), shown(six));
+
+    let other = &listed.folders[1];
+    let link = other.with_file_name("link");
+    std::os::unix::fs::symlink(other, &link).unwrap();
+    for path in [&other.join(""), &other.join("deep/below"), &link] {
+        assert_eq!(show(path), says(2, ""), "{}", path.display());
+    }
+    assert_eq!(show(out.path()), says(0, ""));
+    let beside = ["--workspace", directory, "--directory", directory];
+    let line = listed.line(6, 0, "open");
+    assert_eq!(listed.run("show", &beside), shown(&line));
+    std::fs::rename(other, other.with_file_name("away")).unwrap();
+    let once = ", once an empty folder stands there";
+    for path in [other, &other.join("")] {
+        assert_eq!(show(path), says(2, once), "{}", path.display());
+    }
+    assert_eq!(show(&other.join("absent")), shown(NOTHING));
+    listed.daemon.shutdown();
+}
+
+/// A host binds the path of a folder as its workspace's id and stores two memories under it. Each act reaches them by the
+/// path alone and says nothing of the folder's project, also once the two are retired and once a delete took their text, so
+/// that the second run of a delete reads as the first did.
+///
+/// Rejects words that go by the live memories under the id alone, which tell a host's operator behind each delete that
+/// nothing was stored there.
+#[tokio::test]
+async fn nothing_is_said_of_a_folder_whose_path_is_the_id_of_a_workspace_that_holds_a_memory() {
+    let listed = Listed::start().await;
+    let id = listed.folders[0].to_str().unwrap();
+    let alone = ["--workspace", id];
+    let of_host = unmapped_root(id);
+    put(&listed.daemon, &of_host, "own", rules("own", 2)).await;
+    let count = |memories: u64| {
+        let line =
+            format!("{{\"memories\":{memories},\"kept_for_one_person\":0,\"state\":\"open\"}}\n");
+        assert_eq!(listed.run("show", &alone), shown(&line));
+        listed.counted([6, 2]);
+    };
+    count(2);
+    let retired = vec![retire_decision("own0"), retire_decision("own1")];
+    put(&listed.daemon, &of_host, "retire", retired).await;
+    count(0);
+    put(&listed.daemon, &of_host, "more", rules("more", 3)).await;
+    for taken in [3, 0] {
+        let (status, stdout, stderr) = listed.run("delete-memory", &alone);
+        let (line, read) = less_names(&alone, ["taken"], &stdout);
+        let whole = (0, format!("{}\n", done()), [taken]);
+        assert_eq!((status, line, read), whole, "{stderr}");
+        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        count(0);
+    }
+    listed.daemon.shutdown();
+}
+
+/// The first tries of an operator for a project with six memories, which ended with status 0 and the bytes of the right
+/// act: a person's name and the folder's name as the id, the folder of another project behind the right id, and the
+/// folder's name for a restore and for an import. Each line now holds what it met and where, as the right act's holds the
+/// six and the folder, and standard error says first where nothing stood. The counts are worked by hand from the
+/// memories that were laid.
+///
+/// Rejects the build whose lines hold neither a place nor a count, so that each of these is byte for byte the right act's;
+/// one that names the id beside a directory, which it does not read; and one that says of a workspace that was open all
+/// along that it is open again.
+#[tokio::test]
+async fn each_line_names_the_memory_that_its_act_reached_and_how_much_it_met() {
+    let listed = Listed::start().await;
+    let [atlas, nova] = listed
+        .folders
+        .each_ref()
+        .map(|folder| folder.to_str().unwrap());
+    let place = |at: usize| {
+        let (root, name) = (json!(listed.folders[at]), json!(listed.names[at]));
+        format!("\"root\":{root},\"project\":{name}}}\n")
+    };
+    let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("file");
+    let file = file.to_str().unwrap();
+    // Standard output less the time of an archive, and standard error behind its first words.
+    let run = |act: &str, args: &[&str]| {
+        let (status, mut line, said) = listed.run(act, args);
+        assert_eq!(status, 0, "{act}: {said}");
+        if let Some(at) = line.find(",\"at\":") {
+            line.replace_range(at..at + ",\"at\":\"2027-01-02T05:39:15Z\"".len(), "");
+        }
+        let said = said
+            .strip_prefix("eidnara-host workspace: ")
+            .unwrap()
+            .to_owned();
+        (line, said)
+    };
+    let is_first = |words: &str, said: &str, behind: &str| {
+        let behind = format!("{words}{behind}");
+        assert!(said.starts_with(&behind), "{said}");
+    };
+    let right = ["--workspace", "atlas", "--directory", atlas];
+    let under = |id: &str| format!("\"workspace\":\"{id}\"}}\n");
+
+    let (line, said) = run("archive", &["--workspace", "atlas"]);
+    assert_eq!(
+        line,
+        format!("{{\"state\":\"archived\",\"memories\":0,{}", under("atlas"))
+    );
+    is_first(NOTHING_UNDER_ID, &said, "the workspace is archived; ");
+    listed.counted([6, 2]);
+    let (line, said) = run("archive", &right);
+    assert_eq!(
+        line,
+        format!("{{\"state\":\"archived\",\"memories\":6,{}", place(0))
+    );
+    is_first("", &said, "the workspace is archived; ");
+    run("export", &[&right[..], &["--to", file]].concat());
+
+    let was_open = "the workspace was not archived as the command began, and it is open\n";
+    let (line, said) = run("restore", &["--workspace", "checkout"]);
+    assert_eq!(
+        line,
+        format!("{{\"state\":\"open\",\"memories\":0,{}", under("checkout"))
+    );
+    is_first(NOTHING_UNDER_ID, &said, was_open);
+    let (line, said) = run("restore", &right);
+    assert_eq!(
+        line,
+        format!("{{\"state\":\"open\",\"memories\":6,{}", place(0))
+    );
+    is_first("", &said, "the workspace is open again; ");
+    run("restore", &["--workspace", "atlas"]);
+
+    let carried = "{\"records\":6,\"revisions\":6,\"carried_for_one_person\":0,\"left_behind\":0,\"authors_dropped\":0,\"state\":\"done\",\"retired\":0";
+    let (line, said) = run("import", &["--workspace", "atlas", "--from", file]);
+    assert_eq!(line, format!("{carried},\"written\":6,{}", under("atlas")));
+    let words = "the file's memories stand under the id of a workspace that a host keeps, which no session of a folder reads; for a project give its folder with --directory; ";
+    is_first(words, &said, "each live memory ");
+    let (line, said) = run("import", &[&right[..], &["--from", file]].concat());
+    assert_eq!(line, format!("{carried},\"written\":0,{}", place(0)));
+    is_first("", &said, "each live memory ");
+
+    let erased = "{\"joined\":[],\"state\":\"done\"";
+    let (line, said) = run("delete-memory", &["--workspace", "ben"]);
+    assert_eq!(line, format!("{erased},\"taken\":0,{}", under("ben")));
+    is_first(NOTHING_UNDER_ID, &said, "the delete is applied; ");
+    listed.counted([6, 2]);
+    let (line, said) = run(
+        "delete-memory",
+        &["--workspace", "atlas", "--directory", nova],
+    );
+    assert_eq!(line, format!("{erased},\"taken\":2,{}", place(1)));
+    is_first("", &said, "the delete is applied; ");
+    listed.counted([6, 0]);
+    let (line, _) = run("delete-memory", &right);
+    assert_eq!(line, format!("{erased},\"taken\":6,{}", place(0)));
+    listed.counted([0, 0]);
+    let (line, said) = run("delete-memory", &right);
+    assert_eq!(line, format!("{erased},\"taken\":0,{}", place(0)));
+    is_first(NOTHING_IN_PROJECT, &said, "the delete is applied; ");
     listed.daemon.shutdown();
 }

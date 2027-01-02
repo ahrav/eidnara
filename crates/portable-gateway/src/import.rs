@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use crate::delete::{PRODUCER, Words, not_opened, open_for, operator_bind, refused_with};
+use crate::delete::{PRODUCER, Reached, Words, not_opened, open_for, operator_bind, refused_with};
 use crate::export::{MOST_BYTES, page_of};
 use crate::find::{Met, said};
 use crate::identity::{Identity, principal_term, shared_scope, tagged_digest};
@@ -49,7 +49,12 @@ const ANOTHER_PERSON: &str = "the workspace keeps a memory of the file for anoth
 const ANOTHER_HISTORY: &str = "the workspace holds a memory of the file with another history";
 /// Why a line is not stored whose id the page of the workspace does not show and the data root holds, or held until an
 /// erase.
-const HELD: &str = "this data root already holds that memory's id, in another workspace or in a record that is hidden here";
+const HELD: &str = "this data root already holds that memory's id: the memory was deleted or erased here, or it stands in another workspace or in a record that is hidden here; where it was deleted or erased this file is no way back to its workspace, and a file that was written in another workspace, after an import there, is one";
+
+/// The most persons that a refusal names, each by the term that the file names them by.
+const MOST_NAMED: usize = 8;
+/// The shell command that prints the digest behind `principal:` in the term of a name of under 256 bytes.
+const DIGEST_OF: &str = r#"name=ana; { printf 'eidnara.principal.v1\0\0\0\0\0\0\0'; printf "\\$(printf %o "$(printf %s "$name" | wc -c)")"; printf %s "$name"; } | sha256sum"#;
 
 /// One import. It has no `Debug`, since no log line may hold its values.
 pub struct WorkspaceImport {
@@ -81,6 +86,12 @@ pub struct Imported {
     /// The carried lines that stand here with no author though the file gives them one.
     authors_dropped: usize,
     state: &'static str,
+    /// The carried records whose last line is retired, which `workspace show` counts among no memories.
+    retired: usize,
+    /// The lines that this import stored, and not an earlier one.
+    written: usize,
+    #[serde(flatten)]
+    reached: Reached,
 }
 
 /// A line of the file that is to be sent, or the retirement of the record that it is the last line of.
@@ -146,10 +157,16 @@ impl WorkspaceImport {
             .filter(|(_, row)| row.own.is_none() || named(&people, &row.own).is_some())
             .collect();
         let sent = self.send_on(config, &route, &carried, &people).await;
+        let reached = Reached::of(
+            route.project_root(),
+            &self.workspace,
+            self.directory.as_deref(),
+        );
         route.close().await;
-        let authors_dropped = sent?;
+        let (authors_dropped, written) = sent?;
         let firsts = carried.iter().filter(|(_, row)| row.replaces.is_none());
         let records = firsts.clone().count();
+        let retired = carried.iter().filter(|(_, row)| is_retired(row)).count();
         Ok(Imported {
             records,
             revisions: carried.len(),
@@ -157,17 +174,21 @@ impl WorkspaceImport {
             left_behind: rows.iter().filter(|row| row.replaces.is_none()).count() - records,
             authors_dropped,
             state: "done",
+            retired,
+            written,
+            reached,
         })
     }
 
-    /// Sends what is missing, and counts the lines that stand with no author behind it though the file gives them one.
+    /// Sends what is missing, and counts the lines that stand with no author behind it though the file gives them one, and
+    /// the lines that no earlier import had stored.
     async fn send_on(
         &self,
         config: &GatewayConfig,
         route: &Route,
         carried: &[(usize, &Revision)],
         people: &People<'_>,
-    ) -> Result<usize, String> {
+    ) -> Result<(usize, usize), String> {
         let refused = |word: &str| refused_with(ACT, word);
         let page = page_of(route).await.map_err(|word| refused(&word))?;
         if page.is_archived {
@@ -177,6 +198,7 @@ impl WorkspaceImport {
             .map_err(|_| because("the workspace holds more than one import can read"))?;
         let (missing, mut stored, mut dropped) =
             compared(carried, &held, people).map_err(|reason| because(&reason))?;
+        let mut written = 0;
         let is_long = |row: &Revision| {
             let texts = [&row.category, &row.summary, &row.rationale];
             row.object_id.len() > ID_BYTES
@@ -193,9 +215,16 @@ impl WorkspaceImport {
         let unnamed = unnamed.filter_map(|line| writer(line.row, false).as_deref());
         let unnamed: Vec<&str> = unnamed.collect();
         if !self.drops_unnamed_authors && !unnamed.is_empty() {
-            let (lines, persons) = (unnamed.len(), BTreeSet::from_iter(&unnamed).len());
+            let terms = BTreeSet::from_iter(unnamed.iter().copied());
+            let (lines, persons) = (unnamed.len(), terms.len());
+            let named: Vec<&str> = terms.into_iter().take(MOST_NAMED).collect();
+            let named = named.join(", ");
+            let further = match persons.saturating_sub(MOST_NAMED) {
+                0 => String::new(),
+                further => format!(" and {further} more"),
+            };
             return Err(because(&format!(
-                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+                "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored; the file names them as {named}{further}, and `{DIGEST_OF}` prints the digest of a name"
             )));
         }
         let names: BTreeSet<&str> = missing.iter().filter_map(|line| line.writer).collect();
@@ -238,6 +267,7 @@ impl WorkspaceImport {
                 sent = commit(route, &line).await;
                 dropped += usize::from(sent.is_ok() && !line.retires);
             }
+            let is_new = sent.as_ref().is_ok_and(|is_new| *is_new);
             let number = line.number;
             sent.map_err(|Unstored(said, _)| {
                 format!(
@@ -245,8 +275,9 @@ impl WorkspaceImport {
                 )
             })?;
             stored += usize::from(!line.retires);
+            written += usize::from(is_new && !line.retires);
         }
-        Ok(dropped)
+        Ok((dropped, written))
     }
 }
 
@@ -347,6 +378,10 @@ fn history(row: &Revision) -> (&Option<String>, [&String; 3]) {
     )
 }
 
+fn is_retired(row: &Revision) -> bool {
+    row.state == RevisionState::Retired
+}
+
 /// What of the lines `carried` is missing in what the workspace shows, `held`, how many of them stand there, and how many
 /// that the file gives an author stand there with none or are missing and go in nobody's name; or the reason of a refusal
 /// where it holds one of them with another text, person, author or history, has itself changed the revision that a missing
@@ -359,7 +394,6 @@ fn compared<'a>(
     let held: HashMap<&str, &Revision> = (held.iter())
         .map(|row| (row.object_id.as_str(), row))
         .collect();
-    let is_retired = |row: &Revision| row.state == RevisionState::Retired;
     let (mut missing, mut stand, mut classes, mut dropped) = (Vec::new(), 0, HashMap::new(), 0);
     for &(number, row) in carried {
         let stands = held.get(row.object_id.as_str()).copied();
@@ -436,8 +470,9 @@ struct Unstored(String, bool);
 /// Sends one line over `route`, or the retirement behind it. Each has an operation key of its own that is made from the
 /// line's id, so one that was sent before is answered from its receipt. A correction is inserted and then takes the place
 /// of the revision that it changes, in one commit: a `supersede_decision` alone would join that revision to a memory that
-/// stands under the correction's id already, and the insert refuses such an id.
-async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
+/// stands under the correction's id already, and the insert refuses such an id. It says whether the line was stored now, and
+/// not by an earlier import whose receipt answers.
+async fn commit(route: &Route, line: &Missing<'_>) -> Result<bool, Unstored> {
     let row = line.row;
     let id = row.object_id.as_str();
     let parts: &[&str] = if line.retires { &[id, "retire"] } else { &[id] };
@@ -478,7 +513,8 @@ async fn commit(route: &Route, line: &Missing<'_>) -> Result<(), Unstored> {
     for answer in (answer.iter_mut()).filter(|answer| answer["merged"] == json!([id])) {
         answer["merged"] = json!([]);
     }
-    settled(answer, id)
+    let is_new = (answer.as_ref()).is_ok_and(|answer| answer["receipt"]["replayed"] == false);
+    settled(answer, id).map(|()| is_new)
 }
 
 /// Whether `answer` confirms the write of the line `id`. The error says in the operator's words why the line is not

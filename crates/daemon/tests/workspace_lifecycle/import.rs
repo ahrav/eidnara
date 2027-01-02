@@ -32,7 +32,9 @@ const NAMED: [&str; 2] = ["--workspace", SUBJECT];
 const DROP: &str = "--drop-unnamed-authors";
 const BOTH: [&str; 2] = ["alice=alice", "bob=bob"];
 
-const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot\n";
+const STANDS: &str = "eidnara-host workspace: each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot; a search finds it, and it stands in no session's <project-memory> block: state a rule again in a session to have it there\n";
+/// What an import says first where no directory names a project.
+const UNDER_ID: &str = "the file's memories stand under the id of a workspace that a host keeps, which no session of a folder reads; for a project give its folder with --directory; ";
 const LEFT_BEHIND: &str =
     "eidnara-host workspace: left behind are records kept for a person whom no --principal named\n";
 
@@ -73,9 +75,15 @@ async fn opened(daemon: FixtureProcess) -> FixtureProcess {
     daemon
 }
 
-/// Runs the command for the memory that `named` names: its status, its standard output, and its lines on standard error,
-/// each less its end, which has to name `root`.
+/// [`counted_import`] without the counts.
 pub fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> Ended {
+    counted_import(root, named, from, persons).0
+}
+
+/// Runs the command for the memory that `named` names: its status, its standard output [`less_names`], and its lines on
+/// standard error, each less its end, which has to name `root`, and the first less [`UNDER_ID`], which it has to say of an
+/// id alone. Behind them stand the counts `retired` and `written`, zeros of a run without a line.
+fn counted_import(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> (Ended, [u64; 2]) {
     let from = from.to_str().unwrap();
     let mut args = [named, &["--operator", OPERATOR, "--from", from]].concat();
     args.extend(persons.iter().flat_map(|names| match *names {
@@ -85,7 +93,14 @@ pub fn import_of(root: &Path, named: &[&str], from: &Path, persons: &[&str]) -> 
     let (status, stdout, stderr) = ended(workspace_command(root, "import", &args));
     let lines = stderr.lines();
     let lines = lines.map(|line| without_root(root, &format!("{line}\n")));
-    (status, stdout, lines.collect())
+    let said: String = lines.collect();
+    if stdout.is_empty() {
+        return ((status, stdout, said), [0; 2]);
+    }
+    let (line, counts) = less_names(named, ["retired", "written"], &stdout);
+    let is_under_id = said.contains(UNDER_ID);
+    assert_eq!(is_under_id, !named.contains(&"--directory"), "{said}");
+    ((status, line, said.replacen(UNDER_ID, "", 1)), counts)
 }
 
 /// [`import_of`] into the subject's workspace.
@@ -112,11 +127,19 @@ pub fn because(reason: &str) -> Ended {
     refused(&format!("import refused: {reason}"))
 }
 
-/// The end of an import of a file that gives `lines` lines of the workspace's memories an author, `persons` of them in
-/// all, whom no `--principal` names and whom the daemon would store.
-fn unnamed(lines: usize, persons: usize) -> Ended {
+/// The command by which a refusal tells how the digest of a name is printed.
+const DIGEST_OF: &str = r#"name=ana; { printf 'eidnara.principal.v1\0\0\0\0\0\0\0'; printf "\\$(printf %o "$(printf %s "$name" | wc -c)")"; printf %s "$name"; } | sha256sum"#;
+
+/// The end of an import of a file that gives `lines` lines of the workspace's memories an author, one of `terms` in the
+/// order of their digests, whom no `--principal` names and whom the daemon would store.
+fn unnamed(lines: usize, terms: &[&str]) -> Ended {
+    let persons = terms.len();
+    let mut named = terms[..persons.min(8)].join(", ");
+    if persons > 8 {
+        named += &format!(" and {} more", persons - 8);
+    }
     because(&format!(
-        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored"
+        "the file gives memories of the workspace authors whom no --principal names (lines that the workspace does not show: {lines}, persons: {persons}); name each person with --principal <old>=<new>, by the new name of an earlier import where one named that person: each line that this run stores then keeps its author, and one that an earlier import stored with no author stays so; --drop-unnamed-authors instead stores each line that is not stored yet with no author for good, and stops at a line that an earlier import stored under a name, with the lines ahead of it stored; the file names them as {named}, and `{DIGEST_OF}` prints the digest of a name"
     ))
 }
 
@@ -348,10 +371,14 @@ async fn an_import_sent_again_stores_nothing_twice() {
         first.2
     );
     exported(&roots.from, &NAMED, &roots.file);
-    let once = import_in(&roots.to, &roots.file, &BOTH);
-    assert_eq!(once, done([16, 18, 8], 0));
+    let run = || counted_import(&roots.to, &NAMED, &roots.file, &BOTH);
+    let (once, counts) = run();
+    assert_eq!((&once, counts), (&done([16, 18, 8], 0), [1, 18]));
+    // Of the sixteen the one that is retired is no memory that stands.
+    let shown = ended(show_command(&roots.to, &NAMED)).1;
+    assert!(shown.starts_with("{\"memories\":15,"), "{shown}");
     let behind = stored(&roots.to);
-    assert_eq!(import_in(&roots.to, &roots.file, &BOTH), once);
+    assert_eq!(run(), (once.clone(), [1, 0]));
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let from = roots.file.to_str().unwrap();
@@ -789,7 +816,7 @@ async fn a_file_that_is_not_whole_is_refused_with_nothing_written() {
 /// The end of an import that stopped at a line whose id the data root holds where the import cannot see it.
 fn held(number: usize, stored: usize) -> Ended {
     let line = format!(
-        "eidnara-host workspace: import stopped at line {number}: this data root already holds that memory's id, in another workspace or in a record that is hidden here; {stored} lines are known to be stored\n"
+        "eidnara-host workspace: import stopped at line {number}: this data root already holds that memory's id: the memory was deleted or erased here, or it stands in another workspace or in a record that is hidden here; where it was deleted or erased this file is no way back to its workspace, and a file that was written in another workspace, after an import there, is one; {stored} lines are known to be stored\n"
     );
     (1, String::new(), line)
 }
@@ -1139,6 +1166,36 @@ async fn an_import_is_no_way_back_from_a_delete() {
 }
 
 /// `row`, a line of the file, with `author` as its author's term.
+/// A file gives nine persons as authors, and a run that names none of them is refused with the first eight by the terms of
+/// the file and the number of the others. The command that the refusal prints, given another name in a shell, prints the
+/// digest that the wire document gives for it.
+///
+/// Rejects a refusal that counts the persons and names none, one that grows with the file, and a command that leaves out
+/// the tag or the length, as `printf %s <name> | sha256sum` does.
+#[tokio::test]
+async fn a_refusal_names_the_persons_that_it_misses_and_how_a_name_is_told_by_them() {
+    let roots = roots();
+    let daemon = opened(start(&roots.to)).await;
+    let terms: Vec<String> = (1..=9).map(|at| format!("principal:{at:064}")).collect();
+    let lines: Vec<String> = (terms.iter().enumerate().rev())
+        .map(|(at, term)| authored(&line(&format!("by{at}"), 1, "", "live", ""), term))
+        .collect();
+    std::fs::write(&roots.file, whole(&lines)).unwrap();
+    let terms: Vec<&str> = terms.iter().map(String::as_str).collect();
+    let refused = import_in(&roots.to, &roots.file, &[]);
+    assert_eq!(refused, unnamed(9, &terms));
+    let printed = refused.2.split('`').nth(1).unwrap();
+    let asked = printed.replacen("name=ana;", "name=alice;", 1);
+    for shell in ["sh", "bash"] {
+        let ran = std::process::Command::new(shell)
+            .args(["-c", &asked])
+            .output();
+        let digest = String::from_utf8(ran.unwrap().stdout).unwrap();
+        assert_eq!(format!("principal:{}", &digest[..64]), ALICE, "{shell}");
+    }
+    daemon.shutdown();
+}
+
 fn authored(row: &str, author: &str) -> String {
     let row = row.strip_suffix('}').unwrap();
     format!("{row},\"author\":\"{author}\"}}")
@@ -1195,7 +1252,7 @@ async fn an_import_keeps_what_the_store_takes_of_each_line() {
     )
     .await;
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
-    assert_eq!(import(&["alice=ada"]), unnamed(1, 1));
+    assert_eq!(import(&["alice=ada"]), unnamed(1, &[BOB]));
     let dropped = done_less([7, 11, 1], 1, 2);
     assert_eq!(import(&["alice=ada", DROP]), dropped);
     let before = stored(&roots.to);
@@ -1277,7 +1334,7 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
     };
     let import = |persons: &[&str]| import_in(&roots.to, &roots.file, persons);
     file_with("live");
-    assert_eq!(import(&[]), unnamed(3, 1));
+    assert_eq!(import(&[]), unnamed(3, &[ALICE]));
     assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
     let marks = ["said", "newer"].map(|id| mark(id, "mark_stale"));
     put(&daemon, &project, "stale", marks.to_vec()).await;
@@ -1289,9 +1346,11 @@ async fn an_import_that_names_a_further_person_goes_on_behind_a_mark() {
         named.collect::<Vec<_>>()
     };
     let before = shared();
-    assert_eq!(import(&[]), unnamed(3, 1));
+    assert_eq!(import(&[]), unnamed(3, &[ALICE]));
     let named = done_less([3, 4, 1], 0, 3);
-    assert_eq!(import(&["alice=ada"]), named);
+    // Her own is new, and the three that the marks hide are answered from their receipts.
+    let run = counted_import(&roots.to, &NAMED, &roots.file, &["alice=ada"]);
+    assert_eq!(run, (named.clone(), [0, 1]));
     assert_eq!(shared(), before);
     file_with("retired");
     assert_eq!(import(&[DROP]), done_less([2, 3, 0], 1, 3));
@@ -1343,9 +1402,9 @@ async fn an_import_stores_a_line_with_no_author_only_where_it_is_told_to() {
     write(&lines);
     let before = stored(&roots.to);
     for persons in [&[][..], &["alise=ada", "bobb=bob"]] {
-        assert_eq!(import(&NAMED, persons), unnamed(4, 2));
+        assert_eq!(import(&NAMED, persons), unnamed(4, &[BOB, ALICE]));
     }
-    assert_eq!(import(&NAMED, &["alice=ada"]), unnamed(1, 1));
+    assert_eq!(import(&NAMED, &["alice=ada"]), unnamed(1, &[BOB]));
     assert_eq!(stored(&roots.to), before);
     // The word stands ahead of the names here, and behind the file in the runs below.
     assert_eq!(import(&[DROP, "--workspace", SUBJECT], &[]), held(5, 3));

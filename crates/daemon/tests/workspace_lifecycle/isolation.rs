@@ -20,7 +20,7 @@ use super::command::printed;
 use super::export::{export_of, term_of};
 use super::files::{send, start};
 use super::import::{import_of, new_id};
-use super::scene::{OPERATOR, done};
+use super::scene::{OPERATOR, done, less_names};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, private_dir,
@@ -190,11 +190,8 @@ fn provenance(person: Option<&str>) -> Value {
 fn delete(root: &Path, named: &[&str]) {
     let args = [named, &["--operator", OPERATOR]].concat();
     let (status, stdout, stderr) = ended(delete_command(root, &args));
-    assert_eq!(
-        (status, printed(&stdout)),
-        (0, done()),
-        "{named:?}: {stderr}"
-    );
+    let (line, _) = less_names(named, ["taken"], &stdout);
+    assert_eq!((status, printed(&line)), (0, done()), "{named:?}: {stderr}");
 }
 
 /// Archives `workspace` of the first root, writes its memory to a file of its name and ends the archive. Returns the

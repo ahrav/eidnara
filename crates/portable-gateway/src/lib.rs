@@ -256,7 +256,7 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use capture::LEASE_MS;
-pub use delete::{MemoryAct, MemoryOrder, Settled};
+pub use delete::{MemoryAct, MemoryOrder, Ordered, ProjectAtPath, Settled, project_at};
 pub use erase::RecordErase;
 pub use export::{EXPORT_BOUNDS, Exported, LeftOut, WorkspaceExport};
 pub use find::{DEFAULT_SCAN_BOUND, Received, said};

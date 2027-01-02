@@ -39,7 +39,7 @@ pub struct WorkspaceExport {
 
 /// How many records an export leaves out, by the reason: the member `left_out` of the daemon's answer and of the
 /// operator's line, with the members in the line's order.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeftOut {
     pub hidden: u64,

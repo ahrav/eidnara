@@ -1182,11 +1182,40 @@ fn said_of_id(workspace: &str, directory: Option<&str>) -> String {
     })
 }
 
-/// Prints [`said_of_id`] as a line of its own ahead of an act, so that a person who meant another memory can still stop a
-/// long one.
+/// What an act says ahead of it where `workspace` stands alone and holds the path of a project: `eidnara projects` prints a
+/// project by its path, and as an id, under which nothing is stored, it reaches another workspace. `None` also where the
+/// daemon does not answer: the act then ends by its own word.
+fn said_of_path(workspace: &str, directory: &Option<String>) -> Option<String> {
+    if directory.is_some() || !workspace.starts_with('/') {
+        return None;
+    }
+    let (_, connection_file) = admitted_paths().ok()?;
+    let runtime = Runtime::for_gateway().ok()?;
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let asked = portable_gateway::project_at(&config, workspace);
+    let asked = runtime.inner.block_on(asked);
+    runtime.inner.shutdown_background();
+    let project = asked.ok()??;
+    let once = if project.folder_stands {
+        ""
+    } else {
+        ", once an empty folder stands there"
+    };
+    Some(format!(
+        "--workspace is taken as the id of a workspace that a host keeps, and nothing is stored under it; nothing of the project at that path is touched, which holds memories: {}; to reach it, run the same command with that path as --directory{once}",
+        project.memories
+    ))
+}
+
+/// Prints [`said_of_id`] and [`said_of_path`], each as a line of its own, ahead of an act, so that a person who meant
+/// another memory can still stop a long one.
 fn said_ahead(workspace: &str, directory: &Option<String>) {
     let said = said_of_id(workspace, directory.as_deref());
-    if let Some(said) = said.strip_suffix("; ") {
+    let said_of_id = said.strip_suffix("; ").map(str::to_owned);
+    for said in [said_of_id, said_of_path(workspace, directory)]
+        .into_iter()
+        .flatten()
+    {
         errln!("eidnara-host workspace: {said}");
     }
 }
@@ -1270,14 +1299,20 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
         let settled = runtime.inner.block_on(order.send(&config));
         runtime.inner.shutdown_background();
         let (line, done) = settled?;
+        let met = match (line.held_any, &order.directory) {
+            (true, _) => "",
+            (_, None) => NOTHING_UNDER_ID,
+            (_, Some(_)) => NOTHING_IN_PROJECT,
+        };
         let (begun, status, said) = match order.act {
             MemoryAct::Delete if done => ("the delete has begun", 0, DELETE_DONE),
             MemoryAct::Delete => ("the delete has begun", 1, DELETE_PENDING),
             MemoryAct::Archive => ("the workspace is archived", 0, ARCHIVED),
+            MemoryAct::Restore if !line.was_archived => ("the workspace is open", 0, WAS_OPEN),
             MemoryAct::Restore => ("the workspace is open again", 0, RESTORED),
         };
         // A delete's line is the answer's member `erase`, whose cause names the next step.
-        let step = match &line {
+        let step = match &line.settled {
             portable_gateway::Settled::Erase(erase) => step_behind(erase),
             _ => None,
         };
@@ -1285,10 +1320,10 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
             let kind = error.kind();
             format!("{begun}, and its line was not printed: {kind}")
         })?;
-        Ok((status, step, said))
+        Ok((status, step, format!("{met}{said}")))
     })();
     let (status, line) = match done {
-        Ok((status, None, line)) => (status, line.to_owned()),
+        Ok((status, None, line)) => (status, line),
         Ok((status, Some(step), line)) => (status, format!("{step}; {line}")),
         Err(line) => (1, line),
     };
@@ -1299,6 +1334,10 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off, but a mark of theirs is refused as well; `workspace restore` ends it";
 const RESTORED: &str =
     "the workspace is open again; the memory that it holds is served as before the archive";
+const WAS_OPEN: &str = "the workspace was not archived as the command began, and it is open";
+/// What the line of an archive, a restore or a delete says first where it met no memory.
+const NOTHING_UNDER_ID: &str = "no memory stood under that id as the command began; it is the id of a workspace that a host keeps, and a project is reached by its folder alone, with --directory; ";
+const NOTHING_IN_PROJECT: &str = "no memory stood in that folder's project as the command began; ";
 const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message of a session that stands, the kept copy of a listed project file, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
@@ -1306,6 +1345,9 @@ const DELETE_PENDING: &str = "the memories that the delete took have their text 
 /// printed. A refusal, a daemon that was not reached and a line that could not be printed each have one line on standard
 /// error alone and the status 1.
 fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
+    if let Some(said) = said_of_path(&show.workspace, &show.directory) {
+        errln!("eidnara-host workspace: {said}");
+    }
     let read = (|| {
         let (_, connection_file) = admitted_paths()?;
         let runtime = Runtime::for_gateway()?;
@@ -1373,7 +1415,12 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     })();
     match done {
         Ok(left_behind) => {
-            workspace_line(&import.workspace, &import.directory, IMPORTED);
+            let under_id = match import.directory {
+                None => UNDER_ID,
+                Some(_) => "",
+            };
+            let line = format!("{under_id}{IMPORTED}");
+            workspace_line(&import.workspace, &import.directory, &line);
             if left_behind > 0 {
                 workspace_line("", &None, LEFT_BEHIND);
             }
@@ -1386,7 +1433,9 @@ fn import_workspace(import: &portable_gateway::WorkspaceImport) -> i32 {
     }
 }
 
-const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot";
+const IMPORTED: &str = "each live memory that this import stored stands here as a seeded statement does: a read labels it as inferred, or as outdated where it is work that was ended or a statement that a later one replaced or made moot; a search finds it, and it stands in no session's <project-memory> block: state a rule again in a session to have it there";
+/// What an import's line says first where no folder names a project.
+const UNDER_ID: &str = "the file's memories stand under the id of a workspace that a host keeps, which no session of a folder reads; for a project give its folder with --directory; ";
 const LEFT_BEHIND: &str = "left behind are records kept for a person whom no --principal named";
 
 /// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
