@@ -1072,11 +1072,11 @@ describe("what a request offers and what its turn did", () => {
                         "0:1": prompt,
                     }))
                         gateway.typing(key, of);
-                    const summary = (of: string) => ({
+                    const summary = (of: string, ahead = "") => ({
                         messages: [
                             {
                                 role: "user",
-                                content: text(`<new_messages>\n${of}\n</new_messages>`),
+                                content: text(`${ahead}<new_messages>\n${of}\n</new_messages>`),
                             },
                         ],
                     });
@@ -1088,6 +1088,9 @@ describe("what a request offers and what its turn did", () => {
                     // One that was shortened is known by its longest line, which here is that of two.
                     await send(summary(`[4] U: … ${ends}`));
                     await send(summary(`[4] U: ${host}\n[5] U: ${prompt}`));
+                    // A memory ahead of the messages quotes an earlier turn, and the part is of the open one's.
+                    const memory = `<project-memory>\n${host}\n</project-memory>\n`;
+                    await send(summary("[6] A: The open turn, in a part of its own.", memory));
                     // The agent's own request holds all of its history, and is for its turn all the same.
                     await send({
                         messages: [{ role: "user", content: text(port) }, ask],
@@ -1100,6 +1103,7 @@ describe("what a request offers and what its turn did", () => {
                         ["history_summarizer", "0:0"],
                         ["history_summarizer", "0:2"],
                         ["history_summarizer", "0:2"],
+                        ["history_summarizer", undefined],
                         ["history_summarizer", undefined],
                         ["main", undefined],
                     ]);
