@@ -1153,8 +1153,8 @@ async fn an_erase_ends_each_stored_message_that_says_its_words() {
     assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
 }
 
-/// The disk refuses at first to remove the file of a message that says the erased words, and the erase is `pending` with
-/// `claim_artifacts` until a maintenance pass takes it. Rejects an erase that hands the file over once and answers `done`, and
+/// The disk refuses at first to remove the file of a message that says the erased words, and not that of the
+/// daemon's own copy, and the erase is `pending` with `claim_artifacts` until a maintenance pass takes it. Rejects an erase that hands the file over once and answers `done`, and
 /// a pass that leaves the file to the repeat.
 #[tokio::test]
 async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_stands() {
@@ -1164,9 +1164,18 @@ async fn an_erase_is_pending_while_the_file_of_a_message_that_says_its_words_sta
     write(&daemon, "note", vec![note]).await;
     let text = format!("We say: {said}");
     let message = capture(&store, daemon.project(), "msg", &text, now_ms());
-    let refused = || Some(rustix::io::Errno::NOSPC.raw_os_error());
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
+    // The erase asks for both files, in the order of their digests.
+    let own = "SELECT artifact_digest FROM evidence_meta WHERE evidence_id<>?1";
+    let own = kernel(daemon.data_home()).query_row(own, [&message.evidence_id], |row| row.get(0));
+    let own: String = own.unwrap();
+    let (of_message, mut asked) = (usize::from(own < message.digest), 0);
+    let refused = move || {
+        let is_message = asked == of_message;
+        asked += 1;
+        is_message.then(|| rustix::io::Errno::NOSPC.raw_os_error())
+    };
     store.on_storage_step_for_test(ArtifactStorageStep::Unlink, refused);
     let kept = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(kept["erase"], pending("claim_artifacts"));
