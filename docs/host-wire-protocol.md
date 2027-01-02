@@ -1194,7 +1194,8 @@ then be stored in pieces. A daemon that does not know the members refuses the wh
 checkpoint with `invalid_params` and stores none of it.
 
 `answered_calls` says which tool results the model answers in the message: for each of its steps that ended, those behind
-the last step ahead of it that ended, and those that the provider itself brought within the step. It is an array of at most
+the last step ahead of it that ended, and those that the provider itself brought within the step, ahead of something that
+the model said in it. It is an array of at most
 1,024 objects with exactly the members `id`, the id of the result's call, and `tool`, the name of its tool, both as the
 harness gives them on the result and each a string of at most 256 bytes; any other value is refused with `invalid_params`. A
 message that names a withheld result is skipped as a transient fragment is, whatever the route's list names and whether or

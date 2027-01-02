@@ -1475,6 +1475,12 @@ describe("capture native source adapters", () => {
         ];
         const last = { calls: [{ id: "c3", tool: "ledger" }], isWhole: true };
         expect(callsAhead(twice, "todo")).toEqual(last);
+        // The step that makes it has not ended, and can follow what the provider ran within it.
+        const ran = { ...tool("c4", "search"), metadata: { providerExecuted: true } };
+        const live = row("n4", [start, ran, tool("todo", "todowrite", "running")]);
+        const time = { created: 1 };
+        const going = [...twice.slice(0, 3), { ...live, info: { ...live.info, time } }];
+        expect(callsAhead(going, "todo").calls.map(({ id }) => id)).toEqual(["c3", "c4"]);
         // Each part of a split message says it.
         const long = { id: "long", role: "assistant" as const, text: "x".repeat(40_000) };
         const calls = [{ id: "c1", tool: "vault" }];

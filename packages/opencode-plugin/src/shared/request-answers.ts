@@ -54,6 +54,8 @@ const placeIn = (message: unknown, place: number, tool = ""): string | undefined
 export interface Result {
     readonly at?: string;
     readonly isAnswered?: boolean;
+    /** Whether the provider ran it, and its step said something behind it. */
+    readonly isFollowed?: boolean;
     readonly call?: unknown;
     readonly tools: readonly string[];
     readonly input?: unknown;
@@ -190,10 +192,11 @@ function ofOpenCode({ info, parts }: Record<string, unknown>, inputs: Inputs): S
         const last = step.map(({ type }) => SAYS.has(type)).lastIndexOf(true);
         const results: Result[] = step.flatMap((part, index) => {
             const { providerExecuted } = isRecord(part.metadata) ? part.metadata : {};
-            const isAnswered = isStep && index < last && providerExecuted === true;
+            const isFollowed = index < last && providerExecuted === true;
+            const isAnswered = isStep && isFollowed;
             const [result] = ofPart(part, inputs);
             const at = result && placeIn(id, place++, result.tools[0]);
-            return result ? [{ ...result, at, isAnswered }] : [];
+            return result ? [{ ...result, at, isAnswered, isFollowed }] : [];
         });
         if ((role ?? "user") === "user" && holdFile(step)) results.push({ tools: ["read"] });
         return { isStep, calls: step.filter(({ type }) => type === "tool").map(partId), results };
@@ -261,15 +264,20 @@ export function waitingIn(rows: readonly unknown[], callId?: string): Answers | 
 
 /**
  * The steps of `row`, each with the calls whose results it answers: those behind the last step that ended, which `waiting`
- * takes from one row to the next. A result whose id the row does not give is left out.
+ * takes from one row to the next. The step that makes the call `callId` has not ended. A result whose id the row does not give is
+ * left out.
  */
-function stepsIn(row: unknown, waiting: AnsweredCall[]) {
+function stepsIn(row: unknown, waiting: AnsweredCall[], callId?: string) {
     return (isRecord(row) ? stretchesOf(row, new Map()) : []).map(({ isStep, calls, results }) => {
-        const answered = [...waiting];
+        const isOne = isStep || (callId !== undefined && calls.includes(callId));
+        const answered = isOne ? [...waiting] : [];
         if (isStep) waiting.length = 0;
-        for (const { call: id, tools, isAnswered } of results)
-            if (isSendable(id) && isSendable(tools[0]))
-                (isAnswered ? answered : waiting).push({ id, tool: tools[0] });
+        for (const { call: id, tools, isAnswered, isFollowed } of results) {
+            if (!isSendable(id) || !isSendable(tools[0])) continue;
+            const call = { id, tool: tools[0] };
+            if (isOne && isFollowed) answered.push(call);
+            if (!isAnswered) waiting.push(call);
+        }
         return { isStep, calls, answered: answered.slice(-MAX_ANSWERED) };
     });
 }
@@ -293,7 +301,7 @@ export const holdsAStep = (rows: readonly unknown[]): boolean =>
  */
 export function callsAhead(rows: readonly unknown[], callId: string) {
     const waiting: AnsweredCall[] = [];
-    const steps = rows.flatMap((row) => stepsIn(row, waiting));
+    const steps = rows.flatMap((row) => stepsIn(row, waiting, callId));
     const at = steps.map(({ calls }) => calls.includes(callId)).lastIndexOf(true);
     const isWhole = steps.slice(0, Math.max(at, 0)).some(({ isStep }) => isStep);
     return { calls: steps[at]?.answered ?? [], isWhole };

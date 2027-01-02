@@ -1266,17 +1266,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 behind = openCodeMessagesSince(transcript, since, limit, again?.messageId);
             }
             if (behind === undefined) transcript = await readTranscript();
-            const stored = behind ?? transcript;
-            // What the first of them answers can stand further back than the tail goes.
-            let ahead = transcript.slice(0, transcript.length - stored.length);
+            let stored = behind ?? transcript;
+            const aheadOf = (rows: unknown[]) =>
+                transcript.slice(0, transcript.length - rows.length);
             const isCut = behind !== undefined && transcript.length === CAPTURE_TAIL_MESSAGES;
-            if (isCut && !holdsAStep(ahead) && holdsAStep(stored)) {
-                const whole = await readTranscript();
-                const first = whole.findIndex(
-                    (message) => storedId(message) === storedId(stored[0]),
-                );
-                ahead = whole.slice(0, Math.max(first, 0));
+            // What the first of them answers can stand further back than the tail goes.
+            if (since && isCut && !holdsAStep(aheadOf(stored)) && holdsAStep(stored)) {
+                transcript = await readTranscript();
+                stored =
+                    openCodeMessagesSince(transcript, since, Infinity, again?.messageId) ??
+                    transcript;
             }
+            const ahead = aheadOf(stored);
             // An offer in hand brings the whole text of its message, while the store can hold that
             // without all of its parts, or not yet. So what is in hand and what follows it are left to
             // their own offers and to the next read.

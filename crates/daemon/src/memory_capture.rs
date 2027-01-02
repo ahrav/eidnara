@@ -210,10 +210,19 @@ impl OfferedMessage {
         let members = entries.iter().filter_map(Value::as_object);
         let calls = members
             .flat_map(|members| members.values())
-            .filter_map(Value::as_array);
-        // Each call is kept as the 64 digits of its digest.
+            .filter_map(Value::as_array)
+            .flatten();
+        // Each call is read into a map of its two strings, and then into the 64 digits of its digest.
+        let call = crate::retained_size::btree_map_allocation_bytes::<String, String>(2)
+            + 64
+            + std::mem::size_of::<(BTreeMap<String, String>, String)>();
         let calls: usize = calls
-            .map(|calls| calls.len() * (64 + std::mem::size_of::<String>()))
+            .map(|named| {
+                let strings = named.as_object().into_iter().flatten();
+                let strings =
+                    strings.map(|(name, value)| name.len() + value.as_str().map_or(0, str::len));
+                call + strings.sum::<usize>()
+            })
             .sum();
         2 * (entries.len() * std::mem::size_of::<Self>() + bytes + calls)
     }

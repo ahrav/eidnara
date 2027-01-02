@@ -1978,7 +1978,11 @@ async fn an_edge_into_a_session_with_folds_asks_for_nothing() {
         let is_kept = |blocks: &Vec<memory_store::BlockIdentity>| {
             blocks[1].byte_fingerprint != TRANSIENT_DIGEST
         };
-        assert!(stored.get("a1").is_none_or(is_kept), "native: {is_native}");
+        assert_eq!(
+            stored.get("a1").map(is_kept),
+            (!is_native).then_some(true),
+            "native: {is_native}"
+        );
     }
 }
 
@@ -5184,8 +5188,8 @@ pub(super) async fn opened_again(
     dir: &Path,
 ) -> (Handler, Arc<MemoryStore>) {
     drop((handler, store));
-    let descriptor = dev_descriptor_at(dir.join("data").to_str().unwrap());
-    let store = Arc::new(MemoryStore::open(&descriptor).unwrap());
+    let data = dir.join("data");
+    let store = Arc::new(reopen_store_after_restart(data.to_str().unwrap()).await);
     let handler = second_over(&store, producer, dir).await;
     (handler, store)
 }
@@ -6519,13 +6523,16 @@ async fn a_fork_keeps_out_what_its_first_session_withheld() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end() {
     let turn = pi_turn();
-    let more =
+    let made =
         "WITH RECURSIVE made(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM made WHERE i < 5000)
-        INSERT INTO block_identities (session_id, mid, identities)
-        SELECT (SELECT MIN(session_id) FROM block_identities WHERE instr(session_id, char(0))),
-            printf('%04x%060d:made', i * 13, 0), '[]' FROM made
-        UNION ALL SELECT session_id, substr(mid, 1, 64) || ';made ' || i, '[]' FROM made, block_identities
-            WHERE instr(session_id, char(0)) AND substr(mid, 65) = ':first'";
+        INSERT INTO block_identities (session_id, mid, identities)";
+    // Other calls of the project, and the same call in other sessions, where its result only repeats it.
+    let more = [
+        "SELECT (SELECT MIN(session_id) FROM block_identities WHERE instr(session_id, char(0))),
+            printf('%04x%060d:made', i * 13, 0), '[]' FROM made",
+        "SELECT session_id, substr(mid, 1, 64) || ';made ' || i, '[]' FROM made,
+            (SELECT * FROM block_identities WHERE instr(session_id, char(0)) AND substr(mid, 65) = ':first' LIMIT 1)",
+    ];
     for is_native in [false, true] {
         let (handler, store, _dir, project) = handler_for(&turn, &[], is_native).await;
         let whole = &turn.rows[..];
@@ -6560,8 +6567,11 @@ async fn a_session_asks_what_was_withheld_ahead_of_it_until_it_has_seen_the_end(
             ),
         ] {
             if session == "a fork over more" {
-                let added = store.with_fenced_conn_for_test(|conn| conn.execute(more, []));
-                assert!(added.unwrap() > 9_000);
+                for more in more {
+                    let more = format!("{made} {more}");
+                    let added = store.with_fenced_conn_for_test(|conn| conn.execute(&more, []));
+                    assert_eq!(added.unwrap(), 5_000);
+                }
             }
             for (at, (rows, is_cut, expected)) in windows.iter().enumerate() {
                 if [("a long fork", 2), ("begins empty", 1)].contains(&(session, at)) {

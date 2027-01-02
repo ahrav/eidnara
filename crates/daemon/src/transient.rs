@@ -673,12 +673,11 @@ impl TransientAnswers {
                 || codec::opencode::is_hashed_key(&it.mid)
                 || it.ck.content().iter().any(repeats)
         });
-        ahead.extend(withheld_ahead(
-            store,
-            keys,
-            Some(&request.session_id),
-            unknown,
-        )?);
+        // A cause of its own that another session had goes ahead of this one's word that the result only repeats its call.
+        let own = withheld_ahead(store, keys, Some(&request.session_id), unknown)?;
+        for (call, repeats) in own {
+            *ahead.entry(call).or_insert(true) &= repeats;
+        }
         last.withheld_ahead = Some(&ahead).filter(|ahead| !ahead.is_empty());
         // A state that cannot be read counts as one that waits.
         // A call that another session withheld turns the rule on a subagent's report on for no other result of this window.

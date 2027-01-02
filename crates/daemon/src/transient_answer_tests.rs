@@ -4602,7 +4602,7 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
     withheld_first(&handler, &project, &[], &rows).await;
     let call = |id: &Value, tool: &str| json!([{ "id": id, "tool": tool }]);
     let id = &rows[1]["parts"][1]["callID"];
-    let task = json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
+    let task = json!([{ "content": TODO, "status": "in_progress", "priority": "high" }]);
     for is_cut in [false, true] {
         if is_cut {
             let mut cut = shown_as("opencode", &shown[..1]);
@@ -4641,7 +4641,9 @@ async fn a_hand_in_that_answers_a_withheld_result_is_kept_nowhere() {
                 let set = handler.dispatch_value(test_route(7), list).await;
                 assert_eq!(tool_body(set)["ok"], true, "{case}");
                 let kept = store.load(SESSION).unwrap().meta.last_todo_state;
-                assert_eq!(kept.is_some_and(|list| list != "[]"), is_taken, "{case}");
+                let kept: Value = serde_json::from_str(&kept.unwrap()).unwrap();
+                let expected = if is_taken { task.clone() } else { json!([]) };
+                assert_eq!(kept, expected, "{case}");
             }
         }
     }
@@ -4730,6 +4732,36 @@ async fn an_answer_to_a_call_of_an_answer_goes_by_the_list_when_it_is_made_anew(
             assert_eq!(word.last(), Some(&is_listed), "{tool}, {answer}");
         }
     }
+}
+
+/// A fork that took a question of an answer for one that only repeats its call goes by the list of a session that withheld it
+/// since, as each fork does that is made then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cause_of_its_own_goes_ahead_of_a_repeated_call_between_two_windows() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[]).await;
+    let called = [
+        ("m0", "ask"),
+        ("m1", "step, call vault"),
+        ("m2", "step, call question"),
+    ];
+    let shown = [&called[..], &[("m3", "step, say")]].concat();
+    let rows = rows_as(&called);
+    withheld_first(&handler, &project, &[], &rows).await;
+    let mut cut = shown_as("opencode", &called);
+    cut["suffix_follows"] = json!(true);
+    pass(&handler, cut).await;
+    let listed = (listed(&[VAULT, "question"]), false);
+    pass_of(
+        &handler,
+        &opencode_turn(),
+        (&project, "another"),
+        listed,
+        (&rows, false),
+    )
+    .await;
+    bind(&handler, 7, &project, "opencode", &[]);
+    pass(&handler, shown_as("opencode", &shown)).await;
+    assert_eq!(words_of(&store, "m3").last(), Some(&true));
 }
 
 /// An answer that the person has made anew, by taking a turn back behind an emptied list, answers a listed result all the same:
