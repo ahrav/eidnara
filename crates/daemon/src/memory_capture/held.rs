@@ -291,6 +291,16 @@ impl Queue {
 }
 
 impl HandlerCore {
+    /// The ids of the fragments that every route holds, in memory alone.
+    #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
+    pub fn held_captures_for_test(&self) -> Vec<String> {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        let routes = bindings.by_route.values();
+        routes
+            .flat_map(|route| lock_hold(&route.held).held_ids())
+            .collect()
+    }
+
     /// Whether something waits for a pass on a route of the session of `binding` that has the same list and person.
     pub(crate) fn holds_a_fragment(&self, binding: &SessionBinding) -> bool {
         let bindings = self.bindings.lock().expect("bindings mutex");

@@ -17387,17 +17387,6 @@ impl HandlerCore {
             .settled_report(self.cancel.is_cancelled(), now_ms())
     }
 
-    /// The ids of the fragments that `memory.capture` holds on every route, until a pass shows
-    /// whose words they are.
-    #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
-    pub fn held_captures_for_test(&self) -> Vec<String> {
-        let bindings = self.bindings.lock().expect("bindings mutex");
-        let routes = bindings.by_route.values();
-        routes
-            .flat_map(|route| memory_capture::lock_hold(&route.held).held_ids())
-            .collect()
-    }
-
     /// Whether a history_summarizer firing or reattach is live for any session:
     /// a driver that must reach quiescence between mutations waits on this.
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
