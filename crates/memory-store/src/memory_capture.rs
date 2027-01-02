@@ -8798,8 +8798,8 @@ mod tests {
     /// `sha256sum` gives for the word, the queue's key and the session, each on a line of its own, is read, and a deletion
     /// moves it and adds no row. The row's form stands with it: a mark that a deletion lays anew in another queue has the
     /// harness, the role, the empty text and message id and the error of the one laid by hand. Fails for another word or
-    /// another framing, behind which a store's marks are found no more, and for a mark that bears the name of a harness,
-    /// which a reader's statements ask by, or another role.
+    /// another framing, behind which a store's marks are found no more, and for a mark that bears the name of a harness or
+    /// another role, as a message does.
     #[test]
     fn a_mark_is_found_under_the_id_that_a_store_holds() {
         const STORED: &str = "ac64e852206be637fdd052e5febefaeb6f024900f07e8f6d1e3443bc0a6a0151";
@@ -8862,8 +8862,9 @@ mod tests {
 
     /// A row with no message id that holds a text is no mark: a deletion of its session takes and counts it, and it keeps
     /// another project's message out as any row of the session does. The store writes none such; the rows are laid by hand.
-    /// Where the write of ahead of the Kernel's step comes first, as in a daemon, the text goes with that. Fails for a rule
-    /// that takes each row with no message id for a mark.
+    /// Where the write of ahead of the Kernel's step comes first, as in a daemon, the text goes with that. An ended row with
+    /// another error than a drop's is none either. Fails for a rule that takes each row with no message id for a mark, and
+    /// for one that takes each ended one.
     #[test]
     fn a_row_with_no_message_id_that_holds_a_text_is_no_mark() {
         let waits = format!(

@@ -3378,20 +3378,8 @@ async fn what_is_held_behind_a_deletions_gate_stays_through_its_purge() {
 /// the gate in between is answered `accepted`, and the emptying drops what it left in the hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_deletion_empties_what_its_routes_hold_while_it_holds_the_gate() {
-    use std::sync::TryLockError::WouldBlock;
     let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    let (holds, held_it) = std::sync::mpsc::channel();
-    let (let_go, waits) = std::sync::mpsc::channel::<()>();
-    let holder = std::thread::spawn({
-        let hold = handler.route_hold(test_route(7)).unwrap();
-        move || {
-            let _hold = memory_capture::lock_hold(&hold);
-            holds.send(()).unwrap();
-            // Ends where the test lets go, and where it fails and drops its end.
-            let _ = waits.recv();
-        }
-    });
-    held_it.recv().unwrap();
+    let let_go = hold(&handler.route_hold(test_route(7)).unwrap());
     let delete = json!({ "method": "session.delete", "session_id": SESSION });
     let deletion = handler.dispatch_value(test_route(7), delete);
     let meanwhile = async {
@@ -3400,7 +3388,10 @@ async fn a_deletion_empties_what_its_routes_hold_while_it_holds_the_gate() {
         let mut is_at_the_hold = false;
         for _ in 0..3_000 {
             let marked = store.session_deleted_at(SESSION, &[capture_key(&project)]);
-            let is_locked = matches!(handler.bindings.try_lock(), Err(WouldBlock));
+            let is_locked = matches!(
+                handler.bindings.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
             is_at_the_hold = marked.unwrap().is_some() && is_locked;
             if is_at_the_hold {
                 break;
@@ -3408,15 +3399,14 @@ async fn a_deletion_empties_what_its_routes_hold_while_it_holds_the_gate() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(is_at_the_hold, "the deletion came to the hold");
-        let is_gated = matches!(handler.capture_commit_gate.try_lock(), Err(WouldBlock));
+        let is_gated = gate_is_held(&handler);
         assert!(
             is_gated,
             "the gate is free while the holds are not yet emptied"
         );
-        drop(let_go);
+        let_go();
     };
     let (deleted, ()) = tokio::join!(deletion, meanwhile);
-    holder.join().unwrap();
     assert_eq!(tool_body(deleted)["ok"], true);
 }
 
@@ -3469,7 +3459,7 @@ async fn a_hold_behind_a_failed_read(
 /// fixed words. The log is the standard error of the daemon's process, so the lines are read from a child of
 /// this test binary. A pass that a deletion has ended asks for no mark, so its checkpoint behind a mark that
 /// cannot be read adds no line. Fails for a daemon that passes over a failed read in silence, and for a
-/// checkpoint that reads the mark ahead of its look at the deletion's number.
+/// checkpoint that reads the mark ahead of its look at the memo's epoch.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_read_of_a_mark_is_logged_at_the_checkpoint_and_at_the_hold() {
     const CHILD: &str = "EIDNARA_TEST_MARK_READ_LOG_CHILD";

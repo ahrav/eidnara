@@ -1582,7 +1582,7 @@ pub(super) async fn a_pass_behind_a_failed_read() -> (
 /// A pass that began ahead of a deletion comes to its checkpoint behind it, where the mark cannot be read. The deletion
 /// has ended that pass, so its checkpoint stores nothing and asks for no mark: it reports no failed read, which
 /// [`super::transient_answer_tests`] holds by the lines of the daemon's log. Fails there for a checkpoint that reads the
-/// mark ahead of its look at the deletion's number: it says of an ended pass that it waits for the next one.
+/// mark ahead of its look at the memo's epoch: it says of an ended pass that it waits for the next one.
 pub(super) async fn a_pass_from_ahead_of_a_deletion_asks_for_no_mark() {
     let (handler, store, _dir, project) = capturing().await;
     let binding = capture_binding(&project, "pi");
