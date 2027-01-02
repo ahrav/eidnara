@@ -182,6 +182,7 @@ describe("subagent-runner pure helpers", () => {
         expect(result).toEqual({
             text: "hello world",
             stopReason: "stop",
+            ended: false,
             errorMessage: "ignored on success but preserved",
         });
     });
@@ -190,6 +191,7 @@ describe("subagent-runner pure helpers", () => {
         expect(__test.extractFinalAssistant([{ role: "user", content: [] }, null])).toEqual({
             text: null,
             stopReason: null,
+            ended: false,
             errorMessage: null,
         });
     });
@@ -712,6 +714,27 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         });
     });
 
+    // Rejects a reading that takes a last message for an answer unless its reason is one of three bad ones. The second row
+    // is what Pi 1.10.0 writes where an extension blocks each tool call and ends the run.
+    it("takes no last message for an answer that its model did not end", async () => {
+        const text = { type: "text", text: "I will look for the prefix in the memory first." };
+        const call = { type: "toolCall", id: "c1", name: "eidnara_search", arguments: {} };
+        const stopped = (reason: string) => `pi assistant stopped with reason "${reason}"`;
+        for (const [last, error] of [
+            [{ content: [text] }, stopped("none")],
+            [{ content: [text, call], stopReason: "toolUse" }, stopped("toolUse")],
+            [{ content: [text], stopReason: "pending" }, stopped("pending")],
+            [{ content: [text, call], stopReason: "stop" }, "pi assistant ended at a tool call"],
+        ] as const) {
+            const child = createMockChild();
+            const { runner } = runnerWith(child);
+            const result = runner.run(baseOptions);
+            child.writeStdoutLine(agentEnd([{ role: "assistant", ...last }]));
+            child.emitClose(0);
+            expect(await result).toMatchObject({ ok: false, reason: "model_failed", error });
+        }
+    });
+
     it("returns truncated when the final assistant stopReason is length", async () => {
         const child = createMockChild();
         const { runner } = runnerWith(child);
@@ -948,7 +971,13 @@ describe("PiSubagentRunner spawn lifecycle", () => {
         const resultPromise = runner.run(baseOptions);
         child.writeRawStdoutLine("{not-json");
         child.writeStdoutLine(
-            agentEnd([{ role: "assistant", content: [{ type: "text", text: "recovered" }] }]),
+            agentEnd([
+                {
+                    role: "assistant",
+                    content: [{ type: "text", text: "recovered" }],
+                    stopReason: "stop",
+                },
+            ]),
         );
         child.emitClose(0);
 
@@ -1063,7 +1092,8 @@ describe("PiSubagentRunner spawn lifecycle", () => {
             "an answer",
             "ok",
             (child) => {
-                const answer = { role: "assistant", content: [{ type: "text", text: "done" }] };
+                const content = [{ type: "text", text: "done" }];
+                const answer = { role: "assistant", content, stopReason: "stop" };
                 child.writeStdoutLine(agentEnd([answer]));
                 child.emitClose(0);
             },

@@ -236,7 +236,8 @@ type ProviderModelAttempt = {
  * The runner extracts text only from the last assistant message in `agent_end`.
  *
  * Outcome mapping:
- * - The last assistant message has `stopReason` `error` or `aborted` → `model_failed` with its `errorMessage`.
+ * - The last assistant message has `stopReason` `length` → `truncated`.
+ * - It has any other one than `stop`, or none, or calls a tool → `model_failed`, with its `errorMessage` if it has one.
  * - Process exits non-zero before `agent_end` is observed → `non_zero_exit`.
  * - Process exits zero with no assistant result → `no_assistant`.
  * - Malformed JSON output before completion → `parse_failed`.
@@ -572,6 +573,7 @@ export class PiSubagentRunner implements SubagentRunner {
             let finalAssistantText: string | null = null;
             let finalErrorMessage: string | null = null;
             let finalStopReason: string | null = null;
+            let finalEnded = false;
             let sawAgentEnd = false;
             let parseError: { error: string; rawError: string } | null = null;
             // `agent_end` provides the authoritative full message array; otherwise use accumulated `message_end` messages because stdout has no reliable tool-completion event.
@@ -669,6 +671,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     const result = extractFinalAssistant(e.messages);
                     finalAssistantText = result.text;
                     finalStopReason = result.stopReason;
+                    finalEnded = result.ended;
                     finalErrorMessage = result.errorMessage;
                     emitProgress({
                         type: "terminal",
@@ -710,6 +713,7 @@ export class PiSubagentRunner implements SubagentRunner {
                             const result = extractFinalAssistant(accumulatedMessages);
                             finalAssistantText = result.text;
                             finalStopReason = result.stopReason;
+                            finalEnded = result.ended;
                             finalErrorMessage = result.errorMessage;
                             emitProgress({
                                 type: "terminal",
@@ -801,14 +805,12 @@ export class PiSubagentRunner implements SubagentRunner {
                 // A signaled close must not convert a valid answer into a subprocess failure.
                 if (sawAgentEnd) {
                     // Handle terminal failures before empty text so `errorMessage` is preserved.
-                    if (
-                        finalStopReason === "error" ||
-                        finalStopReason === "aborted" ||
-                        finalStopReason === "length"
-                    ) {
+                    if (finalAssistantText !== null && !finalEnded) {
                         const said =
                             finalErrorMessage ??
-                            `pi assistant stopped with reason "${finalStopReason}"`;
+                            (finalStopReason === "stop"
+                                ? "pi assistant ended at a tool call"
+                                : `pi assistant stopped with reason "${finalStopReason ?? "none"}"`);
                         settle(
                             {
                                 ok: false,
@@ -1150,6 +1152,8 @@ export function buildArgs(
 export function extractFinalAssistant(messages: unknown[]): {
     text: string | null;
     stopReason: string | null;
+    /** Whether its model ended it. Any other one can be a part, such as words ahead of a tool call. */
+    ended: boolean;
     errorMessage: string | null;
 } {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -1177,10 +1181,11 @@ export function extractFinalAssistant(messages: unknown[]): {
         return {
             text,
             stopReason: typeof m.stopReason === "string" ? m.stopReason : null,
+            ended: m.stopReason === "stop" && countToolCalls([m]) === 0,
             errorMessage: typeof m.errorMessage === "string" ? m.errorMessage : null,
         };
     }
-    return { text: null, stopReason: null, errorMessage: null };
+    return { text: null, stopReason: null, ended: false, errorMessage: null };
 }
 
 /**
